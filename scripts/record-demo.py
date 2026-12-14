@@ -82,12 +82,11 @@ class QMP:
             time.sleep(delay)
 
     def mouse_corner(self):
-        # Park the pointer top-left: Hyprland focuses whatever is under the mouse.
-        for _ in range(3):
-            self.cmd("input-send-event", events=[
-                {"type": "rel", "data": {"axis": "x", "value": -4000}},
-                {"type": "rel", "data": {"axis": "y", "value": -4000}}])
-            time.sleep(0.2)
+        # Park the pointer in the top-left corner (absolute position via the virtio
+        # tablet): Hyprland focuses whatever is under the mouse.
+        self.cmd("input-send-event", events=[
+            {"type": "abs", "data": {"axis": "x", "value": 0}},
+            {"type": "abs", "data": {"axis": "y", "value": 0}}])
 
     def shot(self, path, fmt="png"):
         self.cmd("screendump", filename=os.path.abspath(path), format=fmt)
@@ -179,7 +178,7 @@ class VM:
         boot = ["-kernel", kernel, "-initrd", initrd, "-append", append] if kernel else ["-boot", "d"]
         cmd = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(smp), "-cdrom", iso, *boot,
                "-vga", "std", "-display", "none", "-nic", "user,model=virtio-net-pci",
-               "-device", "virtio-keyboard-pci",
+               "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci",
                "-qmp", f"unix:{self.ctl_sock},server,nowait", "-qmp", f"unix:{self.rec_sock},server,nowait",
                "-serial", f"file:{os.path.join(self.dir, 'serial.log')}"]
         self.proc = subprocess.Popen(cmd, stdout=open(os.path.join(self.dir, "qemu.log"), "w"),
@@ -368,8 +367,9 @@ def scene_list(slow):
          [("key", "meta_l-l"), ("wait", 12)], True),
         # Give the live user a password (as on an installed system), then lock for real.
         ("setup", None, None,
-         [("type", "echo | sudo -S rm -f /run/mochi/live-no-password && echo liveuser:mochi | sudo chpasswd; clear\n"),
-          ("wait", 8)], False),
+         [("type", "clear; printf '\\n' | sudo -S -v && sudo rm -f /run/mochi/live-no-password && "
+                   "echo liveuser:mochi | sudo chpasswd && echo LOCK-SETUP-OK; ls -l /run/mochi\n"),
+          ("wait", 8), ("shot", "lock-setup")], False),
         ("lock", "Lock screen", "Super + L locks; type the password, Enter unlocks",
          [("key", "meta_l-l"), ("wait", 20), ("type", "mochi"), ("key", "ret"), ("wait", 14)], True),
     ]
@@ -543,6 +543,8 @@ def film_scenes(iso, out, work, slow, fps):
                     vm.q.key(value)
                 elif kind == "wait":
                     time.sleep(value)
+                elif kind == "shot":
+                    vm.step_shot(steps, value)
             continue
         n += 1
         folder = os.path.join(work, f"frames-{sid}")
