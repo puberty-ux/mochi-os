@@ -89,3 +89,45 @@ Sandbox-only workarounds (never part of Mochi, never committed): this build
 sandbox's kernel has no `/proc/modules` and no FAT/ISO filesystems, so the
 throwaway build container got two local shims (blivet's module check, and
 lorax's FAT image builder via `mtools`). GitHub's builders don't need them.
+
+## Animation + RAM testing round (after Step 2)
+
+`scripts/record-demo.py` boots the ISO on GitHub's KVM runners, starts Hyprland
+with software rendering (`mochi.session=hyprland`; the runners have no GPU),
+presses the real shortcuts and films every animation in 12× slow motion
+(Hyprland caps an animation at 10 s), then speeds each clip back up.
+
+Memory, measured as MemTotal − MemAvailable in a 4 GB virtual PC (the same
+metric and VM size as ComputingForGeeks' October 2026 desktop comparison):
+
+| Session | Used |
+|---|---|
+| Live USB, safe graphics (labwc), welcome window open | 627 MB |
+| Live USB, Hyprland, welcome window + a terminal, **software rendering** | 1,021–1,080 MB |
+
+Software rendering inflates the Hyprland number: GTK's default renderer made
+the welcome window 218 MB with software 3D vs 46 MB with the cairo renderer;
+Hyprland itself was 156 MB and the terminal ~147 MB. Real GPUs should land
+well below this; the real figure comes from the hardware checklist.
+
+Found and fixed:
+- **Desktop portal never started** (no file dialogs, dark-mode setting or
+  screen sharing): xdg-desktop-portal 1.22 requires `graphical-session.target`,
+  which nothing activated. Now `mochi-session-ready` announces the session via
+  `mochi-session.target`. Cost: ~45 MB (portals + PipeWire waking up).
+- **Super + L did nothing**: hyprlock has no default config. Mochi lock screen added.
+- **Notifications never disappeared** (mako's default): 5 s timeout, Mochi look.
+- Terminal was plain black, launcher cream with clutter: Mochi colours, clutter hidden.
+- Super + Shift + R gave no feedback: Low-RAM mode now shows a notification.
+
+Found, for later steps:
+- **Low-RAM mode saves ~0 MB today.** The services it pauses mostly aren't
+  running on the live system, and dropping caches doesn't change "used". It
+  must target what really uses memory: AI models (Step 3: unload Ollama),
+  heavy app renderers, and optional services. Redesign in Step 3.
+- Mochi's own GTK apps (Step 5) should use a light renderer; measure on real GPUs.
+- `stratisd` (8 MB) and `firewalld` (36 MB) are the biggest idle system services.
+- Fedora 45 draws text consoles with kmscon, which keeps the display: starting
+  Hyprland from a text-console login fails. Mochi starts it through greetd,
+  so normal use is unaffected.
+- Branding: installer, boot splash and console still say Fedora (Step 5).

@@ -19,6 +19,11 @@ A soft, squishy desktop OS: Fedora 45 underneath, Hyprland on top, and a pastel
 If the screen goes black or looks wrong, reboot and pick
 **Start Mochi OS (safe graphics, 1280x720)**.
 
+Boot options (press `e` on a boot-menu entry, add to the `linux` line):
+`mochi.session=safe` always uses the safe session; `mochi.session=hyprland`
+uses the full Hyprland desktop even without a 3D graphics driver (software
+rendering: slow, but useful in virtual machines).
+
 ## What's inside so far
 
 | Piece | What it does |
@@ -27,7 +32,8 @@ If the screen goes black or looks wrong, reboot and pick
 | Installer | Fedora's installer (Anaconda), started from the welcome window or the app launcher |
 | Safe display | Boot menu and early screen at a fixed 1280×720 (or 1024×768) before any GPU driver loads; a software-rendered fallback session (labwc) when no driver is available |
 | Low RAM | zram compressed swap (zstd), tuned memory settings, lean services, and **Low-RAM mode** (`mochi-lowram on/off/status`, Super + Shift + R) |
-| Look | Mochi wallpapers (light/dark), round corners, soft spring animations |
+| Look | Mochi wallpapers (light/dark), round corners, soft spring animations; Mochi-coloured terminal (kitty), app launcher (fuzzel), notifications (mako) and lock screen (hyprlock, Super + L) |
+| Demo videos | `scripts/record-demo.py` films the boot and every animation in a VM; on GitHub run the workflow by hand or put `[demo]` in a commit message, then download **mochi-demo** |
 
 ## Build it yourself
 

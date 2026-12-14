@@ -19,6 +19,11 @@ USB stick. A phone photo of the screen is fine as proof.
 - [ ] `mochi-lowram status` (in the terminal, Super + Enter) shows RAM, zram and
       your GPU. Write down the RAM "used" number right after boot (idle RAM).
 - [ ] `mochi-lowram on` then `mochi-lowram off` work without errors.
+- [ ] **Super + L** shows the Mochi lock screen (blurred wallpaper, clock,
+      password field); on the live USB, Enter unlocks (no password).
+- [ ] A notification (e.g. Super + Shift + R) disappears by itself after ~5 s.
+- [ ] Open a file dialog (e.g. Firefox → Save Page As): it appears (this needs
+      the desktop portal, fixed after Step 2).
 - [ ] **Install Mochi OS** opens the installer (a Firefox window, takes ~10 s
       the first time; it still says "Fedora Linux 45" until branding lands in
       Step 5); installing to a spare disk or a VM boots into the Mochi login
