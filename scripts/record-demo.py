@@ -500,6 +500,9 @@ def film_scenes(iso, out, work, slow, fps):
         server.shutdown()
         return [{"id": "session-start", "ok": False}]
     vm.wait_stable(4, 90)
+    # The welcome window starts a few seconds after the wallpaper: wait for it.
+    if vm.wait_change(vm.screen_hash(), 45):
+        vm.wait_stable(3, 60)
     rec.stop_segment()
     vm.step_shot(steps, "hypr-desktop")
     make_clip(start_frames, os.path.join(out, "clips", "01-session-start.mp4"), 1,
