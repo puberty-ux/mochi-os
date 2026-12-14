@@ -103,7 +103,7 @@ metric and VM size as ComputingForGeeks' October 2026 desktop comparison):
 | Session | Used |
 |---|---|
 | Live USB, safe graphics (labwc), welcome window open | 627 MB |
-| Live USB, Hyprland, welcome window + a terminal, **software rendering** | 1,021–1,080 MB |
+| Live USB, Hyprland, welcome window + a terminal, **software rendering** | 1,021–1,084 MB (the upper end with the desktop portals running) |
 
 Software rendering inflates the Hyprland number: GTK's default renderer made
 the welcome window 218 MB with software 3D vs 46 MB with the cairo renderer;
@@ -134,3 +134,4 @@ Found, for later steps:
   Hyprland from a text-console login fails. Mochi starts it through greetd,
   so normal use is unaffected.
 - Branding: installer, boot splash and console still say Fedora (Step 5).
+- The launcher still lists a "uxterm" entry from another package; hide it in Step 5.
