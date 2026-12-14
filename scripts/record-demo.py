@@ -205,6 +205,20 @@ class VM:
         log(f"  {label}: NOT reached within {timeout}s")
         return False
 
+    def screen_hash(self):
+        path = os.path.join(self.dir, "hash.ppm")
+        self.q.shot(path, fmt="ppm")
+        with open(path, "rb") as fh:
+            return hash(fh.read())
+
+    def wait_change(self, before, timeout):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if self.screen_hash() != before:
+                return True
+            time.sleep(0.5)
+        return False
+
     def wait_stable(self, seconds=3, timeout=60):
         """Wait until the screen stops changing for a few seconds."""
         path = os.path.join(self.dir, "stable.ppm")
@@ -343,7 +357,7 @@ def scene_list(slow):
          [("key", "meta_l-shift-r"), ("wait", 5), ("key", "meta_l-ret"), ("wait", 3), ("key", "meta_l-q"),
           ("wait", 3), ("key", "meta_l-shift-r"), ("wait", 5)], False),
         ("lock", "Lock screen", "Super + L locks; Enter unlocks (the live user has no password)",
-         [("key", "meta_l-l"), ("wait", 14), ("key", "ret"), ("wait", 10)], True),
+         [("key", "meta_l-l"), ("wait", 20), ("key", "ret"), ("wait", 12)], True),
     ]
 
 
@@ -478,10 +492,18 @@ def film_scenes(iso, out, work, slow, fps):
               "Mochi desktop starts", "Hyprland draws the wallpaper, the welcome window pops in",
               start=(vm.seen_at or 0) - 3.0)
 
-    # Terminal + helper script: measurements, logs, then slow motion.
-    vm.q.key("meta_l-ret")
-    time.sleep(6)
+    # The welcome window has keyboard focus at start (its Install button is the
+    # default): close it first, or typed text would press Install.
+    vm.q.key("meta_l-q")
+    time.sleep(3)
     vm.wait_stable(2, 60)
+    # Terminal + helper script: measurements, logs, then slow motion.
+    before = vm.screen_hash()
+    vm.q.key("meta_l-ret")
+    if not vm.wait_change(before, 90):
+        log("  terminal did not appear")
+    vm.wait_stable(2, 60)
+    vm.step_shot(steps, "terminal-open")
     vm.q.type("curl -s 10.0.2.2:%d/g.sh | sh\n" % SHARE_PORT)
     ready = os.path.join(guest_dir, "ready.txt")
     deadline = time.time() + 240
@@ -493,9 +515,8 @@ def film_scenes(iso, out, work, slow, fps):
         slow = 1
     else:
         log(f"  helper finished: {open(ready).read().strip()}")
-    # Close the welcome window (it is floating on top) and clear the terminal.
-    vm.q.type("pkill -f mochi-welcome; clear\n")
-    time.sleep(6)
+    vm.q.type("clear\n")
+    time.sleep(3)
     vm.wait_stable(2, 30)
 
     for n, (sid, title, note, actions, slowmo) in enumerate(scene_list(slow), start=2):
@@ -511,7 +532,7 @@ def film_scenes(iso, out, work, slow, fps):
                 vm.q.type(value)
             elif kind == "wait":
                 # Waits are written for 12x slow motion; scale them, but leave apps time to start.
-                time.sleep(max(value * factor / 12, 3.0) if slowmo else value)
+                time.sleep(max(value * factor / 12, 3.0) if slowmo and factor > 1 else value)
         time.sleep(0.5)
         rec.stop_segment()
         vm.step_shot(steps, f"{n:02d}-{sid}")
