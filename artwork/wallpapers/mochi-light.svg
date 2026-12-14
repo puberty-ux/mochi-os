@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d6caff"/>
+      <stop offset="0.45" stop-color="#ece5ff"/>
+      <stop offset="0.8" stop-color="#ffe8de"/>
+      <stop offset="1" stop-color="#ffdccc"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.38" cy="0.32" r="0.75">
+      <stop offset="0" stop-color="#fff5d1"/>
+      <stop offset="0.5" stop-color="#ffd889"/>
+      <stop offset="1" stop-color="#ffb877"/>
+    </radialGradient>
+    <radialGradient id="cloud" cx="0.4" cy="0.25" r="0.85">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.6" stop-color="#f6f2ff"/>
+      <stop offset="1" stop-color="#e2d8f8"/>
+    </radialGradient>
+    <linearGradient id="h1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdccb"/><stop offset="1" stop-color="#ffbea4"/></linearGradient>
+    <linearGradient id="h2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d2f4e5"/><stop offset="1" stop-color="#9cdcc2"/></linearGradient>
+    <linearGradient id="h3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0d5ff"/><stop offset="1" stop-color="#b6a3f7"/></linearGradient>
+  </defs>
+  <rect width="1280" height="720" fill="url(#sky)"/>
+  <circle cx="650" cy="548" r="96" fill="#ffd889" opacity="0.18"/>
+  <circle cx="650" cy="548" r="72" fill="url(#sun)"/>
+  <g fill="url(#cloud)">
+    <circle cx="1040" cy="522" r="30"/><circle cx="1086" cy="506" r="40"/><circle cx="1132" cy="524" r="26"/><rect x="1010" y="520" width="146" height="30" rx="15"/>
+    <circle cx="224" cy="236" r="20"/><circle cx="256" cy="222" r="28"/><circle cx="290" cy="237" r="18"/><rect x="206" y="234" width="102" height="22" rx="11"/>
+    <circle cx="864" cy="150" r="16"/><circle cx="890" cy="140" r="22"/><circle cx="916" cy="152" r="14"/><rect x="850" y="150" width="80" height="18" rx="9"/>
+  </g>
+  <path d="M0 560 C 160 500, 320 510, 470 550 S 760 530, 900 520 S 1150 480, 1280 520 V720 H0Z" fill="url(#h1)"/>
+  <path d="M0 620 C 200 570, 420 580, 620 620 S 980 610, 1280 570 V720 H0Z" fill="url(#h2)"/>
+  <path d="M0 680 C 260 640, 520 650, 760 690 S 1100 680, 1280 650 V720 H0Z" fill="url(#h3)"/>
+</svg>

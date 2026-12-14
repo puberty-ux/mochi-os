@@ -1,0 +1,18 @@
+#!/usr/bin/sh
+# Mochi OS safe display for the installed system.
+#
+# grub2-mkconfig runs this after 00_header. It shows the boot menu at a clean,
+# readable resolution and hands the same mode to the kernel's firmware
+# framebuffer (simpledrm/efifb), so the screen stays readable until the real
+# GPU driver (amdgpu, i915, nouveau or NVIDIA) loads and picks the native mode.
+cat <<'EOF'
+### BEGIN /etc/grub.d/01_mochi_gfx ###
+set gfxmode=1280x720,1024x768,auto
+set gfxpayload=1280x720,1024x768,keep
+insmod all_video
+insmod gfxterm
+if loadfont unicode ; then
+  terminal_output gfxterm
+fi
+### END /etc/grub.d/01_mochi_gfx ###
+EOF

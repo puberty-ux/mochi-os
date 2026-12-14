@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Mochi
+Comment=Mochi OS desktop (Hyprland, with a safe-graphics fallback)
+Exec=/usr/bin/mochi-session
+Type=Application

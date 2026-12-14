@@ -1,0 +1,204 @@
+#!/usr/bin/python3
+"""mochi-welcome — the first window you see on the Mochi OS live USB.
+
+Shows on the live USB (with an "Install Mochi OS" button) and whenever the
+desktop runs in safe-graphics mode. On a normal installed boot it quietly
+exits, unless started with --force.
+"""
+
+import json
+import os
+import subprocess
+import sys
+
+import gi
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+
+# If the installer exits this quickly, it never really started: say so.
+EARLY_EXIT_SECONDS = 20
+
+CSS = """
+window.mochi-welcome {
+  background: linear-gradient(160deg, #f4efff, #ffe9df);
+}
+.mochi-blob {
+  min-width: 64px;
+  min-height: 64px;
+  border-radius: 32px;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #c4b2ff 38%, #7658ec 100%);
+  box-shadow: 0 8px 18px alpha(#5a3cb4, 0.25);
+}
+.mochi-title { font-size: 26pt; font-weight: 800; color: #2b2341; }
+.mochi-body { font-size: 12pt; color: #4a4363; }
+.mochi-note {
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: alpha(#ffffff, 0.7);
+  color: #4a4363;
+}
+.mochi-memory { font-size: 10pt; color: #6b6385; }
+.mochi-hint { font-size: 10pt; color: #6b5bb0; }
+button.mochi-primary {
+  padding: 10px 22px;
+  border-radius: 16px;
+  background: linear-gradient(150deg, #a690ff, #7658ec);
+  color: #ffffff;
+  font-weight: 700;
+}
+button.mochi-secondary {
+  padding: 10px 22px;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #2b2341;
+  font-weight: 700;
+}
+"""
+
+
+def is_live():
+    try:
+        with open("/proc/cmdline", encoding="utf-8") as handle:
+            return "rd.live.image" in handle.read().split()
+    except OSError:
+        return False
+
+
+def memory_line():
+    try:
+        out = subprocess.run(["mochi-lowram", "status", "--json"],
+                             capture_output=True, text=True, timeout=5, check=True).stdout
+        ram = json.loads(out)["ram"]
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        return ""
+    gib = 1024 ** 3
+    return f"Memory in use right now: {ram['used'] / gib:.1f} GB of {ram['total'] / gib:.1f} GB"
+
+
+class Welcome(Adw.Application):
+    def __init__(self, live, safe_reason):
+        super().__init__(application_id="org.mochi.Welcome")
+        self.live = live
+        self.safe_reason = safe_reason
+        self.connect("activate", self.on_activate)
+
+    def on_activate(self, _app):
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        window = Adw.ApplicationWindow(application=self, title="Welcome to Mochi",
+                                       default_width=560, resizable=False)
+        window.add_css_class("mochi-welcome")
+
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14,
+                      margin_top=28, margin_bottom=28, margin_start=36, margin_end=36)
+        blob = Gtk.Box(halign=Gtk.Align.CENTER)
+        blob.add_css_class("mochi-blob")
+        box.append(blob)
+
+        title = Gtk.Label(label="Welcome to Mochi")
+        title.add_css_class("mochi-title")
+        box.append(title)
+
+        if self.live:
+            text = ("You're running Mochi straight from the USB stick. Nothing on "
+                    "this PC has been changed. Look around, then install it when "
+                    "you're ready.")
+        else:
+            text = "Mochi is running in safe-graphics mode."
+        body = Gtk.Label(label=text, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=48)
+        body.add_css_class("mochi-body")
+        box.append(body)
+
+        if self.safe_reason:
+            note = Gtk.Label(
+                label=("Safe graphics: " + self.safe_reason + ".\nThe screen stays at a "
+                       "fixed, readable size until drivers are set up."),
+                wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=52)
+            note.add_css_class("mochi-note")
+            box.append(note)
+
+        buttons = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER, margin_top=8)
+        install = None
+        if self.live:
+            install = Gtk.Button(label="Install Mochi OS")
+            install.add_css_class("mochi-primary")
+            install.connect("clicked", self.on_install, window)
+            buttons.append(install)
+        later = Gtk.Button(label="Keep trying it" if self.live else "OK")
+        later.add_css_class("mochi-secondary")
+        later.connect("clicked", lambda *_: window.close())
+        buttons.append(later)
+        box.append(buttons)
+
+        # Shown while the installer starts; it can take a while on slow PCs.
+        self.hint = Gtk.Label(label="The installer opens in its own window. This can take up to a minute.",
+                              wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=52, visible=False)
+        self.hint.add_css_class("mochi-hint")
+        box.append(self.hint)
+
+        memory = memory_line()
+        if memory:
+            label = Gtk.Label(label=memory)
+            label.add_css_class("mochi-memory")
+            box.append(label)
+
+        view = Adw.ToolbarView()
+        header = Adw.HeaderBar(show_title=False)
+        view.add_top_bar(header)
+        view.set_content(box)
+        window.set_content(view)
+        # Enter/Space on a fresh window = the main action.
+        window.set_focus(install or later)
+        window.present()
+
+    def on_install(self, button, window):
+        try:
+            proc = Gio.Subprocess.new(["liveinst"], Gio.SubprocessFlags.NONE)
+        except GLib.Error as error:
+            self.show_error(window, error.message)
+            return
+        # Stay on screen with feedback instead of vanishing, so nobody clicks twice
+        # wondering whether anything happened.
+        button.set_sensitive(False)
+        button.set_label("Opening the installer…")
+        self.hint.set_visible(True)
+        started = GLib.get_monotonic_time()
+        proc.wait_async(None, self.on_installer_exit, (button, window, started))
+
+    def on_installer_exit(self, proc, result, data):
+        button, window, started = data
+        try:
+            proc.wait_finish(result)
+        except GLib.Error:
+            pass
+        button.set_sensitive(True)
+        button.set_label("Install Mochi OS")
+        self.hint.set_visible(False)
+        ran_for = (GLib.get_monotonic_time() - started) / 1_000_000
+        if proc.get_if_exited() and proc.get_exit_status() != 0 and ran_for < EARLY_EXIT_SECONDS:
+            self.show_error(window, "The installer stopped right away (code %d). Try again, or "
+                                    "restart the PC from the USB stick." % proc.get_exit_status())
+
+    @staticmethod
+    def show_error(window, message):
+        dialog = Adw.AlertDialog(heading="Couldn't start the installer", body=message)
+        dialog.add_response("ok", "OK")
+        dialog.present(window)
+
+
+def main(argv):
+    live = is_live()
+    safe_reason = os.environ.get("MOCHI_SAFE_REASON", "") if os.environ.get("MOCHI_SAFE_GRAPHICS") else ""
+    if not (live or safe_reason or "--force" in argv):
+        return 0
+    app = Welcome(live, safe_reason)
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

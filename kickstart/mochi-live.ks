@@ -1,0 +1,159 @@
+# Mochi OS — live image (Fedora 45 + Hyprland)
+#
+# Built with livemedia-creator (see scripts/build-iso.sh). The finished ISO boots
+# straight into a live Mochi session, and "Install Mochi" copies it to disk.
+
+lang en_US.UTF-8
+keyboard us
+timezone UTC
+selinux --enforcing
+firewall --enabled --service=mdns
+network --bootproto=dhcp --device=link --activate
+services --enabled=NetworkManager,livesys,livesys-late,greetd,systemd-oomd --disabled=sshd,dnf-makecache.timer
+
+# livemedia-creator settings
+shutdown
+bootloader --location=none
+clearpart --all --initlabel
+# No root password, account locked. (The old "--iscrypted locked" trick fails on
+# Fedora 45: shadow-utils 4.20 rejects anything that isn't a real password hash.)
+rootpw --lock
+reqpart
+part / --size=12288 --fstype=ext4
+
+# Package sources
+url --mirrorlist=https://mirrors.fedoraproject.org/mirrorlist?repo=fedora-45&arch=x86_64
+# Repo names must not match the build machine's own repos ("fedora", "updates"...):
+# Anaconda reuses a same-named system repo, which it has just switched off, and
+# then silently installs nothing from it.
+repo --name=mochi-updates --mirrorlist=https://mirrors.fedoraproject.org/mirrorlist?repo=updates-released-f45&arch=x86_64
+# Hyprland is not in Fedora itself; it comes from this community (COPR) repository.
+repo --name=copr-hyprland --baseurl=https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/fedora-45-x86_64/
+
+%packages
+# ---- base system + hardware support (firmware for Wi-Fi, Bluetooth, GPUs...)
+@core
+@hardware-support
+kernel
+kernel-modules
+kernel-modules-extra
+mesa-dri-drivers
+mesa-vulkan-drivers
+zram-generator
+zram-generator-defaults
+
+# ---- boot loaders for USB/DVD boot (UEFI + legacy BIOS)
+shim-x64
+grub2-efi-x64
+grub2-efi-x64-cdboot
+grub2-pc
+grub2-tools-extra
+efibootmgr
+
+# ---- live session + installer
+livesys-scripts
+dracut-live
+dracut-config-generic
+glibc-all-langpacks
+anaconda
+anaconda-install-env-deps
+anaconda-live
+@anaconda-tools
+# Since Fedora 42 the live installer is a web app (anaconda-webui) shown in a browser
+# window. Firefox runs it here and doubles as Mochi's everyday browser.
+firefox
+-fcoe-utils
+-device-mapper-multipath
+
+# ---- Mochi desktop: Hyprland + helpers
+hyprland
+hyprlock
+hypridle
+hyprpolkitagent
+xdg-desktop-portal-hyprland
+xdg-desktop-portal-gtk
+greetd
+tuigreet
+swaybg
+mako
+fuzzel
+kitty
+wl-clipboard
+brightnessctl
+playerctl
+pipewire
+pipewire-pulseaudio
+wireplumber
+NetworkManager-wifi
+NetworkManager-tui
+google-noto-sans-fonts
+adwaita-icon-theme
+
+# ---- safe-graphics fallback session (runs without any GPU driver)
+labwc
+foot
+mate-polkit
+
+# ---- Mochi tools (Python + GTK4)
+python3
+python3-gobject
+gtk4
+libadwaita
+gtk4-layer-shell
+%end
+
+# Copy the Mochi files (rootfs/ in the repo) into the image.
+# scripts/build-iso.sh stages them at /mochi-overlay before the build starts.
+%post --nochroot --erroronfail
+set -e
+if [ ! -d /mochi-overlay ]; then
+    echo "ERROR: /mochi-overlay is missing; run scripts/build-iso.sh" >&2
+    exit 1
+fi
+cp -a /mochi-overlay/. "$ANA_INSTALL_PATH"/
+%end
+
+%post --erroronfail
+set -e
+
+# --- Mochi scripts must be executable
+chmod 0755 /usr/bin/mochi-session /usr/bin/mochi-lowram /usr/bin/mochi-welcome \
+           /usr/libexec/mochi/mochi-lowram-helper /etc/grub.d/01_mochi_gfx
+
+# --- live session: autologin into Mochi via greetd (see livesys-mochi)
+sed -i 's/^livesys_session=.*/livesys_session="mochi"/' /etc/sysconfig/livesys
+systemctl enable livesys.service livesys-late.service
+systemctl enable greetd.service
+systemctl set-default graphical.target
+
+# --- lean defaults: keep idle RAM low (Low-RAM mode can pause more on demand)
+for unit in dnf-makecache.timer sshd.service; do
+    systemctl disable "$unit" 2>/dev/null || :
+done
+systemctl enable systemd-oomd.service 2>/dev/null || :
+
+# --- trust the Hyprland community repo on the installed system too
+rpm --import https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/pubkey.gpg || :
+
+# --- give copied files the right SELinux labels
+restorecon -RF /etc /usr/bin /usr/libexec/mochi /usr/libexec/livesys /usr/share/mochi \
+    /usr/share/polkit-1 /usr/share/wayland-sessions 2>/dev/null || :
+
+# --- standard Fedora live-image cleanup
+systemctl enable tmp.mount
+cat >> /etc/fstab << EOF
+vartmp   /var/tmp    tmpfs   defaults   0  0
+EOF
+rm -f /var/lib/rpm/__db*
+releasever=$(rpm -q --qf '%{version}\n' --whatprovides system-release)
+rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-x86_64 || :
+echo "Packages within this live image (largest first)"
+rpm -qa --qf '%{size}\t%{name}-%{version}-%{release}.%{arch}\n' | sort -rn | head -40
+rm -f /var/lib/rpm/__db*
+rm -f /core*
+rm -f /var/lib/systemd/random-seed
+echo 'File created by kickstart. See systemd-update-done.service(8).' | tee /etc/.updated >/var/.updated
+rm -f /boot/*-rescue*
+rm -f /etc/machine-id
+touch /etc/machine-id
+%end

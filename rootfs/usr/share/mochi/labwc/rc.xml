@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<!--
+  Mochi OS safe-graphics session (labwc, software rendering).
+  Used before GPU drivers are ready, so it stays simple and fast.
+-->
+<labwc_config>
+  <core>
+    <gap>8</gap>
+  </core>
+  <theme>
+    <cornerRadius>12</cornerRadius>
+    <font place="">
+      <name>Noto Sans</name>
+      <size>11</size>
+    </font>
+  </theme>
+  <placement>
+    <policy>center</policy>
+  </placement>
+  <keyboard>
+    <default />
+    <keybind key="W-Return">
+      <action name="Execute" command="foot" />
+    </keybind>
+    <keybind key="W-space">
+      <action name="Execute" command="fuzzel" />
+    </keybind>
+    <keybind key="W-q">
+      <action name="Close" />
+    </keybind>
+  </keyboard>
+</labwc_config>

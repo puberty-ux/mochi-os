@@ -1,0 +1,286 @@
+#!/usr/bin/python3
+"""mochi-lowram — Mochi OS "Low-RAM / Reduce background usage" mode.
+
+Usage:
+  mochi-lowram status [--json]   RAM, swap/zram, GPU VRAM and the current mode
+  mochi-lowram on|off|toggle      switch the mode
+
+Turning the mode on pauses non-essential background services (listed in
+/etc/mochi/lowram.conf), frees the page cache, and turns off window
+animations/blur so the app you are using (a game, a VM, a local AI model)
+gets the memory. Turning it off restarts everything that was paused.
+"""
+
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+
+SYSROOT = os.environ.get("MOCHI_SYSROOT", "/")
+STATE_FILE = os.environ.get("MOCHI_LOWRAM_STATE", "/run/mochi/lowram.state")
+CONF_FILE = os.environ.get("MOCHI_LOWRAM_CONF", "/etc/mochi/lowram.conf")
+HELPER = os.environ.get("MOCHI_LOWRAM_HELPER", "/usr/libexec/mochi/mochi-lowram-helper")
+
+GPU_VENDORS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
+
+
+# ---------------------------------------------------------------- reading ---
+
+def _root(path):
+    """Map an absolute system path into MOCHI_SYSROOT (used by the tests)."""
+    return os.path.join(SYSROOT, path.lstrip("/"))
+
+
+def _read(path, default=""):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read().strip()
+    except OSError:
+        return default
+
+
+def _int(text, default=0):
+    try:
+        return int(str(text).strip(), 0)
+    except (TypeError, ValueError):
+        return default
+
+
+def load_conf(path=None):
+    """Parse KEY="value" lines; unknown or broken lines are ignored."""
+    conf = {}
+    for line in _read(path or CONF_FILE).splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        conf[key.strip()] = value.strip().strip('"').strip("'")
+    return conf
+
+
+def meminfo():
+    info = {}
+    for line in _read(_root("/proc/meminfo")).splitlines():
+        key, _, rest = line.partition(":")
+        parts = rest.split()
+        if parts and parts[0].isdigit():
+            info[key.strip()] = int(parts[0]) * 1024  # kB -> bytes
+    return info
+
+
+def swap_devices():
+    devices = []
+    lines = _read(_root("/proc/swaps")).splitlines()[1:]
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 5:
+            continue
+        devices.append({
+            "name": parts[0],
+            "type": parts[1],
+            "size": _int(parts[2]) * 1024,
+            "used": _int(parts[3]) * 1024,
+            "priority": _int(parts[4]),
+        })
+    return devices
+
+
+def zram_devices():
+    devices = []
+    for block in sorted(glob.glob(_root("/sys/block/zram*"))):
+        disksize = _int(_read(os.path.join(block, "disksize"), "0"))
+        if not disksize:
+            continue
+        mm_stat = _read(os.path.join(block, "mm_stat")).split()
+        algorithms = _read(os.path.join(block, "comp_algorithm"))
+        selected = ""
+        for word in algorithms.split():
+            if word.startswith("[") and word.endswith("]"):
+                selected = word[1:-1]
+        devices.append({
+            "name": os.path.basename(block),
+            "size": disksize,
+            "algorithm": selected or algorithms,
+            "stored": _int(mm_stat[0]) if len(mm_stat) > 0 else 0,
+            "compressed": _int(mm_stat[1]) if len(mm_stat) > 1 else 0,
+            "ram_used": _int(mm_stat[2]) if len(mm_stat) > 2 else 0,
+        })
+    return devices
+
+
+def gpus():
+    found = []
+    for card in sorted(glob.glob(_root("/sys/class/drm/card[0-9]*"))):
+        name = os.path.basename(card)
+        if "-" in name:  # connectors like card0-HDMI-A-1
+            continue
+        device = os.path.join(card, "device")
+        vendor_id = _read(os.path.join(device, "vendor")).lower()
+        driver_link = os.path.join(device, "driver")
+        driver = os.path.basename(os.path.realpath(driver_link)) if os.path.exists(driver_link) else None
+        total = _read(os.path.join(device, "mem_info_vram_total"), None)
+        used = _read(os.path.join(device, "mem_info_vram_used"), None)
+        found.append({
+            "card": name,
+            "vendor": GPU_VENDORS.get(vendor_id, vendor_id or "unknown"),
+            "driver": driver,
+            "vram_total": _int(total) if total is not None else None,
+            "vram_used": _int(used) if used is not None else None,
+        })
+    _fill_nvidia_vram(found)
+    return found
+
+
+def _fill_nvidia_vram(found):
+    """The NVIDIA driver doesn't expose VRAM in sysfs; ask nvidia-smi."""
+    nvidia = [g for g in found if g["vendor"] == "NVIDIA" and g["vram_total"] is None]
+    if not nvidia or SYSROOT != "/" or not shutil.which("nvidia-smi"):
+        return
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=5, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
+        return
+    for gpu, line in zip(nvidia, out.strip().splitlines()):
+        used, _, total = line.partition(",")
+        gpu["vram_used"] = _int(used) * 1024 * 1024
+        gpu["vram_total"] = _int(total) * 1024 * 1024
+
+
+def mode_is_on():
+    return _read(STATE_FILE) == "on"
+
+
+def status():
+    mem = meminfo()
+    total = mem.get("MemTotal", 0)
+    available = mem.get("MemAvailable", 0)
+    swap_total = mem.get("SwapTotal", 0)
+    return {
+        "lowram_mode": "on" if mode_is_on() else "off",
+        "ram": {"total": total, "available": available, "used": max(total - available, 0)},
+        "swap": {"total": swap_total, "used": max(swap_total - mem.get("SwapFree", 0), 0),
+                 "devices": swap_devices()},
+        "zram": zram_devices(),
+        "gpus": gpus(),
+    }
+
+
+def human(num):
+    if num is None:
+        return "?"
+    value = float(num)
+    for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+        if value < 1024 or unit == "TiB":
+            return f"{value:.0f} {unit}" if unit in ("B", "KiB") else f"{value:.1f} {unit}"
+        value /= 1024
+    return f"{value:.1f} TiB"
+
+
+def print_status(info):
+    ram, swap = info["ram"], info["swap"]
+    print(f"Low-RAM mode: {info['lowram_mode']}")
+    print(f"RAM   {human(ram['used'])} used of {human(ram['total'])} ({human(ram['available'])} free)")
+    print(f"Swap  {human(swap['used'])} used of {human(swap['total'])}")
+    for z in info["zram"]:
+        print(f"      {z['name']} ({z['algorithm']}): {human(z['stored'])} squeezed into {human(z['ram_used'])} of RAM")
+    if not info["gpus"]:
+        print("GPU   none found")
+    for g in info["gpus"]:
+        driver = g["driver"] or "no driver"
+        if g["vram_total"]:
+            print(f"GPU   {g['vendor']} ({driver}): {human(g['vram_used'])} used of {human(g['vram_total'])} VRAM")
+        else:
+            print(f"GPU   {g['vendor']} ({driver})")
+
+
+# ---------------------------------------------------------------- switching ---
+
+def _user_units(conf):
+    return [u for u in conf.get("USER_UNITS", "").split() if u]
+
+
+def _user_stopped_file():
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    return os.path.join(runtime, "mochi-lowram-user.stopped")
+
+
+def _systemctl_user(*args):
+    return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True)
+
+
+def _set_effects(reduce):
+    """Hyprland only: switch animations/blur/shadows off, or reload the user's config."""
+    if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") or not shutil.which("hyprctl"):
+        return
+    if reduce:
+        lua = ("hl.config({ animations = { enabled = false }, "
+               "decoration = { blur = { enabled = false }, shadow = { enabled = false } } })")
+        subprocess.run(["hyprctl", "eval", lua], capture_output=True)
+    else:
+        subprocess.run(["hyprctl", "reload", "config-only"], capture_output=True)
+
+
+def _run_helper(action):
+    command = [HELPER, action]
+    if os.geteuid() != 0:
+        command.insert(0, "pkexec")
+    return subprocess.run(command).returncode
+
+
+def switch(turn_on):
+    conf = load_conf()
+    rc = _run_helper("on" if turn_on else "off")
+    if rc != 0:
+        print("mochi-lowram: could not change system services (permission denied?)", file=sys.stderr)
+        return rc
+    stopped_file = _user_stopped_file()
+    if turn_on:
+        stopped = []
+        for unit in _user_units(conf):
+            if _systemctl_user("is-active", "--quiet", unit).returncode == 0:
+                _systemctl_user("stop", unit)
+                stopped.append(unit)
+        try:
+            with open(stopped_file, "w", encoding="utf-8") as handle:
+                handle.write("\n".join(stopped))
+        except OSError:
+            pass
+    else:
+        for unit in _read(stopped_file).split():
+            _systemctl_user("start", unit)
+        try:
+            os.remove(stopped_file)
+        except OSError:
+            pass
+    if conf.get("REDUCE_EFFECTS", "yes") == "yes":
+        _set_effects(turn_on)
+    print(f"Low-RAM mode is now {'on' if turn_on else 'off'}.")
+    return 0
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    command = argv[0]
+    if command == "status":
+        info = status()
+        if "--json" in argv[1:]:
+            print(json.dumps(info, indent=2))
+        else:
+            print_status(info)
+        return 0
+    if command in ("on", "off"):
+        return switch(command == "on")
+    if command == "toggle":
+        return switch(not mode_is_on())
+    print(f"mochi-lowram: unknown command '{command}' (try --help)", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

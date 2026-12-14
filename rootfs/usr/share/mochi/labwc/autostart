@@ -1,0 +1,5 @@
+# Mochi OS safe-graphics session autostart (run by labwc).
+swaybg -m fill -i /usr/share/mochi/wallpapers/mochi-light.png >/dev/null 2>&1 &
+mako >/dev/null 2>&1 &
+/usr/libexec/polkit-mate-authentication-agent-1 >/dev/null 2>&1 &
+mochi-welcome >/dev/null 2>&1 &

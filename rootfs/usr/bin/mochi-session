@@ -1,0 +1,46 @@
+#!/usr/bin/bash
+# mochi-session — start the Mochi desktop.
+#
+# Normal case: Hyprland (smooth animations, needs a working GPU driver).
+# Safe case:   labwc with software rendering, at the fixed boot resolution and
+#              100% scale. Used when the user picked "safe graphics" at boot,
+#              when no GPU render device exists yet (e.g. before NVIDIA drivers
+#              are installed), or when Hyprland fails to start.
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/mochi"
+mkdir -p "$state_dir"
+log="$state_dir/session.log"
+: > "$log"
+note() { printf '%s mochi-session: %s\n' "$(date '+%F %T')" "$*" >> "$log"; }
+
+cmdline=" $(cat /proc/cmdline 2>/dev/null) "
+safe_reason=""
+case "$cmdline" in
+    *" nomodeset "*) safe_reason="nomodeset was set at boot" ;;
+    *" mochi.safegfx=1 "*) safe_reason="safe graphics was picked at boot" ;;
+esac
+if [ -z "$safe_reason" ] && ! compgen -G "/dev/dri/renderD*" > /dev/null; then
+    safe_reason="no 3D graphics driver is loaded yet"
+fi
+
+export XDG_SESSION_TYPE=wayland
+
+if [ -z "$safe_reason" ]; then
+    note "starting Hyprland"
+    started=$(date +%s)
+    XDG_CURRENT_DESKTOP=Hyprland start-hyprland >> "$log" 2>&1
+    rc=$?
+    ran_for=$(( $(date +%s) - started ))
+    if [ "$rc" -eq 0 ] || [ "$ran_for" -ge 20 ]; then
+        note "Hyprland ended (exit $rc after ${ran_for}s)"
+        exit "$rc"
+    fi
+    safe_reason="Hyprland could not start (exit $rc after ${ran_for}s)"
+fi
+
+note "safe graphics session: $safe_reason"
+export MOCHI_SAFE_GRAPHICS=1
+export MOCHI_SAFE_REASON="$safe_reason"
+export WLR_RENDERER=pixman
+export XDG_CURRENT_DESKTOP=Mochi-Safe:labwc:wlroots
+exec labwc --config-dir /usr/share/mochi/labwc >> "$log" 2>&1

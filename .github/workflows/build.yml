@@ -1,0 +1,87 @@
+name: Build Mochi OS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checks:
+    name: Static checks
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run checks
+        run: bash tests/run-checks.sh
+
+  iso:
+    name: Build live ISO
+    needs: checks
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free disk space for the image build
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force
+          df -h /
+      - uses: actions/checkout@v4
+      - name: Build ISO (Fedora 45 container)
+        run: |
+          sudo docker run --rm --privileged -v /dev:/dev -v "$PWD":/src -w /src \
+            registry.fedoraproject.org/fedora:45 bash scripts/build-iso.sh
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: mochi-os-iso
+          path: |
+            out/*.iso
+            out/*.sha256
+          compression-level: 0
+          retention-days: 14
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: out/logs/
+          retention-days: 14
+
+  boot-test:
+    name: Boot test (${{ matrix.firmware }})
+    needs: iso
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [bios, uefi]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mochi-os-iso
+          path: out
+      - name: Install QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 ovmf socat
+          # let the runner user use KVM when the host offers it
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
+      - name: Boot the ISO and take screenshots
+        run: |
+          # 8 minutes: plenty with KVM (~1-2 min to the desktop), and enough for
+          # software emulation if the runner has no KVM (~5 min measured).
+          BOOT_TEST_SHOTS="20 60 120 240 360 480" BOOT_TEST_WAIT=480 \
+            bash scripts/boot-test.sh out/*.iso ${{ matrix.firmware }} boot-test-${{ matrix.firmware }}
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-test-${{ matrix.firmware }}
+          path: boot-test-${{ matrix.firmware }}/
+          retention-days: 14

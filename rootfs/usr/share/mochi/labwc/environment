@@ -1,0 +1,5 @@
+# Software rendering everywhere: no GPU driver is assumed in this session.
+GSK_RENDERER=cairo
+QT_QUICK_BACKEND=software
+LIBGL_ALWAYS_SOFTWARE=1
+XCURSOR_SIZE=24

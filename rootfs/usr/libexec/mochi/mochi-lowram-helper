@@ -1,0 +1,113 @@
+#!/usr/bin/python3
+"""Privileged half of mochi-lowram (runs as root through pkexec).
+
+Accepts exactly one argument, "on" or "off". Which services it may touch
+comes only from the root-owned /etc/mochi/lowram.conf, never from the caller.
+"""
+
+import os
+import re
+import subprocess
+import sys
+
+CONF_FILE = os.environ.get("MOCHI_LOWRAM_CONF", "/etc/mochi/lowram.conf")
+RUN_DIR = os.environ.get("MOCHI_LOWRAM_RUNDIR", "/run/mochi")
+PROC_VM = os.environ.get("MOCHI_PROC_VM", "/proc/sys/vm")
+SYSTEMCTL = os.environ.get("MOCHI_SYSTEMCTL", "systemctl")
+
+STATE_FILE = os.path.join(RUN_DIR, "lowram.state")
+STOPPED_FILE = os.path.join(RUN_DIR, "lowram.stopped")
+UNIT_NAME = re.compile(r"^[A-Za-z0-9@._-]+\.(service|socket|timer)$")
+
+
+def load_conf():
+    conf = {}
+    try:
+        with open(CONF_FILE, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                conf[key.strip()] = value.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return conf
+
+
+def allowed_units(conf):
+    return [u for u in conf.get("SYSTEM_UNITS", "").split() if UNIT_NAME.match(u)]
+
+
+def is_active(unit):
+    return subprocess.run([SYSTEMCTL, "is-active", "--quiet", unit]).returncode == 0
+
+
+def write(path, text):
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+
+
+def reclaim_memory():
+    """Write dirty data to disk, drop clean page cache, then compact memory."""
+    os.sync()
+    for name, value in (("drop_caches", "1"), ("compact_memory", "1")):
+        try:
+            write(os.path.join(PROC_VM, name), value)
+        except OSError:
+            pass
+
+
+def turn_on(conf):
+    stopped = []
+    for unit in allowed_units(conf):
+        if is_active(unit):
+            if subprocess.run([SYSTEMCTL, "stop", unit]).returncode == 0:
+                stopped.append(unit)
+    # Keep units stopped by an earlier "on" so "off" can restart them all.
+    previous = []
+    try:
+        with open(STOPPED_FILE, encoding="utf-8") as handle:
+            previous = handle.read().split()
+    except OSError:
+        pass
+    merged = list(dict.fromkeys(previous + stopped))
+    write(STOPPED_FILE, "\n".join(merged))
+    if conf.get("DROP_CACHES", "yes") == "yes":
+        reclaim_memory()
+    write(STATE_FILE, "on")
+
+
+def turn_off(conf):
+    allowed = set(allowed_units(conf))
+    try:
+        with open(STOPPED_FILE, encoding="utf-8") as handle:
+            stopped = handle.read().split()
+    except OSError:
+        stopped = []
+    for unit in stopped:
+        if unit in allowed:
+            subprocess.run([SYSTEMCTL, "start", unit])
+    for path in (STOPPED_FILE,):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    write(STATE_FILE, "off")
+
+
+def main(argv):
+    if len(argv) != 1 or argv[0] not in ("on", "off"):
+        print("usage: mochi-lowram-helper on|off", file=sys.stderr)
+        return 2
+    os.makedirs(RUN_DIR, exist_ok=True)
+    conf = load_conf()
+    if argv[0] == "on":
+        turn_on(conf)
+    else:
+        turn_off(conf)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

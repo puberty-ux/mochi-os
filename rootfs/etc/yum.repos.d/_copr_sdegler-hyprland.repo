@@ -1,0 +1,11 @@
+# Hyprland for Fedora (community COPR repository, used by Mochi OS)
+[copr:copr.fedorainfracloud.org:sdegler:hyprland]
+name=Copr repo for hyprland owned by sdegler
+baseurl=https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/fedora-$releasever-$basearch/
+type=rpm-md
+skip_if_unavailable=True
+gpgcheck=1
+gpgkey=https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/pubkey.gpg
+repo_gpgcheck=0
+enabled=1
+enabled_metadata=1

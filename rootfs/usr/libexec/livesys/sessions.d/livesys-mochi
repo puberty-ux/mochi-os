@@ -1,0 +1,41 @@
+#!/usr/bin/sh
+#
+# livesys-mochi: Mochi OS setup for the live USB session (sourced by livesys).
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+
+# Log straight into Mochi as "liveuser" (no password on the live USB).
+cat > /etc/greetd/config.toml << 'GREETD_EOF'
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --asterisks --cmd mochi-session"
+user = "greetd"
+
+[initial_session]
+command = "mochi-session"
+user = "liveuser"
+GREETD_EOF
+
+# The live user has no password, so a password box would only confuse people.
+# Live USB only (this script never runs on an installed system): let the live
+# user start the installer straight away.
+mkdir -p /etc/polkit-1/rules.d
+cat > /etc/polkit-1/rules.d/49-mochi-live-installer.rules << 'POLKIT_EOF'
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.fedoraproject.pkexec.liveinst" &&
+        subject.user === "liveuser" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+POLKIT_EOF
+
+# Show "Install Mochi" in the app launcher.
+if [ -f /usr/share/applications/liveinst.desktop ]; then
+    sed -i -e 's/NoDisplay=true/NoDisplay=false/' \
+           -e 's/^Name=.*/Name=Install Mochi OS/' /usr/share/applications/liveinst.desktop
+fi
+
+mkdir -p /home/liveuser/Desktop
+echo "echo 'Type liveinst and press Enter to install Mochi OS to this PC.'" >> /home/liveuser/.bashrc

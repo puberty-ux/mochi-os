@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Build the Mochi OS live ISO.
+#
+# Runs inside a privileged Fedora 45 container (loop devices are needed):
+#   docker run --rm --privileged -v /dev:/dev -v "$PWD":/src -w /src \
+#       registry.fedoraproject.org/fedora:45 bash scripts/build-iso.sh
+#
+# Output: out/mochi-os-<version>-x86_64.iso (+ .sha256) and out/logs/.
+set -euo pipefail
+
+SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT="${OUT:-$SRC/out}"
+VERSION="${MOCHI_VERSION:-0.1}"
+RELEASEVER=45
+ISO_NAME="mochi-os-${VERSION}-x86_64.iso"
+VOLID="MOCHI-OS-${VERSION//./-}"
+WORK=/var/tmp/mochi-build
+
+log() { printf '\n==> %s\n' "$*"; }
+
+log "Installing build tools"
+# policycoreutils: Anaconda calls load_policy on the build host when it exits.
+dnf -y -q install lorax-lmc-novirt pykickstart dbus-daemon policycoreutils
+
+# Anaconda's helper services talk over the system D-Bus, which a plain
+# container doesn't run. Start one for the build.
+if [ ! -S /run/dbus/system_bus_socket ]; then
+    mkdir -p /run/dbus
+    dbus-daemon --system --fork
+fi
+
+log "Checking the kickstart"
+ksvalidator "$SRC/kickstart/mochi-live.ks"
+
+log "Staging Mochi files and boot menus"
+rm -rf /mochi-overlay "$WORK"
+mkdir -p "$WORK" "$OUT/logs"
+cp -a "$SRC/rootfs" /mochi-overlay
+# Python caches left over from running the tests don't belong in the OS.
+find /mochi-overlay -name __pycache__ -prune -exec rm -rf {} +
+cp -a /usr/share/lorax/templates.d/99-generic "$WORK/templates"
+install -m 0644 "$SRC/boot/lorax/grub2-efi.cfg"  "$WORK/templates/live/config_files/x86/grub2-efi.cfg"
+install -m 0644 "$SRC/boot/lorax/grub2-bios.cfg" "$WORK/templates/live/config_files/x86/grub2-bios.cfg"
+
+# Keep Anaconda's own logs if the build fails.
+save_logs() { cp -a /tmp/*.log "$OUT/logs/" 2>/dev/null || :; }
+trap save_logs EXIT
+
+log "Building the ISO (this takes a while)"
+proxy_args=()
+if [ -n "${MOCHI_BUILD_PROXY:-}" ]; then
+    proxy_args=(--proxy "$MOCHI_BUILD_PROXY")
+fi
+livemedia-creator \
+    --ks "$SRC/kickstart/mochi-live.ks" \
+    --no-virt \
+    --make-iso \
+    --iso-only \
+    --iso-name "$ISO_NAME" \
+    --project "Mochi OS" \
+    --releasever "$RELEASEVER" \
+    --volid "$VOLID" \
+    --lorax-templates "$WORK/templates" \
+    --resultdir "$WORK/result" \
+    --logfile "$OUT/logs/livemedia-creator.log" \
+    --tmp "$WORK" \
+    "${proxy_args[@]}"
+
+mv "$WORK/result/$ISO_NAME" "$OUT/$ISO_NAME"
+cp -a "$WORK/result"/*.log "$OUT/logs/" 2>/dev/null || :
+( cd "$OUT" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256" )
+log "Done: $OUT/$ISO_NAME ($(du -h "$OUT/$ISO_NAME" | cut -f1))"
