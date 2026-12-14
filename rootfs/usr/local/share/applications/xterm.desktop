@@ -1,0 +1,6 @@
+[Desktop Entry]
+# Mochi: hidden from the app launcher (still installed).
+Type=Application
+Name=XTerm
+Exec=xterm
+NoDisplay=true

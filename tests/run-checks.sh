@@ -77,6 +77,10 @@ live_installer_rule_parses() {
     node --check "$tmp"
 }
 
+fuzzel_config_valid() {
+    XDG_RUNTIME_DIR=$(mktemp -d) fuzzel --config rootfs/etc/xdg/fuzzel/fuzzel.ini --check-config
+}
+
 user_unit_valid() {
     # systemd-analyze needs a runtime dir to load the per-user unit paths.
     local rt rc
@@ -121,7 +125,7 @@ grub_gfx_snippet_valid() {
 
 echo "==> installing check tools"
 dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-gobject gtk4 libadwaita \
-    libxml2 desktop-file-utils grub2-tools nodejs polkit >/dev/null
+    libxml2 desktop-file-utils grub2-tools nodejs polkit fuzzel systemd >/dev/null
 dnf -y -q copr enable sdegler/hyprland >/dev/null
 dnf -y -q install --setopt=install_weak_deps=False hyprland >/dev/null
 
@@ -154,6 +158,10 @@ echo "==> config files"
 check "xml: polkit action" xmllint --noout rootfs/usr/share/polkit-1/actions/org.mochi.lowram.policy
 check "xml: labwc rc.xml" xmllint --noout rootfs/usr/share/mochi/labwc/rc.xml
 check "desktop entry: mochi.desktop" desktop-file-validate rootfs/usr/share/wayland-sessions/mochi.desktop
+for f in rootfs/usr/local/share/applications/*.desktop; do
+    check "desktop entry: $(basename "$f") (hidden from launcher)" desktop-file-validate "$f"
+done
+check "launcher config (fuzzel --check-config)" fuzzel_config_valid
 check "polkit rules parse (JavaScript)" polkit_rules_parse
 check "live-USB installer rule parses (JavaScript)" live_installer_rule_parses
 check "sysctl keys exist in this kernel" sysctl_keys_exist

@@ -231,6 +231,17 @@ def _run_helper(action):
     return subprocess.run(command).returncode
 
 
+def _notify(turn_on):
+    """Pop up a small desktop notification, so the keyboard shortcut gives feedback."""
+    if not os.environ.get("WAYLAND_DISPLAY") or not shutil.which("notify-send"):
+        return
+    if turn_on:
+        title, body = "Low-RAM mode on", "Animations off, background services paused."
+    else:
+        title, body = "Low-RAM mode off", "Animations and background services are back."
+    subprocess.run(["notify-send", "--app-name=Mochi", "--icon=computer", title, body], check=False)
+
+
 def switch(turn_on):
     conf = load_conf()
     rc = _run_helper("on" if turn_on else "off")
@@ -259,6 +270,7 @@ def switch(turn_on):
     if conf.get("REDUCE_EFFECTS", "yes") == "yes":
         _set_effects(turn_on)
     print(f"Low-RAM mode is now {'on' if turn_on else 'off'}.")
+    _notify(turn_on)
     return 0
 
 

@@ -301,6 +301,11 @@ for f in /run/user/$(id -u)/hypr/*/hyprland.log; do cp "$f" /tmp/hyprland.log; u
 # Slow motion for filming: every animation lasts __SLOW__x longer (Hyprland caps speed at 100).
 sed -i -E 's/speed = ([0-9.]+)/speed = \1*__SLOW__/' ~/.config/hypr/hyprland.lua
 hyprctl reload >/dev/null 2>&1
+# The lock screen (hyprlock) has its own animations: slow those too.
+if [ -f ~/.config/hypr/hyprlock.conf ]; then
+    awk -v k=__SLOW__ 'BEGIN { FS = OFS = "," } /^[[:space:]]*animation = / { $3 = " " ($3 + 0) * k } { print }' \
+        ~/.config/hypr/hyprlock.conf > /tmp/hyprlock.conf && cp /tmp/hyprlock.conf ~/.config/hypr/hyprlock.conf
+fi
 sleep 2
 echo "slow motion on: __SLOW__x" > /tmp/ready.txt
 up /tmp/ready.txt
@@ -329,15 +334,16 @@ def scene_list(slow):
          [("key", "meta_l-shift-2"), ("wait", 8), ("key", "meta_l-2"), ("wait", 6), ("key", "meta_l-1"), ("wait", 6)], True),
         ("launcher", "App launcher", "Super + Space: fades in; Esc: fades out",
          [("key", "meta_l-spc"), ("wait", 8), ("type", "fire"), ("wait", 3), ("key", "esc"), ("wait", 5)], True),
-        ("notification", "Notification", "A message slides in, then fades away",
-         [("type", "notify-send 'Mochi' 'Hi! Your notifications look like this.'\n"), ("wait", 14)], True),
+        # -t 60000: notifications hide after 5 s; 60 s in 12x slow motion looks like 5 s.
+        ("notification", "Notification", "A message fades in, then hides by itself after 5 s",
+         [("type", "notify-send -t 60000 'Mochi' 'Hi! Your notifications look like this.'\n"), ("wait", 72)], True),
         ("welcome", "Welcome window", "The first-run window pops in and closes",
-         [("type", "mochi-welcome --force &\n"), ("wait", 12), ("key", "meta_l-q"), ("wait", 6)], True),
-        ("lowram", "Low-RAM mode", "Super + Shift + R: animations off (windows appear instantly)",
-         [("key", "meta_l-shift-r"), ("wait", 8), ("key", "meta_l-ret"), ("wait", 5), ("key", "meta_l-q"),
-          ("wait", 4), ("key", "meta_l-shift-r"), ("wait", 6)], False),
-        ("lock", "Lock screen", "Super + L (then Enter: the live user has no password)",
-         [("key", "meta_l-l"), ("wait", 10), ("key", "ret"), ("wait", 8)], True),
+         [("type", "mochi-welcome --force 2>/dev/null &\n"), ("wait", 12), ("key", "meta_l-q"), ("wait", 6)], True),
+        ("lowram", "Low-RAM mode", "Super + Shift + R: animations off, windows appear instantly",
+         [("key", "meta_l-shift-r"), ("wait", 5), ("key", "meta_l-ret"), ("wait", 3), ("key", "meta_l-q"),
+          ("wait", 3), ("key", "meta_l-shift-r"), ("wait", 5)], False),
+        ("lock", "Lock screen", "Super + L locks; Enter unlocks (the live user has no password)",
+         [("key", "meta_l-l"), ("wait", 14), ("key", "ret"), ("wait", 10)], True),
     ]
 
 

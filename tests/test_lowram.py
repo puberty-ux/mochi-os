@@ -128,6 +128,33 @@ class LowRamStatusTests(unittest.TestCase):
         self.assertIn("AMD (amdgpu)", text)
         self.assertIn("zram0 (zstd)", text)
 
+    def test_notification_only_inside_a_desktop(self):
+        bindir = self.fake.path("fakebin")
+        os.makedirs(bindir, exist_ok=True)
+        log = self.fake.path("notify.log")
+        tool = os.path.join(bindir, "notify-send")
+        write(tool, "#!/bin/sh\nprintf '%s\\n' \"$@\" >> " + log + "\n")
+        os.chmod(tool, 0o755)
+        saved = {k: os.environ.get(k) for k in ("PATH", "WAYLAND_DISPLAY")}
+        try:
+            os.environ["PATH"] = bindir + os.pathsep + saved["PATH"]
+            os.environ.pop("WAYLAND_DISPLAY", None)
+            self.mod._notify(True)
+            self.assertFalse(os.path.exists(log))      # no desktop: stay quiet
+            os.environ["WAYLAND_DISPLAY"] = "wayland-1"
+            self.mod._notify(True)
+            self.mod._notify(False)
+            with open(log, encoding="utf-8") as handle:
+                lines = handle.read().splitlines()
+            self.assertIn("Low-RAM mode on", lines)
+            self.assertIn("Low-RAM mode off", lines)
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+
     def test_unknown_command(self):
         result = subprocess.run([sys.executable, LOWRAM, "explode"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)

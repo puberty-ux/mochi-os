@@ -138,7 +138,8 @@ rpm --import https://download.copr.fedorainfracloud.org/results/sdegler/hyprland
 
 # --- give copied files the right SELinux labels
 restorecon -RF /etc /usr/bin /usr/libexec/mochi /usr/libexec/livesys /usr/share/mochi \
-    /usr/share/polkit-1 /usr/share/wayland-sessions /usr/lib/systemd/user 2>/dev/null || :
+    /usr/share/polkit-1 /usr/share/wayland-sessions /usr/lib/systemd/user \
+    /usr/local/share/applications 2>/dev/null || :
 
 # --- standard Fedora live-image cleanup
 systemctl enable tmp.mount
