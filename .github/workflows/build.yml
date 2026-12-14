@@ -85,3 +85,32 @@ jobs:
           name: boot-test-${{ matrix.firmware }}
           path: boot-test-${{ matrix.firmware }}/
           retention-days: 14
+
+  demo:
+    name: Demo videos
+    needs: iso
+    # Only on request: run the workflow by hand, or put [demo] in the commit message.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[demo]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mochi-os-iso
+          path: out
+      - name: Install QEMU and video tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 xorriso ffmpeg fonts-dejavu-core
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
+      - name: Record the boot and every animation
+        run: python3 scripts/record-demo.py out/mochi-os-0.1-x86_64.iso demo
+      - name: Upload videos and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mochi-demo
+          path: demo/
+          retention-days: 14

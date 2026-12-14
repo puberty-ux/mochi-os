@@ -1,0 +1,552 @@
+#!/usr/bin/env python3
+"""Record Mochi OS demo videos in a QEMU virtual PC (use KVM: it is ~50x faster).
+
+    scripts/record-demo.py ISO OUTDIR [--slow 12] [--fps 10] [--skip-boot] [--skip-scenes]
+
+1. Boot film: a normal boot from the ISO (boot menu, splash, desktop).
+2. Animation films: boot with mochi.session=hyprland (Hyprland with software
+   rendering, as the VM has no 3D GPU), then press the real Mochi shortcuts one
+   by one. Animations run SLOW times slower (Hyprland's own speed setting, max
+   100 = 10 s) so the slow software renderer still yields plenty of frames, and
+   each clip is sped back up by SLOW so it plays at real speed.
+3. Inside the VM a helper script measures memory, checks the desktop portal and
+   uploads Hyprland's logs (to OUTDIR/guest/).
+
+Outputs: OUTDIR/clips/*.mp4, OUTDIR/mochi-demo.mp4 (all clips), OUTDIR/guest/,
+OUTDIR/steps/*.png (a screenshot per step), OUTDIR/serial-*.log, OUTDIR/scenes.json.
+Needs: qemu-system-x86_64, xorriso, ffmpeg, python3. Stdlib only.
+"""
+import argparse
+import http.server
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+SHARE_PORT = 8765
+
+
+# ---------------------------------------------------------------- QEMU control
+class QMP:
+    def __init__(self, path, timeout=60):
+        deadline = time.time() + timeout
+        while True:
+            try:
+                self.sock = socket.socket(socket.AF_UNIX)
+                self.sock.connect(path)
+                break
+            except OSError:
+                if time.time() > deadline:
+                    raise
+                time.sleep(0.5)
+        self.f = self.sock.makefile("rwb")
+        self.lock = threading.Lock()
+        self._read()
+        self.cmd("qmp_capabilities")
+
+    def _read(self):
+        while True:
+            line = self.f.readline()
+            if not line:
+                raise EOFError("QMP closed")
+            msg = json.loads(line)
+            if "event" not in msg:
+                return msg
+
+    def cmd(self, name, **args):
+        with self.lock:
+            req = {"execute": name}
+            if args:
+                req["arguments"] = args
+            self.f.write(json.dumps(req).encode() + b"\n")
+            self.f.flush()
+            reply = self._read()
+        if "error" in reply:
+            raise RuntimeError(f"{name}: {reply['error']}")
+        return reply.get("return")
+
+    def key(self, spec, hold_ms=40):
+        keys = [{"type": "qcode", "data": k} for k in spec.split("-")]
+        self.cmd("send-key", keys=keys, **{"hold-time": hold_ms})
+
+    def type(self, text, delay=0.06):
+        for ch in text:
+            self.key(char_key(ch))
+            time.sleep(delay)
+
+    def shot(self, path, fmt="png"):
+        self.cmd("screendump", filename=os.path.abspath(path), format=fmt)
+
+
+NAMES = {" ": "spc", "-": "minus", "=": "equal", ".": "dot", ",": "comma", "/": "slash",
+         ";": "semicolon", "'": "apostrophe", "\\": "backslash", "[": "bracket_left",
+         "]": "bracket_right", "`": "grave_accent", "\n": "ret"}
+SHIFTED = {"|": "backslash", "_": "minus", "+": "equal", ":": "semicolon", '"': "apostrophe",
+           "<": "comma", ">": "dot", "?": "slash", "~": "grave_accent", "!": "1", "@": "2",
+           "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9", ")": "0",
+           "{": "bracket_left", "}": "bracket_right"}
+
+
+def char_key(ch):
+    if ch.isascii() and ch.isalpha():
+        return ("shift-" + ch.lower()) if ch.isupper() else ch
+    if ch.isdigit():
+        return ch
+    if ch in NAMES:
+        return NAMES[ch]
+    if ch in SHIFTED:
+        return "shift-" + SHIFTED[ch]
+    raise ValueError(f"no key for {ch!r}")
+
+
+def read_ppm(path):
+    with open(path, "rb") as fh:
+        data = fh.read()
+    parts, pos = [], 0
+    while len(parts) < 4:
+        while data[pos:pos + 1].isspace():
+            pos += 1
+        end = pos
+        while not data[end:end + 1].isspace():
+            end += 1
+        parts.append(data[pos:end])
+        pos = end
+    pos += 1
+    return int(parts[1]), int(parts[2]), data[pos:]
+
+
+class Recorder(threading.Thread):
+    """Screenshots at a fixed rate into the current segment folder, with wall-clock stamps."""
+
+    def __init__(self, sock, fps):
+        super().__init__(daemon=True)
+        self.q = QMP(sock)
+        self.period = 1.0 / fps
+        self.dir = None
+        self.n = 0
+        self.lock = threading.Lock()
+        self.quit = False
+
+    def start_segment(self, folder):
+        os.makedirs(folder, exist_ok=True)
+        with self.lock:
+            self.dir, self.n = folder, 0
+
+    def stop_segment(self):
+        with self.lock:
+            self.dir = None
+
+    def run(self):
+        while not self.quit:
+            t0 = time.time()
+            with self.lock:
+                folder = self.dir
+            if folder:
+                name = f"f{self.n:06d}.png"
+                try:
+                    self.q.shot(os.path.join(folder, name))
+                    with open(os.path.join(folder, "frames.txt"), "a") as log:
+                        log.write(f"{name} {t0:.3f}\n")
+                    self.n += 1
+                except (RuntimeError, EOFError, OSError):
+                    pass
+            time.sleep(max(0.0, self.period - (time.time() - t0)))
+
+
+class VM:
+    def __init__(self, workdir, iso, name, kernel=None, initrd=None, append=None, smp=4, mem=4096):
+        self.dir = os.path.join(workdir, name)
+        os.makedirs(self.dir, exist_ok=True)
+        self.ctl_sock = os.path.join(self.dir, "ctl.sock")
+        self.rec_sock = os.path.join(self.dir, "rec.sock")
+        accel = ["-accel", "kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else ["-accel", "tcg"]
+        self.kvm = accel[1] == "kvm"
+        boot = ["-kernel", kernel, "-initrd", initrd, "-append", append] if kernel else ["-boot", "d"]
+        cmd = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(smp), "-cdrom", iso, *boot,
+               "-vga", "std", "-display", "none", "-nic", "user,model=virtio-net-pci",
+               "-device", "virtio-keyboard-pci",
+               "-qmp", f"unix:{self.ctl_sock},server,nowait", "-qmp", f"unix:{self.rec_sock},server,nowait",
+               "-serial", f"file:{os.path.join(self.dir, 'serial.log')}"]
+        self.proc = subprocess.Popen(cmd, stdout=open(os.path.join(self.dir, "qemu.log"), "w"),
+                                     stderr=subprocess.STDOUT)
+        self.q = QMP(self.ctl_sock)
+        self.started = time.time()
+
+    def stats(self):
+        """Mean brightness and number of distinct sampled colours of the current screen."""
+        path = os.path.join(self.dir, "probe.ppm")
+        self.q.shot(path, fmt="ppm")
+        w, h, px = read_ppm(path)
+        sample = [px[i:i + 3] for i in range(0, len(px) - 3, 3 * 997)]
+        mean = sum(sum(s) for s in sample) / (3 * max(len(sample), 1))
+        return mean, len(set(sample)), (w, h)
+
+    def wait_for(self, check, timeout, label):
+        self.seen_at = None
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if self.proc.poll() is not None:
+                raise RuntimeError(f"QEMU exited while waiting for {label}")
+            t_probe = time.time()
+            mean, distinct, size = self.stats()
+            if check(mean, distinct, size):
+                self.seen_at = t_probe
+                log(f"  {label}: yes after {time.time() - self.started:.0f}s "
+                    f"(mean {mean:.0f}, {distinct} colours, {size[0]}x{size[1]})")
+                return True
+            time.sleep(1)
+        log(f"  {label}: NOT reached within {timeout}s")
+        return False
+
+    def wait_stable(self, seconds=3, timeout=60):
+        """Wait until the screen stops changing for a few seconds."""
+        path = os.path.join(self.dir, "stable.ppm")
+        last, same_since, deadline = None, time.time(), time.time() + timeout
+        while time.time() < deadline:
+            self.q.shot(path, fmt="ppm")
+            with open(path, "rb") as fh:
+                cur = hash(fh.read())
+            if cur != last:
+                last, same_since = cur, time.time()
+            elif time.time() - same_since >= seconds:
+                return True
+            time.sleep(0.5)
+        return False
+
+    def step_shot(self, outdir, name):
+        os.makedirs(outdir, exist_ok=True)
+        self.q.shot(os.path.join(outdir, name + ".png"))
+
+    def stop(self):
+        self.proc.terminate()
+        try:
+            self.proc.wait(20)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+
+
+def desktop_visible(mean, distinct, size):
+    # Mochi's pastel wallpaper: bright and colourful.
+    return mean > 150 and distinct > 40
+
+
+# ------------------------------------------------------------- file exchange
+def start_share_server(serve_dir, upload_dir):
+    os.makedirs(upload_dir, exist_ok=True)
+
+    class Handler(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a, **kw):
+            super().__init__(*a, directory=serve_dir, **kw)
+
+        def do_PUT(self):
+            name = os.path.basename(self.path) or "upload.bin"
+            data = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            with open(os.path.join(upload_dir, name), "wb") as fh:
+                fh.write(data)
+            self.send_response(201)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", SHARE_PORT), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+GUEST_SCRIPT = r"""#!/bin/sh
+# Runs inside the VM (Hyprland session). Measures, diagnoses, then turns on slow motion.
+H=http://10.0.2.2:__PORT__
+up() { curl -s -T "$1" "$H/up/" >/dev/null; }
+used() { awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END {printf "%.0f", (t-a)/1024}' /proc/meminfo; }
+{
+echo "== memory, Hyprland session, $(date -Is), uptime $(cut -d' ' -f1 /proc/uptime)s"
+grep -E "^(MemTotal|MemAvailable|Cached|Shmem|AnonPages|SUnreclaim|PageTables):" /proc/meminfo
+echo "USED (MemTotal-MemAvailable): $(used) MiB"
+echo "-- per-program memory (PSS, MiB), own user only:"
+for p in /proc/[0-9]*; do
+    s=$(awk '/^Pss:/{print $2}' "$p/smaps_rollup" 2>/dev/null)
+    [ -n "$s" ] && echo "$s $(tr ' ' _ < "$p/comm")"
+done | awk '{a[$2]+=$1} END {for (k in a) printf "%8.1f  %s\n", a[k]/1024, k}' | sort -rn | head -25
+} > /tmp/mem-hyprland.txt 2>&1
+up /tmp/mem-hyprland.txt
+
+{
+echo "== desktop portal check $(date -Is)"
+echo "-- environment known to the systemd user manager:"
+systemctl --user show-environment | grep -E "^(WAYLAND_DISPLAY|DISPLAY|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE|HYPRLAND_INSTANCE_SIGNATURE)=" || echo "(no WAYLAND_DISPLAY / XDG_CURRENT_DESKTOP)"
+echo "-- graphical-session.target: $(systemctl --user is-active graphical-session.target)"
+for u in xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk; do
+    echo "-- $u: $(systemctl --user is-active $u.service)"
+done
+echo "-- try starting the portal now:"
+timeout 20 busctl --user call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.DBus.Properties Get ss org.freedesktop.portal.Settings version 2>&1
+echo "-- xdg-desktop-portal unit:"
+systemctl --user cat xdg-desktop-portal.service 2>&1 | grep -E "^(Requisite|PartOf|After|Requires|BindsTo|Condition)"
+echo "-- portal journal:"
+journalctl --user -b --no-pager -n 25 -u xdg-desktop-portal -u xdg-desktop-portal-hyprland -u xdg-desktop-portal-gtk 2>&1 | cut -c1-240
+echo "-- hyprland: $(hyprctl version 2>&1 | head -1)"
+cat ~/.local/state/mochi/session.log 2>/dev/null | tail -5
+} > /tmp/portal.txt 2>&1
+up /tmp/portal.txt
+for f in /run/user/$(id -u)/hypr/*/hyprland.log; do cp "$f" /tmp/hyprland.log; up /tmp/hyprland.log; done
+
+# Slow motion for filming: every animation lasts __SLOW__x longer (Hyprland caps speed at 100).
+sed -i -E 's/speed = ([0-9.]+)/speed = \1*__SLOW__/' ~/.config/hypr/hyprland.lua
+hyprctl reload >/dev/null 2>&1
+sleep 2
+echo "slow motion on: __SLOW__x" > /tmp/ready.txt
+up /tmp/ready.txt
+"""
+
+
+# --------------------------------------------------------------------- scenes
+# (id, title, caption note, actions, slow-motion?) — actions: ("key", spec) | ("type", text) | ("wait", s)
+def scene_list(slow):
+    return [
+        ("open-window", "Open a window", "Super + Enter: a soft spring pop-in",
+         [("key", "meta_l-ret"), ("wait", 10)], True),
+        ("tile-split", "Open another: windows make room", "Super + Enter again: tiles slide apart",
+         [("key", "meta_l-ret"), ("wait", 10)], True),
+        ("third-window", "A third window", "Super + Enter: the layout splits again",
+         [("key", "meta_l-ret"), ("wait", 10)], True),
+        ("focus", "Move focus", "Super + Left: the gradient border follows focus",
+         [("key", "meta_l-left"), ("wait", 8)], True),
+        ("float", "Float a window", "Super + V: the window lifts off the grid",
+         [("key", "meta_l-v"), ("wait", 9)], True),
+        ("close", "Close a window", "Super + Q: it shrinks away, the rest fill the gap",
+         [("key", "meta_l-q"), ("wait", 8)], True),
+        ("workspace", "Switch workspace", "Super + 2, then Super + 1: pages slide",
+         [("key", "meta_l-2"), ("wait", 6), ("key", "meta_l-1"), ("wait", 6)], True),
+        ("move-to-workspace", "Send a window to workspace 2", "Super + Shift + 2",
+         [("key", "meta_l-shift-2"), ("wait", 8), ("key", "meta_l-2"), ("wait", 6), ("key", "meta_l-1"), ("wait", 6)], True),
+        ("launcher", "App launcher", "Super + Space: fades in; Esc: fades out",
+         [("key", "meta_l-spc"), ("wait", 8), ("type", "fire"), ("wait", 3), ("key", "esc"), ("wait", 5)], True),
+        ("notification", "Notification", "A message slides in, then fades away",
+         [("type", "notify-send 'Mochi' 'Hi! Your notifications look like this.'\n"), ("wait", 14)], True),
+        ("welcome", "Welcome window", "The first-run window pops in and closes",
+         [("type", "mochi-welcome --force &\n"), ("wait", 12), ("key", "meta_l-q"), ("wait", 6)], True),
+        ("lowram", "Low-RAM mode", "Super + Shift + R: animations off (windows appear instantly)",
+         [("key", "meta_l-shift-r"), ("wait", 8), ("key", "meta_l-ret"), ("wait", 5), ("key", "meta_l-q"),
+          ("wait", 4), ("key", "meta_l-shift-r"), ("wait", 6)], False),
+        ("lock", "Lock screen", "Super + L (then Enter: the live user has no password)",
+         [("key", "meta_l-l"), ("wait", 10), ("key", "ret"), ("wait", 8)], True),
+    ]
+
+
+# ------------------------------------------------------------------ assembly
+def esc(text):
+    return text.replace("\\", "\\\\").replace(":", "\\:").replace("'", "’").replace("%", "\\%")
+
+
+def make_clip(framedir, out, slowdown, title, note, start=None, end=None):
+    rows = []
+    with open(os.path.join(framedir, "frames.txt")) as fh:
+        for line in fh:
+            name, t = line.split()
+            t = float(t)
+            if (start is None or t >= start) and (end is None or t <= end):
+                rows.append((name, t))
+    if len(rows) < 2:
+        log(f"  skip {out}: only {len(rows)} frames")
+        return False
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as lst:
+        for (name, t), (_, t_next) in zip(rows, rows[1:] + [(None, rows[-1][1] + 1.0)]):
+            lst.write(f"file '{os.path.abspath(os.path.join(framedir, name))}'\n")
+            lst.write(f"duration {max((t_next - t) / slowdown, 0.001):.4f}\n")
+        lst.write(f"file '{os.path.abspath(os.path.join(framedir, rows[-1][0]))}'\n")
+        list_path = lst.name
+    vf = ["fps=30", "scale=1280:800:force_original_aspect_ratio=decrease",
+          "pad=1280:800:(ow-iw)/2:(oh-ih)/2:color=black",
+          "drawbox=x=0:y=ih-70:w=iw:h=70:color=0x1c1830@0.6:t=fill",
+          f"drawtext=fontfile={FONT_BOLD}:text='{esc(title)}':fontcolor=white:fontsize=28:x=24:y=h-58",
+          f"drawtext=fontfile={FONT}:text='{esc(note)}':fontcolor=0xe8e2ff:fontsize=18:x=24:y=h-24"]
+    tag = f"{slowdown:g}x slow motion, played at real speed" if slowdown > 1 else "real speed"
+    vf.append(f"drawtext=fontfile={FONT}:text='{esc(tag)}':fontcolor=0xcfc6f5:fontsize=16:x=w-tw-24:y=h-24")
+    vf.append("format=yuv420p")
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
+                    "-i", list_path, "-vf", ",".join(vf), "-c:v", "libx264", "-preset", "veryfast",
+                    "-crf", "22", "-r", "30", "-movflags", "+faststart", out], check=True)
+    os.unlink(list_path)
+    log(f"  clip {os.path.basename(out)}: {len(rows)} frames, {(rows[-1][1] - rows[0][1]) / slowdown:.1f}s")
+    return True
+
+
+def join_clips(clips, out):
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as lst:
+        for c in clips:
+            lst.write(f"file '{os.path.abspath(c)}'\n")
+        list_path = lst.name
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0",
+                    "-i", list_path, "-c", "copy", "-movflags", "+faststart", out], check=True)
+    os.unlink(list_path)
+
+
+# ---------------------------------------------------------------------- main
+T0 = time.time()
+
+
+def log(msg):
+    print(f"[{time.time() - T0:6.1f}s] {msg}", flush=True)
+
+
+def iso_extract(iso, workdir):
+    k, i, cfg = (os.path.join(workdir, n) for n in ("vmlinuz", "initrd.img", "grub.cfg"))
+    subprocess.run(["xorriso", "-osirrox", "on", "-indev", iso,
+                    "-extract", "/images/pxeboot/vmlinuz", k,
+                    "-extract", "/images/pxeboot/initrd.img", i,
+                    "-extract", "/boot/grub2/grub.cfg", cfg],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    args = None
+    with open(cfg) as fh:
+        for line in fh:
+            parts = line.split()
+            if parts and parts[0] in ("linux", "linux16", "linuxefi"):
+                args = " ".join(p for p in parts[2:] if p not in ("quiet", "rhgb"))
+                break
+    if not args:
+        raise RuntimeError("no linux line in the ISO's grub.cfg")
+    return k, i, args
+
+
+def film_boot(iso, out, work):
+    log("boot film: normal boot from the ISO")
+    vm = VM(work, iso, "vm-boot")
+    rec = Recorder(vm.rec_sock, 4)
+    rec.start()
+    frames = os.path.join(work, "frames-boot")
+    rec.start_segment(frames)
+    ok = vm.wait_for(desktop_visible, 900 if vm.kvm else 1500, "desktop")
+    vm.wait_stable(3, 60)
+    time.sleep(3)
+    rec.stop_segment()
+    vm.step_shot(os.path.join(out, "steps"), "boot-desktop")
+    took = time.time() - vm.started
+    rec.quit = True
+    vm.stop()
+    shutil.copy(os.path.join(vm.dir, "serial.log"), os.path.join(out, "serial-boot.log"))
+    clip = os.path.join(out, "clips", "00-boot.mp4")
+    if ok:
+        speed = 2.0 if took > 60 else 1.0
+        make_clip(frames, clip, speed, "Booting Mochi OS",
+                  f"Boot menu, splash, then the desktop: {took:.0f}s in a virtual PC",)
+    return {"id": "boot", "seconds_to_desktop": round(took), "reached_desktop": ok}
+
+
+def film_scenes(iso, out, work, slow, fps):
+    log("animation films: Hyprland with software rendering")
+    kernel, initrd, args = iso_extract(iso, work)
+    append = f"{args} quiet mochi.session=hyprland console=tty0 console=ttyS0,115200"
+    serve = os.path.join(work, "serve")
+    os.makedirs(serve, exist_ok=True)
+    with open(os.path.join(serve, "g.sh"), "w") as fh:
+        fh.write(GUEST_SCRIPT.replace("__SLOW__", str(slow)).replace("__PORT__", str(SHARE_PORT)))
+    guest_dir = os.path.join(out, "guest")
+    server = start_share_server(serve, guest_dir)
+    steps = os.path.join(out, "steps")
+    vm = VM(work, iso, "vm-hypr", kernel=kernel, initrd=initrd, append=append)
+    rec = Recorder(vm.rec_sock, fps)
+    rec.start()
+    results = []
+
+    # Session start: Hyprland's first frames and the welcome window, at real speed.
+    start_frames = os.path.join(work, "frames-start")
+    rec.start_segment(start_frames)
+    if not vm.wait_for(desktop_visible, 900 if vm.kvm else 1500, "Hyprland desktop"):
+        rec.stop_segment()
+        vm.step_shot(steps, "no-desktop")
+        vm.stop()
+        server.shutdown()
+        return [{"id": "session-start", "ok": False}]
+    vm.wait_stable(4, 90)
+    rec.stop_segment()
+    vm.step_shot(steps, "hypr-desktop")
+    make_clip(start_frames, os.path.join(out, "clips", "01-session-start.mp4"), 1,
+              "Mochi desktop starts", "Hyprland draws the wallpaper, the welcome window pops in",
+              start=(vm.seen_at or 0) - 3.0)
+
+    # Terminal + helper script: measurements, logs, then slow motion.
+    vm.q.key("meta_l-ret")
+    time.sleep(6)
+    vm.wait_stable(2, 60)
+    vm.q.type("curl -s 10.0.2.2:%d/g.sh | sh\n" % SHARE_PORT)
+    ready = os.path.join(guest_dir, "ready.txt")
+    deadline = time.time() + 240
+    while not os.path.exists(ready) and time.time() < deadline:
+        time.sleep(1)
+    vm.step_shot(steps, "helper-done")
+    if not os.path.exists(ready):
+        log("  helper script did not finish; filming at normal speed")
+        slow = 1
+    else:
+        log(f"  helper finished: {open(ready).read().strip()}")
+    # Close the welcome window (it is floating on top) and clear the terminal.
+    vm.q.type("pkill -f mochi-welcome; clear\n")
+    time.sleep(6)
+    vm.wait_stable(2, 30)
+
+    for n, (sid, title, note, actions, slowmo) in enumerate(scene_list(slow), start=2):
+        factor = slow if slowmo else 1
+        folder = os.path.join(work, f"frames-{sid}")
+        rec.start_segment(folder)
+        time.sleep(1.0)
+        t_start = time.time()
+        for kind, value in actions:
+            if kind == "key":
+                vm.q.key(value)
+            elif kind == "type":
+                vm.q.type(value)
+            elif kind == "wait":
+                # Waits are written for 12x slow motion; scale them, but leave apps time to start.
+                time.sleep(max(value * factor / 12, 3.0) if slowmo else value)
+        time.sleep(0.5)
+        rec.stop_segment()
+        vm.step_shot(steps, f"{n:02d}-{sid}")
+        clip = os.path.join(out, "clips", f"{n:02d}-{sid}.mp4")
+        ok = make_clip(folder, clip, factor, title, note)
+        results.append({"id": sid, "title": title, "slow": factor, "ok": ok,
+                        "seconds_filmed": round(time.time() - t_start, 1)})
+        log(f"  scene {sid}: done")
+
+    rec.quit = True
+    vm.stop()
+    server.shutdown()
+    shutil.copy(os.path.join(vm.dir, "serial.log"), os.path.join(out, "serial-hyprland.log"))
+    return results
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("iso")
+    ap.add_argument("out")
+    ap.add_argument("--slow", type=int, default=12)
+    ap.add_argument("--fps", type=float, default=10)
+    ap.add_argument("--skip-boot", action="store_true")
+    ap.add_argument("--skip-scenes", action="store_true")
+    a = ap.parse_args()
+    os.makedirs(os.path.join(a.out, "clips"), exist_ok=True)
+    work = tempfile.mkdtemp(prefix="mochi-demo-", dir=os.environ.get("RUNNER_TEMP"))
+    log(f"work dir {work}; KVM: {os.access('/dev/kvm', os.W_OK)}")
+    summary = []
+    if not a.skip_boot:
+        summary.append(film_boot(a.iso, a.out, work))
+    if not a.skip_scenes:
+        summary.extend(film_scenes(a.iso, a.out, work, a.slow, a.fps))
+    clips = sorted(os.path.join(a.out, "clips", c) for c in os.listdir(os.path.join(a.out, "clips")))
+    if clips:
+        join_clips(clips, os.path.join(a.out, "mochi-demo.mp4"))
+    with open(os.path.join(a.out, "scenes.json"), "w") as fh:
+        json.dump(summary, fh, indent=2)
+    log(f"done: {len(clips)} clips")
+    return 0 if clips else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

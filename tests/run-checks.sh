@@ -122,7 +122,8 @@ check "every package/group in the kickstart exists (Fedora 45 + Hyprland COPR)" 
 check "the whole package list installs together (no dependency clashes)" kickstart_packages_resolve
 
 echo "==> shell scripts"
-for f in scripts/build-iso.sh scripts/boot-test.sh tests/run-checks.sh rootfs/usr/bin/mochi-session \
+for f in scripts/build-iso.sh scripts/boot-test.sh tests/run-checks.sh tests/test_session.sh \
+         rootfs/usr/bin/mochi-session \
          rootfs/etc/grub.d/01_mochi_gfx rootfs/usr/libexec/livesys/sessions.d/livesys-mochi \
          rootfs/usr/share/mochi/labwc/autostart; do
     shell="sh"
@@ -132,10 +133,11 @@ done
 
 echo "==> python tools"
 for f in rootfs/usr/bin/mochi-lowram rootfs/usr/bin/mochi-welcome rootfs/usr/libexec/mochi/mochi-lowram-helper \
-         scripts/ppm2png.py tests/test_lowram.py; do
+         scripts/ppm2png.py scripts/record-demo.py tests/test_lowram.py; do
     check "pyflakes $f" python3 -m pyflakes "$f"
 done
 check "unit tests (Low-RAM mode)" python3 tests/test_lowram.py
+check "session choice tests (Hyprland vs safe graphics)" bash tests/test_session.sh
 
 echo "==> config files"
 check "xml: polkit action" xmllint --noout rootfs/usr/share/polkit-1/actions/org.mochi.lowram.policy

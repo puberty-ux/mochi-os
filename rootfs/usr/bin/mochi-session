@@ -6,6 +6,12 @@
 #              100% scale. Used when the user picked "safe graphics" at boot,
 #              when no GPU render device exists yet (e.g. before NVIDIA drivers
 #              are installed), or when Hyprland fails to start.
+#
+# Boot options (kernel command line):
+#   mochi.session=safe      always use the safe session
+#   mochi.session=hyprland  use Hyprland even without a 3D driver (software
+#                           rendering: slow, but handy in VMs and for testing).
+#                           nomodeset still wins, and a crash still falls back.
 
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/mochi"
 mkdir -p "$state_dir"
@@ -13,14 +19,23 @@ log="$state_dir/session.log"
 : > "$log"
 note() { printf '%s mochi-session: %s\n' "$(date '+%F %T')" "$*" >> "$log"; }
 
-cmdline=" $(cat /proc/cmdline 2>/dev/null) "
+# MOCHI_CMDLINE / MOCHI_DRI_DIR exist only so tests can fake the machine.
+cmdline=" $(cat "${MOCHI_CMDLINE:-/proc/cmdline}" 2>/dev/null) "
 safe_reason=""
 case "$cmdline" in
     *" nomodeset "*) safe_reason="nomodeset was set at boot" ;;
-    *" mochi.safegfx=1 "*) safe_reason="safe graphics was picked at boot" ;;
+    *" mochi.safegfx=1 "*|*" mochi.session=safe "*) safe_reason="safe graphics was picked at boot" ;;
 esac
-if [ -z "$safe_reason" ] && ! compgen -G "/dev/dri/renderD*" > /dev/null; then
-    safe_reason="no 3D graphics driver is loaded yet"
+force_hyprland=""
+case "$cmdline" in
+    *" mochi.session=hyprland "*) force_hyprland=1 ;;
+esac
+if [ -z "$safe_reason" ] && ! compgen -G "${MOCHI_DRI_DIR:-/dev/dri}/renderD*" > /dev/null; then
+    if [ -n "$force_hyprland" ]; then
+        note "no 3D graphics driver, but mochi.session=hyprland: trying Hyprland with software rendering"
+    else
+        safe_reason="no 3D graphics driver is loaded yet"
+    fi
 fi
 
 export XDG_SESSION_TYPE=wayland
