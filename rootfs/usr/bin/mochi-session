@@ -18,6 +18,8 @@ mkdir -p "$state_dir"
 log="$state_dir/session.log"
 : > "$log"
 note() { printf '%s mochi-session: %s\n' "$(date '+%F %T')" "$*" >> "$log"; }
+# The compositor announces the session (mochi-session-ready); close it when it exits.
+end_session() { systemctl --user stop mochi-session.target >/dev/null 2>&1 || :; }
 
 # MOCHI_CMDLINE / MOCHI_DRI_DIR exist only so tests can fake the machine.
 cmdline=" $(cat "${MOCHI_CMDLINE:-/proc/cmdline}" 2>/dev/null) "
@@ -45,6 +47,7 @@ if [ -z "$safe_reason" ]; then
     started=$(date +%s)
     XDG_CURRENT_DESKTOP=Hyprland start-hyprland >> "$log" 2>&1
     rc=$?
+    end_session
     ran_for=$(( $(date +%s) - started ))
     if [ "$rc" -eq 0 ] || [ "$ran_for" -ge 20 ]; then
         note "Hyprland ended (exit $rc after ${ran_for}s)"
@@ -58,4 +61,7 @@ export MOCHI_SAFE_GRAPHICS=1
 export MOCHI_SAFE_REASON="$safe_reason"
 export WLR_RENDERER=pixman
 export XDG_CURRENT_DESKTOP=Mochi-Safe:labwc:wlroots
-exec labwc --config-dir /usr/share/mochi/labwc >> "$log" 2>&1
+labwc --config-dir /usr/share/mochi/labwc >> "$log" 2>&1
+rc=$?
+end_session
+exit "$rc"

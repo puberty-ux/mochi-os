@@ -1,0 +1,9 @@
+[Unit]
+Description=Mochi desktop session
+Documentation=file:///usr/bin/mochi-session
+# graphical-session.target cannot be started by hand. Binding to it is the
+# standard way to announce "a desktop is running", which services such as
+# xdg-desktop-portal (file dialogs, dark mode, screen sharing) require.
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

@@ -118,7 +118,8 @@ set -e
 
 # --- Mochi scripts must be executable
 chmod 0755 /usr/bin/mochi-session /usr/bin/mochi-lowram /usr/bin/mochi-welcome \
-           /usr/libexec/mochi/mochi-lowram-helper /etc/grub.d/01_mochi_gfx
+           /usr/libexec/mochi/mochi-lowram-helper /usr/libexec/mochi/mochi-session-ready \
+           /etc/grub.d/01_mochi_gfx
 
 # --- live session: autologin into Mochi via greetd (see livesys-mochi)
 sed -i 's/^livesys_session=.*/livesys_session="mochi"/' /etc/sysconfig/livesys
@@ -137,7 +138,7 @@ rpm --import https://download.copr.fedorainfracloud.org/results/sdegler/hyprland
 
 # --- give copied files the right SELinux labels
 restorecon -RF /etc /usr/bin /usr/libexec/mochi /usr/libexec/livesys /usr/share/mochi \
-    /usr/share/polkit-1 /usr/share/wayland-sessions 2>/dev/null || :
+    /usr/share/polkit-1 /usr/share/wayland-sessions /usr/lib/systemd/user 2>/dev/null || :
 
 # --- standard Fedora live-image cleanup
 systemctl enable tmp.mount

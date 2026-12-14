@@ -77,6 +77,16 @@ live_installer_rule_parses() {
     node --check "$tmp"
 }
 
+user_unit_valid() {
+    # systemd-analyze needs a runtime dir to load the per-user unit paths.
+    local rt rc
+    rt=$(mktemp -d)
+    XDG_RUNTIME_DIR="$rt" systemd-analyze verify --user --man=no "$1"
+    rc=$?
+    rm -rf "$rt"
+    return "$rc"
+}
+
 sysctl_keys_exist() {
     local key
     while read -r key; do
@@ -123,7 +133,7 @@ check "the whole package list installs together (no dependency clashes)" kicksta
 
 echo "==> shell scripts"
 for f in scripts/build-iso.sh scripts/boot-test.sh tests/run-checks.sh tests/test_session.sh \
-         rootfs/usr/bin/mochi-session \
+         rootfs/usr/bin/mochi-session rootfs/usr/libexec/mochi/mochi-session-ready \
          rootfs/etc/grub.d/01_mochi_gfx rootfs/usr/libexec/livesys/sessions.d/livesys-mochi \
          rootfs/usr/share/mochi/labwc/autostart; do
     shell="sh"
@@ -138,6 +148,7 @@ for f in rootfs/usr/bin/mochi-lowram rootfs/usr/bin/mochi-welcome rootfs/usr/lib
 done
 check "unit tests (Low-RAM mode)" python3 tests/test_lowram.py
 check "session choice tests (Hyprland vs safe graphics)" bash tests/test_session.sh
+check "systemd user unit: mochi-session.target" user_unit_valid rootfs/usr/lib/systemd/user/mochi-session.target
 
 echo "==> config files"
 check "xml: polkit action" xmllint --noout rootfs/usr/share/polkit-1/actions/org.mochi.lowram.policy

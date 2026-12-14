@@ -25,6 +25,8 @@ local wallpaper = "/usr/share/mochi/wallpapers/mochi-light.png"
 ---- AUTOSTART ----
 -------------------
 hl.on("hyprland.start", function ()
+    -- Announce the desktop to background services first (portals need it).
+    hl.exec_cmd("/usr/libexec/mochi/mochi-session-ready")
     hl.exec_cmd("swaybg -m fill -i " .. wallpaper)
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     hl.exec_cmd("mako")

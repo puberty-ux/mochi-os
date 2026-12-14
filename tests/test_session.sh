@@ -56,5 +56,28 @@ run_case "safe-graphics boot entry -> safe session" \
 run_case "Hyprland crashes at once -> falls back to safe session" \
     "quiet" dri-yes 1 "hyprland|labwc reason=Hyprland could not start (exit 1 after 0s) renderer=pixman"
 
+# mochi-session-ready: shares only the variables that are set, then announces the session.
+ready="$PWD/rootfs/usr/libexec/mochi/mochi-session-ready"
+cat > "$work/bin/dbus-update-activation-environment" << 'EOF2'
+#!/bin/sh
+echo "dbus-update-activation-environment $*" >> "$OUT"
+EOF2
+cat > "$work/bin/systemctl" << 'EOF2'
+#!/bin/sh
+echo "systemctl $*" >> "$OUT"
+EOF2
+chmod +x "$work/bin/dbus-update-activation-environment" "$work/bin/systemctl"
+: > "$work/out"
+env -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u MOCHI_SAFE_GRAPHICS -u MOCHI_SAFE_REASON \
+    PATH="$work/bin:$PATH" OUT="$work/out" WAYLAND_DISPLAY=wayland-1 XDG_CURRENT_DESKTOP=Hyprland \
+    XDG_SESSION_TYPE=wayland sh "$ready" > /dev/null 2>&1
+got=$(paste -sd'|' "$work/out")
+expect="dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE|systemctl --user start mochi-session.target"
+if [ "$got" = "$expect" ]; then
+    pass=$((pass + 1)); echo "ok   session-ready shares the display and announces the session"
+else
+    fail=$((fail + 1)); echo "FAIL session-ready"; echo "     expected: $expect"; echo "     got:      $got"
+fi
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

@@ -1,4 +1,6 @@
 # Mochi OS safe-graphics session autostart (run by labwc).
+# Announce the desktop to background services first (portals need it).
+/usr/libexec/mochi/mochi-session-ready >/dev/null 2>&1 &
 swaybg -m fill -i /usr/share/mochi/wallpapers/mochi-light.png >/dev/null 2>&1 &
 mako >/dev/null 2>&1 &
 /usr/libexec/polkit-mate-authentication-agent-1 >/dev/null 2>&1 &
