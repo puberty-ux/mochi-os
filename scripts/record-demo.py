@@ -81,6 +81,14 @@ class QMP:
             self.key(char_key(ch))
             time.sleep(delay)
 
+    def mouse_corner(self):
+        # Park the pointer top-left: Hyprland focuses whatever is under the mouse.
+        for _ in range(3):
+            self.cmd("input-send-event", events=[
+                {"type": "rel", "data": {"axis": "x", "value": -4000}},
+                {"type": "rel", "data": {"axis": "y", "value": -4000}}])
+            time.sleep(0.2)
+
     def shot(self, path, fmt="png"):
         self.cmd("screendump", filename=os.path.abspath(path), format=fmt)
 
@@ -356,8 +364,14 @@ def scene_list(slow):
         ("lowram", "Low-RAM mode", "Super + Shift + R: animations off, windows appear instantly",
          [("key", "meta_l-shift-r"), ("wait", 5), ("key", "meta_l-ret"), ("wait", 3), ("key", "meta_l-q"),
           ("wait", 3), ("key", "meta_l-shift-r"), ("wait", 5)], False),
-        ("lock", "Lock screen", "Super + L locks; Enter unlocks (the live user has no password)",
-         [("key", "meta_l-l"), ("wait", 20), ("key", "ret"), ("wait", 12)], True),
+        ("lock-live", "Lock screen on the live USB", "Super + L: no password here, so Mochi explains instead of locking you out",
+         [("key", "meta_l-l"), ("wait", 12)], True),
+        # Give the live user a password (as on an installed system), then lock for real.
+        ("setup", None, None,
+         [("type", "echo | sudo -S rm -f /run/mochi/live-no-password && echo liveuser:mochi | sudo chpasswd; clear\n"),
+          ("wait", 8)], False),
+        ("lock", "Lock screen", "Super + L locks; type the password, Enter unlocks",
+         [("key", "meta_l-l"), ("wait", 20), ("type", "mochi"), ("key", "ret"), ("wait", 14)], True),
     ]
 
 
@@ -492,11 +506,10 @@ def film_scenes(iso, out, work, slow, fps):
               "Mochi desktop starts", "Hyprland draws the wallpaper, the welcome window pops in",
               start=(vm.seen_at or 0) - 3.0)
 
-    # The welcome window has keyboard focus at start (its Install button is the
-    # default): close it first, or typed text would press Install.
-    vm.q.key("meta_l-q")
-    time.sleep(3)
-    vm.wait_stable(2, 60)
+    # Hyprland focuses the window under the pointer; park it out of the way so
+    # the welcome window can't grab the keyboard (its default button is Install).
+    vm.q.mouse_corner()
+    time.sleep(1)
     # Terminal + helper script: measurements, logs, then slow motion.
     before = vm.screen_hash()
     vm.q.key("meta_l-ret")
@@ -515,12 +528,23 @@ def film_scenes(iso, out, work, slow, fps):
         slow = 1
     else:
         log(f"  helper finished: {open(ready).read().strip()}")
-    vm.q.type("clear\n")
-    time.sleep(3)
+    vm.q.type("pkill -f mochi-welcome; clear\n")
+    time.sleep(4)
     vm.wait_stable(2, 30)
 
-    for n, (sid, title, note, actions, slowmo) in enumerate(scene_list(slow), start=2):
+    n = 1
+    for sid, title, note, actions, slowmo in scene_list(slow):
         factor = slow if slowmo else 1
+        if title is None:   # a setup step: run it, don't film it
+            for kind, value in actions:
+                if kind == "type":
+                    vm.q.type(value)
+                elif kind == "key":
+                    vm.q.key(value)
+                elif kind == "wait":
+                    time.sleep(value)
+            continue
+        n += 1
         folder = os.path.join(work, f"frames-{sid}")
         rec.start_segment(folder)
         time.sleep(1.0)

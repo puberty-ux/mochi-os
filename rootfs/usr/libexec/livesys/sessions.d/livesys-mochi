@@ -31,6 +31,10 @@ polkit.addRule(function (action, subject) {
 });
 POLKIT_EOF
 
+# The live user has no password: tell mochi-lock (Super + L) not to lock.
+mkdir -p /run/mochi
+: > /run/mochi/live-no-password
+
 # Show "Install Mochi" in the app launcher.
 if [ -f /usr/share/applications/liveinst.desktop ]; then
     sed -i -e 's/NoDisplay=true/NoDisplay=false/' \

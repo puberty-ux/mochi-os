@@ -79,5 +79,35 @@ else
     fail=$((fail + 1)); echo "FAIL session-ready"; echo "     expected: $expect"; echo "     got:      $got"
 fi
 
+# mochi-lock: explains on the live USB, locks on an installed system.
+lock="$PWD/rootfs/usr/bin/mochi-lock"
+cat > "$work/bin/notify-send" << 'EOF2'
+#!/bin/sh
+echo "notify-send" >> "$OUT"
+EOF2
+cat > "$work/bin/hyprlock" << 'EOF2'
+#!/bin/sh
+echo "hyprlock" >> "$OUT"
+EOF2
+cat > "$work/bin/pidof" << 'EOF2'
+#!/bin/sh
+exit 1
+EOF2
+chmod +x "$work/bin/notify-send" "$work/bin/hyprlock" "$work/bin/pidof"
+for case_ in live installed; do
+    : > "$work/out"
+    marker="$work/no-marker"
+    [ "$case_" = live ] && { marker="$work/live-marker"; : > "$marker"; }
+    PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$marker" sh "$lock" > /dev/null 2>&1
+    got=$(paste -sd'|' "$work/out")
+    expect=hyprlock
+    [ "$case_" = live ] && expect=notify-send
+    if [ "$got" = "$expect" ]; then
+        pass=$((pass + 1)); echo "ok   mochi-lock on $case_ system -> $expect"
+    else
+        fail=$((fail + 1)); echo "FAIL mochi-lock on $case_ system"; echo "     expected: $expect"; echo "     got:      $got"
+    fi
+done
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

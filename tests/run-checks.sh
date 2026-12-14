@@ -137,7 +137,7 @@ check "the whole package list installs together (no dependency clashes)" kicksta
 
 echo "==> shell scripts"
 for f in scripts/build-iso.sh scripts/boot-test.sh tests/run-checks.sh tests/test_session.sh \
-         rootfs/usr/bin/mochi-session rootfs/usr/libexec/mochi/mochi-session-ready \
+         rootfs/usr/bin/mochi-session rootfs/usr/libexec/mochi/mochi-session-ready rootfs/usr/bin/mochi-lock \
          rootfs/etc/grub.d/01_mochi_gfx rootfs/usr/libexec/livesys/sessions.d/livesys-mochi \
          rootfs/usr/share/mochi/labwc/autostart; do
     shell="sh"

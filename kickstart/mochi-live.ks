@@ -117,7 +117,7 @@ cp -a /mochi-overlay/. "$ANA_INSTALL_PATH"/
 set -e
 
 # --- Mochi scripts must be executable
-chmod 0755 /usr/bin/mochi-session /usr/bin/mochi-lowram /usr/bin/mochi-welcome \
+chmod 0755 /usr/bin/mochi-session /usr/bin/mochi-lowram /usr/bin/mochi-welcome /usr/bin/mochi-lock \
            /usr/libexec/mochi/mochi-lowram-helper /usr/libexec/mochi/mochi-session-ready \
            /etc/grub.d/01_mochi_gfx
 
