@@ -42,8 +42,12 @@ cp -a /usr/share/lorax/templates.d/99-generic "$WORK/templates"
 install -m 0644 "$SRC/boot/lorax/grub2-efi.cfg"  "$WORK/templates/live/config_files/x86/grub2-efi.cfg"
 install -m 0644 "$SRC/boot/lorax/grub2-bios.cfg" "$WORK/templates/live/config_files/x86/grub2-bios.cfg"
 
-# Keep Anaconda's own logs if the build fails.
-save_logs() { cp -a /tmp/*.log "$OUT/logs/" 2>/dev/null || :; }
+# Keep Anaconda's own logs if the build fails. Anaconda writes them admin-only
+# (0600), which stops CI (running as a normal user) from uploading them.
+save_logs() {
+    cp -a /tmp/*.log "$OUT/logs/" 2>/dev/null || :
+    chmod -R a+rX "$OUT" 2>/dev/null || :
+}
 trap save_logs EXIT
 
 log "Building the ISO (this takes a while)"
