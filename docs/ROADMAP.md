@@ -116,6 +116,9 @@ Found and fixed:
   which nothing activated. Now `mochi-session-ready` announces the session via
   `mochi-session.target`. Cost: ~45 MB (portals + PipeWire waking up).
 - **Super + L did nothing**: hyprlock has no default config. Mochi lock screen added.
+- **Locking the live USB would lock you out**: the live user has no password
+  and hyprlock's password check never succeeds for it. `mochi-lock` (Super + L)
+  now explains instead of locking on the live USB, and locks normally elsewhere.
 - **Notifications never disappeared** (mako's default): 5 s timeout, Mochi look.
 - Terminal was plain black, launcher cream with clutter: Mochi colours, clutter hidden.
 - Super + Shift + R gave no feedback: Low-RAM mode now shows a notification.
