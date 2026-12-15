@@ -1,0 +1,16 @@
+[Unit]
+Description=Mochi automatic AI Boost (switches on when memory gets tight)
+Documentation=file:///etc/mochi/lowram.conf
+PartOf=mochi-session.target
+After=mochi-session.target
+
+[Service]
+ExecStart=/usr/libexec/mochi/mochi-aiboost-watch
+Restart=on-failure
+RestartSec=10
+# It must never be the thing that runs out of memory.
+OOMScoreAdjust=-100
+MemoryMax=32M
+
+[Install]
+WantedBy=mochi-session.target

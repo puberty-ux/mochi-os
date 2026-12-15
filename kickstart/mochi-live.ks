@@ -100,6 +100,12 @@ python3-gobject
 gtk4
 libadwaita
 gtk4-layer-shell
+
+# ---- Mochi AI: local AI engine (Ollama) using the graphics card through Vulkan.
+# The ROCm add-on (ollama-rocm, up to 2 GB) is installed later by mochi-drivers,
+# only on AMD cards it supports. Fedora has no CUDA build; NVIDIA uses Vulkan.
+ollama-base
+ollama-vulkan
 %end
 
 # Copy the Mochi files (rootfs/ in the repo) into the image.
@@ -118,7 +124,9 @@ set -e
 
 # --- Mochi scripts must be executable
 chmod 0755 /usr/bin/mochi-session /usr/bin/mochi-lowram /usr/bin/mochi-welcome /usr/bin/mochi-lock \
+           /usr/bin/mochi-drivers /usr/bin/mochi-ai /usr/bin/mochi-ai-panel \
            /usr/libexec/mochi/mochi-lowram-helper /usr/libexec/mochi/mochi-session-ready \
+           /usr/libexec/mochi/mochi-aiboost-watch \
            /etc/grub.d/01_mochi_gfx
 
 # --- live session: autologin into Mochi via greetd (see livesys-mochi)
@@ -132,14 +140,21 @@ for unit in dnf-makecache.timer sshd.service; do
     systemctl disable "$unit" 2>/dev/null || :
 done
 systemctl enable systemd-oomd.service 2>/dev/null || :
+# The AI engine starts only when Mochi AI needs it (no memory used until then).
+systemctl disable ollama.service 2>/dev/null || :
+# Automatic AI Boost, in every desktop session (settings: /etc/mochi/lowram.conf).
+systemctl --global enable mochi-aiboost-watch.service
 
 # --- trust the Hyprland community repo on the installed system too
 rpm --import https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/pubkey.gpg || :
 
+# --- icon cache, so the launcher finds the Mochi AI icon
+gtk4-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || :
+
 # --- give copied files the right SELinux labels
 restorecon -RF /etc /usr/bin /usr/libexec/mochi /usr/libexec/livesys /usr/share/mochi \
     /usr/share/polkit-1 /usr/share/wayland-sessions /usr/lib/systemd/user \
-    /usr/local/share/applications 2>/dev/null || :
+    /usr/local/share/applications /usr/share/applications /usr/share/icons/hicolor 2>/dev/null || :
 
 # --- standard Fedora live-image cleanup
 systemctl enable tmp.mount

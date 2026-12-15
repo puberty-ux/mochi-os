@@ -1,0 +1,796 @@
+#!/usr/bin/python3
+"""Mochi AI: one window for the local AI engine.
+
+  * Memory pool: graphics card, RAM, compressed RAM and disk, and what the
+    loaded model is using right now
+  * AI Boost: make room for big models
+  * Graphics drivers: what this PC has, and a button to install what it needs
+  * Models: download (with a "will it fit?" check first), delete, unload
+  * Quick chat: ask a downloaded model something
+
+All slow work (network, engine, drivers) runs in background threads; results
+come back to the window through GLib.idle_add.
+"""
+
+import json
+import os
+import sys
+import threading
+
+# Software rendering (safe graphics, VMs without 3D): GTK's default GPU
+# renderer emulated on the CPU costs ~170 MB more RAM than the cairo one.
+if os.environ.get("MOCHI_SAFE_GRAPHICS") or not any(
+        n.startswith("renderD") for n in (os.listdir("/dev/dri") if os.path.isdir("/dev/dri") else [])):
+    os.environ.setdefault("GSK_RENDERER", "cairo")
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+import mochi_ai as ai  # noqa: E402
+
+DRIVERS = os.environ.get("MOCHI_DRIVERS", "mochi-drivers")
+LOWRAM = os.environ.get("MOCHI_LOWRAM", "mochi-lowram")
+DRIVERS_STATE = os.environ.get("MOCHI_DRIVERS_STATE", "/etc/mochi/drivers.json")
+REFRESH_SECONDS = 5
+
+CSS = """
+@define-color accent_bg_color #7658ec;
+@define-color accent_color #6a4ee0;
+window.mochi-ai { background: linear-gradient(160deg, #f4efff, #ffe9df); }
+.mochi-blob {
+  min-width: 44px; min-height: 44px; border-radius: 22px;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #c4b2ff 38%, #7658ec 100%);
+  box-shadow: 0 6px 14px alpha(#5a3cb4, 0.25);
+}
+.mochi-title { font-size: 20pt; font-weight: 800; color: #2b2341; }
+.mochi-sub { color: #6b6385; }
+.mochi-card {
+  padding: 18px; border-radius: 24px;
+  background: alpha(#ffffff, 0.72);
+  box-shadow: 0 10px 24px alpha(#5a3cb4, 0.10), inset 0 1px 0 alpha(#ffffff, 0.9);
+}
+.mochi-card-title { font-size: 13pt; font-weight: 800; color: #2b2341; }
+.mochi-small { font-size: 9.5pt; color: #6b6385; }
+.mochi-big { font-size: 15pt; font-weight: 800; color: #2b2341; }
+levelbar.mochi-bar block.filled { background: linear-gradient(90deg, #a690ff, #7658ec); border-radius: 8px; }
+levelbar.mochi-bar block.empty { background: alpha(#7658ec, 0.12); border-radius: 8px; }
+levelbar.mochi-bar trough { min-height: 12px; border-radius: 8px; }
+.mochi-chip { padding: 2px 10px; border-radius: 10px; font-size: 9pt; font-weight: 700; }
+.chip-gpu { background: #dff6e6; color: #1d6b3a; }
+.chip-split { background: #e8f0ff; color: #2c4f9e; }
+.chip-ram { background: #fff3d6; color: #7a5300; }
+.chip-tight { background: #ffe4d6; color: #9a3d0a; }
+.chip-no { background: #fbe0e4; color: #9b1c33; }
+button.mochi-primary {
+  padding: 6px 16px; border-radius: 14px;
+  background: linear-gradient(150deg, #a690ff, #7658ec); color: #ffffff; font-weight: 700;
+}
+button.mochi-quiet { padding: 6px 14px; border-radius: 14px; background: #ffffff; color: #2b2341; font-weight: 700; }
+.bubble-me { padding: 10px 14px; border-radius: 18px 18px 4px 18px; background: #7658ec; color: #ffffff; }
+.bubble-ai { padding: 10px 14px; border-radius: 18px 18px 18px 4px; background: #ffffff; color: #2b2341; }
+textview.mochi-log, textview.mochi-log text { background: transparent; font-family: monospace; font-size: 9pt; }
+.mochi-secret { font-family: monospace; font-size: 18pt; font-weight: 800; letter-spacing: 4px; }
+
+/* Dark: the window gets the "dark" class from libadwaita's style manager. */
+window.mochi-ai.dark { background: linear-gradient(160deg, #1d1830, #2a1d24); }
+window.mochi-ai.dark .mochi-title, window.mochi-ai.dark .mochi-card-title,
+window.mochi-ai.dark .mochi-big { color: #f2eeff; }
+window.mochi-ai.dark .mochi-sub, window.mochi-ai.dark .mochi-small { color: #b7aed6; }
+window.mochi-ai.dark .mochi-card { background: alpha(#2c2642, 0.86); box-shadow: 0 10px 24px alpha(#000000, 0.35); }
+window.mochi-ai.dark button.mochi-quiet { background: #3a3352; color: #f2eeff; }
+window.mochi-ai.dark .bubble-ai { background: #3a3352; color: #f2eeff; }
+window.mochi-ai.dark levelbar.mochi-bar block.empty { background: alpha(#c4b2ff, 0.16); }
+"""
+
+CHIPS = {"gpu": ("Graphics card", "chip-gpu"), "split": ("Card + RAM", "chip-split"),
+         "ram": ("RAM", "chip-ram"), "tight": ("Tight fit", "chip-tight"),
+         "too-big": ("Too big", "chip-no"), "no-disk": ("No disk space", "chip-no")}
+
+
+def in_background(work, done=None, error=None):
+    """Run work() in a thread; call done(result) or error(exc) on the GTK thread."""
+    def runner():
+        try:
+            result = work()
+        except Exception as exc:  # shown to the user, never crashes the window
+            if error:
+                GLib.idle_add(error, exc)
+            return
+        if done:
+            GLib.idle_add(done, result)
+    threading.Thread(target=runner, daemon=True).start()
+
+
+def run_json(argv):
+    import subprocess
+    out = subprocess.run(argv, capture_output=True, text=True, timeout=30, check=True).stdout
+    return json.loads(out)
+
+
+def card(title, subtitle=None):
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box.add_css_class("mochi-card")
+    head = Gtk.Label(label=title, xalign=0)
+    head.add_css_class("mochi-card-title")
+    box.append(head)
+    if subtitle:
+        sub = Gtk.Label(label=subtitle, xalign=0, wrap=True)
+        sub.add_css_class("mochi-small")
+        box.append(sub)
+    return box
+
+
+def label(text="", css=None, **kw):
+    kw.setdefault("xalign", 0)
+    kw.setdefault("wrap", True)
+    w = Gtk.Label(label=text, **kw)
+    if css:
+        w.add_css_class(css)
+    return w
+
+
+def button(text, css="mochi-quiet", on_click=None):
+    b = Gtk.Button(label=text, valign=Gtk.Align.CENTER)
+    b.add_css_class(css)
+    if on_click:
+        b.connect("clicked", lambda *_: on_click())
+    return b
+
+
+def chip(verdict):
+    text, css = CHIPS.get(verdict, (verdict, "chip-ram"))
+    w = Gtk.Label(label=text, valign=Gtk.Align.CENTER)
+    w.add_css_class("mochi-chip")
+    w.add_css_class(css)
+    return w
+
+
+def clear(box):
+    child = box.get_first_child()
+    while child:
+        nxt = child.get_next_sibling()
+        box.remove(child)
+        child = nxt
+
+
+class Panel(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Mochi AI", default_width=760, default_height=860)
+        self.add_css_class("mochi-ai")
+        self.pool = None
+        self.engine_on = False
+        self.busy_switch = False
+        self.downloads = {}          # model name -> progress bar
+        self.chat_messages = []
+        self.chat_busy = False
+
+        self.toasts = Adw.ToastOverlay()
+        view = Adw.ToolbarView()
+        header = Adw.HeaderBar(show_title=False)
+        view.add_top_bar(header)
+
+        self.engine_switch = Gtk.Switch(valign=Gtk.Align.CENTER, tooltip_text="Turn the AI engine on or off")
+        self.engine_switch.connect("notify::active", self.on_engine_switch)
+        engine_box = Gtk.Box(spacing=8)
+        engine_box.append(label("AI engine", "mochi-small"))
+        engine_box.append(self.engine_switch)
+        header.pack_end(engine_box)
+
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
+                       margin_top=8, margin_bottom=28, margin_start=20, margin_end=20)
+        top = Gtk.Box(spacing=14)
+        blob = Gtk.Box(valign=Gtk.Align.CENTER)
+        blob.add_css_class("mochi-blob")
+        top.append(blob)
+        titles = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        titles.append(label("Mochi AI", "mochi-title"))
+        self.engine_line = label("Checking the AI engine…", "mochi-sub")
+        titles.append(self.engine_line)
+        top.append(titles)
+        page.append(top)
+
+        self.live_banner = Adw.Banner(
+            title="Running from the USB stick: downloaded models are kept in RAM and vanish at restart.",
+            revealed=ai.is_live())
+        page.append(self.live_banner)
+
+        page.append(self.build_pool())
+        page.append(self.build_boost())
+        page.append(self.build_drivers())
+        page.append(self.build_models())
+        page.append(self.build_chat())
+
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        scroll.set_child(Adw.Clamp(maximum_size=760, child=page))
+        view.set_content(scroll)
+        self.toasts.set_child(view)
+        self.set_content(self.toasts)
+
+        style = Adw.StyleManager.get_default()
+        style.connect("notify::dark", self.on_dark_changed)
+        self.on_dark_changed(style)
+
+        self.refresh_all()
+        self.refresh_drivers()
+        self.timer = GLib.timeout_add_seconds(REFRESH_SECONDS, self.on_tick)
+        self.connect("close-request", self.on_close)
+
+    def on_dark_changed(self, style, *_):
+        if style.get_dark():
+            self.add_css_class("dark")
+        else:
+            self.remove_css_class("dark")
+
+    def toast(self, text):
+        self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
+
+    def on_close(self, *_):
+        GLib.source_remove(self.timer)
+        return False
+
+    def on_tick(self):
+        if self.is_visible():
+            self.refresh_all()
+        return True
+
+    # ------------------------------------------------------------- memory pool
+    def build_pool(self):
+        box = card("Memory pool", "Where AI models live, fastest first. A model that doesn't fit on "
+                                  "the graphics card spills over into RAM.")
+        self.pool_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        box.append(self.pool_rows)
+        self.loaded_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.append(self.loaded_box)
+        return box
+
+    def pool_row(self, name, free, total, note):
+        row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        line = Gtk.Box(spacing=8)
+        line.append(label(name, "mochi-card-title", hexpand=True))
+        line.append(label(note, "mochi-small", xalign=1))
+        row.append(line)
+        bar = Gtk.LevelBar(min_value=0, max_value=max(total, 1), value=max(total - free, 0))
+        bar.add_css_class("mochi-bar")
+        bar.remove_offset_value("low")
+        bar.remove_offset_value("high")
+        bar.remove_offset_value("full")
+        row.append(bar)
+        return row
+
+    def show_pool(self, data):
+        p, loaded = data
+        self.pool = p
+        clear(self.pool_rows)
+        for g in p["gpus"]:
+            if g["usable"]:
+                self.pool_rows.append(self.pool_row(f"Graphics card ({g['vendor']})", g["free"], g["total"],
+                                                    f"{ai.mem(g['free'])} free of {ai.mem(g['total'])}"))
+            else:
+                why = "shares the RAM below" if g["vendor"] == "Intel" else "needs its driver (see below)"
+                self.pool_rows.append(label(f"Graphics card ({g['vendor']}): {why}", "mochi-small"))
+        if not p["gpus"]:
+            self.pool_rows.append(label("No graphics card found: models run on the processor.", "mochi-small"))
+        self.pool_rows.append(self.pool_row("RAM", p["ram_available"], p["ram_total"],
+                                            f"{ai.mem(p['ram_available'])} free of {ai.mem(p['ram_total'])}"))
+        if p["zram_size"]:
+            self.pool_rows.append(self.pool_row(
+                "Compressed RAM", p["zram_size"] - p["zram_stored"], p["zram_size"],
+                f"{ai.mem(p['zram_stored'])} squeezed in, room for {ai.mem(p['zram_size'] - p['zram_stored'])}"))
+        if p["disk_free"] is not None:
+            self.pool_rows.append(label(f"Disk: {ai.human(p['disk_free'])} free for downloaded models", "mochi-small"))
+
+        clear(self.loaded_box)
+        for m in loaded:
+            where = ("all on the graphics card" if m["gpu_share"] == 100 else
+                     "on the processor" if m["gpu_share"] == 0 else f"{m['gpu_share']}% on the graphics card")
+            row = Gtk.Box(spacing=8, margin_top=6)
+            row.append(label(f"In memory now: {m['name']}, {ai.mem(m['size'])}, {where}", hexpand=True))
+            row.append(button("Free it", on_click=lambda n=m["name"]: self.unload(n)))
+            self.loaded_box.append(row)
+        self.boost_switch_sync(p)
+        return False
+
+    # ---------------------------------------------------------------- AI Boost
+    def build_boost(self):
+        box = card("AI Boost", "Makes room for a big model, game or virtual PC: pauses optional "
+                               "background services, squeezes idle memory into compressed RAM and "
+                               "turns off animations. Switches itself on when memory runs low.")
+        row = Gtk.Box(spacing=12)
+        self.boost_label = label("", "mochi-small", hexpand=True)
+        row.append(self.boost_label)
+        self.boost_switch = Gtk.Switch(valign=Gtk.Align.CENTER)
+        self.boost_switch.connect("notify::active", self.on_boost_switch)
+        row.append(self.boost_switch)
+        box.append(row)
+        return box
+
+    def boost_switch_sync(self, p):
+        if self.busy_switch:
+            return
+        self.busy_switch = True
+        self.boost_switch.set_active(p["ai_boost"])
+        self.busy_switch = False
+        self.boost_label.set_label("On" if p["ai_boost"] else "Off")
+
+    def on_boost_switch(self, sw, _param):
+        if self.busy_switch:
+            return
+        turn_on = sw.get_active()
+        sw.set_sensitive(False)
+        self.boost_label.set_label("Freeing memory…" if turn_on else "Bringing things back…")
+
+        def work():
+            import subprocess
+            r = subprocess.run([LOWRAM, "on" if turn_on else "off"], capture_output=True, text=True, timeout=120)
+            if r.returncode != 0:
+                raise RuntimeError(r.stderr.strip() or "permission denied")
+            return r.stdout.strip()
+
+        def done(text):
+            sw.set_sensitive(True)
+            self.toast(text)
+            self.refresh_all()
+
+        def fail(exc):
+            sw.set_sensitive(True)
+            self.toast(f"AI Boost: {exc}")
+            self.refresh_all()
+        in_background(work, done, fail)
+
+    # ---------------------------------------------------------- graphics drivers
+    def build_drivers(self):
+        box = card("Graphics drivers", "The AI engine is much faster on a graphics card with the right driver.")
+        self.drivers_rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.append(self.drivers_rows)
+        actions = Gtk.Box(spacing=10)
+        self.rocm_check = Gtk.CheckButton(label="Also get ROCm for AMD (faster AI, up to 2 GB download)",
+                                          visible=False)
+        actions.append(self.rocm_check)
+        self.install_button = button("Install drivers", "mochi-primary", self.install_drivers)
+        self.install_button.set_halign(Gtk.Align.END)
+        self.install_button.set_hexpand(True)
+        self.install_button.set_visible(False)
+        actions.append(self.install_button)
+        box.append(actions)
+        self.driver_log = Gtk.TextView(editable=False, cursor_visible=False, wrap_mode=Gtk.WrapMode.WORD_CHAR)
+        self.driver_log.add_css_class("mochi-log")
+        self.driver_log_box = Gtk.ScrolledWindow(min_content_height=140, visible=False, child=self.driver_log)
+        box.append(self.driver_log_box)
+        return box
+
+    def refresh_drivers(self):
+        in_background(lambda: (run_json([DRIVERS, "detect", "--json"]),
+                               run_json([DRIVERS, "plan", "--json", "--with-rocm"])),
+                      self.show_drivers,
+                      lambda exc: self.drivers_rows.append(label(f"Could not check the drivers: {exc}", "mochi-small")))
+
+    def show_drivers(self, data):
+        info, plan = data
+        clear(self.drivers_rows)
+        for g in info["gpus"]:
+            extra = f" · {g['gfx_target']}" if g.get("gfx_target") else ""
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            row.append(label(f"{g['vendor']} [{g['device_id']}{extra}], driver: {g['driver_in_use'] or 'none'}",
+                             "mochi-card-title"))
+            row.append(label(g["advice"], "mochi-small"))
+            self.drivers_rows.append(row)
+        if not info["gpus"]:
+            self.drivers_rows.append(label("No graphics card found.", "mochi-small"))
+        nvidia_driver = any(g["vendor"] == "NVIDIA" and g.get("family") != "kepler-or-older"
+                            and g["driver_in_use"] != "nvidia" for g in info["gpus"])
+        if info["secure_boot"] and nvidia_driver:
+            self.drivers_rows.append(label("Secure Boot is on: installing NVIDIA drivers adds one blue screen "
+                                           "at the next restart, where you type a short code.", "mochi-small"))
+        rocm = any(g.get("rocm") in ("supported", "with-override") for g in info["gpus"])
+        self.rocm_check.set_visible(rocm)
+        has_steps = bool(plan["steps"])
+        self.install_button.set_visible(has_steps)
+        if has_steps:
+            what = [st["what"] for st in plan["steps"]
+                    if not st["what"].startswith(("Turn on RPM Fusion", "Secure Boot: get"))]
+            rocm_steps = [w for w in what if "ollama-rocm" in w or "ROCm" in w]
+            basic = [w for w in what if w not in rocm_steps]
+            text = "The button will: " + "; ".join(basic or ["nothing"]) + "."
+            if rocm_steps:
+                text += " With the ROCm box ticked, also: " + "; ".join(rocm_steps) + "."
+            self.drivers_rows.append(label(text, "mochi-small"))
+        if has_steps and info["live"]:
+            self.install_button.set_sensitive(False)
+            self.install_button.set_tooltip_text("Install Mochi OS first: drivers can't be kept on the USB stick.")
+            self.drivers_rows.append(label("Install Mochi OS first: drivers installed on the USB stick "
+                                           "would be gone after a restart.", "mochi-small"))
+        return False
+
+    def install_drivers(self):
+        argv = ["pkexec", "/usr/bin/mochi-drivers", "install", "--yes"]
+        if self.rocm_check.get_visible() and self.rocm_check.get_active():
+            argv.append("--with-rocm")
+        if os.environ.get("MOCHI_DRIVERS"):          # tests: no pkexec
+            argv = [DRIVERS, "install", "--yes"] + argv[4:]
+        buf = self.driver_log.get_buffer()
+        buf.set_text("")
+        self.driver_log_box.set_visible(True)
+        self.install_button.set_sensitive(False)
+        self.install_button.set_label("Installing… (this can take 10 minutes)")
+        try:
+            proc = Gio.Subprocess.new(argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE)
+        except GLib.Error as err:
+            self.toast(err.message)
+            return
+        stream = Gio.DataInputStream.new(proc.get_stdout_pipe())
+
+        def on_line(src, res):
+            line, _ = src.read_line_finish_utf8(res)
+            if line is None:
+                proc.wait_async(None, self.on_drivers_done)
+                return
+            buf.insert(buf.get_end_iter(), line + "\n")
+            self.driver_log.scroll_to_iter(buf.get_end_iter(), 0, False, 0, 0)
+            src.read_line_async(GLib.PRIORITY_DEFAULT, None, on_line)
+        stream.read_line_async(GLib.PRIORITY_DEFAULT, None, on_line)
+
+    def on_drivers_done(self, proc, res):
+        proc.wait_finish(res)
+        ok = proc.get_if_exited() and proc.get_exit_status() == 0
+        self.install_button.set_sensitive(True)
+        self.install_button.set_label("Install drivers")
+        if not ok:
+            self.toast("Driver install did not finish. The log above says why.")
+            return
+        try:
+            with open(DRIVERS_STATE, encoding="utf-8") as handle:
+                state = json.load(handle)
+        except (OSError, ValueError):
+            state = {}
+        body = "Restart the PC to start using the new driver." if state.get("needs_restart") else "All done."
+        dialog = Adw.AlertDialog(heading="Drivers installed", body=body)
+        if state.get("mok_password"):
+            dialog.set_body(
+                "Secure Boot is on. After you restart, a blue screen appears:\n"
+                "choose Enroll MOK → Continue → Yes, type this code, then Reboot.\n"
+                "Write it down now:")
+            code = Gtk.Label(label=state["mok_password"], selectable=True)
+            code.add_css_class("mochi-secret")
+            dialog.set_extra_child(code)
+        dialog.add_response("ok", "OK")
+        dialog.present(self)
+        self.refresh_drivers()
+
+    # ------------------------------------------------------------------ models
+    def build_models(self):
+        box = card("Models", "AI models run here on your PC: nothing you type leaves it. "
+                             "Each one shows where it would run on this PC before you download it.")
+        self.models_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.append(self.models_box)
+        box.append(label("Get a model", "mochi-card-title"))
+        self.suggest_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        box.append(self.suggest_box)
+        custom = Gtk.Box(spacing=8)
+        self.custom_entry = Gtk.Entry(placeholder_text="Or type a name from ollama.com/library, e.g. mistral:7b",
+                                      hexpand=True)
+        self.custom_entry.connect("activate", lambda *_: self.check_custom())
+        custom.append(self.custom_entry)
+        custom.append(button("Check", on_click=self.check_custom))
+        box.append(custom)
+        self.custom_result = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        box.append(self.custom_result)
+        self.suggestions_loaded = False
+        return box
+
+    def show_models(self, models):
+        clear(self.models_box)
+        if not self.engine_on:
+            self.models_box.append(label("Turn on the AI engine (top right) to see and download models.",
+                                         "mochi-small"))
+            return False
+        if not models:
+            self.models_box.append(label("No models yet. Pick one below: smaller ones answer faster.",
+                                         "mochi-small"))
+        for m in models:
+            row = Gtk.Box(spacing=8)
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+            text.append(label(m["name"], "mochi-card-title"))
+            text.append(label(f"{ai.human(m['size'])} · {m['params']} · {m['quant']}", "mochi-small"))
+            row.append(text)
+            row.append(button("Chat", on_click=lambda n=m["name"]: self.chat_with(n)))
+            row.append(button("Delete", on_click=lambda n=m["name"]: self.confirm_delete(n)))
+            self.models_box.append(row)
+        self.update_chat_models([m["name"] for m in models])
+        if not self.suggestions_loaded:
+            self.suggestions_loaded = True
+            self.load_suggestions()
+        return False
+
+    def load_suggestions(self):
+        clear(self.suggest_box)
+        self.suggest_box.append(label("Checking which models fit this PC…", "mochi-small"))
+
+        def work():
+            p = ai.pool()
+            out = []
+            for name, blurb in ai.SUGGESTED:
+                try:
+                    out.append((name, blurb, ai.fit(name, p)))
+                except ai.EngineError as err:
+                    out.append((name, blurb, {"verdict": "?", "text": str(err), "download": 0, "weights": 0,
+                                              "downloaded": False}))
+            return out
+        in_background(work, self.show_suggestions,
+                      lambda exc: self.suggest_box.append(label(f"Could not check: {exc}", "mochi-small")))
+
+    def fit_row(self, name, blurb, f):
+        row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        line = Gtk.Box(spacing=8)
+        size = ai.human(f["download"] or f["weights"]) if (f["download"] or f["weights"]) else "?"
+        line.append(label(f"{name}  ·  {size}", "mochi-card-title", hexpand=True))
+        if f["verdict"] in CHIPS:
+            line.append(chip(f["verdict"]))
+        if f.get("downloaded"):
+            line.append(label("Downloaded", "mochi-small"))
+        elif f["verdict"] not in ("too-big", "no-disk", "?"):
+            line.append(button("Download", "mochi-primary", lambda: self.download(name)))
+        row.append(line)
+        if blurb:
+            row.append(label(blurb, "mochi-small"))
+        row.append(label(f["text"], "mochi-small"))
+        bar = Gtk.ProgressBar(show_text=True, visible=False)
+        row.append(bar)
+        self.downloads.setdefault(name, []).append(bar)
+        return row
+
+    def show_suggestions(self, items):
+        clear(self.suggest_box)
+        self.downloads = {}
+        for name, blurb, f in items:
+            self.suggest_box.append(self.fit_row(name, blurb, f))
+        return False
+
+    def check_custom(self):
+        name = self.custom_entry.get_text().strip()
+        clear(self.custom_result)
+        if not ai.valid_model_name(name):
+            self.custom_result.append(label("That doesn't look like a model name (e.g. mistral:7b).", "mochi-small"))
+            return
+        self.custom_result.append(label("Checking…", "mochi-small"))
+
+        def shown(f):
+            clear(self.custom_result)
+            self.custom_result.append(self.fit_row(name, "", f))
+            return False
+
+        def failed(exc):
+            clear(self.custom_result)
+            self.custom_result.append(label(str(exc), "mochi-small"))
+            return False
+        in_background(lambda: ai.fit(name), shown, failed)
+
+    def download(self, name):
+        if not self.engine_on:
+            self.toast("Turn on the AI engine first (top right).")
+            return
+        bars = self.downloads.get(name, [])
+        for bar in bars:
+            bar.set_visible(True)
+            bar.set_text("Starting…")
+
+        def progress(text, frac):
+            for bar in bars:
+                bar.set_text(text)
+                if frac is not None:
+                    bar.set_fraction(frac)
+                else:
+                    bar.pulse()
+            return False
+
+        def work():
+            for text, frac in ai.pull(name):
+                GLib.idle_add(progress, text, frac)
+            return name
+
+        def done(_):
+            self.toast(f"{name} is ready. Say hi to it below!")
+            self.suggestions_loaded = False
+            self.refresh_all()
+            self.chat_with(name)
+            return False
+
+        def fail(exc):
+            for bar in bars:
+                bar.set_text(f"Failed: {exc}")
+            return False
+        in_background(work, done, fail)
+
+    def confirm_delete(self, name):
+        dialog = Adw.AlertDialog(heading=f"Delete {name}?",
+                                 body="You can download it again later.")
+        dialog.add_response("cancel", "Keep it")
+        dialog.add_response("delete", "Delete")
+        dialog.set_response_appearance("delete", Adw.ResponseAppearance.DESTRUCTIVE)
+
+        def answered(d, response):
+            if response == "delete":
+                in_background(lambda: ai.delete(name), lambda _: (self.toast(f"Deleted {name}."),
+                                                                  self.reset_suggestions()),
+                              lambda exc: self.toast(str(exc)))
+        dialog.connect("response", answered)
+        dialog.present(self)
+
+    def reset_suggestions(self):
+        self.suggestions_loaded = False
+        self.refresh_all()
+        return False
+
+    def unload(self, name):
+        in_background(lambda: ai.unload(name), lambda _: (self.toast(f"Freed the memory {name} was using."),
+                                                          self.refresh_all()),
+                      lambda exc: self.toast(str(exc)))
+
+    # -------------------------------------------------------------------- chat
+    def build_chat(self):
+        box = card("Quick chat")
+        top = Gtk.Box(spacing=8)
+        top.append(label("Model", "mochi-small"))
+        self.chat_model = Gtk.DropDown.new_from_strings([])
+        self.chat_model.set_hexpand(True)
+        top.append(self.chat_model)
+        top.append(button("New chat", on_click=self.new_chat))
+        box.append(top)
+        self.chat_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        self.chat_scroll = Gtk.ScrolledWindow(min_content_height=220, hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                              child=self.chat_list)
+        box.append(self.chat_scroll)
+        send_row = Gtk.Box(spacing=8)
+        self.chat_entry = Gtk.Entry(placeholder_text="Ask something…", hexpand=True)
+        self.chat_entry.connect("activate", lambda *_: self.send())
+        send_row.append(self.chat_entry)
+        self.send_button = button("Send", "mochi-primary", self.send)
+        send_row.append(self.send_button)
+        box.append(send_row)
+        self.chat_hint = label("", "mochi-small")
+        box.append(self.chat_hint)
+        return box
+
+    def update_chat_models(self, names):
+        current = self.chat_model_name()
+        model = Gtk.StringList.new(names)
+        self.chat_model.set_model(model)
+        if current in names:
+            self.chat_model.set_selected(names.index(current))
+        self.chat_entry.set_sensitive(bool(names))
+        self.send_button.set_sensitive(bool(names) and not self.chat_busy)
+        self.chat_hint.set_label("" if names else "Download a model above to chat with it.")
+
+    def chat_model_name(self):
+        item = self.chat_model.get_selected_item()
+        return item.get_string() if item else None
+
+    def chat_with(self, name):
+        model = self.chat_model.get_model()
+        for i in range(model.get_n_items() if model else 0):
+            if model.get_string(i) == name:
+                self.chat_model.set_selected(i)
+        self.chat_entry.grab_focus()
+
+    def new_chat(self):
+        self.chat_messages = []
+        clear(self.chat_list)
+
+    def bubble(self, text, mine):
+        w = Gtk.Label(label=text, wrap=True, xalign=0, selectable=True, max_width_chars=60,
+                      halign=Gtk.Align.END if mine else Gtk.Align.START)
+        w.add_css_class("bubble-me" if mine else "bubble-ai")
+        self.chat_list.append(w)
+        return w
+
+    def send(self):
+        text = self.chat_entry.get_text().strip()
+        name = self.chat_model_name()
+        if not text or not name or self.chat_busy:
+            return
+        self.chat_entry.set_text("")
+        self.bubble(text, True)
+        answer = self.bubble("…", False)
+        self.chat_messages.append({"role": "user", "content": text})
+        self.chat_busy = True
+        self.send_button.set_sensitive(False)
+        self.chat_hint.set_label("The first answer takes longer: the model is being loaded into memory.")
+        parts = []
+
+        def piece(p):
+            parts.append(p)
+            answer.set_label("".join(parts))
+            adj = self.chat_scroll.get_vadjustment()
+            adj.set_value(adj.get_upper())
+            return False
+
+        def work():
+            for p in ai.chat(name, list(self.chat_messages)):
+                GLib.idle_add(piece, p)
+            return True
+
+        def done(_):
+            self.chat_messages.append({"role": "assistant", "content": "".join(parts)})
+            self.chat_busy = False
+            self.send_button.set_sensitive(True)
+            self.chat_hint.set_label("")
+            self.refresh_all()
+            return False
+
+        def fail(exc):
+            answer.set_label(f"(no answer: {exc})")
+            self.chat_messages.pop()
+            self.chat_busy = False
+            self.send_button.set_sensitive(True)
+            self.chat_hint.set_label("")
+            return False
+        in_background(work, done, fail)
+
+    # ------------------------------------------------------------------ engine
+    def refresh_all(self):
+        def work():
+            p = ai.pool()
+            running = ai.engine_running()
+            version = ai.engine_version() if running else None
+            models = ai.installed() if running else []
+            loaded = ai.loaded() if running else []
+            return p, running, version, models, loaded
+        in_background(work, self.show_all, lambda exc: self.toast(str(exc)))
+
+    def show_all(self, data):
+        p, running, version, models, loaded = data
+        self.engine_on = running
+        self.busy_switch = True
+        self.engine_switch.set_active(running)
+        self.busy_switch = False
+        if running:
+            self.engine_line.set_label(f"AI engine on (Ollama {version}). Models run on this PC.")
+        else:
+            self.engine_line.set_label("AI engine off: it uses no memory until you turn it on.")
+        self.show_pool((p, loaded))
+        self.show_models(models)
+        return False
+
+    def on_engine_switch(self, sw, _param):
+        if self.busy_switch:
+            return
+        turn_on = sw.get_active()
+        sw.set_sensitive(False)
+        self.engine_line.set_label("Starting the AI engine…" if turn_on else "Stopping the AI engine…")
+
+        def done(_):
+            sw.set_sensitive(True)
+            self.suggestions_loaded = False
+            self.refresh_all()
+            return False
+
+        def fail(exc):
+            sw.set_sensitive(True)
+            self.toast(str(exc))
+            self.refresh_all()
+            return False
+        in_background(ai.start_engine if turn_on else ai.stop_engine, done, fail)
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id="org.mochi.AI", flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        self.connect("activate", self.on_activate)
+
+    def on_activate(self, _app):
+        win = self.get_active_window()
+        if win:
+            win.present()
+            return
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Panel(self).present()
+
+
+if __name__ == "__main__":
+    sys.exit(App().run(sys.argv[:1]))

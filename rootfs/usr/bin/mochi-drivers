@@ -1,0 +1,373 @@
+#!/usr/bin/python3
+"""mochi-drivers: find the graphics card(s) and install the right driver.
+
+    mochi-drivers detect [--json]     what is in this PC, and what it needs
+    mochi-drivers plan [--with-rocm]  the exact commands an install would run
+    mochi-drivers install [--yes] [--with-rocm]   run them (as root)
+
+NVIDIA (proprietary driver from RPM Fusion, built for your kernel by akmods):
+  * Turing (GTX 16 / RTX 20) and newer: the current driver.
+  * Maxwell, Pascal, Volta (GTX 750 to GTX 10, Titan V): the 580xx legacy
+    driver; NVIDIA dropped these chips after 580.
+  * Kepler and older: no supported NVIDIA driver; the open nouveau driver stays.
+AMD: the open amdgpu/RADV drivers are already in Mochi; this adds full video
+  decoding and, for cards ROCm supports (or can be told to treat as a
+  supported one), the ROCm add-on for the AI engine (up to 2 GB download).
+Intel: open drivers already in Mochi; this adds full video decoding.
+
+MOCHI_SYSROOT lets tests point the tool at a fake /sys and /proc.
+"""
+
+import argparse
+import glob
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+
+SYSROOT = os.environ.get("MOCHI_SYSROOT", "/")
+STATE_FILE = os.environ.get("MOCHI_DRIVERS_STATE", "/etc/mochi/drivers.json")
+OLLAMA_ENV = os.environ.get("MOCHI_OLLAMA_ENV", "/etc/mochi/ollama.env")
+LOG_FILE = os.environ.get("MOCHI_DRIVERS_LOG", "/var/log/mochi-drivers.log")
+MOK_KEY = "/etc/pki/akmods/certs/public_key.der"
+SECURE_BOOT_VAR = "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+
+VENDORS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
+
+# AMD targets Ollama supports with ROCm v7 (docs.ollama.com/gpu).
+ROCM_SUPPORTED = {"gfx908", "gfx90a", "gfx942", "gfx950", "gfx1030", "gfx1100", "gfx1101",
+                  "gfx1102", "gfx1150", "gfx1151", "gfx1200", "gfx1201"}
+# Close relatives that work when ROCm is told to treat them as a supported target.
+ROCM_OVERRIDE = {"gfx1031": "10.3.0", "gfx1032": "10.3.0", "gfx1033": "10.3.0",
+                 "gfx1034": "10.3.0", "gfx1035": "10.3.0", "gfx1036": "10.3.0",
+                 "gfx1103": "11.0.0"}
+
+
+def path(*parts):
+    return os.path.join(SYSROOT, *parts)
+
+
+def read(p, default=""):
+    try:
+        with open(p, encoding="utf-8", errors="replace") as handle:
+            return handle.read().strip()
+    except OSError:
+        return default
+
+
+def nvidia_family(device_id):
+    """Which NVIDIA driver a chip needs, from its PCI device ID.
+
+    NVIDIA hands out IDs per generation in rising blocks: Maxwell starts at
+    0x1340, Turing at 0x1E00. Everything from 0x1E00 up (Turing, Ampere,
+    Ada, Blackwell) runs on the current driver.
+    """
+    if device_id < 0x1340:
+        return "kepler-or-older"
+    if device_id < 0x1E00:
+        return "maxwell-pascal-volta"
+    return "turing-or-newer"
+
+
+def amd_gfx_targets():
+    """LLVM targets (e.g. gfx1030) of AMD GPUs, from the amdgpu/KFD topology."""
+    targets = []
+    for props in sorted(glob.glob(path("sys/class/kfd/kfd/topology/nodes/*/properties"))):
+        for line in read(props).splitlines():
+            key, _, value = line.partition(" ")
+            if key == "gfx_target_version" and value.strip().isdigit():
+                v = int(value)
+                if v == 0:          # the CPU node
+                    continue
+                major, minor, step = v // 10000, (v // 100) % 100, v % 100
+                targets.append(f"gfx{major}{minor}{step:x}")
+    return targets
+
+
+def secure_boot_enabled():
+    try:
+        with open(path(SECURE_BOOT_VAR), "rb") as handle:
+            data = handle.read()
+        return len(data) >= 5 and data[4] == 1
+    except OSError:
+        return False
+
+
+def is_live():
+    return " rd.live.image " in f" {read(path('proc/cmdline'))} "
+
+
+def fedora_version():
+    for line in read(path("etc/os-release")).splitlines():
+        if line.startswith("VERSION_ID="):
+            return line.split("=", 1)[1].strip('"')
+    return ""
+
+
+def detect():
+    gpus = []
+    for dev in sorted(glob.glob(path("sys/bus/pci/devices/*"))):
+        if not read(os.path.join(dev, "class")).startswith("0x03"):
+            continue
+        vendor_id = read(os.path.join(dev, "vendor")).lower()
+        device_id = read(os.path.join(dev, "device")).lower()
+        driver = os.path.basename(os.path.realpath(os.path.join(dev, "driver"))) \
+            if os.path.exists(os.path.join(dev, "driver")) else None
+        gpu = {"slot": os.path.basename(dev), "vendor": VENDORS.get(vendor_id, vendor_id),
+               "device_id": device_id, "driver_in_use": driver,
+               "boot_vga": read(os.path.join(dev, "boot_vga")) == "1"}
+        if gpu["vendor"] == "NVIDIA":
+            gpu["family"] = nvidia_family(int(device_id, 16))
+        gpus.append(gpu)
+    amd = [g for g in gpus if g["vendor"] == "AMD"]
+    for gpu, target in zip(amd, amd_gfx_targets()):
+        gpu["gfx_target"] = target
+        if target in ROCM_SUPPORTED:
+            gpu["rocm"] = "supported"
+        elif target in ROCM_OVERRIDE:
+            gpu["rocm"] = "with-override"
+            gpu["hsa_override"] = ROCM_OVERRIDE[target]
+        else:
+            gpu["rocm"] = "unsupported"
+    for gpu in gpus:
+        gpu["advice"] = advice(gpu)
+    return {"gpus": gpus, "secure_boot": secure_boot_enabled(), "live": is_live(),
+            "fedora": fedora_version()}
+
+
+def advice(gpu):
+    if gpu["vendor"] == "NVIDIA":
+        family = gpu["family"]
+        if family == "kepler-or-older":
+            return ("Too old for NVIDIA's current drivers: Mochi keeps the open "
+                    "nouveau driver. The AI engine runs on the processor.")
+        name = "580xx legacy driver" if family == "maxwell-pascal-volta" else "current NVIDIA driver"
+        if gpu["driver_in_use"] == "nvidia":
+            return f"NVIDIA driver installed and running ({name})."
+        return f"Needs the {name}."
+    if gpu["vendor"] == "AMD":
+        rocm = gpu.get("rocm")
+        if rocm == "supported":
+            return "Open driver already working. Optional: ROCm add-on (a big download, up to 2 GB) for faster AI."
+        if rocm == "with-override":
+            return (f"Open driver already working. Optional: ROCm add-on for faster AI "
+                    f"(this card runs it as {gpu['hsa_override']}).")
+        return "Open driver already working. The AI engine uses Vulkan on this card."
+    if gpu["vendor"] == "Intel":
+        return "Open driver already working. The AI engine uses Vulkan."
+    return "Unknown graphics device."
+
+
+def plan(info, with_rocm=False):
+    """List of (description, argv) steps; nothing runs here."""
+    gpus = info["gpus"]
+    packages, codecs, notes = [], [], []
+    needs_kmod = False
+    nvidia = [g for g in gpus if g["vendor"] == "NVIDIA" and g["family"] != "kepler-or-older"]
+    if nvidia:
+        legacy = all(g["family"] == "maxwell-pascal-volta" for g in nvidia)
+        if legacy:
+            packages += ["akmod-nvidia-580xx", "xorg-x11-drv-nvidia-580xx-cuda"]
+        else:
+            packages += ["akmod-nvidia", "xorg-x11-drv-nvidia-cuda"]
+            if any(g["family"] == "maxwell-pascal-volta" for g in nvidia):
+                notes.append("Mixed old and new NVIDIA cards: only the newer ones get the driver.")
+        packages.append("libva-nvidia-driver")
+        needs_kmod = True
+    # Fedora's own video drivers leave out patented codecs (H.264/H.265 for
+    # AMD, several for Intel). RPM Fusion's full versions install next to
+    # them (dri-freeworld / dri-nonfree), and libva looks there first.
+    if any(g["vendor"] == "AMD" for g in gpus):
+        codecs.append("mesa-va-drivers-freeworld")
+    if any(g["vendor"] == "Intel" for g in gpus):
+        codecs.append("intel-media-driver")
+    rocm_gpus = [g for g in gpus if g.get("rocm") in ("supported", "with-override")]
+    if with_rocm and rocm_gpus:
+        packages += ["ollama-rocm", "rocminfo"]
+    secure_boot = needs_kmod and info.get("secure_boot", False)
+    steps = []
+    if packages or codecs:
+        ver = info.get("fedora") or "$(rpm -E %fedora)"
+        steps.append(("Turn on RPM Fusion (free + nonfree) for drivers and codecs",
+                      ["dnf", "-y", "install",
+                       f"https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-{ver}.noarch.rpm",
+                       f"https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-{ver}.noarch.rpm"]))
+    if codecs:
+        steps.append(("Full video decoding: " + ", ".join(codecs),
+                      ["dnf", "-y", "install", *codecs]))
+    if secure_boot:
+        # The signing key has to exist before the driver package arrives, so
+        # the very first build of the driver is already signed with it.
+        steps.append(("Secure Boot: get the driver-signing tools", ["dnf", "-y", "install", "akmods", "mokutil"]))
+        steps.append(("Secure Boot: create the key that signs the NVIDIA driver", ["kmodgenca", "-a"]))
+        steps.append(("Secure Boot: ask the firmware to trust that key at the next restart",
+                      ["mokutil", "--import", MOK_KEY]))
+    if packages:
+        steps.append(("Install: " + ", ".join(packages), ["dnf", "-y", "install", *packages]))
+    if needs_kmod:
+        steps.append(("Build the NVIDIA driver for this kernel (takes a few minutes)",
+                      ["akmods", "--force"]))
+    hsa = sorted({g["hsa_override"] for g in rocm_gpus if g.get("hsa_override")})
+    if with_rocm and len(hsa) == 1:
+        steps.append((f"Tell ROCm to treat this card as {hsa[0]}",
+                      ["mochi-drivers", "--write-ollama-env", f"HSA_OVERRIDE_GFX_VERSION={hsa[0]}"]))
+    elif with_rocm and len(hsa) > 1:
+        notes.append("Several AMD cards need different ROCm settings; set "
+                     "HSA_OVERRIDE_GFX_VERSION_<n> in /etc/mochi/ollama.env by hand.")
+    if with_rocm and not rocm_gpus:
+        notes.append("No AMD card here that ROCm supports: the AI engine keeps using Vulkan.")
+    return {"steps": steps, "notes": notes, "needs_restart": needs_kmod,
+            "mok_enrollment": secure_boot}
+
+
+def log(msg):
+    print(msg, flush=True)
+    try:
+        with open(LOG_FILE, "a", encoding="utf-8") as handle:
+            handle.write(msg + "\n")
+    except OSError:
+        pass
+
+
+def write_ollama_env(assignment):
+    key, _, value = assignment.partition("=")
+    if not re.fullmatch(r"HSA_OVERRIDE_GFX_VERSION(_\d+)?", key) or not re.fullmatch(r"\d+\.\d+\.\d+", value):
+        raise SystemExit(f"refusing to write {assignment!r}")
+    # Keep everything else in the file (comments and other settings) as it was.
+    lines = [l for l in read(OLLAMA_ENV).splitlines() if not l.startswith(key + "=")]
+    lines.append(f"{key}={value}")
+    os.makedirs(os.path.dirname(OLLAMA_ENV), exist_ok=True)
+    with open(OLLAMA_ENV, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines).strip("\n") + "\n")
+
+
+def mok_hash_file(password):
+    """mokutil cannot be fed a password through a pipe; give it a hash file."""
+    result = subprocess.run(["mokutil", f"--generate-hash={password}"], text=True,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.returncode != 0 or not result.stdout.strip():
+        log("    could not make the Secure Boot password: " + (result.stdout or "").strip())
+        return None
+    fd, name = tempfile.mkstemp(prefix="mochi-mok-")
+    with os.fdopen(fd, "w") as handle:
+        handle.write(result.stdout)
+    return name
+
+
+def run_step(desc, argv, mok_password):
+    log(f"==> {desc}")
+    if argv[0] == "mochi-drivers" and argv[1] == "--write-ollama-env":
+        log("    $ " + " ".join(argv))
+        write_ollama_env(argv[2])
+        return True
+    hash_file = None
+    if argv[:2] == ["mokutil", "--import"]:
+        hash_file = mok_hash_file(mok_password)
+        if not hash_file:
+            return False
+        argv = [*argv, "--hash-file", hash_file]
+    log("    $ " + " ".join(argv))
+    try:
+        result = subprocess.run(argv, text=True, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    except OSError as err:
+        log(f"    failed: {err}")
+        return False
+    finally:
+        if hash_file:
+            os.unlink(hash_file)
+    for line in (result.stdout or "").splitlines()[-15:]:
+        log("    " + line)
+    if result.returncode != 0:
+        log(f"    failed (exit {result.returncode})")
+    return result.returncode == 0
+
+
+def install(info, with_rocm, assume_yes):
+    if info["live"]:
+        print("You are running Mochi from the USB stick: drivers installed now would be gone "
+              "after a restart. Install Mochi OS first, then run this again.")
+        return 3
+    p = plan(info, with_rocm)
+    if not p["steps"]:
+        print("Nothing to install: your graphics already have everything Mochi can add.")
+        return 0
+    if os.geteuid() != 0:
+        print("Installing drivers needs administrator rights. Run: pkexec mochi-drivers install")
+        return 4
+    for desc, argv in p["steps"]:
+        print(f" - {desc}")
+    if not assume_yes and input("Go ahead? [y/N] ").strip().lower() not in ("y", "yes"):
+        return 1
+    # A short one-time password for the blue "MOK manager" screen at restart.
+    mok_password = "".join(secrets.choice("23456789") for _ in range(8))
+    ok = all(run_step(desc, argv, mok_password) for desc, argv in p["steps"])
+    state = {"ok": ok, "steps": [d for d, _ in p["steps"]], "needs_restart": p["needs_restart"]}
+    if p["mok_enrollment"] and ok:
+        state["mok_password"] = mok_password
+    # The MOK password only works at the firmware screen, at the keyboard, to
+    # accept a key root already asked for; keeping it readable lets the Mochi
+    # AI panel show it again if the window was closed.
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    with open(STATE_FILE, "w", encoding="utf-8") as handle:
+        json.dump(state, handle, indent=2)
+    if not ok:
+        log(f"Something failed. Details: {LOG_FILE}")
+        return 5
+    if p["mok_enrollment"]:
+        log("\nSecure Boot is on. At the next restart a blue screen (MOK manager) appears:\n"
+            "  choose 'Enroll MOK' -> 'Continue' -> 'Yes', type this password, then 'Reboot':\n"
+            f"      {mok_password}\n")
+    if p["needs_restart"]:
+        log("Done. Restart the PC to start using the new driver.")
+    else:
+        log("Done.")
+    return 0
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog="mochi-drivers")
+    ap.add_argument("command", nargs="?", choices=["detect", "plan", "install"], default="detect")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--with-rocm", action="store_true")
+    ap.add_argument("--yes", action="store_true")
+    ap.add_argument("--write-ollama-env", metavar="VAR=VALUE")
+    a = ap.parse_args(argv)
+    if a.write_ollama_env:
+        if os.geteuid() != 0 and SYSROOT == "/":
+            raise SystemExit("needs root")
+        write_ollama_env(a.write_ollama_env)
+        return 0
+    info = detect()
+    if a.command == "detect":
+        if a.json:
+            print(json.dumps(info, indent=2))
+        else:
+            if not info["gpus"]:
+                print("No graphics card found.")
+            for g in info["gpus"]:
+                extra = f", {g['gfx_target']}" if g.get("gfx_target") else ""
+                print(f"{g['vendor']} [{g['device_id']}{extra}] driver: {g['driver_in_use'] or 'none'}")
+                print(f"  {g['advice']}")
+            print(f"Secure Boot: {'on' if info['secure_boot'] else 'off'}")
+        return 0
+    if a.command == "plan":
+        p = plan(info, a.with_rocm)
+        if a.json:
+            print(json.dumps({**p, "steps": [{"what": d, "command": c} for d, c in p["steps"]]}, indent=2))
+        else:
+            for d, c in p["steps"]:
+                print(f"- {d}\n    {' '.join(c)}")
+            for n in p["notes"]:
+                print(f"note: {n}")
+            if not p["steps"]:
+                print("Nothing to install.")
+        return 0
+    return install(info, a.with_rocm, a.yes)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -319,6 +319,35 @@ cat ~/.local/state/mochi/session.log 2>/dev/null | tail -5
 up /tmp/portal.txt
 for f in /run/user/$(id -u)/hypr/*/hyprland.log; do cp "$f" /tmp/hyprland.log; up /tmp/hyprland.log; done
 
+# Step 3 on the real system: drivers, AI Boost, AI engine. (Before slow motion:
+# AI Boost switches animations off and back on.)
+{
+echo "== graphics drivers"; mochi-drivers detect; mochi-drivers plan
+echo; echo "== automatic AI Boost watcher: $(systemctl --user is-active mochi-aiboost-watch.service)"
+pid=$(systemctl --user show -p MainPID --value mochi-aiboost-watch.service)
+[ "${pid:-0}" -gt 0 ] && grep VmRSS "/proc/$pid/status"
+echo; echo "== AI Boost"
+echo "USED before: $(used) MiB"
+mochi-lowram on; sleep 3
+echo "USED with AI Boost on: $(used) MiB"
+cat /run/mochi/lowram.result; echo
+mochi-lowram status
+mochi-lowram off; sleep 3
+echo "USED after AI Boost off: $(used) MiB"
+echo; echo "== AI engine"
+mochi-ai status
+echo "USED engine off: $(used) MiB"
+mochi-ai start && echo "USED engine on, no model: $(used) MiB"
+mochi-ai fit qwen3:1.7b
+mochi-ai pull smollm2:135m | tail -2
+time -p mochi-ai ask smollm2:135m "Say hello in five words."
+echo "USED with a model loaded: $(used) MiB"
+mochi-ai status
+journalctl -b --no-pager -u ollama -n 40 | grep -iE "inference compute|vulkan|gpu|error" | cut -c1-220
+mochi-ai unload && sleep 2 && echo "USED after unload: $(used) MiB"
+} > /tmp/ai.txt 2>&1
+up /tmp/ai.txt
+
 # Slow motion for filming: every animation lasts __SLOW__x longer (Hyprland caps speed at 100).
 sed -i -E 's/speed = ([0-9.]+)/speed = \1*__SLOW__/' ~/.config/hypr/hyprland.lua
 hyprctl reload >/dev/null 2>&1
@@ -360,7 +389,9 @@ def scene_list(slow):
          [("type", "notify-send -t 60000 'Mochi' 'Hi! Your notifications look like this.'\n"), ("wait", 72)], True),
         ("welcome", "Welcome window", "The first-run window pops in and closes",
          [("type", "mochi-welcome --force 2>/dev/null &\n"), ("wait", 12), ("key", "meta_l-q"), ("wait", 6)], True),
-        ("lowram", "Low-RAM mode", "Super + Shift + R: animations off, windows appear instantly",
+        ("ai-panel", "Mochi AI", "Super + A: drivers, memory pool, models and chat in one window",
+         [("key", "meta_l-a"), ("wait", 30), ("key", "meta_l-q"), ("wait", 8)], True),
+        ("lowram", "AI Boost", "Super + Shift + R: frees memory, animations off, windows appear instantly",
          [("key", "meta_l-shift-r"), ("wait", 5), ("key", "meta_l-ret"), ("wait", 3), ("key", "meta_l-q"),
           ("wait", 3), ("key", "meta_l-shift-r"), ("wait", 5)], False),
         ("lock-live", "Lock screen on the live USB", "Super + L: no password here, so Mochi explains instead of locking you out",

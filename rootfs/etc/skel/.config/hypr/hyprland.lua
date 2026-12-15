@@ -145,6 +145,7 @@ hl.bind(mainMod .. " + Q",      hl.dsp.window.close())
 hl.bind(mainMod .. " + V",      hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + L",      hl.dsp.exec_cmd("mochi-lock"))
 hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("mochi-lowram toggle"))
+hl.bind(mainMod .. " + A",      hl.dsp.exec_cmd("mochi-ai-panel"))
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd("hyprctl dispatch 'hl.dsp.exit()'"))
 hl.bind(mainMod .. " + J",      hl.dsp.layout("togglesplit"))
 

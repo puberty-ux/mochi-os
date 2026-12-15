@@ -7,8 +7,8 @@ Base: **Fedora 45** (Linux 7.x kernel, well past the 6.12 minimum) +
 | Step | What | Status |
 |---|---|---|
 | 1 | Repository + design audit | Done: repo was empty; designs live on the Mochi design canvas (tokens in [DESIGN.md](DESIGN.md)) |
-| 2 | Live ISO, installer, low-RAM tuning, safe display fallback | **In progress** (this build) |
-| 3 | GPU drivers (NVIDIA current + `580xx` for GTX 10-series and older, AMD amdgpu/ROCm/Vulkan) + Ollama memory pooling | Next |
+| 2 | Live ISO, installer, low-RAM tuning, safe display fallback | Done |
+| 3 | GPU drivers (NVIDIA current + `580xx` for GTX 10-series and older, AMD amdgpu/ROCm/Vulkan) + Ollama memory pooling | **Built**, waiting for real-hardware checks |
 | 4 | Wi-Fi/LAN, USB Wi-Fi dongles (DKMS), USB tethering (Android/iPhone), Bluetooth + dongles, Quick Share, Wi-Fi Direct, Bluetooth file transfer | |
 | 5 | Default apps (Wine + Bottles, LibreOffice, VM app) + Mochi shell (top bar, dock, launcher, quick settings, settings panels incl. Low-RAM and AI) + Mochi branding (boot splash, installer name/logo, os-release) | |
 | 6 | Full sandbox test pass, bug/UI audit, final report | |
@@ -41,8 +41,61 @@ Base: **Fedora 45** (Linux 7.x kernel, well past the 6.12 minimum) +
     and `sshd` off; `systemd-oomd` on.
   - Low-RAM mode: `mochi-lowram on|off|toggle|status [--json]`
     (Super + Shift + R). Pauses services listed in `/etc/mochi/lowram.conf`,
-    frees page cache, compacts memory, turns off animations/blur. The automatic
-    trigger for big AI models and VMs arrives with Step 3.
+    frees page cache, compacts memory, turns off animations/blur. Redesigned in
+    Step 3 as AI Boost (below).
+
+## Step 3 details
+
+- **Graphics drivers** — `mochi-drivers detect | plan | install` (also the
+  "Graphics drivers" card in Mochi AI):
+  - NVIDIA, picked by PCI device ID: Turing (GTX 16 / RTX 20) and newer →
+    `akmod-nvidia` + `xorg-x11-drv-nvidia-cuda`; Maxwell, Pascal, Volta (GTX 750
+    to GTX 10, Titan V) → `akmod-nvidia-580xx` (NVIDIA dropped these after 580);
+    Kepler and older → keeps nouveau. Plus `libva-nvidia-driver` for video
+    decoding. From RPM Fusion; akmods builds the driver for each new kernel.
+  - Secure Boot: the signing key is made (`kmodgenca`) and queued for the
+    firmware (`mokutil --import` with a hash file, since a pipe can't feed it a
+    password) *before* the driver arrives, so its first build is signed. A short
+    one-time code is shown for the blue MOK screen at the next restart.
+  - AMD and Intel: the open drivers already work. Added: full video decoding
+    (`mesa-va-drivers-freeworld`, `intel-media-driver`, both from RPM Fusion;
+    they install next to Fedora's and libva prefers them).
+  - AMD ROCm (optional, up to 2 GB): only for targets Ollama supports
+    (gfx908/90a/942/950, gfx1030, gfx1100–1102, gfx1150/1151, gfx1200/1201) or close relatives
+    with `HSA_OVERRIDE_GFX_VERSION` (gfx1031–1036 → 10.3.0, gfx1103 → 11.0.0),
+    written to `/etc/mochi/ollama.env`.
+  - When NVIDIA's driver runs the main screen, `mochi-session` sets
+    `LIBVA_DRIVER_NAME=nvidia`, `NVD_BACKEND=direct` and
+    `__GLX_VENDOR_LIBRARY_NAME=nvidia` (not on laptops where Intel/AMD drive the
+    screen).
+  - Refuses to install on the live USB (it would vanish at restart).
+- **AI engine** — Fedora's Ollama 0.24 (`ollama-base` + `ollama-vulkan`, ~95 MB;
+  the 1 GB ROCm part only when wanted). Off at boot, started by Mochi AI or
+  `mochi-ai start` (polkit lets admins at the PC start/stop it without a
+  password). Mochi settings (`ollama.service.d/10-mochi.conf`): Vulkan on, KV
+  cache at q8_0 (half the memory), one model loaded at a time, unload after 5
+  min, `OOMScoreAdjust=300` so the AI engine goes before your apps. Fedora has
+  no CUDA build, so NVIDIA cards run it through Vulkan.
+- **Memory pool** — `mochi-ai status / fit`: graphics card memory, RAM,
+  compressed RAM and disk as one picture; before a download it reads the
+  model's size from the Ollama library and predicts where it will run
+  (graphics card / card + RAM / RAM / tight / too big). Ollama does the
+  actual split. The estimate (weights + KV cache + working space) was checked
+  against the real engine: smollm2:135m predicted 386 MB, really used 347 MB
+  (11% on the safe side; memory in "box" units, 1 GB = 1024³ bytes).
+- **AI Boost** (was Low-RAM mode) — pauses optional services that are
+  actually running, squeezes idle memory of services and sessions into zram
+  with cgroup v2 `memory.reclaim` (never the AI engine), compacts memory, turns
+  off animations, and measures what it freed. A 3.5 MB bash watcher
+  (`mochi-aiboost-watch`, a user service) switches it on when memory pressure
+  (`/proc/pressure/memory`) or free RAM says memory is tight, off again after 5
+  calm minutes, and backs off for 30 minutes if you switch it off yourself.
+  Dropping the file cache is now off by default: it slowed apps and freed
+  nothing that counts.
+- **Mochi AI** (Super + A, `mochi-ai-panel`, GTK4/libadwaita) — memory pool,
+  AI Boost, graphics drivers (with a plain list of what the button installs),
+  models with fit badges, downloads with progress, delete, quick chat. Light
+  and dark. Uses GTK's cairo renderer on software rendering (VMs, safe graphics).
 
 ## Honest notes
 

@@ -114,8 +114,13 @@ class LowRamStatusTests(unittest.TestCase):
 
     def test_mode_flag(self):
         self.assertEqual(self.mod.status()["lowram_mode"], "off")
+        self.assertIsNone(self.mod.status()["last_boost"])
         write(os.environ["MOCHI_LOWRAM_STATE"], "on")
-        self.assertEqual(self.mod.status()["lowram_mode"], "on")
+        write(self.fake.path("run/mochi/lowram.result"), json.dumps({"freed": 300 * 1024 ** 2}))
+        self.mod = load(LOWRAM, "mochi_lowram")
+        info = self.mod.status()
+        self.assertEqual(info["lowram_mode"], "on")
+        self.assertEqual(info["last_boost"]["freed"], 300 * 1024 ** 2)
 
     def test_cli_json_and_text(self):
         env = dict(os.environ)
@@ -124,7 +129,7 @@ class LowRamStatusTests(unittest.TestCase):
         self.assertEqual(json.loads(out)["ram"]["total"], 8000000 * 1024)
         text = subprocess.run([sys.executable, LOWRAM, "status"],
                               capture_output=True, text=True, env=env, check=True).stdout
-        self.assertIn("Low-RAM mode: off", text)
+        self.assertIn("AI Boost: off", text)
         self.assertIn("AMD (amdgpu)", text)
         self.assertIn("zram0 (zstd)", text)
 
@@ -146,8 +151,13 @@ class LowRamStatusTests(unittest.TestCase):
             self.mod._notify(False)
             with open(log, encoding="utf-8") as handle:
                 lines = handle.read().splitlines()
-            self.assertIn("Low-RAM mode on", lines)
-            self.assertIn("Low-RAM mode off", lines)
+            self.assertIn("AI Boost on", lines)
+            self.assertIn("AI Boost off", lines)
+            self.mod._notify(True, 412 * 1024 ** 2, auto=True)
+            with open(log, encoding="utf-8") as handle:
+                text = handle.read()
+            self.assertIn("AI Boost on (memory was running low)", text)
+            self.assertIn("Freed 412.0 MiB", text)
         finally:
             for key, value in saved.items():
                 if value is None:
@@ -179,12 +189,23 @@ class HelperTests(unittest.TestCase):
         self.calls = os.path.join(base, "calls.log")
         self.active = os.path.join(base, "active")  # units listed here are "running"
         write(self.active, "avahi-daemon.service\ncups.service\n")
+        # Free memory: 1000 MB before; stopping a service "frees" 100 MB.
+        self.meminfo = os.path.join(base, "meminfo")
+        write(self.meminfo, "MemTotal: 4000000 kB\nMemAvailable: 1024000 kB\n")
+        # A cgroup v2 tree: services, the AI engine, and a user's session.
+        self.cg = os.path.join(base, "cgroup")
+        for unit, mb in (("cups.service", 40), ("ollama.service", 3000),
+                         ("systemd-journald.service", 20), ("tiny.service", 0), ("init.scope", 8)):
+            write(os.path.join(self.cg, "system.slice", unit, "memory.current"), str(mb * 1024 * 1024))
+            write(os.path.join(self.cg, "system.slice", unit, "memory.reclaim"), "")
+        write(os.path.join(self.cg, "user.slice/user-1000.slice/memory.current"), str(800 * 1024 * 1024))
+        write(os.path.join(self.cg, "user.slice/user-1000.slice/memory.reclaim"), "")
         self.systemctl = os.path.join(base, "systemctl")
         write(self.systemctl, textwrap.dedent(f"""\
             #!/bin/sh
             echo "$@" >> "{self.calls}"
             if [ "$1" = is-active ]; then grep -qx "$3" "{self.active}"; exit $?; fi
-            if [ "$1" = stop ]; then grep -vx "$2" "{self.active}" > "{self.active}.new"; mv "{self.active}.new" "{self.active}"; fi
+            if [ "$1" = stop ]; then grep -vx "$2" "{self.active}" > "{self.active}.new"; mv "{self.active}.new" "{self.active}"; printf 'MemTotal: 4000000 kB\\nMemAvailable: 1126400 kB\\n' > "{base}/meminfo"; fi
             if [ "$1" = start ]; then echo "$2" >> "{self.active}"; fi
             exit 0
             """))
@@ -192,11 +213,12 @@ class HelperTests(unittest.TestCase):
         self.conf = os.path.join(base, "lowram.conf")
         write(self.conf, textwrap.dedent("""\
             # test config
-            SYSTEM_UNITS="avahi-daemon.service cups.service ModemManager.service evil;rm.service"
-            DROP_CACHES="yes"
+            SYSTEM_UNITS="avahi-daemon.service cups.service ModemManager.service evil;rm.service user.slice"
+            PROTECT_UNITS="systemd-journald.service"
             """))
         self.env = dict(os.environ, MOCHI_LOWRAM_CONF=self.conf, MOCHI_LOWRAM_RUNDIR=self.run_dir,
-                        MOCHI_PROC_VM=self.vm_dir, MOCHI_SYSTEMCTL=self.systemctl)
+                        MOCHI_PROC_VM=self.vm_dir, MOCHI_SYSTEMCTL=self.systemctl,
+                        MOCHI_MEMINFO=self.meminfo, MOCHI_CGROUP=self.cg, MOCHI_SETTLE="0")
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -208,6 +230,9 @@ class HelperTests(unittest.TestCase):
         with open(path, encoding="utf-8") as handle:
             return handle.read()
 
+    def reclaimed(self, *parts):
+        return self.read(os.path.join(self.cg, *parts, "memory.reclaim"))
+
     def test_on_stops_only_running_listed_units_and_reclaims(self):
         self.assertEqual(self.helper("on").returncode, 0)
         self.assertEqual(self.read(os.path.join(self.run_dir, "lowram.state")), "on")
@@ -216,8 +241,43 @@ class HelperTests(unittest.TestCase):
         calls = self.read(self.calls)
         self.assertNotIn("stop ModemManager.service", calls)  # it wasn't running
         self.assertNotIn("evil", calls)                        # bad unit names are ignored
-        self.assertEqual(self.read(os.path.join(self.vm_dir, "drop_caches")), "1")
+        self.assertNotIn("user.slice", calls)                  # slices can't be paused
+        self.assertEqual(self.read(os.path.join(self.vm_dir, "drop_caches")), "0")  # off by default
         self.assertEqual(self.read(os.path.join(self.vm_dir, "compact_memory")), "1")
+
+    def test_squeeze_spares_the_ai_engine(self):
+        self.helper("on")
+        mb = 1024 * 1024
+        self.assertEqual(self.reclaimed("system.slice", "cups.service"), str(20 * mb))    # 50%
+        self.assertEqual(self.reclaimed("system.slice", "init.scope"), str(4 * mb))
+        self.assertEqual(self.reclaimed("system.slice", "ollama.service"), "")            # never
+        self.assertEqual(self.reclaimed("system.slice", "systemd-journald.service"), "")  # PROTECT_UNITS
+        self.assertEqual(self.reclaimed("system.slice", "tiny.service"), "")              # nothing to gain
+        self.assertEqual(self.reclaimed("user.slice", "user-1000.slice"), str(200 * mb))  # 25%
+
+    def test_squeeze_percentages_and_switch(self):
+        with open(self.conf, "a", encoding="utf-8") as handle:
+            handle.write('SQUEEZE_SERVICES_PERCENT="10"\nSQUEEZE_SESSION_PERCENT="0"\nDROP_CACHES="yes"\n')
+        self.helper("on")
+        self.assertEqual(self.reclaimed("system.slice", "cups.service"), str(4 * 1024 * 1024))
+        self.assertEqual(self.reclaimed("user.slice", "user-1000.slice"), "")
+        self.assertEqual(self.read(os.path.join(self.vm_dir, "drop_caches")), "1")
+        with open(self.conf, "a", encoding="utf-8") as handle:
+            handle.write('SQUEEZE="no"\n')
+        write(os.path.join(self.cg, "system.slice/cups.service/memory.reclaim"), "")
+        self.helper("on")
+        self.assertEqual(self.reclaimed("system.slice", "cups.service"), "")
+
+    def test_measures_what_it_freed(self):
+        self.helper("on")
+        result = json.loads(self.read(os.path.join(self.run_dir, "lowram.result")))
+        self.assertEqual(result["freed"], 100 * 1024 * 1024)
+        self.assertEqual(result["paused"], ["avahi-daemon.service", "cups.service"])
+        self.assertGreater(result["squeeze_asked"], 0)
+
+    def test_without_cgroup_v2(self):
+        self.env["MOCHI_CGROUP"] = os.path.join(self.tmp.name, "nothing-here")
+        self.assertEqual(self.helper("on").returncode, 0)
 
     def test_off_restarts_what_on_stopped(self):
         self.helper("on")

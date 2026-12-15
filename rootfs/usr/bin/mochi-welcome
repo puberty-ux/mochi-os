@@ -11,7 +11,13 @@ import os
 import subprocess
 import sys
 
-import gi
+# Software rendering (safe graphics, VMs without 3D): GTK's default GPU
+# renderer emulated on the CPU costs ~170 MB more RAM than the cairo one.
+if os.environ.get("MOCHI_SAFE_GRAPHICS") or not any(
+        n.startswith("renderD") for n in (os.listdir("/dev/dri") if os.path.isdir("/dev/dri") else [])):
+    os.environ.setdefault("GSK_RENDERER", "cairo")
+
+import gi  # noqa: E402
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")

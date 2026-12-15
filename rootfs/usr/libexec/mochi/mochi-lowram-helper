@@ -1,23 +1,41 @@
 #!/usr/bin/python3
-"""Privileged half of mochi-lowram (runs as root through pkexec).
+"""Privileged half of AI Boost / Low-RAM mode (runs as root through pkexec).
 
-Accepts exactly one argument, "on" or "off". Which services it may touch
-comes only from the root-owned /etc/mochi/lowram.conf, never from the caller.
+Accepts exactly one argument, "on" or "off". What it may touch comes only
+from the root-owned /etc/mochi/lowram.conf, never from the caller.
+
+"on":
+  1. pauses the optional services listed in SYSTEM_UNITS that are running
+  2. squeezes idle memory: asks the kernel (cgroup v2 memory.reclaim) to move
+     the coldest memory of background services and of your session into
+     compressed RAM (zram). Pages in use come straight back when touched.
+     The AI engine (ollama.service) and PROTECT_UNITS are never squeezed.
+  3. compacts memory so big blocks are free for an AI model or a VM
+  4. measures how much RAM became available, and saves it
+"off": restarts what "on" paused.
 """
 
+import json
 import os
 import re
 import subprocess
 import sys
+import time
 
 CONF_FILE = os.environ.get("MOCHI_LOWRAM_CONF", "/etc/mochi/lowram.conf")
 RUN_DIR = os.environ.get("MOCHI_LOWRAM_RUNDIR", "/run/mochi")
 PROC_VM = os.environ.get("MOCHI_PROC_VM", "/proc/sys/vm")
+MEMINFO = os.environ.get("MOCHI_MEMINFO", "/proc/meminfo")
+CGROUP = os.environ.get("MOCHI_CGROUP", "/sys/fs/cgroup")
 SYSTEMCTL = os.environ.get("MOCHI_SYSTEMCTL", "systemctl")
 
 STATE_FILE = os.path.join(RUN_DIR, "lowram.state")
 STOPPED_FILE = os.path.join(RUN_DIR, "lowram.stopped")
-UNIT_NAME = re.compile(r"^[A-Za-z0-9@._-]+\.(service|socket|timer)$")
+RESULT_FILE = os.path.join(RUN_DIR, "lowram.result")
+UNIT_NAME = re.compile(r"^[A-Za-z0-9@._-]+\.(service|socket|timer|scope|slice)$")
+PAUSABLE = re.compile(r"^[A-Za-z0-9@._-]+\.(service|socket|timer)$")
+ALWAYS_PROTECTED = {"ollama.service"}
+MB = 1024 * 1024
 
 
 def load_conf():
@@ -35,8 +53,13 @@ def load_conf():
     return conf
 
 
-def allowed_units(conf):
-    return [u for u in conf.get("SYSTEM_UNITS", "").split() if UNIT_NAME.match(u)]
+def units(conf, key, pattern=UNIT_NAME):
+    return [u for u in conf.get(key, "").split() if pattern.match(u)]
+
+
+def percent(conf, key, default):
+    value = conf.get(key, str(default))
+    return min(int(value), 90) if value.isdigit() else default
 
 
 def is_active(unit):
@@ -48,51 +71,104 @@ def write(path, text):
         handle.write(text)
 
 
-def reclaim_memory():
-    """Write dirty data to disk, drop clean page cache, then compact memory."""
-    os.sync()
-    for name, value in (("drop_caches", "1"), ("compact_memory", "1")):
+def read(path, default=""):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read().strip()
+    except OSError:
+        return default
+
+
+def mem_available():
+    for line in read(MEMINFO).splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) * 1024
+    return 0
+
+
+def reclaim_targets(conf):
+    """(cgroup dir, percent) pairs: each system service, and each user's session."""
+    protected = ALWAYS_PROTECTED | set(units(conf, "PROTECT_UNITS"))
+    targets = []
+    system_pct = percent(conf, "SQUEEZE_SERVICES_PERCENT", 50)
+    user_pct = percent(conf, "SQUEEZE_SESSION_PERCENT", 25)
+    system = os.path.join(CGROUP, "system.slice")
+    if system_pct and os.path.isdir(system):
+        for name in sorted(os.listdir(system)):
+            if UNIT_NAME.match(name) and name not in protected:
+                targets.append((os.path.join(system, name), system_pct))
+    user = os.path.join(CGROUP, "user.slice")
+    if user_pct and os.path.isdir(user):
+        for name in sorted(os.listdir(user)):
+            if name.startswith("user-") and name.endswith(".slice"):
+                targets.append((os.path.join(user, name), user_pct))
+    return targets
+
+
+def squeeze(conf):
+    """Ask each cgroup to give back a share of its memory; returns bytes asked."""
+    asked = 0
+    for path, pct in reclaim_targets(conf):
+        knob = os.path.join(path, "memory.reclaim")
+        current = read(os.path.join(path, "memory.current"))
+        if not current.isdigit() or not os.path.exists(knob):
+            continue
+        amount = int(current) * pct // 100
+        if amount < 1 * MB:
+            continue
         try:
-            write(os.path.join(PROC_VM, name), value)
+            write(knob, str(amount))
         except OSError:
+            # EAGAIN: the kernel freed less than asked (e.g. no swap). Fine.
             pass
+        asked += amount
+    return asked
+
+
+def compact():
+    try:
+        write(os.path.join(PROC_VM, "compact_memory"), "1")
+    except OSError:
+        pass
+
+
+def drop_caches():
+    os.sync()
+    try:
+        write(os.path.join(PROC_VM, "drop_caches"), "1")
+    except OSError:
+        pass
 
 
 def turn_on(conf):
+    before = mem_available()
     stopped = []
-    for unit in allowed_units(conf):
-        if is_active(unit):
-            if subprocess.run([SYSTEMCTL, "stop", unit]).returncode == 0:
-                stopped.append(unit)
+    for unit in units(conf, "SYSTEM_UNITS", PAUSABLE):
+        if is_active(unit) and subprocess.run([SYSTEMCTL, "stop", unit]).returncode == 0:
+            stopped.append(unit)
     # Keep units stopped by an earlier "on" so "off" can restart them all.
-    previous = []
-    try:
-        with open(STOPPED_FILE, encoding="utf-8") as handle:
-            previous = handle.read().split()
-    except OSError:
-        pass
-    merged = list(dict.fromkeys(previous + stopped))
-    write(STOPPED_FILE, "\n".join(merged))
-    if conf.get("DROP_CACHES", "yes") == "yes":
-        reclaim_memory()
+    previous = read(STOPPED_FILE).split()
+    write(STOPPED_FILE, "\n".join(dict.fromkeys(previous + stopped)))
+    asked = squeeze(conf) if conf.get("SQUEEZE", "yes") == "yes" else 0
+    if conf.get("DROP_CACHES", "no") == "yes":
+        drop_caches()
+    compact()
+    time.sleep(float(os.environ.get("MOCHI_SETTLE", "0.5")))   # let the numbers settle
+    after = mem_available()
+    write(RESULT_FILE, json.dumps({"before": before, "after": after, "freed": max(after - before, 0),
+                                   "paused": stopped, "squeeze_asked": asked, "time": int(time.time())}))
     write(STATE_FILE, "on")
 
 
 def turn_off(conf):
-    allowed = set(allowed_units(conf))
-    try:
-        with open(STOPPED_FILE, encoding="utf-8") as handle:
-            stopped = handle.read().split()
-    except OSError:
-        stopped = []
-    for unit in stopped:
+    allowed = set(units(conf, "SYSTEM_UNITS", PAUSABLE))
+    for unit in read(STOPPED_FILE).split():
         if unit in allowed:
             subprocess.run([SYSTEMCTL, "start", unit])
-    for path in (STOPPED_FILE,):
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+    try:
+        os.remove(STOPPED_FILE)
+    except OSError:
+        pass
     write(STATE_FILE, "off")
 
 

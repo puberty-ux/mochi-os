@@ -11,7 +11,7 @@ mkdir -p "$work/bin" "$work/dri-yes" "$work/dri-no"
 : > "$work/dri-yes/renderD128"
 cat > "$work/bin/start-hyprland" << 'EOF'
 #!/bin/sh
-echo "hyprland" >> "$OUT"
+echo "hyprland${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}" >> "$OUT"
 exit "${FAKE_HYPR_RC:-0}"
 EOF
 cat > "$work/bin/labwc" << 'EOF'
@@ -20,15 +20,29 @@ echo "labwc reason=$MOCHI_SAFE_REASON renderer=$WLR_RENDERER" >> "$OUT"
 EOF
 chmod +x "$work/bin/start-hyprland" "$work/bin/labwc"
 
+# Fake /sys: a desktop with an NVIDIA card on the nvidia driver, and a laptop
+# where Intel drives the screen and the NVIDIA card only helps out.
+fake_gpu() {  # sysfs-name, card, pci-slot, driver, boot_vga
+    local dev="$work/$1/devices/$3"
+    mkdir -p "$dev" "$work/$1/drivers/$4" "$work/$1/class/drm/$2"
+    ln -sfn "$work/$1/drivers/$4" "$dev/driver"
+    echo "$5" > "$dev/boot_vga"
+    ln -sfn "$dev" "$work/$1/class/drm/$2/device"
+}
+fake_gpu sys-nvidia card0 0000:01:00.0 nvidia 1
+fake_gpu sys-hybrid card0 0000:00:02.0 i915 1
+fake_gpu sys-hybrid card1 0000:01:00.0 nvidia 0
+mkdir -p "$work/sys-none"
+
 pass=0
 fail=0
-run_case() {  # name, cmdline, dri dir, hyprland exit code, expected output (grep -x pattern, lines joined by |)
-    local name=$1 cmdline=$2 dri=$3 rc=$4 expect=$5 got
+run_case() {  # name, cmdline, dri dir, hyprland exit code, expected output (lines joined by |), [fake sysfs]
+    local name=$1 cmdline=$2 dri=$3 rc=$4 expect=$5 sysfs=${6:-sys-none} got
     printf '%s\n' "$cmdline" > "$work/cmdline"
     : > "$work/out"
     HOME="$work/home" XDG_STATE_HOME="$work/state" PATH="$work/bin:$PATH" OUT="$work/out" \
         MOCHI_CMDLINE="$work/cmdline" MOCHI_DRI_DIR="$work/$dri" FAKE_HYPR_RC="$rc" \
-        bash "$session" > /dev/null 2>&1
+        MOCHI_SYSFS="$work/$sysfs" bash "$session" > /dev/null 2>&1
     got=$(paste -sd'|' "$work/out")
     if [ "$got" = "$expect" ]; then
         pass=$((pass + 1))
@@ -55,6 +69,10 @@ run_case "safe-graphics boot entry -> safe session" \
     "rd.live.image nomodeset mochi.safegfx=1" dri-yes 0 "labwc reason=nomodeset was set at boot renderer=pixman"
 run_case "Hyprland crashes at once -> falls back to safe session" \
     "quiet" dri-yes 1 "hyprland|labwc reason=Hyprland could not start (exit 1 after 0s) renderer=pixman"
+run_case "NVIDIA driver on the main screen -> NVIDIA video decoding" \
+    "quiet" dri-yes 0 "hyprland libva=nvidia" sys-nvidia
+run_case "laptop: Intel screen + NVIDIA helper -> no NVIDIA settings" \
+    "quiet" dri-yes 0 "hyprland" sys-hybrid
 
 # mochi-session-ready: shares only the variables that are set, then announces the session.
 ready="$PWD/rootfs/usr/libexec/mochi/mochi-session-ready"

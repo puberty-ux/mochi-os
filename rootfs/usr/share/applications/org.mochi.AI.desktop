@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mochi AI
+GenericName=Local AI
+Comment=Run AI models on this PC, set up graphics drivers and AI Boost
+Exec=mochi-ai-panel
+Icon=org.mochi.AI
+Terminal=false
+Categories=System;Utility;
+Keywords=AI;LLM;Ollama;chat;GPU;graphics;driver;NVIDIA;AMD;Intel;memory;boost;RAM;
+StartupNotify=true

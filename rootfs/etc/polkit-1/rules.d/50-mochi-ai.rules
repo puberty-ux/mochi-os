@@ -1,0 +1,10 @@
+// Mochi OS: admins sitting at the computer can turn the AI engine on and off
+// without a password (it only runs Ollama; installing drivers still asks).
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "ollama.service" &&
+        ["start", "stop", "restart"].indexOf(action.lookup("verb")) >= 0 &&
+        subject.local && subject.active && subject.isInGroup("wheel")) {
+        return polkit.Result.YES;
+    }
+});

@@ -61,20 +61,14 @@ kickstart_packages_resolve() {
     return 1
 }
 
-polkit_rules_parse() {
-    local tmp
-    tmp=$(mktemp --suffix=.js)
-    cp rootfs/etc/polkit-1/rules.d/50-mochi-lowram.rules "$tmp"
-    node --check "$tmp"
-}
-
-live_installer_rule_parses() {
-    # livesys-mochi writes this polkit rule at live boot; check the embedded JavaScript.
+polkit_rules_behave() {
+    # Runs every rule (including the one livesys-mochi writes at live boot)
+    # against a fake polkit: who gets what without a password.
     local tmp
     tmp=$(mktemp --suffix=.js)
     sed -n "/<< 'POLKIT_EOF'/,/^POLKIT_EOF/p" rootfs/usr/libexec/livesys/sessions.d/livesys-mochi | sed '1d;$d' > "$tmp"
     [ -s "$tmp" ] || { echo "rule not found in livesys-mochi"; return 1; }
-    node --check "$tmp"
+    node tests/test_polkit.js "$tmp"
 }
 
 fuzzel_config_valid() {
@@ -85,6 +79,8 @@ user_unit_valid() {
     # systemd-analyze needs a runtime dir to load the per-user unit paths.
     local rt rc
     rt=$(mktemp -d)
+    # verify also checks that ExecStart programs exist
+    mkdir -p /usr/libexec/mochi && cp -a rootfs/usr/libexec/mochi/. /usr/libexec/mochi/
     XDG_RUNTIME_DIR="$rt" systemd-analyze verify --user --man=no "$1"
     rc=$?
     rm -rf "$rt"
@@ -117,6 +113,57 @@ grub_cfg_valid() {
     grub2-script-check "$tmp"
 }
 
+driver_packages_exist() {
+    # mochi-drivers installs from Fedora + RPM Fusion; every name it can plan must exist.
+    # (Runs after the kickstart checks: it adds RPM Fusion to this container.)
+    dnf -y -q install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm \
+        https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm >/dev/null || return 1
+    local p missing="" n=0
+    while read -r p; do
+        n=$((n + 1))
+        [ -n "$(dnf -q repoquery --latest-limit 1 "$p" 2>/dev/null)" ] || missing="$missing $p"
+    done < <(python3 tests/test_drivers.py --list-packages)
+    [ "$n" -gt 5 ] || { echo "only $n packages listed"; return 1; }
+    [ -z "$missing" ] || { echo "missing:$missing"; return 1; }
+}
+
+ollama_dropin_valid() {
+    # Verify Fedora's ollama.service together with Mochi's drop-in: any unknown
+    # or invalid setting makes systemd-analyze print a warning, which fails this.
+    dnf -y -q install ollama-base >/dev/null || return 1
+    local d=/etc/systemd/system/ollama.service.d out
+    mkdir -p "$d" /etc/mochi
+    cp rootfs/etc/systemd/system/ollama.service.d/10-mochi.conf "$d/"
+    cp rootfs/etc/mochi/ollama.env /etc/mochi/
+    out=$(systemd-analyze verify ollama.service 2>&1) || { echo "$out"; return 1; }
+    if grep -iE "unknown|invalid|ignoring|fail" <<< "$out"; then return 1; fi
+    systemd-analyze cat-config systemd/system/ollama.service.d/10-mochi.conf >/dev/null 2>&1 || :
+    # the settings file must only contain comments or VAR=value lines
+    ! grep -vE '^(#.*|[A-Z_][A-Z0-9_]*=.*|)$' /etc/mochi/ollama.env
+}
+
+panel_opens() {
+    # Open the real panel on a headless Wayland screen with the engine off and
+    # render it to a PNG: catches crashes in the window code.
+    dnf -y -q install weston google-noto-sans-fonts >/dev/null || return 1
+    local rt shot rc
+    rt=$(mktemp -d); chmod 700 "$rt"; shot="$rt/panel.png"
+    XDG_RUNTIME_DIR="$rt" weston --backend=headless --socket=wayland-9 --width=900 --height=2400 \
+        --idle-time=0 >/dev/null 2>&1 &
+    local weston=$!
+    sleep 2
+    XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY=wayland-9 GDK_BACKEND=wayland \
+        MOCHI_PYDIR="$SRC/rootfs/usr/share/mochi/python" MOCHI_OLLAMA_URL=http://127.0.0.1:9 \
+        MOCHI_REGISTRY=http://127.0.0.1:9 MOCHI_LOWRAM="$SRC/rootfs/usr/bin/mochi-lowram" \
+        MOCHI_DRIVERS="$SRC/rootfs/usr/bin/mochi-drivers" \
+        timeout 60 python3 scripts/screenshot-gtk.py rootfs/usr/bin/mochi-ai-panel "$shot" 5 760x2200 \
+        > "$rt/log" 2>&1
+    rc=$?
+    kill "$weston" 2>/dev/null
+    grep -v "frame_timings\|session bus" "$rt/log"
+    [ "$rc" -eq 0 ] && [ -s "$shot" ] && ! grep -q Traceback "$rt/log"
+}
+
 grub_gfx_snippet_valid() {
     sh rootfs/etc/grub.d/01_mochi_gfx > /tmp/mochi-gfx.cfg && grub2-script-check /tmp/mochi-gfx.cfg
 }
@@ -139,7 +186,8 @@ echo "==> shell scripts"
 for f in scripts/build-iso.sh scripts/boot-test.sh tests/run-checks.sh tests/test_session.sh \
          rootfs/usr/bin/mochi-session rootfs/usr/libexec/mochi/mochi-session-ready rootfs/usr/bin/mochi-lock \
          rootfs/etc/grub.d/01_mochi_gfx rootfs/usr/libexec/livesys/sessions.d/livesys-mochi \
-         rootfs/usr/share/mochi/labwc/autostart; do
+         rootfs/usr/share/mochi/labwc/autostart rootfs/usr/libexec/mochi/mochi-aiboost-watch \
+         tests/test_aiboost_watch.sh; do
     shell="sh"
     head -1 "$f" | grep -q bash && shell=bash
     check "shellcheck $f" shellcheck -s "$shell" "$f"
@@ -147,25 +195,40 @@ done
 
 echo "==> python tools"
 for f in rootfs/usr/bin/mochi-lowram rootfs/usr/bin/mochi-welcome rootfs/usr/libexec/mochi/mochi-lowram-helper \
-         scripts/ppm2png.py scripts/record-demo.py tests/test_lowram.py; do
+         rootfs/usr/bin/mochi-drivers scripts/ppm2png.py scripts/record-demo.py tests/test_lowram.py \
+         tests/test_drivers.py rootfs/usr/bin/mochi-ai rootfs/usr/share/mochi/python/mochi_ai.py tests/test_ai.py \
+         rootfs/usr/bin/mochi-ai-panel scripts/screenshot-gtk.py; do
     check "pyflakes $f" python3 -m pyflakes "$f"
 done
 check "unit tests (Low-RAM mode)" python3 tests/test_lowram.py
 check "session choice tests (Hyprland vs safe graphics)" bash tests/test_session.sh
-check "systemd user unit: mochi-session.target" user_unit_valid rootfs/usr/lib/systemd/user/mochi-session.target
+check "driver tool tests (fake NVIDIA/AMD/Intel PCs)" python3 tests/test_drivers.py
+check "AI engine tests (fake Ollama, fake model library)" python3 tests/test_ai.py
+for f in rootfs/usr/lib/systemd/user/*.service rootfs/usr/lib/systemd/user/*.target; do
+    check "systemd user unit: $(basename "$f")" user_unit_valid "$f"
+done
+check "AI Boost watcher tests (fake memory pressure)" bash tests/test_aiboost_watch.sh
 
 echo "==> config files"
-check "xml: polkit action" xmllint --noout rootfs/usr/share/polkit-1/actions/org.mochi.lowram.policy
+for f in rootfs/usr/share/polkit-1/actions/*.policy; do
+    check "xml: polkit action $(basename "$f")" xmllint --noout "$f"
+done
+check "systemd: ollama.service settings for Mochi" ollama_dropin_valid
 check "xml: labwc rc.xml" xmllint --noout rootfs/usr/share/mochi/labwc/rc.xml
 check "desktop entry: mochi.desktop" desktop-file-validate rootfs/usr/share/wayland-sessions/mochi.desktop
+check "desktop entry: org.mochi.AI.desktop" desktop-file-validate rootfs/usr/share/applications/org.mochi.AI.desktop
+check "icon: org.mochi.AI.svg is valid SVG" xmllint --noout rootfs/usr/share/icons/hicolor/scalable/apps/org.mochi.AI.svg
+check "Mochi AI panel opens and draws (headless, engine off)" panel_opens
 for f in rootfs/usr/local/share/applications/*.desktop; do
     check "desktop entry: $(basename "$f") (hidden from launcher)" desktop-file-validate "$f"
 done
 check "launcher config (fuzzel --check-config)" fuzzel_config_valid
-check "polkit rules parse (JavaScript)" polkit_rules_parse
-check "live-USB installer rule parses (JavaScript)" live_installer_rule_parses
+check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave
 check "sysctl keys exist in this kernel" sysctl_keys_exist
 check "hyprland.lua passes Hyprland --verify-config" hyprland_config_valid
+
+echo "==> graphics drivers"
+check "every package mochi-drivers can install exists (Fedora 45 + RPM Fusion)" driver_packages_exist
 
 echo "==> boot menus"
 for f in boot/lorax/grub2-efi.cfg boot/lorax/grub2-bios.cfg; do

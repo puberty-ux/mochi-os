@@ -1,0 +1,97 @@
+#!/usr/bin/bash
+# mochi-aiboost-watch: switches AI Boost on when memory gets tight, and off
+# again when things are calm. Runs in the desktop session (user service).
+#
+# Written in plain bash with built-ins only: it lives all day, so it must cost
+# next to nothing (about 3 MB, no process started per check).
+#
+# Memory is "tight" when, for two checks in a row, either
+#   - apps spent AUTO_PRESSURE % or more of the last 10 s waiting for memory
+#     (Linux pressure stall information, /proc/pressure/memory), or
+#   - less than AUTO_MIN_FREE % of RAM is available.
+# If AI Boost was switched on by this watcher and memory stays calm for
+# AUTO_OFF_AFTER seconds, it is switched off again. If you switch it off
+# yourself, the watcher leaves it alone for AUTO_BACKOFF seconds.
+
+conf="${MOCHI_LOWRAM_CONF:-/etc/mochi/lowram.conf}"
+pressure_file="${MOCHI_PRESSURE:-/proc/pressure/memory}"
+meminfo="${MOCHI_MEMINFO:-/proc/meminfo}"
+state_file="${MOCHI_LOWRAM_STATE:-/run/mochi/lowram.state}"
+lowram="${MOCHI_LOWRAM_CMD:-mochi-lowram}"
+interval="${MOCHI_WATCH_INTERVAL:-5}"
+max_checks="${MOCHI_WATCH_CHECKS:-0}"       # tests: stop after N checks (0 = forever)
+
+AUTO=yes AUTO_PRESSURE=10 AUTO_MIN_FREE=8 AUTO_OFF_AFTER=300 AUTO_BACKOFF=1800
+while IFS='=' read -r key value; do
+    value=${value%\"}; value=${value#\"}
+    case "$key" in
+        AUTO) AUTO=$value ;;
+        AUTO_PRESSURE|AUTO_MIN_FREE|AUTO_OFF_AFTER|AUTO_BACKOFF)
+            [[ $value =~ ^[0-9]+$ ]] && printf -v "$key" '%s' "$value" ;;
+    esac
+done < "$conf"
+[ "$AUTO" = yes ] || { echo "automatic AI Boost is off in $conf"; exit 0; }
+
+# Only admins can switch AI Boost without a password prompt; never pop one up.
+if [ -z "${MOCHI_WATCH_ANY_USER:-}" ] && ! id -nG | grep -qw wheel; then
+    echo "not an admin account: automatic AI Boost disabled"; exit 0
+fi
+
+# A sleep that starts no process: wait on a pipe that never gets data.
+exec {sleeper}<> <(:)
+nap() { read -rt "$1" -u "$sleeper" _ || :; }
+
+# These set variables instead of printing, because $(...) would fork a copy
+# of bash on every check.
+read_pressure() {   # "some avg10=12.34 ..." -> p=12
+    local avg
+    p=0
+    read -r _ avg _ < "$pressure_file" || return
+    avg=${avg#avg10=}
+    avg=${avg%%.*}
+    [[ $avg =~ ^[0-9]+$ ]] && p=$avg
+}
+
+read_free_percent() {
+    local key value total=0 avail=0
+    while read -r key value _; do
+        case "$key" in
+            MemTotal:) total=$value ;;
+            MemAvailable:) avail=$value; break ;;
+        esac
+    done < "$meminfo"
+    f=100
+    (( total > 0 )) && f=$(( avail * 100 / total ))
+}
+
+boost_on() { local s; read -r s < "$state_file" 2>/dev/null; [ "$s" = on ]; }
+
+we_turned_it_on=0 tight=0 calm_since=0 backoff_until=0 checks=0
+while :; do
+    read_pressure; read_free_percent; printf -v t '%(%s)T' -1
+    if (( p >= AUTO_PRESSURE || f < AUTO_MIN_FREE )); then
+        tight=$((tight + 1)); calm_since=0
+    else
+        tight=0
+        (( calm_since == 0 )) && calm_since=$t
+    fi
+
+    if (( we_turned_it_on )) && ! boost_on; then
+        # Switched off by hand: respect that for a while.
+        we_turned_it_on=0 backoff_until=$((t + AUTO_BACKOFF))
+        echo "AI Boost switched off by hand; waiting ${AUTO_BACKOFF}s"
+    fi
+
+    if (( tight >= 2 )) && ! boost_on && (( t >= backoff_until )); then
+        echo "memory tight (pressure ${p}%, ${f}% free): AI Boost on"
+        "$lowram" on --auto && we_turned_it_on=1
+    elif (( we_turned_it_on && AUTO_OFF_AFTER > 0 && calm_since > 0 && t - calm_since >= AUTO_OFF_AFTER )) \
+            && boost_on && (( f >= AUTO_MIN_FREE * 3 )); then
+        echo "memory calm for ${AUTO_OFF_AFTER}s (${f}% free): AI Boost off"
+        "$lowram" off --auto && we_turned_it_on=0
+    fi
+
+    checks=$((checks + 1))
+    (( max_checks > 0 && checks >= max_checks )) && exit 0
+    nap "$interval"
+done

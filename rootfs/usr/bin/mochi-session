@@ -42,6 +42,18 @@ fi
 
 export XDG_SESSION_TYPE=wayland
 
+# When NVIDIA's own driver runs the main screen, point video decoding and
+# OpenGL at it (Hyprland's NVIDIA advice). Not on laptops where Intel/AMD
+# drive the screen and NVIDIA only helps out: there these would break things.
+for vga in "${MOCHI_SYSFS:-/sys}"/class/drm/card*/device/boot_vga; do
+    [ "$(cat "$vga" 2>/dev/null)" = 1 ] || continue
+    if [ "$(basename "$(readlink -f "${vga%/boot_vga}/driver")")" = nvidia ]; then
+        note "NVIDIA driver on the main screen"
+        export LIBVA_DRIVER_NAME=nvidia NVD_BACKEND=direct __GLX_VENDOR_LIBRARY_NAME=nvidia
+    fi
+    break
+done
+
 if [ -z "$safe_reason" ]; then
     note "starting Hyprland"
     started=$(date +%s)

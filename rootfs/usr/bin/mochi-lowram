@@ -1,14 +1,16 @@
 #!/usr/bin/python3
-"""mochi-lowram — Mochi OS "Low-RAM / Reduce background usage" mode.
+"""mochi-lowram — Mochi OS "AI Boost" (also called Low-RAM mode).
 
 Usage:
-  mochi-lowram status [--json]   RAM, swap/zram, GPU VRAM and the current mode
-  mochi-lowram on|off|toggle      switch the mode
+  mochi-lowram status [--json]   RAM, swap/zram, GPU VRAM and whether AI Boost is on
+  mochi-lowram on|off|toggle     switch AI Boost  (add --auto when a watcher does it)
 
-Turning the mode on pauses non-essential background services (listed in
-/etc/mochi/lowram.conf), frees the page cache, and turns off window
-animations/blur so the app you are using (a game, a VM, a local AI model)
-gets the memory. Turning it off restarts everything that was paused.
+AI Boost makes room for a big app (a local AI model, a game, a VM): it
+pauses optional background services (listed in /etc/mochi/lowram.conf),
+squeezes the idle memory of everything else into compressed RAM, and turns
+off window animations and blur. It reports how much memory it freed.
+Turning it off restarts what was paused; squeezed memory comes back by
+itself as soon as an app uses it.
 """
 
 import glob
@@ -20,6 +22,7 @@ import sys
 
 SYSROOT = os.environ.get("MOCHI_SYSROOT", "/")
 STATE_FILE = os.environ.get("MOCHI_LOWRAM_STATE", "/run/mochi/lowram.state")
+RESULT_FILE = os.path.join(os.path.dirname(STATE_FILE), "lowram.result")
 CONF_FILE = os.environ.get("MOCHI_LOWRAM_CONF", "/etc/mochi/lowram.conf")
 HELPER = os.environ.get("MOCHI_LOWRAM_HELPER", "/usr/libexec/mochi/mochi-lowram-helper")
 
@@ -154,6 +157,14 @@ def mode_is_on():
     return _read(STATE_FILE) == "on"
 
 
+def last_result():
+    """What the last "on" freed (written by the helper), or None."""
+    try:
+        return json.loads(_read(RESULT_FILE, "null"))
+    except ValueError:
+        return None
+
+
 def status():
     mem = meminfo()
     total = mem.get("MemTotal", 0)
@@ -161,6 +172,7 @@ def status():
     swap_total = mem.get("SwapTotal", 0)
     return {
         "lowram_mode": "on" if mode_is_on() else "off",
+        "last_boost": last_result() if mode_is_on() else None,
         "ram": {"total": total, "available": available, "used": max(total - available, 0)},
         "swap": {"total": swap_total, "used": max(swap_total - mem.get("SwapFree", 0), 0),
                  "devices": swap_devices()},
@@ -182,7 +194,9 @@ def human(num):
 
 def print_status(info):
     ram, swap = info["ram"], info["swap"]
-    print(f"Low-RAM mode: {info['lowram_mode']}")
+    boost = info.get("last_boost")
+    freed = f" (freed {human(boost['freed'])})" if boost else ""
+    print(f"AI Boost: {info['lowram_mode']}{freed}")
     print(f"RAM   {human(ram['used'])} used of {human(ram['total'])} ({human(ram['available'])} free)")
     print(f"Swap  {human(swap['used'])} used of {human(swap['total'])}")
     for z in info["zram"]:
@@ -231,22 +245,25 @@ def _run_helper(action):
     return subprocess.run(command).returncode
 
 
-def _notify(turn_on):
+def _notify(turn_on, freed=None, auto=False):
     """Pop up a small desktop notification, so the keyboard shortcut gives feedback."""
     if not os.environ.get("WAYLAND_DISPLAY") or not shutil.which("notify-send"):
         return
     if turn_on:
-        title, body = "Low-RAM mode on", "Animations off, background services paused."
+        title = "AI Boost on" + (" (memory was running low)" if auto else "")
+        body = (f"Freed {human(freed)} for your app. " if freed else "") + \
+            "Animations off, background services paused."
     else:
-        title, body = "Low-RAM mode off", "Animations and background services are back."
+        title = "AI Boost off" + (" (memory is fine again)" if auto else "")
+        body = "Animations and background services are back."
     subprocess.run(["notify-send", "--app-name=Mochi", "--icon=computer", title, body], check=False)
 
 
-def switch(turn_on):
+def switch(turn_on, auto=False):
     conf = load_conf()
     rc = _run_helper("on" if turn_on else "off")
     if rc != 0:
-        print("mochi-lowram: could not change system services (permission denied?)", file=sys.stderr)
+        print("mochi-lowram: could not switch AI Boost (permission denied?)", file=sys.stderr)
         return rc
     stopped_file = _user_stopped_file()
     if turn_on:
@@ -269,8 +286,9 @@ def switch(turn_on):
             pass
     if conf.get("REDUCE_EFFECTS", "yes") == "yes":
         _set_effects(turn_on)
-    print(f"Low-RAM mode is now {'on' if turn_on else 'off'}.")
-    _notify(turn_on)
+    freed = (last_result() or {}).get("freed") if turn_on else None
+    print(f"AI Boost is now {'on' if turn_on else 'off'}." + (f" Freed {human(freed)}." if freed else ""))
+    _notify(turn_on, freed, auto)
     return 0
 
 
@@ -286,10 +304,11 @@ def main(argv):
         else:
             print_status(info)
         return 0
+    auto = "--auto" in argv[1:]
     if command in ("on", "off"):
-        return switch(command == "on")
+        return switch(command == "on", auto)
     if command == "toggle":
-        return switch(not mode_is_on())
+        return switch(not mode_is_on(), auto)
     print(f"mochi-lowram: unknown command '{command}' (try --help)", file=sys.stderr)
     return 2
 

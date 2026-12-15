@@ -1,0 +1,123 @@
+#!/usr/bin/python3
+"""mochi-ai: Mochi's local AI engine and the memory it runs in.
+
+    mochi-ai status [--json]      engine, memory pool, downloaded and loaded models
+    mochi-ai fit MODEL [--json]   will MODEL fit on this PC, and where will it run?
+    mochi-ai suggest              small models worth trying, and how each would run here
+    mochi-ai start | stop         turn the AI engine on or off
+    mochi-ai pull MODEL           download a model (e.g. qwen3:1.7b)
+    mochi-ai rm MODEL             delete a downloaded model
+    mochi-ai unload [MODEL]       free the memory a loaded model holds (all if no name)
+    mochi-ai ask MODEL QUESTION   ask one quick question
+
+The engine is Ollama. It is off until something needs it, so it costs no
+memory while you are not using AI.
+"""
+
+import json
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+import mochi_ai as ai  # noqa: E402
+
+
+def print_status(s):
+    e, p = s["engine"], s["pool"]
+    print(f"AI engine: {'on (Ollama ' + e['version'] + ')' if e['running'] else 'off'}")
+    print("Memory pool:")
+    for g in p["gpus"]:
+        if g["usable"]:
+            print(f"  graphics card  {g['vendor']}: {ai.mem(g['free'])} free of {ai.mem(g['total'])}")
+        else:
+            why = "shares RAM" if g["vendor"] == "Intel" else f"not usable ({g['driver'] or 'no driver'})"
+            print(f"  graphics card  {g['vendor']}: {why}")
+    if not p["gpus"]:
+        print("  graphics card  none")
+    print(f"  RAM            {ai.mem(p['ram_available'])} free of {ai.mem(p['ram_total'])}"
+          f" (keeping {ai.mem(p['ram_reserve'])} for the desktop)")
+    if p["zram_size"]:
+        print(f"  compressed RAM {ai.mem(p['zram_stored'])} stored, room for {ai.mem(p['zram_size'] - p['zram_stored'])}")
+    if p["disk_free"] is not None:
+        print(f"  disk           {ai.human(p['disk_free'])} free for models")
+    print(f"  AI Boost       {'on' if p['ai_boost'] else 'off'}")
+    if p["live"]:
+        print("  (running from the USB stick: downloaded models are kept in RAM until restart)")
+    if e["running"]:
+        print("Downloaded models:" if s["installed"] else "No models downloaded yet. Try: mochi-ai suggest")
+        for m in s["installed"]:
+            print(f"  {m['name']:<24} {ai.human(m['size']):>8}  {m['params']} {m['quant']}")
+        for m in s["loaded"]:
+            where = "graphics card" if m["gpu_share"] == 100 else (
+                "processor" if m["gpu_share"] == 0 else f"{m['gpu_share']}% graphics card")
+            print(f"Loaded now: {m['name']} using {ai.mem(m['size'])} ({where})")
+
+
+def print_fit(f):
+    state = "downloaded" if f["downloaded"] else f"download {ai.human(f['download'])}"
+    sure = "" if f["exact"] else " (rough guess until it is downloaded)"
+    print(f"{f['model']} ({state}) needs about {ai.mem(f['total'])} of memory once loaded{sure}.")
+    print(f"  {f['text']}")
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    cmd, args = argv[0], argv[1:]
+    as_json = "--json" in args
+    args = [a for a in args if a != "--json"]
+    try:
+        if cmd == "status":
+            s = ai.status()
+            print(json.dumps(s, indent=2)) if as_json else print_status(s)
+        elif cmd == "fit" and len(args) == 1:
+            f = ai.fit(args[0])
+            print(json.dumps(f, indent=2)) if as_json else print_fit(f)
+        elif cmd == "suggest":
+            p = ai.pool()
+            for name, blurb in ai.SUGGESTED:
+                try:
+                    f = ai.fit(name, p)
+                    print(f"{name:<14} {ai.human(f['download'] or f['weights']):>8}  {f['verdict']:<8} {blurb}")
+                except ai.EngineError as err:
+                    print(f"{name:<14} {'?':>8}  {'?':<8} {err}")
+        elif cmd == "start":
+            ai.start_engine()
+            print("AI engine is on.")
+        elif cmd == "stop":
+            ai.stop_engine()
+            print("AI engine is off.")
+        elif cmd == "pull" and len(args) == 1:
+            tty, last = sys.stdout.isatty(), None
+            for text, frac in ai.pull(args[0]):
+                # On a terminal: one line that updates. In a log: every 10%.
+                step = (text, int(frac * (100 if tty else 10)) if frac is not None else None)
+                if step != last:
+                    line = f"{text} {frac * 100:.0f}%" if frac is not None else text
+                    print("\r\033[K" + line if tty else line, end="" if tty else "\n", flush=True)
+                last = step
+            print("\nDownloaded." if tty else "Downloaded.")
+        elif cmd == "rm" and len(args) == 1:
+            ai.delete(args[0])
+            print(f"Deleted {args[0]}.")
+        elif cmd == "unload" and len(args) <= 1:
+            names = ai.unload(args[0] if args else None)
+            print("Freed: " + ", ".join(names) if names else "Nothing was loaded.")
+        elif cmd == "ask" and len(args) >= 2:
+            for piece in ai.chat(args[0], [{"role": "user", "content": " ".join(args[1:])}]):
+                print(piece, end="", flush=True)
+            print()
+        else:
+            print(f"mochi-ai: don't understand '{' '.join(argv)}' (try --help)", file=sys.stderr)
+            return 2
+    except ai.EngineError as err:
+        print(f"mochi-ai: {err}", file=sys.stderr)
+        if "not running" in str(err):
+            print("Start it with: mochi-ai start", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

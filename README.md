@@ -3,9 +3,9 @@
 A soft, squishy desktop OS: Fedora 45 underneath, Hyprland on top, and a pastel
 "clay × Mac × Windows" look on the outside.
 
-> Status: **Step 2 of 6** — the live USB, the installer, low-RAM tuning and the
-> safe-graphics fallback are in. The Mochi top bar, dock and launcher come in
-> Step 5. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: **Step 3 of 6** — live USB, installer, low-RAM tuning, safe-graphics
+> fallback, graphics drivers, the local AI engine and AI Boost are in. The Mochi
+> top bar, dock and launcher come in Step 5. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Try it
 
@@ -31,7 +31,10 @@ rendering: slow, but useful in virtual machines).
 | Live USB (`kickstart/mochi-live.ks`) | Fedora 45 + Hyprland, boots straight into a Mochi session, firmware for common Wi-Fi/Bluetooth/GPUs included |
 | Installer | Fedora's installer (Anaconda), started from the welcome window or the app launcher |
 | Safe display | Boot menu and early screen at a fixed 1280×720 (or 1024×768) before any GPU driver loads; a software-rendered fallback session (labwc) when no driver is available |
-| Low RAM | zram compressed swap (zstd), tuned memory settings, lean services, and **Low-RAM mode** (`mochi-lowram on/off/status`, Super + Shift + R) |
+| Low RAM | zram compressed swap (zstd), tuned memory settings, lean services |
+| AI Boost | Makes room for big AI models, games and VMs: pauses optional services, squeezes idle memory into zram, turns off animations, says how much it freed. Switches itself on when memory runs low (`mochi-lowram on/off/status`, Super + Shift + R, settings in `/etc/mochi/lowram.conf`) |
+| Graphics drivers | `mochi-drivers` finds your graphics card and installs what it needs: NVIDIA's current driver (GTX 16 / RTX 20 and newer) or the 580xx legacy driver (GTX 750 to GTX 10, Titan V), Secure Boot signing included; full video decoding for AMD and Intel; the ROCm add-on for AMD cards it supports |
+| Mochi AI (Super + A) | A local AI engine (Ollama, off until you need it) and one window for it: memory pool (graphics card, RAM, compressed RAM, disk), "will it fit?" before you download a model, downloads, quick chat, driver install, AI Boost. Command line: `mochi-ai status / fit / pull / ask / unload` |
 | Look | Mochi wallpapers (light/dark), round corners, soft spring animations; Mochi-coloured terminal (kitty), app launcher (fuzzel), notifications (mako) and lock screen (hyprlock, Super + L) |
 | Demo videos | `scripts/record-demo.py` films the boot and every animation in a VM; on GitHub run the workflow by hand or put `[demo]` in a commit message, then download **mochi-demo** |
 
