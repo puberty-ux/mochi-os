@@ -226,3 +226,12 @@ GitHub CI, booted ISO (KVM, 4 GB, software rendering), run 49496092963:
 - Mochi AI opened with Super + A but tiled into a quarter of the screen; it
   now floats, centred, 760 wide; on the 800-pixel-high CI screen an 860-high
   window ran off the top, so its height is now 88% of the screen.
+
+Follow-up CI runs 49501923513 and 49508349421 (both all green):
+- QEMU graphics now reads "Virtual machine graphics: nothing to install".
+- A real question to a real model on the booted ISO: smollm2:135m answered in
+  1.4–1.5 s including loading it. Memory: 947 MiB with the engine off → ~1,560
+  MiB with the model loaded → ~1,240 MiB after unloading (the 271 MB download
+  stays, because on the USB stick downloads live in RAM).
+- AI Boost again found nothing to free on a fresh boot and now says so.
+- Mochi AI fits the 800-pixel CI screen (704 px tall = 88%).
