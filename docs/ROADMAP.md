@@ -224,4 +224,5 @@ GitHub CI, booted ISO (KVM, 4 GB, software rendering), run 49496092963:
 - On the live USB only ~800 MB is free for models: qwen3:1.7b was refused;
   the message now says it is the USB stick and to install Mochi.
 - Mochi AI opened with Super + A but tiled into a quarter of the screen; it
-  now floats, centred, at 760×860 (rule checked with `Hyprland --verify-config`).
+  now floats, centred, 760 wide; on the 800-pixel-high CI screen an 860-high
+  window ran off the top, so its height is now 88% of the screen.

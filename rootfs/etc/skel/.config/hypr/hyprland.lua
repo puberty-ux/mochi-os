@@ -205,11 +205,12 @@ hl.window_rule({
     float = true,
 })
 
--- Mochi AI: a settings-style window, floating in the middle at a readable size.
+-- Mochi AI: a settings-style window, floating in the middle at a readable size
+-- (88% of the screen's height, so it fits 1366x768 laptops too).
 hl.window_rule({
     name   = "mochi-ai",
     match  = { class = "^(org.mochi.AI)$" },
     float  = true,
-    size   = "760 860",
+    size   = "760 monitor_h*0.88",
     center = true,
 })
