@@ -261,6 +261,14 @@ class EngineTests(Reset):
         ai = load(fake_pc(6 * GB, live=True, gpus=[amd(8 * GB)]))
         self.assertIn("USB stick", ai.fit("qwen3:4b")["text"])
 
+    def test_live_usb_disk_too_small(self):
+        env = fake_pc(6 * GB, live=True, gpus=[amd(8 * GB)])
+        ai = load(env)
+        p = dict(ai.pool(), disk_free=800 * 10**6)
+        f = ai.fit("qwen3:4b", p)
+        self.assertEqual(f["verdict"], "no-disk")
+        self.assertIn("USB stick only has 800 MB free", f["text"])
+
     def test_loaded_shows_gpu_share(self):
         FakeOllama.loaded = {"smollm2:135m": 0}
         ai = load(fake_pc(6 * GB))

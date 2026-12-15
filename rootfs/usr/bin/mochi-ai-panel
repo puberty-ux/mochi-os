@@ -270,7 +270,9 @@ class Panel(Adw.ApplicationWindow):
                 self.pool_rows.append(self.pool_row(f"Graphics card ({g['vendor']})", g["free"], g["total"],
                                                     f"{ai.mem(g['free'])} free of {ai.mem(g['total'])}"))
             else:
-                why = "shares the RAM below" if g["vendor"] == "Intel" else "needs its driver (see below)"
+                why = {"Intel": "shares the RAM below",
+                       "Virtual": "virtual machine graphics, models run on the processor"}.get(
+                           g["vendor"], "needs its driver (see below)")
                 self.pool_rows.append(label(f"Graphics card ({g['vendor']}): {why}", "mochi-small"))
         if not p["gpus"]:
             self.pool_rows.append(label("No graphics card found: models run on the processor.", "mochi-small"))

@@ -35,7 +35,10 @@ LOG_FILE = os.environ.get("MOCHI_DRIVERS_LOG", "/var/log/mochi-drivers.log")
 MOK_KEY = "/etc/pki/akmods/certs/public_key.der"
 SECURE_BOOT_VAR = "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
-VENDORS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
+VENDORS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel",
+           # graphics of virtual machines (QEMU/KVM, virtio, VMware, VirtualBox, Hyper-V)
+           "0x1234": "Virtual", "0x1af4": "Virtual", "0x15ad": "Virtual", "0x80ee": "Virtual",
+           "0x1414": "Virtual"}
 
 # AMD targets Ollama supports with ROCm v7 (docs.ollama.com/gpu).
 ROCM_SUPPORTED = {"gfx908", "gfx90a", "gfx942", "gfx950", "gfx1030", "gfx1100", "gfx1101",
@@ -158,6 +161,8 @@ def advice(gpu):
         return "Open driver already working. The AI engine uses Vulkan on this card."
     if gpu["vendor"] == "Intel":
         return "Open driver already working. The AI engine uses Vulkan."
+    if gpu["vendor"] == "Virtual":
+        return "Virtual machine graphics: nothing to install. The AI engine runs on the processor."
     return "Unknown graphics device."
 
 

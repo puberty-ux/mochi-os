@@ -86,7 +86,7 @@ Base: **Fedora 45** (Linux 7.x kernel, well past the 6.12 minimum) +
 - **AI Boost** (was Low-RAM mode) — pauses optional services that are
   actually running, squeezes idle memory of services and sessions into zram
   with cgroup v2 `memory.reclaim` (never the AI engine), compacts memory, turns
-  off animations, and measures what it freed. A 3.5 MB bash watcher
+  off animations, and measures what it freed. A ~4 MB bash watcher (4.4 MB measured on the booted ISO)
   (`mochi-aiboost-watch`, a user service) switches it on when memory pressure
   (`/proc/pressure/memory`) or free RAM says memory is tight, off again after 5
   calm minutes, and backs off for 30 minutes if you switch it off yourself.
@@ -188,3 +188,40 @@ Found, for later steps:
   so normal use is unaffected.
 - Branding: installer, boot splash and console still say Fedora (Step 5).
 - The launcher still lists a "uxterm" entry from another package; hide it in Step 5.
+
+## Step 3 verification log
+
+Sandbox (no GPU, no KVM):
+- Real Ollama 0.24 from Fedora in a container: `mochi-ai` status / fit / pull /
+  ask / unload against the real engine; the registry gives model sizes before
+  download (qwen3:4b 2.5 GB, qwen3:32b too big for 8 GB).
+- Ollama skips the CPU-based Vulkan driver (lavapipe), so a PC without a GPU is
+  never mistaken for one. Fedora's build shows `OLLAMA_VULKAN:false` unless set,
+  so Mochi sets `OLLAMA_VULKAN=1` explicitly.
+- RPM Fusion F45: both NVIDIA package sets (current and 580xx) and the ROCm
+  add-on resolve; the codec packages install next to Fedora's.
+- Mochi AI rendered headlessly (Weston + GTK's cairo renderer) on this
+  sandbox, in dark mode with a real chat, and on a pretend AMD RX 6600 XT PC
+  (fake /sys): gfx1032 → ROCm with 10.3.0, fit badges, "card + RAM" for 14B.
+  Caught: a crash in the label helper, dark mode leaving text unreadable,
+  memory shown in decimal GB (8 GB card as "8.6 GB"), a Secure Boot note on an
+  AMD-only PC, and an unclear install button.
+- Tests: drivers 24, AI 31, AI Boost watcher 11, Low-RAM/AI Boost 16, session 12,
+  polkit behaviour, headless panel; 55 checks in `run-checks.sh`.
+
+GitHub CI, booted ISO (KVM, 4 GB, software rendering), run 49496092963:
+- Build, BIOS boot, UEFI boot, demo: all passed; desktop after 52 s.
+- Idle with Hyprland + terminal + welcome window: **902 MiB** used (was
+  1,021–1,084 MiB): the welcome window now uses GTK's cairo renderer on
+  software rendering (45 MB instead of ~218 MB).
+- `mochi-drivers` on QEMU graphics: nothing to install (was labelled
+  "Unknown graphics device"; now "virtual machine graphics").
+- AI Boost on a freshly booted PC freed **0 MB**: there is no idle memory to
+  squeeze yet. It has to prove itself on a real PC with apps open (checklist).
+  Fixed from this run: sockets stop before their services (systemd warned),
+  and "freed 0 B" now reads "nothing much to free right now".
+- AI engine on with no model: used memory barely moved (936 → 937 MiB).
+- On the live USB only ~800 MB is free for models: qwen3:1.7b was refused;
+  the message now says it is the USB stick and to install Mochi.
+- Mochi AI opened with Super + A but tiled into a quarter of the screen; it
+  now floats, centred, at 760×860 (rule checked with `Hyprland --verify-config`).

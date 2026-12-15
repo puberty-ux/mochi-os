@@ -30,7 +30,8 @@ def print_status(s):
         if g["usable"]:
             print(f"  graphics card  {g['vendor']}: {ai.mem(g['free'])} free of {ai.mem(g['total'])}")
         else:
-            why = "shares RAM" if g["vendor"] == "Intel" else f"not usable ({g['driver'] or 'no driver'})"
+            why = {"Intel": "shares RAM", "Virtual": "virtual machine graphics: models run on the processor"}.get(
+                g["vendor"], f"not usable ({g['driver'] or 'no driver'})")
             print(f"  graphics card  {g['vendor']}: {why}")
     if not p["gpus"]:
         print("  graphics card  none")

@@ -340,7 +340,8 @@ echo "USED engine off: $(used) MiB"
 mochi-ai start && echo "USED engine on, no model: $(used) MiB"
 mochi-ai fit qwen3:1.7b
 mochi-ai pull smollm2:135m | tail -2
-time -p mochi-ai ask smollm2:135m "Say hello in five words."
+t0=$(date +%s.%N); mochi-ai ask smollm2:135m "Say hello in five words."
+echo "first answer took $(awk -v a="$t0" -v b="$(date +%s.%N)" 'BEGIN { printf "%.1f", b - a }') s (includes loading the model)"
 echo "USED with a model loaded: $(used) MiB"
 mochi-ai status
 journalctl -b --no-pager -u ollama -n 40 | grep -iE "inference compute|vulkan|gpu|error" | cut -c1-220

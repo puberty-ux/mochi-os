@@ -222,6 +222,14 @@ class AmdIntelTests(unittest.TestCase):
         self.assertEqual(packages(p), ["intel-media-driver"])
         self.assertFalse(p["needs_restart"])
 
+    def test_virtual_machine_graphics(self):
+        pc = FakePC().gpu("0x1234", "0x1111", "bochs-drm")
+        m = load(pc.root)
+        info = m.detect()
+        self.assertEqual(info["gpus"][0]["vendor"], "Virtual")
+        self.assertIn("nothing to install", info["gpus"][0]["advice"])
+        self.assertEqual(m.plan(info)["steps"], [])
+
     def test_no_gpu(self):
         m = load(FakePC().root)
         info = m.detect()

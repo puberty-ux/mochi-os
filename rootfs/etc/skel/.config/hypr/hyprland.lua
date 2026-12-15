@@ -204,3 +204,12 @@ hl.window_rule({
     match = { class = "^(org.mochi.Welcome|anaconda|liveinst)$" },
     float = true,
 })
+
+-- Mochi AI: a settings-style window, floating in the middle at a readable size.
+hl.window_rule({
+    name   = "mochi-ai",
+    match  = { class = "^(org.mochi.AI)$" },
+    float  = true,
+    size   = "760 860",
+    center = true,
+})

@@ -331,6 +331,9 @@ def fit(name, p=None):
     if not downloaded and p["disk_free"] is not None and download > p["disk_free"] - 512 * MB:
         result["verdict"] = "no-disk"
         result["text"] = f"Not enough disk space to download it (needs {human(download)})."
+        if p["live"]:
+            result["text"] = (f"Needs {human(download)} of space, but the USB stick only has "
+                              f"{human(max(p['disk_free'], 0))} free for models. Install Mochi OS for bigger models.")
     elif not downloaded and p["live"]:
         result["text"] += " On the USB stick, downloads are kept in RAM until restart."
     return result

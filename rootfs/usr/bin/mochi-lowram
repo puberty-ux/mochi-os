@@ -26,7 +26,11 @@ RESULT_FILE = os.path.join(os.path.dirname(STATE_FILE), "lowram.result")
 CONF_FILE = os.environ.get("MOCHI_LOWRAM_CONF", "/etc/mochi/lowram.conf")
 HELPER = os.environ.get("MOCHI_LOWRAM_HELPER", "/usr/libexec/mochi/mochi-lowram-helper")
 
-GPU_VENDORS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
+GPU_VENDORS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel",
+               # virtual machines
+               "0x1234": "Virtual", "0x1af4": "Virtual", "0x15ad": "Virtual", "0x80ee": "Virtual",
+               "0x1414": "Virtual"}
+NOTHING_FREED = 16 * 1024 * 1024   # below this, say "nothing to free" rather than a tiny number
 
 
 # ---------------------------------------------------------------- reading ---
@@ -195,7 +199,7 @@ def human(num):
 def print_status(info):
     ram, swap = info["ram"], info["swap"]
     boost = info.get("last_boost")
-    freed = f" (freed {human(boost['freed'])})" if boost else ""
+    freed = f" (freed {human(boost['freed'])})" if boost and boost.get("freed", 0) >= NOTHING_FREED else ""
     print(f"AI Boost: {info['lowram_mode']}{freed}")
     print(f"RAM   {human(ram['used'])} used of {human(ram['total'])} ({human(ram['available'])} free)")
     print(f"Swap  {human(swap['used'])} used of {human(swap['total'])}")
@@ -251,7 +255,8 @@ def _notify(turn_on, freed=None, auto=False):
         return
     if turn_on:
         title = "AI Boost on" + (" (memory was running low)" if auto else "")
-        body = (f"Freed {human(freed)} for your app. " if freed else "") + \
+        body = (f"Freed {human(freed)} for your app. " if freed and freed >= NOTHING_FREED else
+                "Nothing much to free right now: memory is already lean. ") + \
             "Animations off, background services paused."
     else:
         title = "AI Boost off" + (" (memory is fine again)" if auto else "")
@@ -287,7 +292,13 @@ def switch(turn_on, auto=False):
     if conf.get("REDUCE_EFFECTS", "yes") == "yes":
         _set_effects(turn_on)
     freed = (last_result() or {}).get("freed") if turn_on else None
-    print(f"AI Boost is now {'on' if turn_on else 'off'}." + (f" Freed {human(freed)}." if freed else ""))
+    if not turn_on:
+        extra = ""
+    elif freed is not None and freed >= NOTHING_FREED:
+        extra = f" Freed {human(freed)}."
+    else:
+        extra = " Nothing much to free right now: memory is already lean."
+    print(f"AI Boost is now {'on' if turn_on else 'off'}.{extra}")
     _notify(turn_on, freed, auto)
     return 0
 

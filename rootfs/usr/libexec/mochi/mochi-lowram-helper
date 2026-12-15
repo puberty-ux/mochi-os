@@ -143,7 +143,10 @@ def drop_caches():
 def turn_on(conf):
     before = mem_available()
     stopped = []
-    for unit in units(conf, "SYSTEM_UNITS", PAUSABLE):
+    # Sockets and timers first: they would start their service again.
+    pausable = units(conf, "SYSTEM_UNITS", PAUSABLE)
+    pausable.sort(key=lambda u: 0 if u.endswith((".socket", ".timer")) else 1)
+    for unit in pausable:
         if is_active(unit) and subprocess.run([SYSTEMCTL, "stop", unit]).returncode == 0:
             stopped.append(unit)
     # Keep units stopped by an earlier "on" so "off" can restart them all.

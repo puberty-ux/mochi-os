@@ -158,6 +158,9 @@ class LowRamStatusTests(unittest.TestCase):
                 text = handle.read()
             self.assertIn("AI Boost on (memory was running low)", text)
             self.assertIn("Freed 412.0 MiB", text)
+            self.mod._notify(True, 0)
+            with open(log, encoding="utf-8") as handle:
+                self.assertIn("Nothing much to free right now", handle.read())
         finally:
             for key, value in saved.items():
                 if value is None:
@@ -188,7 +191,7 @@ class HelperTests(unittest.TestCase):
             write(os.path.join(self.vm_dir, name), "0")
         self.calls = os.path.join(base, "calls.log")
         self.active = os.path.join(base, "active")  # units listed here are "running"
-        write(self.active, "avahi-daemon.service\ncups.service\n")
+        write(self.active, "avahi-daemon.service\navahi-daemon.socket\ncups.service\n")
         # Free memory: 1000 MB before; stopping a service "frees" 100 MB.
         self.meminfo = os.path.join(base, "meminfo")
         write(self.meminfo, "MemTotal: 4000000 kB\nMemAvailable: 1024000 kB\n")
@@ -213,7 +216,7 @@ class HelperTests(unittest.TestCase):
         self.conf = os.path.join(base, "lowram.conf")
         write(self.conf, textwrap.dedent("""\
             # test config
-            SYSTEM_UNITS="avahi-daemon.service cups.service ModemManager.service evil;rm.service user.slice"
+            SYSTEM_UNITS="avahi-daemon.service avahi-daemon.socket cups.service ModemManager.service evil;rm.service user.slice"
             PROTECT_UNITS="systemd-journald.service"
             """))
         self.env = dict(os.environ, MOCHI_LOWRAM_CONF=self.conf, MOCHI_LOWRAM_RUNDIR=self.run_dir,
@@ -237,7 +240,8 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(self.helper("on").returncode, 0)
         self.assertEqual(self.read(os.path.join(self.run_dir, "lowram.state")), "on")
         stopped = self.read(os.path.join(self.run_dir, "lowram.stopped")).split()
-        self.assertEqual(stopped, ["avahi-daemon.service", "cups.service"])
+        # the socket goes first, or it would start its service right back up
+        self.assertEqual(stopped, ["avahi-daemon.socket", "avahi-daemon.service", "cups.service"])
         calls = self.read(self.calls)
         self.assertNotIn("stop ModemManager.service", calls)  # it wasn't running
         self.assertNotIn("evil", calls)                        # bad unit names are ignored
@@ -272,7 +276,7 @@ class HelperTests(unittest.TestCase):
         self.helper("on")
         result = json.loads(self.read(os.path.join(self.run_dir, "lowram.result")))
         self.assertEqual(result["freed"], 100 * 1024 * 1024)
-        self.assertEqual(result["paused"], ["avahi-daemon.service", "cups.service"])
+        self.assertEqual(result["paused"], ["avahi-daemon.socket", "avahi-daemon.service", "cups.service"])
         self.assertGreater(result["squeeze_asked"], 0)
 
     def test_without_cgroup_v2(self):
