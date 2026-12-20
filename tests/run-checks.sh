@@ -142,6 +142,27 @@ ollama_dropin_valid() {
     ! grep -vE '^(#.*|[A-Z_][A-Z0-9_]*=.*|)$' /etc/mochi/ollama.env
 }
 
+connections_opens() {
+    # The window with NetworkManager, BlueZ and PipeWire all absent: it must
+    # open and say so, not crash.
+    dnf -y -q install weston google-noto-sans-fonts >/dev/null || return 1
+    local rt shot rc
+    rt=$(mktemp -d); chmod 700 "$rt"; shot="$rt/conn.png"
+    XDG_RUNTIME_DIR="$rt" weston --backend=headless --socket=wayland-8 --width=900 --height=1600 \
+        --idle-time=0 >/dev/null 2>&1 &
+    local weston=$!
+    sleep 2
+    XDG_RUNTIME_DIR="$rt" WAYLAND_DISPLAY=wayland-8 GDK_BACKEND=wayland \
+        MOCHI_PYDIR="$SRC/rootfs/usr/share/mochi/python" MOCHI_PW_DUMP=/nonexistent \
+        DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent \
+        timeout 60 python3 scripts/screenshot-gtk.py rootfs/usr/bin/mochi-connections "$shot" 4 720x1400 \
+        > "$rt/log" 2>&1
+    rc=$?
+    kill "$weston" 2>/dev/null
+    grep -v "frame_timings\|session bus\|portal" "$rt/log"
+    [ "$rc" -eq 0 ] && [ -s "$shot" ] && ! grep -q Traceback "$rt/log"
+}
+
 panel_opens() {
     # Open the real panel on a headless Wayland screen with the engine off and
     # render it to a PNG: catches crashes in the window code.
@@ -172,7 +193,8 @@ grub_gfx_snippet_valid() {
 
 echo "==> installing check tools"
 dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-gobject gtk4 libadwaita \
-    libxml2 desktop-file-utils grub2-tools nodejs polkit fuzzel systemd >/dev/null
+    libxml2 desktop-file-utils grub2-tools nodejs polkit fuzzel systemd python3-dbusmock dbus-daemon \
+    pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils >/dev/null
 dnf -y -q copr enable sdegler/hyprland >/dev/null
 dnf -y -q install --setopt=install_weak_deps=False hyprland >/dev/null
 
@@ -197,13 +219,20 @@ echo "==> python tools"
 for f in rootfs/usr/bin/mochi-lowram rootfs/usr/bin/mochi-welcome rootfs/usr/libexec/mochi/mochi-lowram-helper \
          rootfs/usr/bin/mochi-drivers scripts/ppm2png.py scripts/record-demo.py tests/test_lowram.py \
          tests/test_drivers.py rootfs/usr/bin/mochi-ai rootfs/usr/share/mochi/python/mochi_ai.py tests/test_ai.py \
-         rootfs/usr/bin/mochi-ai-panel scripts/screenshot-gtk.py; do
+         rootfs/usr/bin/mochi-ai-panel scripts/screenshot-gtk.py \
+         rootfs/usr/bin/mochi-net rootfs/usr/share/mochi/python/mochi_net.py tests/test_net.py \
+         rootfs/usr/bin/mochi-bt rootfs/usr/share/mochi/python/mochi_bt.py tests/test_bt.py \
+         rootfs/usr/bin/mochi-sound rootfs/usr/share/mochi/python/mochi_sound.py tests/test_sound.py \
+         rootfs/usr/bin/mochi-connections; do
     check "pyflakes $f" python3 -m pyflakes "$f"
 done
 check "unit tests (Low-RAM mode)" python3 tests/test_lowram.py
 check "session choice tests (Hyprland vs safe graphics)" bash tests/test_session.sh
 check "driver tool tests (fake NVIDIA/AMD/Intel PCs)" python3 tests/test_drivers.py
 check "AI engine tests (fake Ollama, fake model library)" python3 tests/test_ai.py
+check "network tests (fake NetworkManager on a private bus)" python3 tests/test_net.py
+check "Bluetooth tests (fake BlueZ, pairing agent)" python3 tests/test_bt.py
+check "sound tests (real PipeWire with pretend devices)" python3 tests/test_sound.py
 for f in rootfs/usr/lib/systemd/user/*.service rootfs/usr/lib/systemd/user/*.target; do
     check "systemd user unit: $(basename "$f")" user_unit_valid "$f"
 done
@@ -217,7 +246,11 @@ check "systemd: ollama.service settings for Mochi" ollama_dropin_valid
 check "xml: labwc rc.xml" xmllint --noout rootfs/usr/share/mochi/labwc/rc.xml
 check "desktop entry: mochi.desktop" desktop-file-validate rootfs/usr/share/wayland-sessions/mochi.desktop
 check "desktop entry: org.mochi.AI.desktop" desktop-file-validate rootfs/usr/share/applications/org.mochi.AI.desktop
-check "icon: org.mochi.AI.svg is valid SVG" xmllint --noout rootfs/usr/share/icons/hicolor/scalable/apps/org.mochi.AI.svg
+check "desktop entry: org.mochi.Connections.desktop" desktop-file-validate rootfs/usr/share/applications/org.mochi.Connections.desktop
+check "Mochi Connections opens and draws (headless, no services running)" connections_opens
+for f in rootfs/usr/share/icons/hicolor/scalable/apps/*.svg; do
+    check "icon: $(basename "$f") is valid SVG" xmllint --noout "$f"
+done
 check "Mochi AI panel opens and draws (headless, engine off)" panel_opens
 for f in rootfs/usr/local/share/applications/*.desktop; do
     check "desktop entry: $(basename "$f") (hidden from launcher)" desktop-file-validate "$f"

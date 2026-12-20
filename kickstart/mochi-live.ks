@@ -86,6 +86,14 @@ pipewire-pulseaudio
 wireplumber
 NetworkManager-wifi
 NetworkManager-tui
+# Phones and modems (Phase 1): mobile broadband; USB tethering uses kernel
+# drivers, iPhones also usbmuxd + libimobiledevice (already pulled in).
+ModemManager
+NetworkManager-wwan
+# Bluetooth (BlueZ), Bluetooth tethering, and pw-dump for Mochi's sound controls.
+bluez
+NetworkManager-bluetooth
+pipewire-utils
 google-noto-sans-fonts
 adwaita-icon-theme
 
@@ -124,7 +132,8 @@ set -e
 
 # --- Mochi scripts must be executable
 chmod 0755 /usr/bin/mochi-session /usr/bin/mochi-lowram /usr/bin/mochi-welcome /usr/bin/mochi-lock \
-           /usr/bin/mochi-drivers /usr/bin/mochi-ai /usr/bin/mochi-ai-panel \
+           /usr/bin/mochi-drivers /usr/bin/mochi-ai /usr/bin/mochi-ai-panel /usr/bin/mochi-net \
+           /usr/bin/mochi-bt /usr/bin/mochi-sound /usr/bin/mochi-connections \
            /usr/libexec/mochi/mochi-lowram-helper /usr/libexec/mochi/mochi-session-ready \
            /usr/libexec/mochi/mochi-aiboost-watch \
            /etc/grub.d/01_mochi_gfx

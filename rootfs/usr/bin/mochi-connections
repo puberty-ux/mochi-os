@@ -1,0 +1,555 @@
+#!/usr/bin/python3
+"""Mochi Connections: Wi-Fi, cable and phone networks, Bluetooth and sound.
+
+Every switch, list and slider shows what NetworkManager, BlueZ and PipeWire
+report, and every change is a call to them (see mochi_net, mochi_bt and
+mochi_sound). Services that aren't running, or hardware that isn't there, are
+shown as such with the controls disabled.
+
+Slow calls run in background threads; results come back through GLib.idle_add.
+"""
+
+import os
+import sys
+import threading
+
+# Software rendering (safe graphics, VMs): the cairo renderer uses far less RAM.
+if os.environ.get("MOCHI_SAFE_GRAPHICS") or not any(
+        n.startswith("renderD") for n in (os.listdir("/dev/dri") if os.path.isdir("/dev/dri") else [])):
+    os.environ.setdefault("GSK_RENDERER", "cairo")
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+import mochi_bt as bt  # noqa: E402
+import mochi_net as net  # noqa: E402
+import mochi_sound as sound  # noqa: E402
+
+REFRESH_SECONDS = 3
+
+CSS = """
+@define-color accent_bg_color #7658ec;
+@define-color accent_color #6a4be0;
+window.mochi-conn { background: linear-gradient(160deg, #f4efff, #ffe9df); }
+.mochi-title { font-size: 20pt; font-weight: 800; color: #2b2341; }
+.mochi-sub { color: #6b6385; }
+.mochi-card { padding: 18px; border-radius: 24px; background: alpha(#ffffff, 0.72);
+  box-shadow: 0 10px 24px alpha(#5a3cb4, 0.10), inset 0 1px 0 alpha(#ffffff, 0.9); }
+.mochi-card-title { font-size: 13pt; font-weight: 800; color: #2b2341; }
+.mochi-small { font-size: 9.5pt; color: #6b6385; }
+.mochi-row { padding: 6px 4px; }
+.mochi-strong { font-weight: 700; color: #2b2341; }
+.status-good { color: #1d6b3a; font-weight: 700; }
+.status-warn { color: #7a5300; font-weight: 700; }
+.status-bad { color: #9b1c33; font-weight: 700; }
+button.mochi-primary { padding: 6px 16px; border-radius: 14px;
+  background: linear-gradient(150deg, #a690ff, #7658ec); color: #ffffff; font-weight: 700; }
+.mochi-code { font-size: 24pt; font-weight: 800; letter-spacing: 6px; }
+button.mochi-quiet { padding: 6px 14px; border-radius: 14px; background: #ffffff; color: #2b2341; font-weight: 700; }
+window.mochi-conn.dark { background: linear-gradient(160deg, #1d1830, #2a1d24); }
+window.mochi-conn.dark .mochi-title, window.mochi-conn.dark .mochi-card-title,
+window.mochi-conn.dark .mochi-strong { color: #f2eeff; }
+window.mochi-conn.dark .mochi-sub, window.mochi-conn.dark .mochi-small { color: #b7aed6; }
+window.mochi-conn.dark .mochi-card { background: alpha(#2c2642, 0.86); box-shadow: 0 10px 24px alpha(#000000, 0.35); }
+window.mochi-conn.dark button.mochi-quiet { background: #3a3352; color: #f2eeff; }
+window.mochi-conn.dark .status-good { color: #7ddc9f; }
+window.mochi-conn.dark .status-warn { color: #ffc266; }
+window.mochi-conn.dark .status-bad { color: #ff8f9e; }
+"""
+
+
+def in_background(work, done=None, error=None):
+    def runner():
+        try:
+            result = work()
+        except Exception as exc:  # shown to the person, never crashes the window
+            if error:
+                GLib.idle_add(error, exc)
+            return
+        if done:
+            GLib.idle_add(done, result)
+    threading.Thread(target=runner, daemon=True).start()
+
+
+def label(text="", css=None, **kw):
+    kw.setdefault("xalign", 0)
+    kw.setdefault("wrap", True)
+    w = Gtk.Label(label=text, **kw)
+    for c in (css.split() if css else []):
+        w.add_css_class(c)
+    return w
+
+
+def button(text, css="mochi-quiet", on_click=None, tooltip=None):
+    b = Gtk.Button(label=text, valign=Gtk.Align.CENTER)
+    b.add_css_class(css)
+    if tooltip:
+        b.set_tooltip_text(tooltip)
+    if on_click:
+        b.connect("clicked", lambda *_: on_click())
+    return b
+
+
+def card(title, subtitle_widget):
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+    box.add_css_class("mochi-card")
+    head = Gtk.Box(spacing=12)
+    head.append(label(title, "mochi-card-title", hexpand=True))
+    box.append(head)
+    box.append(subtitle_widget)
+    return box, head
+
+
+def clear(box):
+    child = box.get_first_child()
+    while child:
+        nxt = child.get_next_sibling()
+        box.remove(child)
+        child = nxt
+
+
+def bars(strength):
+    """Signal strength as words too, so it isn't shown by an icon alone."""
+    if strength is None:
+        return ""
+    return "strong" if strength >= 70 else "good" if strength >= 45 else "weak"
+
+
+class Switch(Gtk.Switch):
+    """A switch that only follows the real state; flipping it asks the service."""
+
+    def __init__(self, on_flip, tooltip):
+        super().__init__(valign=Gtk.Align.CENTER, tooltip_text=tooltip)
+        self.updating = False
+        self.on_flip = on_flip
+        self.connect("notify::active", self._flipped)
+
+    def show_state(self, active, sensitive=True):
+        self.updating = True
+        self.set_active(active)
+        self.set_sensitive(sensitive)
+        self.updating = False
+
+    def _flipped(self, *_):
+        if not self.updating:
+            self.set_sensitive(False)  # until the service confirms
+            self.on_flip(self.get_active())
+
+
+class Connections(Adw.ApplicationWindow):
+    def __init__(self, app):
+        super().__init__(application=app, title="Mochi Connections", default_width=720, default_height=860)
+        self.add_css_class("mochi-conn")
+        self.busy = False
+        self.agent = None
+        self.toasts = Adw.ToastOverlay()
+        view = Adw.ToolbarView()
+        view.add_top_bar(Adw.HeaderBar(show_title=False))
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
+                       margin_top=8, margin_bottom=28, margin_start=20, margin_end=20)
+        page.append(label("Connections", "mochi-title"))
+        page.append(label("Networks, Bluetooth and sound on this PC.", "mochi-sub"))
+        page.append(self.build_network())
+        page.append(self.build_bluetooth())
+        page.append(self.build_sound())
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        scroll.set_child(Adw.Clamp(maximum_size=720, child=page))
+        view.set_content(scroll)
+        self.toasts.set_child(view)
+        self.set_content(self.toasts)
+
+        style = Adw.StyleManager.get_default()
+        style.connect("notify::dark", self.on_dark)
+        self.on_dark(style)
+        self.start_bluetooth_agent()
+        self.last = {}
+        self.refresh()
+        in_background(net.scan)
+        self.timer = GLib.timeout_add_seconds(REFRESH_SECONDS, self.tick)
+        self.connect("close-request", self.on_close)
+
+    def on_dark(self, style, *_):
+        (self.add_css_class if style.get_dark() else self.remove_css_class)("dark")
+
+    def toast(self, text):
+        self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
+        return False
+
+    def tick(self):
+        if self.is_visible() and not self.busy:
+            self.refresh()
+        return True
+
+    def on_close(self, *_):
+        GLib.source_remove(self.timer)
+        if self.agent:
+            self.agent.unregister()
+        try:
+            bt.stop_discovery()
+        except bt.BtError:
+            pass
+        return False
+
+    def refresh(self):
+        def work():
+            st_net = net.status()
+            nets = net.networks() if st_net["available"] and st_net["wifi_enabled"] else []
+            return st_net, nets, bt.state(), sound.status()
+        in_background(work, self.show_all, lambda exc: self.toast(str(exc)))
+
+    def changed(self, key, value):
+        """Rebuild a list only when its data really changed (keeps keyboard focus)."""
+        if self.last.get(key) == value:
+            return False
+        self.last[key] = value
+        return True
+
+    def show_all(self, data):
+        st_net, nets, st_bt, st_sound = data
+        if self.changed("net", (st_net, nets)):
+            self.show_network(st_net, nets)
+        if self.changed("bt", st_bt):
+            self.show_bluetooth(st_bt)
+        if not self.busy and self.changed("sound", st_sound):
+            self.show_sound(st_sound)
+        return False
+
+    def run(self, work, ok_text=None):
+        """Do a change in the background, then show the real state again."""
+        self.busy = True
+
+        def done(result):
+            self.busy = False
+            if ok_text:
+                self.toast(ok_text(result) if callable(ok_text) else ok_text)
+            self.refresh()
+            return False
+
+        def failed(exc):
+            self.busy = False
+            self.toast(str(exc))
+            self.refresh()
+            return False
+        in_background(work, done, failed)
+
+    # ----------------------------------------------------------------- network
+    def build_network(self):
+        self.net_status = label("Checking…", "mochi-small")
+        box, head = card("Network", self.net_status)
+        self.wifi_switch = Switch(lambda on: self.run(lambda: net.set_wifi(on), f"Wi-Fi {'on' if on else 'off'}."),
+                                  "Turn Wi-Fi on or off")
+        head.append(label("Wi-Fi", "mochi-small", wrap=False))
+        head.append(self.wifi_switch)
+        self.wired_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.append(self.wired_box)
+        self.wifi_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.append(self.wifi_list)
+        box.append(label("Phone internet: turn on USB tethering (Android) or Personal Hotspot (iPhone, then tap "
+                         "Trust) with the phone plugged in. It appears above as its own connection.", "mochi-small"))
+        return box
+
+    def show_network(self, st, nets):
+        hint = net.hint(st)
+        self.net_status.set_label(hint)
+        connected = any(d["connected"] for d in st["devices"])
+        for c in ("status-good", "status-warn"):
+            self.net_status.remove_css_class(c)
+        self.net_status.add_css_class("status-good" if connected else "status-warn")
+        has_wifi = any(d["kind"] == "wifi" for d in st["devices"])
+        self.wifi_switch.show_state(st["wifi_enabled"], st["available"] and has_wifi and st["wifi_hardware"])
+
+        clear(self.wired_box)
+        for d in st["devices"]:
+            if d["kind"] == "wifi":
+                continue
+            row = Gtk.Box(spacing=8)
+            row.add_css_class("mochi-row")
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+            text.append(label(d["label"], "mochi-strong"))
+            detail = d["state_text"].capitalize()
+            if d.get("cable") is False and d["kind"] == "ethernet":
+                detail = "No cable plugged in"
+            if d["ip4"]:
+                detail += f" · {d['ip4']}"
+            if d.get("speed"):
+                detail += f" · {d['speed']} Mb/s"
+            text.append(label(f"{detail} · {d['iface']}", "mochi-small"))
+            row.append(text)
+            if d["connected"]:
+                row.append(button("Disconnect", on_click=lambda i=d["iface"]: self.run(
+                    lambda: net.disconnect(i), f"{i} disconnected.")))
+            self.wired_box.append(row)
+
+        clear(self.wifi_list)
+        if st["available"] and has_wifi and st["wifi_enabled"]:
+            if not nets:
+                self.wifi_list.append(label("Searching for Wi-Fi networks…", "mochi-small"))
+            for n in nets[:12]:
+                self.wifi_list.append(self.wifi_row(n))
+
+    def wifi_row(self, n):
+        row = Gtk.Box(spacing=8)
+        row.add_css_class("mochi-row")
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        text.append(label(n["ssid"], "mochi-strong", wrap=False, ellipsize=3))
+        parts = [f"Signal {bars(n['strength'])} ({n['strength']}%)", n["security_text"], n["band"]]
+        if n["active"]:
+            parts.insert(0, "Connected")
+        elif n["known"]:
+            parts.insert(0, "Saved")
+        text.append(label(" · ".join(parts), "mochi-small"))
+        row.append(text)
+        if n["active"]:
+            row.append(button("Disconnect", on_click=lambda i=n["iface"]: self.run(
+                lambda: net.disconnect(i), f"Disconnected from {n['ssid']}.")))
+        elif n["security"] in ("enterprise", "wep"):
+            unsupported = Gtk.Button(label="Not supported yet", sensitive=False, valign=Gtk.Align.CENTER)
+            unsupported.add_css_class("mochi-quiet")
+            unsupported.set_tooltip_text("WPA Enterprise sign-in comes with Mochi Settings; WEP is broken and won't be added.")
+            row.append(unsupported)
+        else:
+            row.append(button("Connect", "mochi-primary", lambda: self.connect_wifi(n)))
+        if n["known"]:
+            row.append(button("Forget", on_click=lambda: self.run(lambda: net.forget(n["ssid"]),
+                                                                  f"Forgot {n['ssid']}."),
+                              tooltip="Delete the saved password"))
+        return row
+
+    def connect_wifi(self, n):
+        if n["security"] in ("open", "owe") or n["known"]:
+            self.run(lambda: (net.connect(n["ssid"]), net.wait_connected())[1],
+                     lambda dev: f"Connected to {dev['ssid'] or n['ssid']}.")
+            return
+        dialog = Adw.AlertDialog(heading=f"Join {n['ssid']}", body=f"{n['security_text']} network. Enter its password.")
+        entry = Gtk.PasswordEntry(show_peek_icon=True, activates_default=True)
+        dialog.set_extra_child(entry)
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("join", "Connect")
+        dialog.set_default_response("join")
+        dialog.set_response_appearance("join", Adw.ResponseAppearance.SUGGESTED)
+
+        def answered(_d, response):
+            if response != "join":
+                return
+            password = entry.get_text()
+            problem = net.valid_password(n["security"], password)
+            if problem:
+                self.toast(problem)
+                return
+            self.run(lambda: (net.connect(n["ssid"], password), net.wait_connected())[1],
+                     lambda dev: f"Connected to {dev['ssid'] or n['ssid']}.")
+        dialog.connect("response", answered)
+        dialog.present(self)
+
+    # --------------------------------------------------------------- bluetooth
+    def build_bluetooth(self):
+        self.bt_status = label("Checking…", "mochi-small")
+        box, head = card("Bluetooth", self.bt_status)
+        self.bt_search = button("Search", on_click=self.search, tooltip="Look for devices in pairing mode")
+        head.append(self.bt_search)
+        self.bt_switch = Switch(lambda on: self.run(lambda: bt.set_powered(on), f"Bluetooth {'on' if on else 'off'}."),
+                                "Turn Bluetooth on or off")
+        head.append(self.bt_switch)
+        self.bt_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.append(self.bt_list)
+        return box
+
+    def start_bluetooth_agent(self):
+        if not bt.available():
+            return
+        try:
+            self.agent = bt.Agent(self.bt_ask).register()
+        except bt.BtError as err:
+            self.toast(f"Bluetooth pairing helper: {err}")
+
+    def bt_ask(self, kind, name, value, done):
+        """BlueZ asks a pairing question: show it as a dialog."""
+        if kind == "show":
+            self.toast(f"Type {value} on {name}, then press Enter on it.")
+            return
+        dialog = Adw.AlertDialog()
+        entry = None
+        if kind == "confirm":
+            dialog.set_heading(f"Pair with {name}?")
+            dialog.set_body(f"Pair only if {name} shows the same code:")
+            code = Gtk.Label(label=value, selectable=True)
+            code.add_css_class("mochi-code")
+            dialog.set_extra_child(code)
+        elif kind == "authorize":
+            dialog.set_heading(f"Allow {name}?")
+            dialog.set_body(f"{name} wants to connect to this PC.")
+        else:
+            dialog.set_heading(f"Code for {name}")
+            dialog.set_body("Type the PIN shown on the device or in its manual (often 0000 or 1234).")
+            entry = Gtk.Entry(activates_default=True, input_purpose=Gtk.InputPurpose.DIGITS)
+            dialog.set_extra_child(entry)
+        dialog.add_response("no", "Cancel")
+        dialog.add_response("yes", "Pair" if kind != "authorize" else "Allow")
+        dialog.set_default_response("yes")
+        dialog.set_response_appearance("yes", Adw.ResponseAppearance.SUGGESTED)
+
+        def answered(_d, response):
+            ok = response == "yes"
+            if kind in ("confirm", "authorize"):
+                done(ok)
+            elif kind == "pin":
+                done(entry.get_text().strip() if ok and entry.get_text().strip() else None)
+            elif kind == "passkey":
+                text = entry.get_text().strip()
+                done(int(text) if ok and text.isdigit() else None)
+        dialog.connect("response", answered)
+        dialog.present(self)
+
+    def search(self):
+        def work():
+            bt.start_discovery()
+            return True
+        self.run(work, "Searching for 30 seconds. Put your device in pairing mode.")
+        GLib.timeout_add_seconds(30, lambda: (in_background(bt.stop_discovery), False)[1])
+
+    def show_bluetooth(self, st):
+        self.bt_status.set_label(bt.hint(st))
+        adapter = st["adapters"][0] if st["adapters"] else None
+        self.bt_switch.show_state(bool(adapter and adapter["powered"]), adapter is not None)
+        self.bt_search.set_sensitive(bool(adapter and adapter["powered"]))
+        self.bt_search.set_label("Searching…" if adapter and adapter["discovering"] else "Search")
+        clear(self.bt_list)
+        if not adapter or not adapter["powered"]:
+            return
+        shown = [d for d in st["devices"] if d["paired"] or (d["rssi"] is not None)][:14]
+        if not shown:
+            self.bt_list.append(label("No devices yet. Press Search with a device in pairing mode.", "mochi-small"))
+        for d in shown:
+            row = Gtk.Box(spacing=8)
+            row.add_css_class("mochi-row")
+            text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+            text.append(label(d["name"], "mochi-strong", wrap=False, ellipsize=3))
+            parts = [d["kind"], "Connected" if d["connected"] else "Paired" if d["paired"] else "Nearby"]
+            if d["battery"] is not None:
+                parts.append(f"battery {d['battery']}%")
+            text.append(label(" · ".join(parts), "mochi-small"))
+            row.append(text)
+            addr = d["address"]
+            if not d["paired"]:
+                row.append(button("Pair", "mochi-primary", lambda a=addr: self.pair(a)))
+            elif d["connected"]:
+                row.append(button("Disconnect", on_click=lambda a=addr: self.run(
+                    lambda: bt.disconnect(a), lambda n: f"Disconnected {n}.")))
+            else:
+                row.append(button("Connect", "mochi-primary", lambda a=addr: self.run(
+                    lambda: bt.connect(a), lambda n: f"Connected to {n}.")))
+            if d["paired"]:
+                row.append(button("Forget", on_click=lambda a=addr: self.run(
+                    lambda: bt.remove(a), lambda n: f"Forgot {n}."), tooltip="Unpair this device"))
+            self.bt_list.append(row)
+
+    def pair(self, address):
+        if not self.agent:
+            self.start_bluetooth_agent()
+        self.busy = True
+
+        def done(error):
+            self.busy = False
+            if error:
+                self.toast(error)
+            else:
+                self.toast("Paired. Connecting…")
+                self.run(lambda: bt.connect(address), lambda n: f"Connected to {n}.")
+            self.refresh()
+        try:
+            name = bt.pair_async(address, lambda err: GLib.idle_add(done, err))
+            self.toast(f"Pairing with {name}…")
+        except bt.BtError as err:
+            self.busy = False
+            self.toast(str(err))
+
+    # ------------------------------------------------------------------- sound
+    def build_sound(self):
+        self.sound_status = label("Checking…", "mochi-small")
+        box, _head = card("Sound", self.sound_status)
+        box.append(label("Output", "mochi-strong"))
+        self.out_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.append(self.out_list)
+        box.append(label("Input (microphone)", "mochi-strong"))
+        self.in_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        box.append(self.in_list)
+        self.sliding = False
+        return box
+
+    def sound_row(self, d, group, choice):
+        row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        row.add_css_class("mochi-row")
+        top = Gtk.Box(spacing=8)
+        use = Gtk.CheckButton(active=d["default"], tooltip_text="Use this device")
+        if group is not None:
+            use.set_group(group)
+        use.connect("toggled", lambda b, i=d["id"]: b.get_active() and not d["default"] and self.run(
+            lambda: sound.set_default(i), lambda n: f"Now using {n}."))
+        if choice:  # with one device there is nothing to choose
+            top.append(use)
+        name = d["label"] + (" (Bluetooth)" if d["bluetooth"] else "") + (" · in use" if d["default"] else "")
+        top.append(label(name, "mochi-strong", hexpand=True, wrap=False, ellipsize=3))
+        mute = Gtk.ToggleButton(icon_name="audio-volume-muted-symbolic" if d["muted"] else "audio-volume-high-symbolic",
+                                active=d["muted"], valign=Gtk.Align.CENTER,
+                                tooltip_text="Unmute" if d["muted"] else "Mute")
+        mute.update_property([Gtk.AccessibleProperty.LABEL], ["Mute " + d["label"]])
+        mute.connect("toggled", lambda b, i=d["id"]: self.run(lambda: sound.set_mute(i, b.get_active())))
+        top.append(mute)
+        row.append(top)
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        scale.set_value(min(d["volume"], 100))
+        scale.set_draw_value(True)
+        scale.set_format_value_func(lambda _s, v: "muted" if d["muted"] else f"{int(v)}%")
+        scale.update_property([Gtk.AccessibleProperty.LABEL], ["Volume of " + d["label"]])
+        scale.connect("value-changed", lambda s, i=d["id"]: self.slide(i, int(s.get_value())))
+        row.append(scale)
+        return row, use
+
+    def slide(self, dev_id, value):
+        # Apply after the slider stops for a moment, not on every pixel.
+        if getattr(self, "_slide_src", None):
+            GLib.source_remove(self._slide_src)
+        self.busy = True
+
+        def apply():
+            self._slide_src = None
+            self.run(lambda: sound.set_volume(dev_id, value))
+            return False
+        self._slide_src = GLib.timeout_add(250, apply)
+
+    def show_sound(self, st):
+        self.sound_status.set_label(sound.hint(st))
+        for box, key in ((self.out_list, "outputs"), (self.in_list, "inputs")):
+            clear(box)
+            group = None
+            if not st[key]:
+                box.append(label("None found.", "mochi-small"))
+            for d in st[key]:
+                row, check = self.sound_row(d, group, len(st[key]) > 1)
+                group = group or check
+                box.append(row)
+
+
+class App(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id="org.mochi.Connections", flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+        self.connect("activate", self.on_activate)
+
+    def on_activate(self, _app):
+        win = self.get_active_window()
+        if win:
+            win.present()
+            return
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        Connections(self).present()
+
+
+if __name__ == "__main__":
+    sys.exit(App().run(sys.argv[:1]))

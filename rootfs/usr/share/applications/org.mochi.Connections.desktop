@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mochi Connections
+GenericName=Network, Bluetooth and Sound
+Comment=Wi-Fi, cable and phone internet, Bluetooth devices, speakers and microphones
+Exec=mochi-connections
+Icon=org.mochi.Connections
+Terminal=false
+Categories=Settings;HardwareSettings;Network;
+Keywords=wifi;wlan;network;internet;ethernet;tethering;hotspot;bluetooth;pair;headphones;sound;volume;speaker;microphone;audio;
+StartupNotify=true

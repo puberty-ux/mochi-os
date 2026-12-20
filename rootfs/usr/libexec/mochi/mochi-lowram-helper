@@ -28,6 +28,7 @@ PROC_VM = os.environ.get("MOCHI_PROC_VM", "/proc/sys/vm")
 MEMINFO = os.environ.get("MOCHI_MEMINFO", "/proc/meminfo")
 CGROUP = os.environ.get("MOCHI_CGROUP", "/sys/fs/cgroup")
 SYSTEMCTL = os.environ.get("MOCHI_SYSTEMCTL", "systemctl")
+NMCLI = os.environ.get("MOCHI_NMCLI", "nmcli")
 
 STATE_FILE = os.path.join(RUN_DIR, "lowram.state")
 STOPPED_FILE = os.path.join(RUN_DIR, "lowram.stopped")
@@ -140,6 +141,21 @@ def drop_caches():
         pass
 
 
+def modem_in_use():
+    """True when a mobile-broadband (or other modem) connection is up."""
+    try:
+        out = subprocess.run([NMCLI, "-t", "-f", "TYPE,STATE", "device"], capture_output=True,
+                             text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return any(line.split(":")[0] in ("gsm", "cdma", "modem") and line.endswith(":connected")
+               for line in out.splitlines())
+
+
+# Services that are optional only while nothing uses them.
+IN_USE = {"ModemManager.service": modem_in_use}
+
+
 def turn_on(conf):
     before = mem_available()
     stopped = []
@@ -147,6 +163,8 @@ def turn_on(conf):
     pausable = units(conf, "SYSTEM_UNITS", PAUSABLE)
     pausable.sort(key=lambda u: 0 if u.endswith((".socket", ".timer")) else 1)
     for unit in pausable:
+        if unit in IN_USE and IN_USE[unit]():
+            continue  # e.g. mobile internet is running through it right now
         if is_active(unit) and subprocess.run([SYSTEMCTL, "stop", unit]).returncode == 0:
             stopped.append(unit)
     # Keep units stopped by an earlier "on" so "off" can restart them all.

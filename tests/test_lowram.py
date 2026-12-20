@@ -221,7 +221,14 @@ class HelperTests(unittest.TestCase):
             """))
         self.env = dict(os.environ, MOCHI_LOWRAM_CONF=self.conf, MOCHI_LOWRAM_RUNDIR=self.run_dir,
                         MOCHI_PROC_VM=self.vm_dir, MOCHI_SYSTEMCTL=self.systemctl,
-                        MOCHI_MEMINFO=self.meminfo, MOCHI_CGROUP=self.cg, MOCHI_SETTLE="0")
+                        MOCHI_MEMINFO=self.meminfo, MOCHI_CGROUP=self.cg, MOCHI_SETTLE="0",
+                        MOCHI_NMCLI=self.fake_nmcli("ethernet:connected\nwifi:disconnected\n"))
+
+    def fake_nmcli(self, output):
+        path = os.path.join(self.tmp.name, "nmcli")
+        write(path, "#!/bin/sh\nprintf '" + output.replace("\n", "\\n") + "'\n")
+        os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
+        return path
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -232,6 +239,19 @@ class HelperTests(unittest.TestCase):
     def read(self, path):
         with open(path, encoding="utf-8") as handle:
             return handle.read()
+
+    def test_modem_kept_while_mobile_internet_runs(self):
+        with open(self.active, "a", encoding="utf-8") as handle:
+            handle.write("ModemManager.service\n")
+        self.env["MOCHI_NMCLI"] = self.fake_nmcli("gsm:connected\nwifi:unavailable\n")
+        self.helper("on")
+        stopped = self.read(os.path.join(self.run_dir, "lowram.stopped")).split()
+        self.assertNotIn("ModemManager.service", stopped)
+        self.helper("off")
+        self.env["MOCHI_NMCLI"] = self.fake_nmcli("gsm:disconnected\n")
+        self.helper("on")
+        stopped = self.read(os.path.join(self.run_dir, "lowram.stopped")).split()
+        self.assertIn("ModemManager.service", stopped, "paused again once the modem is idle")
 
     def reclaimed(self, *parts):
         return self.read(os.path.join(self.cg, *parts, "memory.reclaim"))

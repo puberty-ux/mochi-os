@@ -1,0 +1,390 @@
+"""Mochi networking: Wi-Fi, Ethernet, phone tethering and mobile broadband.
+
+Talks to NetworkManager over D-Bus (system bus) only. Every state shown comes
+from NetworkManager; every change is a NetworkManager call, so its polkit
+rules decide what a user may do (nothing here runs as root).
+
+Shared by the `mochi-net` command and the Mochi Connections window.
+"""
+
+import time
+
+from gi.repository import Gio, GLib
+
+NM = "org.freedesktop.NetworkManager"
+NM_PATH = "/org/freedesktop/NetworkManager"
+SETTINGS_PATH = "/org/freedesktop/NetworkManager/Settings"
+DEV = NM + ".Device"
+WIFI = NM + ".Device.Wireless"
+WIRED = NM + ".Device.Wired"
+AP = NM + ".AccessPoint"
+ACTIVE = NM + ".Connection.Active"
+CONN = NM + ".Settings.Connection"
+PROPS = "org.freedesktop.DBus.Properties"
+
+# NMDeviceType
+TYPES = {1: "ethernet", 2: "wifi", 5: "bluetooth", 8: "modem", 30: "wifi-p2p"}
+# NMDeviceState
+STATES = {0: "unknown", 10: "unmanaged", 20: "unavailable", 30: "disconnected",
+          40: "connecting", 50: "connecting", 60: "needs password", 70: "getting an address",
+          80: "checking", 90: "connecting", 100: "connected", 110: "disconnecting", 120: "failed"}
+# What kind of phone or adapter sits behind a USB network driver.
+PHONE_DRIVERS = {"rndis_host": "Android phone (USB tethering)",
+                 "cdc_ncm": "Phone (USB tethering)",
+                 "cdc_ether": "Phone or USB network adapter",
+                 "ipheth": "iPhone (USB tethering)"}
+# NM80211ApSecurityFlags
+SEC_KEY_PSK = 0x100
+SEC_KEY_8021X = 0x200
+SEC_KEY_SAE = 0x400
+SEC_KEY_OWE = 0x800
+AP_FLAG_PRIVACY = 0x1
+
+
+class NetError(Exception):
+    """A network action failed; the message is meant for people."""
+
+
+def _bus():
+    try:
+        return Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+    except GLib.Error as err:
+        raise NetError("The system message bus is not reachable.") from err
+
+
+def _friendly(err):
+    msg = err.message if isinstance(err, GLib.Error) else str(err)
+    if "PermissionDenied" in msg or "NotAuthorized" in msg or "not authorized" in msg.lower():
+        return "Not allowed: your account may not change this network setting."
+    if "ServiceUnknown" in msg or "was not provided by any" in msg:
+        return "NetworkManager is not running."
+    if "UnknownConnection" in msg or "UnknownDevice" in msg:
+        return "That network or device is gone. Try again."
+    return msg.split(":", 2)[-1].strip() or "The network action failed."
+
+
+def _call(path, iface, method, args=None, reply=None, timeout=20000, bus=None):
+    try:
+        res = (bus or _bus()).call_sync(NM, path, iface, method, args,
+                                        GLib.VariantType(reply) if reply else None,
+                                        Gio.DBusCallFlags.NONE, timeout, None)
+    except GLib.Error as err:
+        raise NetError(_friendly(err)) from err
+    return res.unpack() if res is not None else None
+
+
+def _all(path, iface, bus=None):
+    return _call(path, PROPS, "GetAll", GLib.Variant("(s)", (iface,)), "(a{sv})", bus=bus)[0]
+
+
+def _get(path, iface, name, bus=None):
+    return _call(path, PROPS, "Get", GLib.Variant("(ss)", (iface, name)), "(v)", bus=bus)[0]
+
+
+def available():
+    """Is NetworkManager running?"""
+    try:
+        bus = _bus()
+        res = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                            "NameHasOwner", GLib.Variant("(s)", (NM,)), GLib.VariantType("(b)"),
+                            Gio.DBusCallFlags.NONE, 3000, None)
+        return res.unpack()[0]
+    except (GLib.Error, NetError):
+        return False
+
+
+def _ssid(raw):
+    if isinstance(raw, (bytes, bytearray)):
+        data = bytes(raw)
+    else:
+        data = bytes(raw or [])
+    return data.decode("utf-8", "replace")
+
+
+def _security(ap):
+    flags = ap.get("RsnFlags", 0) | ap.get("WpaFlags", 0)
+    if flags & SEC_KEY_8021X:
+        return "enterprise", "WPA Enterprise (sign-in with a user name)"
+    if flags & SEC_KEY_SAE:
+        return "sae", "WPA3"
+    if flags & SEC_KEY_PSK:
+        return "psk", "WPA2"
+    if flags & SEC_KEY_OWE:
+        return "owe", "Open (encrypted)"
+    if ap.get("Flags", 0) & AP_FLAG_PRIVACY:
+        return "wep", "WEP (old, not secure)"
+    return "open", "Open (no password)"
+
+
+def _ip4(path, bus):
+    if not path or path == "/":
+        return None
+    try:
+        data = _get(path, NM + ".IP4Config", "AddressData", bus)
+    except NetError:
+        return None
+    return data[0]["address"] if data else None
+
+
+def _kind(dtype, driver):
+    kind = TYPES.get(dtype)
+    if kind == "ethernet" and driver in PHONE_DRIVERS:
+        return "phone"
+    return kind
+
+
+def _label(kind, driver, iface):
+    if kind == "phone":
+        return PHONE_DRIVERS[driver]
+    return {"wifi": "Wi-Fi", "ethernet": "Ethernet (cable)", "modem": "Mobile broadband",
+            "bluetooth": "Bluetooth network", "wifi-p2p": "Wi-Fi Direct"}.get(kind, iface)
+
+
+def devices(bus=None):
+    """Network adapters NetworkManager knows (loopback and virtual ones left out)."""
+    bus = bus or _bus()
+    out = []
+    for path in _call(NM_PATH, NM, "GetDevices", reply="(ao)", bus=bus)[0]:
+        props = _all(path, DEV, bus)
+        kind = _kind(props.get("DeviceType"), props.get("Driver", ""))
+        if kind is None:
+            continue
+        state = props.get("State", 0)
+        dev = {"path": path, "iface": props.get("Interface", ""), "kind": kind,
+               "label": _label(kind, props.get("Driver", ""), props.get("Interface", "")),
+               "driver": props.get("Driver", ""), "state": state,
+               "state_text": STATES.get(state, "unknown"), "connected": state == 100,
+               "managed": bool(props.get("Managed", True)),
+               "ip4": _ip4(props.get("Ip4Config"), bus) if state == 100 else None,
+               "connection": None, "ssid": None, "strength": None, "speed": None}
+        active = props.get("ActiveConnection")
+        if active and active != "/":
+            try:
+                dev["connection"] = _get(active, ACTIVE, "Id", bus)
+            except NetError:
+                pass
+        if kind == "wifi":
+            try:
+                ap = _all(path, WIFI, bus).get("ActiveAccessPoint")
+            except NetError:
+                ap = None
+            if ap and ap != "/":
+                try:
+                    app = _all(ap, AP, bus)
+                    dev["ssid"] = _ssid(app.get("Ssid"))
+                    dev["strength"] = int(app.get("Strength", 0))
+                except NetError:
+                    pass
+        elif kind in ("ethernet", "phone"):
+            try:
+                wired = _all(path, WIRED, bus)
+                dev["speed"] = wired.get("Speed") or None
+                dev["cable"] = bool(wired.get("Carrier", True))
+            except NetError:
+                dev["cable"] = None
+        out.append(dev)
+    return out
+
+
+def status():
+    """Everything a status display needs, read from NetworkManager."""
+    if not available():
+        return {"available": False, "devices": [], "wifi_enabled": False, "wifi_hardware": False,
+                "networking": False, "connectivity": "unknown"}
+    bus = _bus()
+    nm = _all(NM_PATH, NM, bus)
+    connectivity = {1: "none", 2: "portal", 3: "limited", 4: "full"}.get(nm.get("Connectivity", 0), "unknown")
+    return {"available": True, "devices": devices(bus),
+            "wifi_enabled": bool(nm.get("WirelessEnabled", False)),
+            "wifi_hardware": bool(nm.get("WirelessHardwareEnabled", True)),
+            "networking": bool(nm.get("NetworkingEnabled", True)),
+            "connectivity": connectivity}
+
+
+def _wifi_devices(bus):
+    return [d for d in devices(bus) if d["kind"] == "wifi"]
+
+
+def _known_ssids(bus):
+    known = {}
+    for path in _call(SETTINGS_PATH, NM + ".Settings", "ListConnections", reply="(ao)", bus=bus)[0]:
+        try:
+            settings = _call(path, CONN, "GetSettings", reply="(a{sa{sv}})", bus=bus)[0]
+        except NetError:
+            continue
+        wifi = settings.get("802-11-wireless")
+        if wifi and wifi.get("ssid"):
+            known.setdefault(_ssid(wifi["ssid"]), []).append(path)
+    return known
+
+
+def networks(bus=None):
+    """Wi-Fi networks in range, strongest first; one entry per name."""
+    bus = bus or _bus()
+    known = _known_ssids(bus)
+    best = {}
+    for dev in _wifi_devices(bus):
+        for ap in _call(dev["path"], WIFI, "GetAllAccessPoints", reply="(ao)", bus=bus)[0]:
+            try:
+                props = _all(ap, AP, bus)
+            except NetError:
+                continue
+            ssid = _ssid(props.get("Ssid"))
+            if not ssid:
+                continue  # hidden network: needs its name typed in
+            key, text = _security(props)
+            entry = {"ssid": ssid, "strength": int(props.get("Strength", 0)), "security": key,
+                     "security_text": text, "secure": key not in ("open", "owe"),
+                     "active": dev["ssid"] == ssid and dev["connected"], "known": ssid in known,
+                     "device": dev["path"], "iface": dev["iface"], "ap": ap,
+                     "band": "5 GHz" if props.get("Frequency", 0) > 4000 else "2.4 GHz"}
+            old = best.get(ssid)
+            if old is None or entry["active"] or (not old["active"] and entry["strength"] > old["strength"]):
+                best[ssid] = entry
+    return sorted(best.values(), key=lambda e: (not e["active"], -e["strength"], e["ssid"].lower()))
+
+
+def scan(bus=None):
+    """Ask every Wi-Fi adapter for a fresh scan (NetworkManager may refuse if one just ran)."""
+    bus = bus or _bus()
+    asked = 0
+    for dev in _wifi_devices(bus):
+        try:
+            _call(dev["path"], WIFI, "RequestScan", GLib.Variant("(a{sv})", ({},)), bus=bus)
+            asked += 1
+        except NetError:
+            pass  # "scanning not allowed immediately following previous scan" is fine
+    return asked
+
+
+def set_wifi(enabled):
+    """Turn Wi-Fi radios on or off."""
+    _call(NM_PATH, PROPS, "Set", GLib.Variant("(ssv)", (NM, "WirelessEnabled", GLib.Variant("b", enabled))))
+    return enabled
+
+
+def valid_password(security, password):
+    """None if fine, else what is wrong (said for people)."""
+    if security in ("open", "owe"):
+        return None
+    if not password:
+        return "This network needs a password."
+    if security in ("psk", "sae"):
+        if len(password) == 64 and all(c in "0123456789abcdefABCDEF" for c in password):
+            return None
+        if not 8 <= len(password.encode("utf-8")) <= 63:
+            return "Wi-Fi passwords are 8 to 63 characters long."
+    return None
+
+
+def _wifi_settings(ssid, security, password):
+    settings = {
+        "connection": {"id": GLib.Variant("s", ssid), "type": GLib.Variant("s", "802-11-wireless")},
+        "802-11-wireless": {"ssid": GLib.Variant("ay", ssid.encode("utf-8")),
+                            "mode": GLib.Variant("s", "infrastructure")},
+    }
+    if security in ("psk", "sae"):
+        settings["802-11-wireless-security"] = {"key-mgmt": GLib.Variant("s", "sae" if security == "sae" else "wpa-psk"),
+                                                "psk": GLib.Variant("s", password)}
+    elif security == "owe":
+        settings["802-11-wireless-security"] = {"key-mgmt": GLib.Variant("s", "owe")}
+    return settings
+
+
+def connect(ssid, password=None):
+    """Join a Wi-Fi network by name. Returns the active-connection path.
+
+    A network joined before reconnects with its saved settings; a new one is
+    saved by NetworkManager (system-wide, password stored root-only).
+    """
+    bus = _bus()
+    found = [n for n in networks(bus) if n["ssid"] == ssid]
+    if not found:
+        raise NetError(f"No Wi-Fi network called '{ssid}' is in range.")
+    net = found[0]
+    known = _known_ssids(bus).get(ssid)
+    if known and not password:
+        return _call(NM_PATH, NM, "ActivateConnection",
+                     GLib.Variant("(ooo)", (known[0], net["device"], "/")), "(o)", bus=bus)[0]
+    if net["security"] == "enterprise":
+        raise NetError("This network signs in with a user name (WPA Enterprise); that comes with Mochi Settings.")
+    if net["security"] == "wep":
+        raise NetError("This network uses WEP, which is broken and not supported. Ask for WPA2 or WPA3.")
+    problem = valid_password(net["security"], password)
+    if problem:
+        raise NetError(problem)
+    if known:  # a new password for a saved network: replace the old entry
+        for path in known:
+            try:
+                _call(path, CONN, "Delete", bus=bus)
+            except NetError:
+                pass
+    res = _call(NM_PATH, NM, "AddAndActivateConnection",
+                GLib.Variant("(a{sa{sv}}oo)", (_wifi_settings(ssid, net["security"], password),
+                                               net["device"], net["ap"])), "(oo)", bus=bus)
+    return res[1]
+
+
+def wait_connected(iface=None, timeout=30.0, poll=0.5):
+    """Wait until a device (or any Wi-Fi device) is connected or failed."""
+    deadline = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < deadline:
+        for dev in devices():
+            if (iface and dev["iface"] == iface) or (not iface and dev["kind"] == "wifi"):
+                last = dev
+                if dev["connected"]:
+                    return dev
+                if dev["state_text"] in ("failed", "needs password") and time.monotonic() > deadline - timeout + 2:
+                    raise NetError("Could not connect: wrong password, or the network refused.")
+        time.sleep(poll)
+    raise NetError("Still not connected after %d seconds%s." %
+                   (timeout, f" (state: {last['state_text']})" if last else ""))
+
+
+def disconnect(iface):
+    """Disconnect one adapter (it stays off until you connect again)."""
+    for dev in devices():
+        if dev["iface"] == iface:
+            active = _get(dev["path"], DEV, "ActiveConnection")
+            if not active or active == "/":
+                raise NetError(f"{iface} is not connected.")
+            _call(NM_PATH, NM, "DeactivateConnection", GLib.Variant("(o)", (active,)))
+            return True
+    raise NetError(f"No network adapter called {iface}.")
+
+
+def forget(ssid):
+    """Delete saved settings (and password) for a Wi-Fi network."""
+    bus = _bus()
+    paths = _known_ssids(bus).get(ssid, [])
+    if not paths:
+        raise NetError(f"'{ssid}' is not a saved network.")
+    for path in paths:
+        _call(path, CONN, "Delete", bus=bus)
+    return len(paths)
+
+
+def hint(st):
+    """One plain sentence about what is going on, for status lines."""
+    if not st["available"]:
+        return "NetworkManager is not running, so networks can't be shown."
+    wifi = [d for d in st["devices"] if d["kind"] == "wifi"]
+    connected = [d for d in st["devices"] if d["connected"]]
+    if connected:
+        d = connected[0]
+        name = d["ssid"] or d["connection"] or d["label"]
+        return f"Connected: {name} ({d['label']})."
+    if not wifi and not st["devices"]:
+        return "No network adapters found."
+    if not wifi:
+        return "No Wi-Fi adapter found. Plug in a cable, a phone or a USB Wi-Fi adapter."
+    if not st["wifi_hardware"]:
+        return "Wi-Fi is switched off by a hardware switch or key (airplane mode)."
+    if not st["wifi_enabled"]:
+        return "Wi-Fi is off."
+    if all(d["state_text"] == "unavailable" for d in wifi):
+        return ("The Wi-Fi adapter isn't ready: it may be switched off, or its driver or "
+                f"firmware is missing (driver: {wifi[0]['driver'] or 'none'}).")
+    return "Not connected. Pick a Wi-Fi network."
+

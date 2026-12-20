@@ -1,0 +1,185 @@
+"""Tests for mochi_sound / mochi-sound.
+
+FakeToolTests replay a real `pw-dump` capture (tests/fixtures/pw-dump.json:
+PipeWire 1.6.12 with two null sinks and a virtual microphone) and log what
+would be sent to wpctl.
+
+RealPipeWireTests start a real PipeWire + WirePlumber with pretend devices and
+change volume, mute and the default device for real. They are skipped when
+PipeWire isn't installed.
+"""
+
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PYDIR = os.path.join(ROOT, "rootfs/usr/share/mochi/python")
+CLI = os.path.join(ROOT, "rootfs/usr/bin/mochi-sound")
+FIXTURE = os.path.join(ROOT, "tests/fixtures/pw-dump.json")
+sys.path.insert(0, PYDIR)
+
+
+def executable(path, text):
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    os.chmod(path, os.stat(path).st_mode | stat.S_IEXEC)
+    return path
+
+
+def load_module(env):
+    import importlib
+    os.environ.update(env)
+    import mochi_sound
+    return importlib.reload(mochi_sound)
+
+
+class FakeToolTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.log = os.path.join(self.tmp.name, "wpctl.log")
+        self.env = {"MOCHI_PW_DUMP": executable(os.path.join(self.tmp.name, "pw-dump"), f"#!/bin/sh\ncat '{FIXTURE}'\n"),
+                    "MOCHI_WPCTL": executable(os.path.join(self.tmp.name, "wpctl"),
+                                              f"#!/bin/sh\necho \"$*\" >> '{self.log}'\n")}
+        self.sound = load_module(self.env)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def sent(self):
+        with open(self.log, encoding="utf-8") as handle:
+            return handle.read().splitlines()
+
+    def test_devices_from_real_capture(self):
+        devs = self.sound.devices()
+        outs = {d["label"]: d for d in devs["outputs"]}
+        self.assertEqual(list(outs), ["Speakers", "Headphones"], "default output first")
+        self.assertTrue(outs["Speakers"]["default"])
+        self.assertTrue(outs["Speakers"]["muted"])
+        self.assertEqual(outs["Headphones"]["volume"], 40, "0.064 stored = 40% (cubic scale)")
+        self.assertEqual(outs["Speakers"]["volume"], 100)
+        mic = devs["inputs"][0]
+        self.assertEqual((mic["label"], mic["default"], mic["virtual"]), ("Microphone", True, True))
+
+    def test_hint(self):
+        self.assertEqual(self.sound.hint(self.sound.status()), "Sound out: Speakers, muted.")
+
+    def test_changes_go_through_wpctl(self):
+        self.assertEqual(self.sound.set_volume("Headphones", 55), ("Headphones", 55))
+        self.sound.set_volume(48, 400)
+        self.sound.set_mute(48, False)
+        self.sound.set_mute("mic", "toggle")
+        self.sound.set_default("headphones")
+        self.assertEqual(self.sent(), ["set-volume -l 1.5 49 0.55", "set-volume -l 1.5 48 1.50",
+                                       "set-mute 48 0", "set-mute 55 toggle", "set-default 49"])
+
+    def test_log_noise_is_not_an_error(self):
+        noisy = executable(os.path.join(self.tmp.name, "wpctl-noisy"),
+                           "#!/bin/sh\necho 'W 02:49:03.9 mod.rt: Portal not found on session bus' >&2\nexit 0\n")
+        sound = load_module({"MOCHI_WPCTL": noisy})
+        self.assertEqual(sound.set_mute(48, True), "Speakers")
+
+    def test_unknown_device(self):
+        with self.assertRaisesRegex(self.sound.SoundError, "No sound device 'Tuba'"):
+            self.sound.set_volume("Tuba", 10)
+
+    def test_pipewire_not_running(self):
+        bad = executable(os.path.join(self.tmp.name, "pw-dump-bad"),
+                         "#!/bin/sh\necho 'can'\"'\"'t connect: Host is down' >&2\nexit 1\n")
+        sound = load_module({"MOCHI_PW_DUMP": bad})
+        st = sound.status()
+        self.assertFalse(st["available"])
+        self.assertIn("not running", sound.hint(st))
+        sound = load_module({"MOCHI_PW_DUMP": os.path.join(self.tmp.name, "missing")})
+        self.assertIn("not installed", sound.status()["error"])
+
+    def test_cli(self):
+        env = dict(os.environ, MOCHI_PYDIR=PYDIR, **self.env)
+        out = subprocess.run([sys.executable, CLI, "status"], env=env, capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("Headphones", out.stdout)
+        self.assertIn("40%", out.stdout)
+        out = subprocess.run([sys.executable, CLI, "volume", "49", "120"], env=env, capture_output=True, text=True)
+        self.assertIn("can distort", out.stdout)
+        self.assertEqual(subprocess.run([sys.executable, CLI, "volume", "49", "loud"], env=env).returncode, 2)
+
+
+@unittest.skipUnless(shutil.which("pipewire") and shutil.which("wireplumber") and shutil.which("pactl")
+                     and shutil.which("dbus-daemon"), "PipeWire, WirePlumber, pactl and dbus-daemon needed")
+class RealPipeWireTests(unittest.TestCase):
+    """A real PipeWire session with pretend speakers, headphones and microphone."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rt = tempfile.mkdtemp(prefix="mochi-pw-")
+        os.chmod(cls.rt, 0o700)
+        env = dict(os.environ, XDG_RUNTIME_DIR=cls.rt, PIPEWIRE_LOG_SYSTEMD="false")
+        bus = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1"],
+                             capture_output=True, text=True, env=env, check=True).stdout.split()
+        env["DBUS_SESSION_BUS_ADDRESS"] = bus[0]
+        cls.bus_pid = int(bus[1])
+        cls.env = env
+        log = open(os.path.join(cls.rt, "pw.log"), "w")
+        cls.procs = [subprocess.Popen([p], env=env, stdout=log, stderr=log) for p in ("pipewire",)]
+        time.sleep(1)
+        cls.procs += [subprocess.Popen([p], env=env, stdout=log, stderr=log) for p in ("wireplumber", "pipewire-pulse")]
+        for _ in range(50):
+            if subprocess.run(["pactl", "info"], env=env, capture_output=True).returncode == 0:
+                break
+            time.sleep(0.2)
+        for args in (["sink_name=speakers", "sink_properties=device.description=Speakers"],
+                     ["sink_name=headphones", "sink_properties=device.description=Headphones"],
+                     ["media.class=Audio/Source/Virtual", "sink_name=mic", "sink_properties=device.description=Microphone"]):
+            subprocess.run(["pactl", "load-module", "module-null-sink", *args], env=env, capture_output=True, check=True)
+        time.sleep(1.5)
+        os.environ.update({"XDG_RUNTIME_DIR": cls.rt, "DBUS_SESSION_BUS_ADDRESS": bus[0]})
+        cls.sound = load_module({"MOCHI_PW_DUMP": "pw-dump", "MOCHI_WPCTL": "wpctl"})
+
+    @classmethod
+    def tearDownClass(cls):
+        for p in cls.procs:
+            p.terminate()
+            p.wait(timeout=10)
+        os.kill(cls.bus_pid, 15)
+        shutil.rmtree(cls.rt, ignore_errors=True)
+
+    def wait_for(self, check, seconds=5):
+        end = time.time() + seconds
+        while time.time() < end:
+            value = check()
+            if value:
+                return value
+            time.sleep(0.2)
+        return check()
+
+    def by_label(self, label):
+        devs = self.sound.devices()
+        return next(d for d in devs["outputs"] + devs["inputs"] if d["label"] == label)
+
+    def test_lists_pretend_devices(self):
+        devs = self.sound.devices()
+        self.assertEqual(sorted(d["label"] for d in devs["outputs"]), ["Headphones", "Speakers"])
+        self.assertIn("Microphone", [d["label"] for d in devs["inputs"]])
+        self.assertEqual(sum(d["default"] for d in devs["outputs"]), 1, "exactly one default output")
+
+    def test_volume_mute_default_for_real(self):
+        self.sound.set_volume("Headphones", 40)
+        self.assertTrue(self.wait_for(lambda: self.by_label("Headphones")["volume"] == 40))
+        out = subprocess.run(["wpctl", "get-volume", str(self.by_label("Headphones")["id"])],
+                             env=self.env, capture_output=True, text=True).stdout
+        self.assertIn("0.40", out, "the same number wpctl shows")
+        self.sound.set_mute("Speakers", True)
+        self.assertTrue(self.wait_for(lambda: self.by_label("Speakers")["muted"]))
+        self.sound.set_mute("Speakers", "toggle")
+        self.assertTrue(self.wait_for(lambda: not self.by_label("Speakers")["muted"]))
+        self.sound.set_default("Headphones")
+        self.assertTrue(self.wait_for(lambda: self.by_label("Headphones")["default"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,7 @@
+[Desktop Entry]
+# Mochi OS: hide uwsm's "uuctl" (a developer tool for systemd user units)
+# from the app launcher. The command itself still works in a terminal.
+Type=Application
+Name=uuctl
+Exec=uuctl
+NoDisplay=true

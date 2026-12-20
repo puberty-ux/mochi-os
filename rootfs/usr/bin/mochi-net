@@ -1,0 +1,103 @@
+#!/usr/bin/python3
+"""mochi-net: Wi-Fi, cable, phone tethering and mobile broadband (via NetworkManager).
+
+    mochi-net status [--json]     adapters, what each is connected to, and its address
+    mochi-net wifi [--json]       Wi-Fi networks in range (scans first)
+    mochi-net wifi on | off       switch Wi-Fi
+    mochi-net connect NAME        join a Wi-Fi network; asks for the password if needed
+                                  (or reads it from standard input with --password-stdin)
+    mochi-net disconnect IFACE    disconnect one adapter (e.g. wlan0)
+    mochi-net forget NAME         delete a saved Wi-Fi network and its password
+
+Phones: turn on "USB tethering" (Android) or "Personal Hotspot" (iPhone, then tap
+Trust) with the phone plugged in; it appears here as its own adapter.
+"""
+
+import getpass
+import json
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+import mochi_net as net  # noqa: E402
+
+
+def bars(strength):
+    return "▂▄▆█"[: max(1, min(4, (strength or 0) // 25 + 1))].ljust(4, " ")
+
+
+def show_status(st):
+    print(net.hint(st))
+    if not st["available"]:
+        return
+    print(f"Wi-Fi: {'on' if st['wifi_enabled'] else 'off'}"
+          + ("" if st["wifi_hardware"] else " (blocked by a hardware switch)")
+          + f" · internet: {st['connectivity']}")
+    for d in st["devices"]:
+        line = f"  {d['iface']:<14} {d['label']:<30} {d['state_text']}"
+        if d["kind"] == "wifi" and d["driver"]:
+            line += f" [driver {d['driver']}]"
+        if d["ssid"]:
+            line += f" to {d['ssid']} {bars(d['strength'])}"
+        elif d["connection"] and d["connected"]:
+            line += f" ({d['connection']})"
+        if d["ip4"]:
+            line += f" · {d['ip4']}"
+        if d.get("speed"):
+            line += f" · {d['speed']} Mb/s"
+        if d.get("cable") is False and d["kind"] == "ethernet":
+            line += " · no cable"
+        print(line)
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    as_json = "--json" in argv
+    stdin_pw = "--password-stdin" in argv
+    args = [a for a in argv if a not in ("--json", "--password-stdin")]
+    cmd, rest = args[0], args[1:]
+    try:
+        if cmd == "status" and not rest:
+            st = net.status()
+            print(json.dumps(st, indent=2)) if as_json else show_status(st)
+        elif cmd == "wifi" and not rest:
+            net.scan()
+            nets = net.networks()
+            if as_json:
+                print(json.dumps(nets, indent=2))
+            elif not nets:
+                print(net.hint(net.status()) if not net.status()["wifi_enabled"] else "No Wi-Fi networks found.")
+            for n in nets:
+                mark = "*" if n["active"] else ("saved" if n["known"] else "")
+                print(f"  {bars(n['strength'])} {n['ssid']:<32} {n['security_text']:<26} {n['band']:<7} {mark}")
+        elif cmd == "wifi" and rest in (["on"], ["off"]):
+            net.set_wifi(rest[0] == "on")
+            print(f"Wi-Fi is {rest[0]}.")
+        elif cmd == "connect" and len(rest) == 1:
+            ssid = rest[0]
+            match = [n for n in net.networks() if n["ssid"] == ssid]
+            password = None
+            if match and match[0]["secure"] and not match[0]["known"]:
+                password = sys.stdin.readline().rstrip("\n") if stdin_pw else getpass.getpass(f"Password for {ssid}: ")
+            net.connect(ssid, password)
+            dev = net.wait_connected()
+            print(f"Connected to {dev['ssid'] or ssid}" + (f", address {dev['ip4']}." if dev["ip4"] else "."))
+        elif cmd == "disconnect" and len(rest) == 1:
+            net.disconnect(rest[0])
+            print(f"{rest[0]} disconnected.")
+        elif cmd == "forget" and len(rest) == 1:
+            net.forget(rest[0])
+            print(f"Forgot '{rest[0]}'.")
+        else:
+            print(f"mochi-net: don't understand '{' '.join(argv)}' (try --help)", file=sys.stderr)
+            return 2
+    except net.NetError as err:
+        print(f"mochi-net: {err}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

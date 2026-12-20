@@ -168,7 +168,8 @@ class Recorder(threading.Thread):
 
 
 class VM:
-    def __init__(self, workdir, iso, name, kernel=None, initrd=None, append=None, smp=4, mem=4096):
+    def __init__(self, workdir, iso, name, kernel=None, initrd=None, append=None, smp=4, mem=4096,
+                 usb_image=None):
         self.dir = os.path.join(workdir, name)
         os.makedirs(self.dir, exist_ok=True)
         self.ctl_sock = os.path.join(self.dir, "ctl.sock")
@@ -176,9 +177,15 @@ class VM:
         accel = ["-accel", "kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else ["-accel", "tcg"]
         self.kvm = accel[1] == "kvm"
         boot = ["-kernel", kernel, "-initrd", initrd, "-append", append] if kernel else ["-boot", "d"]
+        # A sound card (no host audio needed) and, when given, a USB stick: Phase 1 checks
+        # that Mochi sees both.
+        usb = ["-device", "qemu-xhci,id=xhci", "-drive", f"if=none,id=stick,format=raw,file={usb_image}",
+               "-device", "usb-storage,bus=xhci.0,drive=stick"] if usb_image else []
         cmd = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(smp), "-cdrom", iso, *boot,
                "-vga", "std", "-display", "none", "-nic", "user,model=virtio-net-pci",
                "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci",
+               "-audiodev", "none,id=snd0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=snd0",
+               *usb,
                "-qmp", f"unix:{self.ctl_sock},server,nowait", "-qmp", f"unix:{self.rec_sock},server,nowait",
                "-serial", f"file:{os.path.join(self.dir, 'serial.log')}"]
         self.proc = subprocess.Popen(cmd, stdout=open(os.path.join(self.dir, "qemu.log"), "w"),
@@ -371,6 +378,54 @@ for i, e in seen.items():
 PYEOF
 up /tmp/apps.txt
 
+# Phase 1 on the real system: network, Bluetooth, sound, USB stick, portals, memory.
+{
+echo "== packages"
+rpm -q bluez ModemManager NetworkManager-wwan NetworkManager-bluetooth pipewire-utils usbmuxd 2>&1
+for u in NetworkManager ModemManager bluetooth; do echo "-- $u: $(systemctl is-active $u.service) / $(systemctl is-enabled $u.service 2>&1)"; done
+for u in pipewire wireplumber pipewire-pulse; do echo "-- user $u: $(systemctl --user is-active $u.service)"; done
+echo; echo "== mochi-net status"; mochi-net status; echo "exit $?"
+echo; echo "== mochi-net wifi"; mochi-net wifi; echo "exit $?"
+echo; echo "== mochi-net status --json"; mochi-net status --json
+echo; echo "== mochi-bt status"; mochi-bt status; echo "exit $?"
+echo; echo "== mochi-sound status"; mochi-sound status; echo "exit $?"
+out=$(mochi-sound status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next((o["id"] for o in d["outputs"] if o["default"]), ""))')
+if [ -n "$out" ]; then
+    echo "-- set volume of output $out to 40%, mute, unmute:"
+    mochi-sound volume "$out" 40 && mochi-sound mute "$out" on && mochi-sound mute "$out" off
+    mochi-sound status
+fi
+echo; echo "== USB stick"
+lsblk -o NAME,SIZE,TRAN,RM,FSTYPE,LABEL,MOUNTPOINTS
+dev=$(lsblk -nrpo NAME,TRAN,TYPE | awk '$2=="usb" && $3=="disk" {print $1; exit}')
+part=$(lsblk -nrpo NAME,TYPE "$dev" 2>/dev/null | awk '$2=="part" {print $1; exit}'); part=${part:-$dev}
+echo "-- stick: ${dev:-none} (filesystem on ${part})"
+if [ -n "$dev" ]; then
+    udisksctl mount --no-user-interaction -b "$part" 2>&1
+    mnt=$(lsblk -nro MOUNTPOINTS "$part" | head -1); echo "-- mounted at: ${mnt:-nowhere}"
+    [ -n "$mnt" ] && ls -la "$mnt" && cat "$mnt/hello.txt" && echo "written by Mochi" > "$mnt/from-mochi.txt" && echo "-- write: ok"
+    udisksctl unmount --no-user-interaction -b "$part" 2>&1
+    echo "-- after unmount: $(lsblk -nro MOUNTPOINTS "$part" | head -1)"
+fi
+echo; echo "== portals"
+ls /usr/share/xdg-desktop-portal/portals/ 2>&1
+cat /usr/share/xdg-desktop-portal/hyprland-portals.conf 2>&1
+busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop 2>/dev/null | awk '/^org\.freedesktop\.portal\./ {print $1}'
+rpm -q xdg-desktop-portal-gnome 2>&1 | tail -1
+echo; echo "== memory with Mochi Connections open"
+echo "USED before: $(used) MiB"
+mochi-connections >/tmp/conn.log 2>&1 &
+cpid=$!
+sleep 12
+echo "Connections PSS: $(awk '/^Pss:/ {printf "%.1f", $2/1024}' /proc/$cpid/smaps_rollup 2>/dev/null) MiB"
+echo "USED with Connections open: $(used) MiB"
+hyprctl clients | grep -E "class|title" | head -12
+kill "$cpid" 2>/dev/null; sleep 2
+cat /tmp/conn.log
+echo "USED after closing: $(used) MiB"
+} > /tmp/phase1.txt 2>&1
+up /tmp/phase1.txt
+
 # Slow motion for filming: every animation lasts __SLOW__x longer (Hyprland caps speed at 100).
 sed -i -E 's/speed = ([0-9.]+)/speed = \1*__SLOW__/' ~/.config/hypr/hyprland.lua
 hyprctl reload >/dev/null 2>&1
@@ -414,6 +469,8 @@ def scene_list(slow):
          [("type", "mochi-welcome --force 2>/dev/null &\n"), ("wait", 12), ("key", "meta_l-q"), ("wait", 6)], True),
         ("ai-panel", "Mochi AI", "Super + A: drivers, memory pool, models and chat in one window",
          [("key", "meta_l-a"), ("wait", 30), ("key", "meta_l-q"), ("wait", 8)], True),
+        ("connections", "Mochi Connections", "Network, Bluetooth and sound in one window, showing the real state",
+         [("type", "mochi-connections >/dev/null 2>&1 &\n"), ("wait", 36), ("key", "meta_l-q"), ("wait", 8)], True),
         ("lowram", "AI Boost", "Super + Shift + R: frees memory, animations off, windows appear instantly",
          [("key", "meta_l-shift-r"), ("wait", 5), ("key", "meta_l-ret"), ("wait", 3), ("key", "meta_l-q"),
           ("wait", 3), ("key", "meta_l-shift-r"), ("wait", 5)], False),
@@ -504,6 +561,22 @@ def iso_extract(iso, workdir):
     return k, i, args
 
 
+def make_usb_stick(work):
+    """A 64 MB FAT32 USB stick image with one file, or None if mkfs.fat is missing."""
+    path = os.path.join(work, "usb-stick.img")
+    if not shutil.which("mkfs.fat") or not shutil.which("mcopy"):
+        log("  no mkfs.fat/mcopy: the VM gets no USB stick")
+        return None
+    with open(path, "wb") as fh:
+        fh.truncate(64 * 1024 * 1024)
+    subprocess.run(["mkfs.fat", "-F", "32", "-n", "MOCHISTICK", path], check=True, stdout=subprocess.DEVNULL)
+    hello = os.path.join(work, "hello.txt")
+    with open(hello, "w") as fh:
+        fh.write("Hello from the USB stick\n")
+    subprocess.run(["mcopy", "-i", path, hello, "::hello.txt"], check=True)
+    return path
+
+
 def film_boot(iso, out, work):
     log("boot film: normal boot from the ISO")
     vm = VM(work, iso, "vm-boot")
@@ -539,7 +612,8 @@ def film_scenes(iso, out, work, slow, fps):
     guest_dir = os.path.join(out, "guest")
     server = start_share_server(serve, guest_dir)
     steps = os.path.join(out, "steps")
-    vm = VM(work, iso, "vm-hypr", kernel=kernel, initrd=initrd, append=append)
+    vm = VM(work, iso, "vm-hypr", kernel=kernel, initrd=initrd, append=append,
+            usb_image=make_usb_stick(work))
     rec = Recorder(vm.rec_sock, fps)
     rec.start()
     results = []
@@ -576,7 +650,7 @@ def film_scenes(iso, out, work, slow, fps):
     vm.step_shot(steps, "terminal-open")
     vm.q.type("curl -s 10.0.2.2:%d/g.sh | sh\n" % SHARE_PORT)
     ready = os.path.join(guest_dir, "ready.txt")
-    deadline = time.time() + 240
+    deadline = time.time() + 360
     while not os.path.exists(ready) and time.time() < deadline:
         time.sleep(1)
     vm.step_shot(steps, "helper-done")

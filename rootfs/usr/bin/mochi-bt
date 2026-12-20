@@ -1,0 +1,97 @@
+#!/usr/bin/python3
+"""mochi-bt: Bluetooth devices (via BlueZ).
+
+    mochi-bt status [--json]      adapter, paired and nearby devices
+    mochi-bt on | off             switch Bluetooth
+    mochi-bt scan [SECONDS]       search for nearby devices (default 10 s)
+    mochi-bt pair DEVICE          pair and trust (DEVICE = address or name)
+    mochi-bt connect DEVICE       connect a paired device
+    mochi-bt disconnect DEVICE
+    mochi-bt remove DEVICE        forget (unpair) a device
+
+Put the device in pairing mode first (usually: hold its power or Bluetooth
+button until a light blinks).
+"""
+
+import json
+import os
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+import mochi_bt as bt  # noqa: E402
+
+
+def terminal_ask(kind, name, value, done):
+    """Answer BlueZ's pairing questions in the terminal."""
+    try:
+        if kind == "confirm":
+            done(input(f"Does {name} show the code {value}? [y/N] ").strip().lower() in ("y", "yes"))
+        elif kind == "authorize":
+            done(input(f"Allow {name} to connect? [y/N] ").strip().lower() in ("y", "yes"))
+        elif kind == "pin":
+            done(input(f"PIN for {name} (often 0000 or 1234): ").strip() or None)
+        elif kind == "passkey":
+            text = input(f"Passkey shown by {name}: ").strip()
+            done(int(text) if text.isdigit() else None)
+        elif kind == "show":
+            print(f"Type {value} on {name}, then press Enter on it.")
+    except EOFError:
+        done(None)
+
+
+def show(st):
+    print(bt.hint(st))
+    for a in st["adapters"]:
+        print(f"Adapter {a['name']} ({a['address']}): {'on' if a['powered'] else 'off'}"
+              + (", searching" if a["discovering"] else ""))
+    for d in st["devices"]:
+        flags = ", ".join(f for f, on in (("connected", d["connected"]), ("paired", d["paired"])) if on) or "nearby"
+        battery = f", battery {d['battery']}%" if d["battery"] is not None else ""
+        print(f"  {d['address']}  {d['name']:<28} {d['kind']:<16} {flags}{battery}")
+
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    as_json = "--json" in argv
+    args = [a for a in argv if a != "--json"]
+    cmd, rest = args[0], args[1:]
+    try:
+        if cmd == "status" and not rest:
+            st = bt.state()
+            print(json.dumps(st, indent=2)) if as_json else show(st)
+        elif cmd in ("on", "off") and not rest:
+            bt.set_powered(cmd == "on")
+            print(f"Bluetooth is {cmd}.")
+        elif cmd == "scan" and len(rest) <= 1:
+            seconds = float(rest[0]) if rest else 10.0
+            bt.start_discovery()
+            print(f"Searching for {seconds:g} seconds...")
+            time.sleep(seconds)
+            bt.stop_discovery()
+            show(bt.state())
+        elif cmd == "pair" and len(rest) == 1:
+            name = bt.pair(rest[0], terminal_ask)
+            print(f"Paired with {name}.")
+        elif cmd == "connect" and len(rest) == 1:
+            print(f"Connected to {bt.connect(rest[0])}.")
+        elif cmd == "disconnect" and len(rest) == 1:
+            print(f"Disconnected {bt.disconnect(rest[0])}.")
+        elif cmd == "remove" and len(rest) == 1:
+            print(f"Forgot {bt.remove(rest[0])}.")
+        else:
+            print(f"mochi-bt: don't understand '{' '.join(argv)}' (try --help)", file=sys.stderr)
+            return 2
+    except bt.BtError as err:
+        print(f"mochi-bt: {err}", file=sys.stderr)
+        return 1
+    except ValueError:
+        print("mochi-bt: SECONDS must be a number", file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
