@@ -14,7 +14,7 @@ Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
 | Phase | What | Gate | Status |
 |---|---|---|---|
 | 0 | Audit and baseline: checkpoint, docs, safe cleanups, fresh build | Owner's OK on plan and cleanups; all checks green; BIOS + UEFI boot | Done (2026-12-20, see log below) |
-| 1 | Core plumbing: Wi-Fi/LAN, USB Wi-Fi adapters, Android/iPhone tethering, Bluetooth, sound, portals and screen sharing, clipboard, screenshots, USB drives, Quick Share research | Works in VM tests where possible; radios checked on a real PC | **In progress** |
+| 1 | Core plumbing: Wi-Fi/LAN, USB Wi-Fi adapters, Android/iPhone tethering, Bluetooth, sound, portals and screen sharing, clipboard, screenshots, USB drives, Quick Share research | Works in VM tests where possible; radios checked on a real PC | **Gate reached** (2026-12-20): VM-verified, waiting for the owner's OK and real-PC checks (log below) |
 | 2 | Applications: Part C apps, Software with Flatpak/Flathub, default apps, launcher categories | Every app opens from the launcher and from a file; ISO size accepted | |
 | 3 | Mochi desktop shell: top bar, dock, launcher, Quick Settings, notification centre, session menu, workspaces, welcome guide, Mochi Settings, light/dark, reduced motion | Every control does something real; keyboard works; idle RAM measured | |
 | 4 | OS essentials: firewall, updates, firmware, disks, backups, accessibility, languages, printers, virtual machines, help, branding | Settings sections show real state; installer and boot say Mochi | |
@@ -30,8 +30,8 @@ Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
 
 | # | Cleanup | Status |
 |---|---|---|
-| C1 | One polkit agent for both sessions, after it is proven in the labwc safe session | Planned for Phase 1 |
-| C2 | Ptyxis as main terminal; kitty default removed once Ptyxis is confirmed | Planned for Phase 1 |
+| C1 | One polkit agent for both sessions, after it is proven in the labwc safe session | Done in Phase 1: MATE's agent in both sessions. hyprpolkitagent was tried first and can't start in labwc (needs Hyprland-only protocols), so it was removed after MATE's prompt was seen in both sessions |
+| C2 | Ptyxis as main terminal; kitty default removed once Ptyxis is confirmed | Done in Phase 1: Ptyxis (Mochi palette) in Hyprland, foot in safe graphics; kitty removed after Ptyxis ran on the booted ISO |
 | C3 | fuzzel replaced by the Mochi launcher once its tests pass | Phase 3 |
 | C4 | Hide the stray "uxterm" launcher entry | Done in Phase 0; verified gone on the booted ISO (run 50571948612) |
 | C5 | Super + Shift + E opens the session menu with confirmation | Phase 3 (needs the session menu) |
@@ -291,3 +291,71 @@ Follow-up CI runs 49501923513 and 49508349421 (both all green):
   Phase 1.
 - Cleanups done: C4, C6, C7. Deferred with reasons: C1, C2 (Phase 1, need a
   booted test first), C3, C5 (Phase 3, need the new launcher and session menu).
+
+## Phase 1 verification log (2026-12-20)
+
+Gate build: commit `21a658f`, CI run 50608662103. All jobs green: static checks
+(81/81), ISO build, BIOS boot, UEFI boot, booted-ISO demo (18/18 scenes).
+Earlier Phase 1 runs: 50595849096, 50597686562, 50601247083, 50604824864.
+
+**What Phase 1 added**
+
+| Area | How | Where |
+|---|---|---|
+| Wi-Fi, Ethernet, tethering | NetworkManager over D-Bus; phone tethering named by driver (rndis_host, cdc_ncm/ether, ipheth); ModemManager + NetworkManager-wwan for modems | `mochi_net.py`, `mochi-net`, Mochi Connections |
+| USB Wi-Fi adapters | Research only: in-kernel drivers listed; out-of-tree drivers would use the existing akmods + MOK signing | [NETWORKING.md](NETWORKING.md) |
+| Bluetooth | BlueZ over D-Bus, own pairing agent (confirm / PIN / passkey) | `mochi_bt.py`, `mochi-bt` |
+| Sound | PipeWire: `pw-dump` for state, `wpctl` for changes | `mochi_sound.py`, `mochi-sound` |
+| Portals | Hyprland: hyprland + GTK (unchanged). Safe session: GTK + wlr; Hyprland's portal kept out | `mochi-safe-portals.conf` |
+| Clipboard history | cliphist, one `wl-paste --watch` per session, Super + Shift + V | `mochi-clipboard` |
+| Screenshots | grim + slurp; Print / Super + Shift + S area, Shift + Print whole screen | `mochi-screenshot` |
+| USB drives, phones | udisks2 (polkit), Nautilus, gvfs-mtp (Android), gvfs-afc (iPhone) | kickstart |
+| Password prompts (C1) | MATE's polkit agent in both sessions | `mochi-polkit-agent` |
+| Terminal (C2) | Ptyxis with the Mochi palette (dconf defaults), foot in safe graphics | dconf, skel |
+| AI Boost | Keeps ModemManager running while mobile internet is in use | `mochi-lowram-helper` |
+| Quick Share | Research only; nothing installed | [NETWORKING.md](NETWORKING.md) |
+
+**Verified in virtual machines** (QEMU/KVM in CI, plus local containers)
+
+| Check | Result |
+|---|---|
+| NetworkManager tests (fake NetworkManager on a private bus) | 15/15: list, connect new/known, wrong-password rules, WPA3, enterprise refused, forget, disconnect, tethering names, no adapter, adapter not ready, service missing |
+| Bluetooth tests (fake BlueZ) | 10/10: power, discovery, pairing agent (confirm, reject), connect, disconnect, forget, no adapter, service missing |
+| Sound tests | 9/9, against a real PipeWire + WirePlumber with pretend devices |
+| Screenshot / clipboard / polkit-agent tests | 18/18 including real cliphist, grim and wl-clipboard in a headless labwc |
+| Booted ISO: network | `mochi-net`: cable connected with address, "Wi-Fi: no adapter" (VM has none) |
+| Booted ISO: Bluetooth | "No Bluetooth adapter found" (VM has none); no switch shown |
+| Booted ISO: sound | Emulated Intel HDA card found; volume 40%, mute on/off really applied |
+| Booted ISO: USB sticks | FAT32, exFAT and NTFS sticks each mounted, written to and unmounted as the live user |
+| Booted ISO: password prompt | Shown in Hyprland and in safe graphics; Esc cancels (pkexec exit 126) |
+| Booted ISO: clipboard, screenshot | History kept in both sessions; screenshot saved and copied in both |
+| Booted ISO: portals | FileChooser, Screenshot, ScreenCast present in both sessions; no GNOME portal installed |
+| Booted ISO: Ptyxis | Opens with Super + Enter, Mochi light palette, 29 MiB |
+
+**Memory and size** (4 GB VM, software rendering)
+
+| | Phase 0 | Phase 1 gate |
+|---|---|---|
+| Hyprland session, idle | 913 MiB | 779 MiB (Ptyxis 29 MiB instead of kitty's 123 MiB; MATE agent 10 MiB) |
+| Safe-graphics session, idle | not measured | 664 MiB |
+| Mochi Connections open | – | +4 to +9 MiB used, 44 MiB PSS |
+| Files (Nautilus) open | – | +59 MiB used, 45 MiB PSS |
+| ISO (CI artifact) | 2,060,530,066 bytes | 2,055,092,626 bytes (−5.4 MB) |
+| Boot to desktop | 58 s | 56 s |
+
+**Not verified: needs a real PC** (see [HARDWARE-CHECKLIST.md](HARDWARE-CHECKLIST.md),
+"Phase 1"): Wi-Fi connect/disconnect on real radios, USB Wi-Fi dongles,
+Android/iPhone tethering, modems, Bluetooth pairing and audio, real speakers and
+microphones, screen sharing in a video call, phones in Files, Secure Boot with
+an out-of-tree dongle driver. Quick Share is research only.
+
+**Known issues / notes**
+- The MATE password dialog uses plain GTK 3 styling, not Mochi's look (Phase 3).
+- No automatic opening of USB sticks: they show in Files' sidebar and mount on
+  click. An "inserted" notification belongs to the Phase 3 shell.
+- Ptyxis needs the software (cairo) renderer on PCs without a 3D driver;
+  `mochi-session` now sets it for every GTK 4 app in that case.
+- Both terminals (Terminal and Foot) show in the launcher; launcher
+  categories come in Phase 2.
+- AI Boost pauses avahi (mDNS), which Quick Share-style apps need; to be
+  handled when such an app is added (Phase 2). PackageKit vs AI Boost: Phase 2.
