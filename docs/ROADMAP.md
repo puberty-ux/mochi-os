@@ -13,8 +13,8 @@ Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
 
 | Phase | What | Gate | Status |
 |---|---|---|---|
-| 0 | Audit and baseline: checkpoint, docs, safe cleanups, fresh build | Owner's OK on plan and cleanups; all checks green; BIOS + UEFI boot | **In progress** |
-| 1 | Core plumbing: Wi-Fi/LAN, USB Wi-Fi adapters, Android/iPhone tethering, Bluetooth, sound, portals and screen sharing, clipboard, screenshots, USB drives, Quick Share research | Works in VM tests where possible; radios checked on a real PC | |
+| 0 | Audit and baseline: checkpoint, docs, safe cleanups, fresh build | Owner's OK on plan and cleanups; all checks green; BIOS + UEFI boot | Done (2026-12-20, see log below) |
+| 1 | Core plumbing: Wi-Fi/LAN, USB Wi-Fi adapters, Android/iPhone tethering, Bluetooth, sound, portals and screen sharing, clipboard, screenshots, USB drives, Quick Share research | Works in VM tests where possible; radios checked on a real PC | **In progress** |
 | 2 | Applications: Part C apps, Software with Flatpak/Flathub, default apps, launcher categories | Every app opens from the launcher and from a file; ISO size accepted | |
 | 3 | Mochi desktop shell: top bar, dock, launcher, Quick Settings, notification centre, session menu, workspaces, welcome guide, Mochi Settings, light/dark, reduced motion | Every control does something real; keyboard works; idle RAM measured | |
 | 4 | OS essentials: firewall, updates, firmware, disks, backups, accessibility, languages, printers, virtual machines, help, branding | Settings sections show real state; installer and boot say Mochi | |
@@ -33,7 +33,7 @@ Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
 | C1 | One polkit agent for both sessions, after it is proven in the labwc safe session | Planned for Phase 1 |
 | C2 | Ptyxis as main terminal; kitty default removed once Ptyxis is confirmed | Planned for Phase 1 |
 | C3 | fuzzel replaced by the Mochi launcher once its tests pass | Phase 3 |
-| C4 | Hide the stray "uxterm" launcher entry | Done in Phase 0 (verified in the next booted-ISO run) |
+| C4 | Hide the stray "uxterm" launcher entry | Done in Phase 0; verified gone on the booted ISO (run 50571948612) |
 | C5 | Super + Shift + E opens the session menu with confirmation | Phase 3 (needs the session menu) |
 | C6 | Docs and roadmap on the Phase 0–5 plan, history kept | Done in Phase 0 |
 | C7 | Semantic success / warning / danger tokens | Done in Phase 0 ([DESIGN.md](DESIGN.md)) |
@@ -271,3 +271,23 @@ Follow-up CI runs 49501923513 and 49508349421 (both all green):
   stays, because on the USB stick downloads live in RAM).
 - AI Boost again found nothing to free on a fresh boot and now says so.
 - Mochi AI fits the 800-pixel CI screen (704 px tall = 88%).
+
+## Phase 0 verification log (2026-12-20)
+
+- Checkpoint: branch `checkpoint-before-phase0` = commit `a316637` (tags are
+  not accepted by this session's Git proxy, so a branch holds it).
+- Phase 0 commit: `239042e`. Changed: `README.md`, `docs/ROADMAP.md`,
+  `docs/DESIGN.md`, `scripts/record-demo.py`,
+  `rootfs/usr/local/share/applications/uxterm.desktop` (new).
+- Checks: 56 of 56 passed (55 before, plus validation of the new hide file).
+- Fresh ISO build, GitHub run 50571948612: all 5 jobs passed (checks 2 min,
+  ISO build 14 min, BIOS boot 10 min, UEFI boot 9 min, demo 11 min).
+- ISO download (zip with the ISO and its checksum): 2,060,530,066 bytes, up
+  5.6 MB from run 49508349421; the difference is Fedora package updates.
+- Booted ISO: desktop after 58 s; idle 913 MiB (Hyprland, software graphics,
+  welcome window + terminal, 4 GB virtual PC).
+- Launcher entries still visible on the ISO: Foot, kitty, Install Mochi OS,
+  Mochi AI, Firefox, and a stray **uuctl** (a developer tool) to hide in
+  Phase 1.
+- Cleanups done: C4, C6, C7. Deferred with reasons: C1, C2 (Phase 1, need a
+  booted test first), C3, C5 (Phase 3, need the new launcher and session menu).
