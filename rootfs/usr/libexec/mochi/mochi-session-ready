@@ -4,7 +4,7 @@
 # session, so portals (file dialogs, dark mode, screen sharing) can start.
 vars=""
 for v in WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
-         HYPRLAND_INSTANCE_SIGNATURE MOCHI_SAFE_GRAPHICS MOCHI_SAFE_REASON; do
+         HYPRLAND_INSTANCE_SIGNATURE MOCHI_SAFE_GRAPHICS MOCHI_SAFE_REASON GSK_RENDERER; do
     # printenv succeeds only for exported variables: exactly the ones to share.
     printenv "$v" > /dev/null && vars="$vars $v"
 done

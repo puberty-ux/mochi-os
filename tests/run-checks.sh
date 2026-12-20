@@ -41,6 +41,53 @@ kickstart_packages_exist() {
     [ -z "$missing" ] || { echo "missing:$missing"; return 1; }
 }
 
+terminal_defaults_valid() {
+    # The dconf keyfile compiles, and the palette it names exists with every colour.
+    local out
+    out=$(mktemp) || return 1
+    dconf compile "$out" rootfs/etc/dconf/db/local.d || { rm -f "$out"; return 1; }
+    rm -f "$out"
+    grep -q "^palette='mochi'$" rootfs/etc/dconf/db/local.d/20-mochi-ptyxis || return 1
+    python3 - rootfs/etc/skel/.local/share/org.gnome.Ptyxis/palettes/mochi.palette << 'PYEOF'
+import configparser, re, sys
+c = configparser.ConfigParser(interpolation=None)
+c.optionxform = str
+c.read(sys.argv[1])
+keys = ["Foreground", "Background", "Cursor"] + [f"Color{i}" for i in range(16)]
+for part in ("Light", "Dark"):
+    for k in keys:
+        assert re.fullmatch(r"#[0-9a-f]{6}", c[part][k]), (part, k)
+assert c["Palette"]["Name"] == "Mochi"
+PYEOF
+}
+
+demo_guest_scripts_clean() {
+    # The shell scripts record-demo.py runs inside the VM: shellcheck them too.
+    local dir rc=0
+    dir=$(mktemp -d) || return 1
+    python3 - "$dir" << 'PYEOF' || { rm -rf "$dir"; return 1; }
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("rd", "scripts/record-demo.py")
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+for name in ("GUEST_SCRIPT", "SAFE_SCRIPT"):
+    with open(f"{sys.argv[1]}/{name}.sh", "w") as fh:
+        fh.write(getattr(m, name).replace("__SLOW__", "12").replace("__PORT__", "8099"))
+PYEOF
+    shellcheck -s sh -S warning "$dir"/*.sh || rc=1
+    rm -rf "$dir"
+    return "$rc"
+}
+
+safe_portals_valid() {
+    # Every portal the safe session asks for must be one the image installs.
+    local p
+    for p in $(sed -n 's/^[a-zA-Z.]*=//p' rootfs/usr/share/xdg-desktop-portal/mochi-safe-portals.conf | tr ';' ' '); do
+        grep -qx "xdg-desktop-portal-$p" <(awk '/^%packages/{f=1;next} /^%end/{f=0} f {print $1}' kickstart/mochi-live.ks) \
+            || { echo "portal '$p' is not in the kickstart"; return 1; }
+    done
+}
+
 kickstart_packages_resolve() {
     # Dry-run the whole %packages list (with its exclusions) into an empty root, so a
     # dependency clash shows up here instead of 20 minutes into an ISO build.
@@ -194,7 +241,8 @@ grub_gfx_snippet_valid() {
 echo "==> installing check tools"
 dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-gobject gtk4 libadwaita \
     libxml2 desktop-file-utils grub2-tools nodejs polkit fuzzel systemd python3-dbusmock dbus-daemon \
-    pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils >/dev/null
+    pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils \
+    labwc grim wl-clipboard cliphist dconf >/dev/null
 dnf -y -q copr enable sdegler/hyprland >/dev/null
 dnf -y -q install --setopt=install_weak_deps=False hyprland >/dev/null
 
@@ -209,7 +257,8 @@ for f in scripts/build-iso.sh scripts/boot-test.sh tests/run-checks.sh tests/tes
          rootfs/usr/bin/mochi-session rootfs/usr/libexec/mochi/mochi-session-ready rootfs/usr/bin/mochi-lock \
          rootfs/etc/grub.d/01_mochi_gfx rootfs/usr/libexec/livesys/sessions.d/livesys-mochi \
          rootfs/usr/share/mochi/labwc/autostart rootfs/usr/libexec/mochi/mochi-aiboost-watch \
-         tests/test_aiboost_watch.sh; do
+         tests/test_aiboost_watch.sh rootfs/usr/bin/mochi-screenshot rootfs/usr/bin/mochi-clipboard \
+         rootfs/usr/libexec/mochi/mochi-polkit-agent; do
     shell="sh"
     head -1 "$f" | grep -q bash && shell=bash
     check "shellcheck $f" shellcheck -s "$shell" "$f"
@@ -223,7 +272,7 @@ for f in rootfs/usr/bin/mochi-lowram rootfs/usr/bin/mochi-welcome rootfs/usr/lib
          rootfs/usr/bin/mochi-net rootfs/usr/share/mochi/python/mochi_net.py tests/test_net.py \
          rootfs/usr/bin/mochi-bt rootfs/usr/share/mochi/python/mochi_bt.py tests/test_bt.py \
          rootfs/usr/bin/mochi-sound rootfs/usr/share/mochi/python/mochi_sound.py tests/test_sound.py \
-         rootfs/usr/bin/mochi-connections; do
+         rootfs/usr/bin/mochi-connections tests/test_desktop_tools.py; do
     check "pyflakes $f" python3 -m pyflakes "$f"
 done
 check "unit tests (Low-RAM mode)" python3 tests/test_lowram.py
@@ -233,6 +282,11 @@ check "AI engine tests (fake Ollama, fake model library)" python3 tests/test_ai.
 check "network tests (fake NetworkManager on a private bus)" python3 tests/test_net.py
 check "Bluetooth tests (fake BlueZ, pairing agent)" python3 tests/test_bt.py
 check "sound tests (real PipeWire with pretend devices)" python3 tests/test_sound.py
+check "screenshot, clipboard history and polkit agent tests (fake tools + real headless labwc)" \
+    python3 tests/test_desktop_tools.py
+check "dconf defaults compile (Ptyxis look)" terminal_defaults_valid
+check "safe-session portal config names installed portals" safe_portals_valid
+check "shellcheck the demo's in-VM scripts" demo_guest_scripts_clean
 for f in rootfs/usr/lib/systemd/user/*.service rootfs/usr/lib/systemd/user/*.target; do
     check "systemd user unit: $(basename "$f")" user_unit_valid "$f"
 done

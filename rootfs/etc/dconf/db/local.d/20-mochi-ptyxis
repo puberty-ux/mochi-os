@@ -1,0 +1,12 @@
+# Mochi defaults for Ptyxis, the terminal (compiled by `dconf update` at build time).
+# Users can still change everything in Ptyxis' preferences.
+[org/gnome/Ptyxis]
+# Fedora makes Ptyxis always dark; Mochi follows the light/dark setting.
+interface-style='system'
+default-profile-uuid='6d6f636869746572696e616c30303031'
+profile-uuids=['6d6f636869746572696e616c30303031']
+restore-session=false
+
+[org/gnome/Ptyxis/Profiles/6d6f636869746572696e616c30303031]
+label='Mochi'
+palette='mochi'

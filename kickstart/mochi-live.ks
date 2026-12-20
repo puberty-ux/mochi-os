@@ -77,8 +77,20 @@ tuigreet
 swaybg
 mako
 fuzzel
+# Terminal: Ptyxis (GTK 4). kitty stays until Ptyxis is confirmed on a booted image.
+ptyxis
 kitty
 wl-clipboard
+# Clipboard history (Super + Shift + V); screenshots use grim + slurp.
+cliphist
+grim
+slurp
+# Files: Nautilus; gvfs-mtp/afc open Android phones and iPhones plugged in by USB.
+nautilus
+gvfs-mtp
+gvfs-afc
+# System-wide settings defaults (compiled in %post with dconf update).
+dconf
 brightnessctl
 playerctl
 pipewire
@@ -134,6 +146,7 @@ set -e
 chmod 0755 /usr/bin/mochi-session /usr/bin/mochi-lowram /usr/bin/mochi-welcome /usr/bin/mochi-lock \
            /usr/bin/mochi-drivers /usr/bin/mochi-ai /usr/bin/mochi-ai-panel /usr/bin/mochi-net \
            /usr/bin/mochi-bt /usr/bin/mochi-sound /usr/bin/mochi-connections \
+           /usr/bin/mochi-screenshot /usr/bin/mochi-clipboard /usr/libexec/mochi/mochi-polkit-agent \
            /usr/libexec/mochi/mochi-lowram-helper /usr/libexec/mochi/mochi-session-ready \
            /usr/libexec/mochi/mochi-aiboost-watch \
            /etc/grub.d/01_mochi_gfx
@@ -156,6 +169,9 @@ systemctl --global enable mochi-aiboost-watch.service
 
 # --- trust the Hyprland community repo on the installed system too
 rpm --import https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/pubkey.gpg || :
+
+# --- system settings defaults (Ptyxis look: /etc/dconf/db/local.d)
+dconf update
 
 # --- icon cache, so the launcher finds the Mochi AI icon
 gtk4-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || :

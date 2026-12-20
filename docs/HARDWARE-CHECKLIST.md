@@ -55,3 +55,81 @@ On an **installed** Mochi (drivers can't be kept on the USB stick):
 - [ ] Open many browser tabs until the PC gets slow: AI Boost switches itself
       on with "(memory was running low)", and off again a few minutes after
       closing them.
+
+## Phase 1: connections, sound, clipboard, screenshots, drives
+
+Open **Mochi Connections** from the app launcher (Super + Space, type
+"Connections"). Every switch must match reality: if you flip something in
+another place (a hardware Wi-Fi switch, `nmcli`, unplugging a cable), the window
+catches up within ~3 seconds.
+
+**Wi-Fi and Ethernet**
+- [ ] The Wi-Fi list shows nearby networks with signal bars and a lock for
+      protected ones. Connect to your home Wi-Fi with its password.
+- [ ] A wrong password says so plainly and doesn't leave a broken saved network.
+- [ ] Disconnect, then Forget the network: it asks for the password again next time.
+- [ ] Turning Wi-Fi off in the window really turns it off (`nmcli radio wifi` says disabled).
+- [ ] Plug in an Ethernet cable: "Wired" shows connected with an address.
+      Unplug it: shows "cable unplugged".
+- [ ] A WPA3 network (if you have one) connects too.
+- [ ] Company/school Wi-Fi (WPA-Enterprise) shows "Not supported yet" instead of
+      a Connect button that can't work.
+
+**USB Wi-Fi dongle** (see the driver table in docs/NETWORKING.md)
+- [ ] Write down the dongle's name and `lsusb` ID. Plug it in: does it appear
+      in Mochi Connections, and which driver does `mochi-net status` show?
+- [ ] If it doesn't appear: the window says the adapter isn't ready and names
+      the driver (or none). Note what it said.
+
+**Phone tethering**
+- [ ] Android: USB cable, then "USB tethering" on the phone. Connections shows
+      "Android phone (USB tethering)" connected and websites load.
+- [ ] iPhone: USB cable, tap "Trust", turn on Personal Hotspot. Connections
+      shows "iPhone (USB tethering)" connected and websites load.
+- [ ] Mobile broadband stick / built-in modem (if you have one): `mmcli -L`
+      lists it and `nmcli device` shows it.
+- [ ] With phone tethering or a modem in use, AI Boost (Super + Shift + R)
+      doesn't cut the connection.
+
+**Bluetooth**
+- [ ] The Bluetooth switch matches reality; turning it off really powers the adapter off.
+- [ ] Search finds your headphones / phone / mouse.
+- [ ] Pairing a phone shows a 6-digit code that matches the phone; pairing
+      headphones connects without a code.
+- [ ] Bluetooth headphones appear in the Sound section as an output and play sound.
+- [ ] Disconnect and Forget work; a forgotten device needs pairing again.
+
+**Sound**
+- [ ] Speakers/headphone jack play sound (e.g. a YouTube video in Firefox).
+- [ ] The volume slider and the keyboard volume keys move together.
+- [ ] Mute in the window really mutes.
+- [ ] With two outputs (speakers + HDMI, or + Bluetooth), switching moves the
+      sound to the chosen one.
+- [ ] The microphone shows as an input; its volume and mute work.
+
+**Clipboard and screenshots** (try in both the normal session and safe graphics)
+- [ ] Copy three different texts, press **Super + Shift + V**: all three are
+      listed; picking an older one pastes it.
+- [ ] After a restart (installed system), the history is still there.
+- [ ] **Print** (or Super + Shift + S): drag an area; a notification says where
+      it was saved; Ctrl + V into a chat pastes the picture.
+- [ ] **Shift + Print** saves the whole screen (every monitor).
+- [ ] Esc while picking an area cancels without saving anything.
+
+**Password prompts**
+- [ ] Normal session: something needing admin rights (e.g. `pkexec true` in the
+      terminal) shows a password box.
+- [ ] **Safe graphics**: the same command shows a password box too.
+
+**USB drives and phones in Files**
+- [ ] Plug in a USB stick: it shows in the Files sidebar (Super + Space,
+      "Files"); clicking it opens it; copying a file onto it works.
+- [ ] The eject button unmounts it; a notification-free unplug afterwards is safe.
+- [ ] A stick formatted as exFAT and one as NTFS both open.
+- [ ] Android phone set to "File transfer": it appears in Files and shows photos.
+- [ ] iPhone (after "Trust"): it appears in Files and shows its documents.
+
+**Screen sharing / file dialogs (portals)**
+- [ ] Firefox → Save Page As opens a file dialog.
+- [ ] A video call in Firefox (e.g. meet.jit.si) can share the screen: a
+      picker appears and the shared screen shows up.

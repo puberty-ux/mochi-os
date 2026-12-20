@@ -11,12 +11,12 @@ mkdir -p "$work/bin" "$work/dri-yes" "$work/dri-no"
 : > "$work/dri-yes/renderD128"
 cat > "$work/bin/start-hyprland" << 'EOF'
 #!/bin/sh
-echo "hyprland${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}" >> "$OUT"
+echo "hyprland${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}" >> "$OUT"
 exit "${FAKE_HYPR_RC:-0}"
 EOF
 cat > "$work/bin/labwc" << 'EOF'
 #!/bin/sh
-echo "labwc reason=$MOCHI_SAFE_REASON renderer=$WLR_RENDERER" >> "$OUT"
+echo "labwc reason=$MOCHI_SAFE_REASON renderer=$WLR_RENDERER gsk=$GSK_RENDERER" >> "$OUT"
 EOF
 chmod +x "$work/bin/start-hyprland" "$work/bin/labwc"
 
@@ -40,7 +40,7 @@ run_case() {  # name, cmdline, dri dir, hyprland exit code, expected output (lin
     local name=$1 cmdline=$2 dri=$3 rc=$4 expect=$5 sysfs=${6:-sys-none} got
     printf '%s\n' "$cmdline" > "$work/cmdline"
     : > "$work/out"
-    HOME="$work/home" XDG_STATE_HOME="$work/state" PATH="$work/bin:$PATH" OUT="$work/out" \
+    env -u GSK_RENDERER HOME="$work/home" XDG_STATE_HOME="$work/state" PATH="$work/bin:$PATH" OUT="$work/out" \
         MOCHI_CMDLINE="$work/cmdline" MOCHI_DRI_DIR="$work/$dri" FAKE_HYPR_RC="$rc" \
         MOCHI_SYSFS="$work/$sysfs" bash "$session" > /dev/null 2>&1
     got=$(paste -sd'|' "$work/out")
@@ -58,17 +58,17 @@ run_case() {  # name, cmdline, dri dir, hyprland exit code, expected output (lin
 run_case "GPU driver present -> Hyprland" \
     "BOOT_IMAGE=/vmlinuz quiet" dri-yes 0 "hyprland"
 run_case "no 3D driver -> safe session" \
-    "BOOT_IMAGE=/vmlinuz quiet" dri-no 0 "labwc reason=no 3D graphics driver is loaded yet renderer=pixman"
+    "BOOT_IMAGE=/vmlinuz quiet" dri-no 0 "labwc reason=no 3D graphics driver is loaded yet renderer=pixman gsk=cairo"
 run_case "mochi.session=hyprland without 3D driver -> Hyprland anyway" \
-    "quiet mochi.session=hyprland" dri-no 0 "hyprland"
+    "quiet mochi.session=hyprland" dri-no 0 "hyprland gsk=cairo"
 run_case "nomodeset beats mochi.session=hyprland" \
-    "mochi.session=hyprland nomodeset" dri-no 0 "labwc reason=nomodeset was set at boot renderer=pixman"
+    "mochi.session=hyprland nomodeset" dri-no 0 "labwc reason=nomodeset was set at boot renderer=pixman gsk=cairo"
 run_case "mochi.session=safe with a GPU -> safe session" \
-    "quiet mochi.session=safe" dri-yes 0 "labwc reason=safe graphics was picked at boot renderer=pixman"
+    "quiet mochi.session=safe" dri-yes 0 "labwc reason=safe graphics was picked at boot renderer=pixman gsk=cairo"
 run_case "safe-graphics boot entry -> safe session" \
-    "rd.live.image nomodeset mochi.safegfx=1" dri-yes 0 "labwc reason=nomodeset was set at boot renderer=pixman"
+    "rd.live.image nomodeset mochi.safegfx=1" dri-yes 0 "labwc reason=nomodeset was set at boot renderer=pixman gsk=cairo"
 run_case "Hyprland crashes at once -> falls back to safe session" \
-    "quiet" dri-yes 1 "hyprland|labwc reason=Hyprland could not start (exit 1 after 0s) renderer=pixman"
+    "quiet" dri-yes 1 "hyprland|labwc reason=Hyprland could not start (exit 1 after 0s) renderer=pixman gsk=cairo"
 run_case "NVIDIA driver on the main screen -> NVIDIA video decoding" \
     "quiet" dri-yes 0 "hyprland libva=nvidia" sys-nvidia
 run_case "laptop: Intel screen + NVIDIA helper -> no NVIDIA settings" \

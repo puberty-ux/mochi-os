@@ -1,0 +1,45 @@
+#!/usr/bin/bash
+# mochi-clipboard — clipboard history (cliphist).
+#
+#   mochi-clipboard          pick an earlier copy and put it back on the clipboard
+#   mochi-clipboard watch    keep a history (started with the desktop)
+#   mochi-clipboard clear    forget the whole history
+#
+# The history lives in ~/.cache/cliphist/db and survives restarts. Copies that
+# password managers mark as sensitive are not kept (cliphist follows the
+# CLIPBOARD_STATE that wl-paste reports). Picker: fuzzel, the current launcher.
+set -u
+
+need() {
+    command -v "$1" > /dev/null && return 0
+    notify-send -a "Clipboard" "Clipboard history isn't available" "$1 is not installed." 2>/dev/null || :
+    echo "mochi-clipboard: $1 is not installed" >&2
+    exit 1
+}
+
+case "${1:-pick}" in
+    watch)
+        need wl-paste; need cliphist
+        # One watcher keeps text and images. exec: no extra shell left in memory.
+        exec wl-paste --watch cliphist store ;;
+    clear)
+        need cliphist
+        cliphist wipe && notify-send -a "Clipboard" "Clipboard history cleared" 2>/dev/null
+        exit 0 ;;
+    pick)
+        need cliphist; need wl-copy; need fuzzel
+        list=$(cliphist list 2>/dev/null)
+        if [ -z "$list" ]; then
+            notify-send -a "Clipboard" "Clipboard history is empty" "Copy something first." 2>/dev/null || :
+            exit 0
+        fi
+        # Esc in the picker: fuzzel exits non-zero and nothing changes.
+        choice=$(printf '%s\n' "$list" | fuzzel --dmenu --prompt "Clipboard  " --placeholder "Search earlier copies" 2>/dev/null) || exit 0
+        [ -n "$choice" ] || exit 0
+        printf '%s\n' "$choice" | cliphist decode | wl-copy > /dev/null 2>&1
+        exit 0 ;;
+    -h|--help|help)
+        sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *)
+        echo "mochi-clipboard: don't understand '$1' (try --help)" >&2; exit 2 ;;
+esac

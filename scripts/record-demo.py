@@ -179,8 +179,10 @@ class VM:
         boot = ["-kernel", kernel, "-initrd", initrd, "-append", append] if kernel else ["-boot", "d"]
         # A sound card (no host audio needed) and, when given, a USB stick: Phase 1 checks
         # that Mochi sees both.
-        usb = ["-device", "qemu-xhci,id=xhci", "-drive", f"if=none,id=stick,format=raw,file={usb_image}",
-               "-device", "usb-storage,bus=xhci.0,drive=stick"] if usb_image else []
+        usb = ["-device", "qemu-xhci,id=xhci"] if usb_image else []
+        for n, img in enumerate(usb_image or []):
+            usb += ["-drive", f"if=none,id=stick{n},format=raw,file={img}",
+                    "-device", f"usb-storage,bus=xhci.0,drive=stick{n}"]
         cmd = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(smp), "-cdrom", iso, *boot,
                "-vga", "std", "-display", "none", "-nic", "user,model=virtio-net-pci",
                "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci",
@@ -395,23 +397,32 @@ if [ -n "$out" ]; then
     mochi-sound volume "$out" 40 && mochi-sound mute "$out" on && mochi-sound mute "$out" off
     mochi-sound status
 fi
-echo; echo "== USB stick"
+echo; echo "== USB sticks (FAT32, exFAT, NTFS)"
 lsblk -o NAME,SIZE,TRAN,RM,FSTYPE,LABEL,MOUNTPOINTS
-dev=$(lsblk -nrpo NAME,TRAN,TYPE | awk '$2=="usb" && $3=="disk" {print $1; exit}')
-part=$(lsblk -nrpo NAME,TYPE "$dev" 2>/dev/null | awk '$2=="part" {print $1; exit}'); part=${part:-$dev}
-echo "-- stick: ${dev:-none} (filesystem on ${part})"
-if [ -n "$dev" ]; then
-    udisksctl mount --no-user-interaction -b "$part" 2>&1
-    mnt=$(lsblk -nro MOUNTPOINTS "$part" | head -1); echo "-- mounted at: ${mnt:-nowhere}"
-    [ -n "$mnt" ] && ls -la "$mnt" && cat "$mnt/hello.txt" && echo "written by Mochi" > "$mnt/from-mochi.txt" && echo "-- write: ok"
-    udisksctl unmount --no-user-interaction -b "$part" 2>&1
-    echo "-- after unmount: $(lsblk -nro MOUNTPOINTS "$part" | head -1)"
-fi
+for dev in $(lsblk -nrpo NAME,TRAN,TYPE | awk '$2=="usb" && $3=="disk" {print $1}'); do
+    echo "-- $dev: $(lsblk -nro FSTYPE,LABEL "$dev" | head -1)"
+    udisksctl mount --no-user-interaction -b "$dev" 2>&1
+    mnt=$(lsblk -nro MOUNTPOINTS "$dev" | head -1); echo "   mounted at: ${mnt:-nowhere}"
+    if [ -n "$mnt" ]; then
+        ls "$mnt"; [ -f "$mnt/hello.txt" ] && cat "$mnt/hello.txt"
+        echo "written by Mochi" > "$mnt/from-mochi.txt" && echo "   write as $(id -un): ok"
+        udisksctl unmount --no-user-interaction -b "$dev" 2>&1
+        echo "   after unmount: $(lsblk -nro MOUNTPOINTS "$dev" | head -1)"
+    fi
+done
+echo "-- Files (gvfs) sees:"; gio mount -l 2>&1 | grep -iE "drive|volume" | head -8
 echo; echo "== portals"
 ls /usr/share/xdg-desktop-portal/portals/ 2>&1
 cat /usr/share/xdg-desktop-portal/hyprland-portals.conf 2>&1
 busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop 2>/dev/null | awk '/^org\.freedesktop\.portal\./ {print $1}'
 rpm -q xdg-desktop-portal-gnome 2>&1 | tail -1
+echo; echo "== terminal, clipboard history, screenshot (Hyprland)"
+for p in $(pgrep -x ptyxis) $(pgrep -f ptyxis-agent); do echo "running: $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-80) PSS $(awk '/^Pss:/ {printf "%.1f", $2/1024}' /proc/$p/smaps_rollup) MiB"; done
+pgrep -af "wl-paste --watch" || echo "no clipboard watcher running"
+cliphist list | head -3
+shot=$(mochi-screenshot full); echo "screenshot: $shot"; ls -l "$shot"
+[ -n "$shot" ] && cp "$shot" /tmp/hypr-screenshot.png
+echo "polkit agent: hyprpolkitagent $(systemctl --user is-active hyprpolkitagent.service)"
 echo; echo "== memory with Mochi Connections open"
 echo "USED before: $(used) MiB"
 mochi-connections >/tmp/conn.log 2>&1 &
@@ -425,6 +436,7 @@ cat /tmp/conn.log
 echo "USED after closing: $(used) MiB"
 } > /tmp/phase1.txt 2>&1
 up /tmp/phase1.txt
+[ -f /tmp/hypr-screenshot.png ] && up /tmp/hypr-screenshot.png
 
 # Slow motion for filming: every animation lasts __SLOW__x longer (Hyprland caps speed at 100).
 sed -i -E 's/speed = ([0-9.]+)/speed = \1*__SLOW__/' ~/.config/hypr/hyprland.lua
@@ -437,6 +449,62 @@ fi
 sleep 2
 echo "slow motion on: __SLOW__x" > /tmp/ready.txt
 up /tmp/ready.txt
+"""
+
+
+SAFE_SCRIPT = r"""#!/bin/sh
+# Runs inside the VM in the safe-graphics session (labwc). Phase 1 checks there.
+H=http://10.0.2.2:__PORT__
+up() { curl -s -T "$1" "$H/up/" >/dev/null; }
+used() { awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END {printf "%.0f", (t-a)/1024}' /proc/meminfo; }
+pss() { awk '/^Pss:/ {printf "%.1f", $2/1024}' "/proc/$1/smaps_rollup" 2>/dev/null; }
+pkill -f mochi-welcome
+{
+echo "== safe session $(date -Is), uptime $(cut -d' ' -f1 /proc/uptime)s"
+cat ~/.local/state/mochi/session.log 2>/dev/null | tail -3
+echo "XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP GSK_RENDERER=${GSK_RENDERER:-unset}"
+echo; echo "== polkit agent"
+echo "hyprpolkitagent: $(systemctl --user is-active hyprpolkitagent.service)"
+for p in $(pgrep -f 'hyprpolkitagent|polkit-mate-authentication-agent'); do echo "running: $(tr '\0' ' ' < /proc/$p/cmdline) PSS $(pss "$p") MiB"; done
+journalctl -b --no-pager -u polkit 2>/dev/null | grep -i "authentication agent" | cut -c1-240
+journalctl --user -b --no-pager -u hyprpolkitagent 2>/dev/null | tail -8 | cut -c1-240
+echo; echo "== clipboard history"
+pgrep -af "wl-paste --watch" || echo "no clipboard watcher running"
+printf 'copied in the safe session' | wl-copy; sleep 1
+cliphist list | head -3
+echo; echo "== screenshot"
+f=$(mochi-screenshot full); echo "saved: $f"; ls -l "$f"
+wl-paste --list-types | head -3
+echo; echo "== portals"
+busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop 2>/dev/null | awk '/^org\.freedesktop\.portal\./ {print $1}'
+journalctl --user -b --no-pager -u xdg-desktop-portal 2>/dev/null | grep -iE "choos|backend|no.*impl|warn" | tail -8 | cut -c1-200
+echo; echo "== memory"
+echo "USED: $(used) MiB"
+for p in /proc/[0-9]*; do
+    s=$(awk '/^Pss:/{print $2}' "$p/smaps_rollup" 2>/dev/null)
+    [ -n "$s" ] && echo "$s $(tr ' ' _ < "$p/comm")"
+done | awk '{a[$2]+=$1} END {for (k in a) printf "%8.1f  %s\n", a[k]/1024, k}' | sort -rn | head -20
+} > /tmp/safe.txt 2>&1
+up /tmp/safe.txt
+[ -n "$f" ] && cp "$f" /tmp/safe-screenshot.png && up /tmp/safe-screenshot.png
+
+# Password prompt: the host films it and presses Esc (pkexec then exits 126).
+echo started > /tmp/pk-start.txt; up /tmp/pk-start.txt
+timeout 60 pkexec /usr/bin/true; echo "pkexec exit $? (126 = prompt shown and dismissed, 124 = still waiting after 60 s)" > /tmp/pk.txt
+up /tmp/pk.txt
+
+# Files (Nautilus): open, measure, close.
+nautilus --new-window >/dev/null 2>&1 &
+sleep 15
+{
+echo "USED with Files open: $(used) MiB"
+p=$(pgrep -x nautilus | head -1); echo "nautilus PSS: $(pss "$p") MiB"
+gio mount -l 2>&1 | head -10
+} > /tmp/files.txt 2>&1
+up /tmp/files.txt
+sleep 5
+nautilus -q 2>/dev/null
+echo "finished" > /tmp/safe-done.txt; up /tmp/safe-done.txt
 """
 
 
@@ -561,20 +629,73 @@ def iso_extract(iso, workdir):
     return k, i, args
 
 
-def make_usb_stick(work):
-    """A 64 MB FAT32 USB stick image with one file, or None if mkfs.fat is missing."""
-    path = os.path.join(work, "usb-stick.img")
-    if not shutil.which("mkfs.fat") or not shutil.which("mcopy"):
-        log("  no mkfs.fat/mcopy: the VM gets no USB stick")
-        return None
-    with open(path, "wb") as fh:
-        fh.truncate(64 * 1024 * 1024)
-    subprocess.run(["mkfs.fat", "-F", "32", "-n", "MOCHISTICK", path], check=True, stdout=subprocess.DEVNULL)
-    hello = os.path.join(work, "hello.txt")
-    with open(hello, "w") as fh:
-        fh.write("Hello from the USB stick\n")
-    subprocess.run(["mcopy", "-i", path, hello, "::hello.txt"], check=True)
-    return path
+def make_usb_sticks(work):
+    """64 MB USB stick images: FAT32 (with hello.txt), exFAT and NTFS, as far as the tools exist."""
+    made = []
+    for fs, cmd in (("fat32", ["mkfs.fat", "-F", "32", "-n", "MOCHIFAT"]),
+                    ("exfat", ["mkfs.exfat", "-L", "MOCHIEXFAT"]),
+                    ("ntfs", ["mkfs.ntfs", "-F", "-Q", "-L", "MOCHINTFS"])):
+        if not shutil.which(cmd[0]):
+            log(f"  no {cmd[0]}: no {fs} stick")
+            continue
+        path = os.path.join(work, f"usb-{fs}.img")
+        with open(path, "wb") as fh:
+            fh.truncate(64 * 1024 * 1024)
+        if subprocess.run(cmd + [path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode:
+            log(f"  {cmd[0]} failed: no {fs} stick")
+            continue
+        if fs == "fat32" and shutil.which("mcopy"):
+            hello = os.path.join(work, "hello.txt")
+            with open(hello, "w") as fh:
+                fh.write("Hello from the USB stick\n")
+            subprocess.run(["mcopy", "-i", path, hello, "::hello.txt"], check=False)
+        made.append(path)
+    return made
+
+
+def wait_file(path, seconds):
+    deadline = time.time() + seconds
+    while not os.path.exists(path) and time.time() < deadline:
+        time.sleep(1)
+    return os.path.exists(path)
+
+
+def safe_session_checks(vm, out, work):
+    """Phase 1 in the safe-graphics session: polkit prompt, clipboard, screenshot, Files."""
+    log("safe session checks")
+    serve = os.path.join(work, "serve-safe")
+    os.makedirs(serve, exist_ok=True)
+    with open(os.path.join(serve, "s.sh"), "w") as fh:
+        fh.write(SAFE_SCRIPT.replace("__PORT__", str(SHARE_PORT)))
+    guest = os.path.join(out, "guest-safe")
+    server = start_share_server(serve, guest)
+    steps = os.path.join(out, "steps")
+    try:
+        vm.q.mouse_corner()
+        before = vm.screen_hash()
+        vm.q.key("meta_l-ret")
+        if not vm.wait_change(before, 60):
+            log("  safe session: terminal did not appear")
+        vm.wait_stable(2, 30)
+        vm.q.type("curl -s 10.0.2.2:%d/s.sh | sh\n" % SHARE_PORT)
+        if not wait_file(os.path.join(guest, "pk-start.txt"), 240):
+            log("  safe session: checks did not finish")
+            vm.step_shot(steps, "safe-stuck")
+            return
+        time.sleep(10)
+        vm.step_shot(steps, "safe-polkit-prompt")
+        vm.q.key("esc")
+        if not wait_file(os.path.join(guest, "pk.txt"), 30):
+            log("  safe session: no answer from pkexec; pressing Esc again")
+            vm.q.key("esc")
+            wait_file(os.path.join(guest, "pk.txt"), 30)
+        if wait_file(os.path.join(guest, "files.txt"), 60):
+            vm.step_shot(steps, "safe-files")
+        wait_file(os.path.join(guest, "safe-done.txt"), 30)
+        log("  safe session checks done")
+    finally:
+        server.shutdown()
+        server.server_close()
 
 
 def film_boot(iso, out, work):
@@ -591,6 +712,8 @@ def film_boot(iso, out, work):
     vm.step_shot(os.path.join(out, "steps"), "boot-desktop")
     took = time.time() - vm.started
     rec.quit = True
+    if ok:
+        safe_session_checks(vm, out, work)
     vm.stop()
     shutil.copy(os.path.join(vm.dir, "serial.log"), os.path.join(out, "serial-boot.log"))
     clip = os.path.join(out, "clips", "00-boot.mp4")
@@ -613,7 +736,7 @@ def film_scenes(iso, out, work, slow, fps):
     server = start_share_server(serve, guest_dir)
     steps = os.path.join(out, "steps")
     vm = VM(work, iso, "vm-hypr", kernel=kernel, initrd=initrd, append=append,
-            usb_image=make_usb_stick(work))
+            usb_image=make_usb_sticks(work))
     rec = Recorder(vm.rec_sock, fps)
     rec.start()
     results = []

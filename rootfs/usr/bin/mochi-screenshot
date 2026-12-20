@@ -1,0 +1,65 @@
+#!/usr/bin/bash
+# mochi-screenshot — take a screenshot, save it, copy it, say where it went.
+#
+#   mochi-screenshot region   pick an area with the mouse (Esc cancels)
+#   mochi-screenshot full     the whole screen (every monitor)
+#   mochi-screenshot output   only the monitor under the mouse (Hyprland)
+#
+# Saved as ~/Pictures/Screenshots/Screenshot_YYYY-MM-DD_HH-MM-SS.png and
+# copied to the clipboard, so it can be pasted straight into a chat or document.
+# Uses grim + slurp (Fedora), which work in Hyprland and in the labwc safe session.
+set -u
+
+mode=${1:-region}
+case "$mode" in
+    region|full|output) ;;
+    -h|--help|help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "mochi-screenshot: unknown mode '$mode' (region, full or output)" >&2; exit 2 ;;
+esac
+
+say() {  # say TITLE BODY [IMAGE]
+    if command -v notify-send > /dev/null; then
+        notify-send -a "Screenshot" ${3:+-i "$3"} "$1" "$2" 2>/dev/null || :
+    fi
+    printf '%s: %s\n' "$1" "$2" >&2
+}
+
+pictures=$(xdg-user-dir PICTURES 2>/dev/null)
+# xdg-user-dir answers $HOME when no Pictures folder is set up: use ~/Pictures then.
+if [ -z "$pictures" ] || [ "$pictures" = "$HOME" ]; then pictures="$HOME/Pictures"; fi
+dir="$pictures/Screenshots"
+if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then
+    say "Screenshot not saved" "Can't write to $dir. Check that the folder exists and is yours."
+    exit 1
+fi
+file="$dir/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"
+# Two shots in the same second: don't overwrite the first.
+n=2; base=${file%.png}
+while [ -e "$file" ]; do file="${base}_$n.png"; n=$((n + 1)); done
+
+case "$mode" in
+    region)
+        # slurp exits non-zero when the user presses Esc: that's a cancel, not an error.
+        geometry=$(slurp -d 2>/dev/null) || exit 0
+        [ -n "$geometry" ] || exit 0
+        err=$(grim -g "$geometry" "$file" 2>&1) ;;
+    output)
+        monitor=""
+        if command -v hyprctl > /dev/null && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+            monitor=$(hyprctl -j monitors 2>/dev/null | python3 -c \
+                'import json,sys; print(next((m["name"] for m in json.load(sys.stdin) if m.get("focused")), ""))' 2>/dev/null)
+        fi
+        if [ -n "$monitor" ]; then err=$(grim -o "$monitor" "$file" 2>&1); else err=$(grim "$file" 2>&1); fi ;;
+    full)
+        err=$(grim "$file" 2>&1) ;;
+esac
+if [ ! -s "$file" ]; then
+    rm -f "$file"
+    say "Screenshot failed" "${err:-grim could not capture the screen.}"
+    exit 1
+fi
+
+copied=" and copied"
+wl-copy --type image/png < "$file" > /dev/null 2>&1 || copied=""
+say "Screenshot saved$copied" "${file/#"$HOME"/\~}" "$file"
+printf '%s\n' "$file"

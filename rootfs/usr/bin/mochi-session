@@ -42,6 +42,13 @@ fi
 
 export XDG_SESSION_TYPE=wayland
 
+# Without a 3D driver, GTK 4 apps (terminal, files, Mochi's tools) draw with the
+# CPU: their cairo renderer is much lighter there than emulated OpenGL (~170 MB).
+cpu_drawing() { [ -n "${GSK_RENDERER:-}" ] || export GSK_RENDERER=cairo; }
+if [ -n "$safe_reason" ] || ! compgen -G "${MOCHI_DRI_DIR:-/dev/dri}/renderD*" > /dev/null; then
+    cpu_drawing
+fi
+
 # When NVIDIA's own driver runs the main screen, point video decoding and
 # OpenGL at it (Hyprland's NVIDIA advice). Not on laptops where Intel/AMD
 # drive the screen and NVIDIA only helps out: there these would break things.
@@ -72,6 +79,7 @@ note "safe graphics session: $safe_reason"
 export MOCHI_SAFE_GRAPHICS=1
 export MOCHI_SAFE_REASON="$safe_reason"
 export WLR_RENDERER=pixman
+cpu_drawing
 export XDG_CURRENT_DESKTOP=Mochi-Safe:labwc:wlroots
 labwc --config-dir /usr/share/mochi/labwc >> "$log" 2>&1
 rc=$?

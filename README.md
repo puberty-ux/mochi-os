@@ -37,7 +37,10 @@ rendering: slow, but useful in virtual machines).
 | AI Boost | Makes room for big AI models, games and VMs: pauses optional services, squeezes idle memory into zram, turns off animations, says how much it freed. Switches itself on when memory runs low (`mochi-lowram on/off/status`, Super + Shift + R, settings in `/etc/mochi/lowram.conf`) |
 | Graphics drivers | `mochi-drivers` finds your graphics card and installs what it needs: NVIDIA's current driver (GTX 16 / RTX 20 and newer) or the 580xx legacy driver (GTX 750 to GTX 10, Titan V), Secure Boot signing included; full video decoding for AMD and Intel; the ROCm add-on for AMD cards it supports |
 | Mochi AI (Super + A) | A local AI engine (Ollama, off until you need it) and one window for it: memory pool (graphics card, RAM, compressed RAM, disk), "will it fit?" before you download a model, downloads, quick chat, driver install, AI Boost. Command line: `mochi-ai status / fit / pull / ask / unload` |
-| Look | Mochi wallpapers (light/dark), round corners, soft spring animations; Mochi-coloured terminal (kitty), app launcher (fuzzel), notifications (mako) and lock screen (hyprlock, Super + L) |
+| Mochi Connections | One window for Wi-Fi, Ethernet, phone tethering, Bluetooth (pairing included) and sound (output, input, volume, mute). Every switch shows what the system really reports. Command line: `mochi-net`, `mochi-bt`, `mochi-sound`. See [docs/NETWORKING.md](docs/NETWORKING.md) |
+| Clipboard and screenshots | Clipboard history (Super + Shift + V, kept by cliphist). Screenshots: Print or Super + Shift + S picks an area, Shift + Print takes the whole screen; saved to Pictures/Screenshots and copied (`mochi-screenshot`) |
+| Files | Nautilus, with USB sticks, Android phones (MTP) and iPhones |
+| Look | Mochi wallpapers (light/dark), round corners, soft spring animations; Mochi-coloured terminal (Ptyxis, Super + Enter), app launcher (fuzzel), notifications (mako) and lock screen (hyprlock, Super + L) |
 | Demo videos | `scripts/record-demo.py` films the boot and every animation in a VM; on GitHub run the workflow by hand or put `[demo]` in a commit message, then download **mochi-demo** |
 
 ## Build it yourself

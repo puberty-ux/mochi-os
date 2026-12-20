@@ -17,7 +17,8 @@ hl.monitor({
 ---------------------
 ---- MY PROGRAMS ----
 ---------------------
-local terminal = "kitty"
+-- Ptyxis (GNOME's terminal, GTK4): --new-window opens a fresh window every time.
+local terminal = "ptyxis --new-window"
 local launcher = "fuzzel"
 local wallpaper = "/usr/share/mochi/wallpapers/mochi-light.png"
 
@@ -30,6 +31,8 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("swaybg -m fill -i " .. wallpaper)
     hl.exec_cmd("systemctl --user start hyprpolkitagent")
     hl.exec_cmd("mako")
+    -- Clipboard history (Super + Shift + V), kept by cliphist.
+    hl.exec_cmd("mochi-clipboard watch")
     hl.exec_cmd("mochi-welcome")
 end)
 
@@ -148,6 +151,11 @@ hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("mochi-lowram toggle"))
 hl.bind(mainMod .. " + A",      hl.dsp.exec_cmd("mochi-ai-panel"))
 hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd("hyprctl dispatch 'hl.dsp.exit()'"))
 hl.bind(mainMod .. " + J",      hl.dsp.layout("togglesplit"))
+-- Clipboard history and screenshots (saved to Pictures/Screenshots and copied).
+hl.bind(mainMod .. " + SHIFT + V", hl.dsp.exec_cmd("mochi-clipboard"))
+hl.bind("Print",                   hl.dsp.exec_cmd("mochi-screenshot region"))
+hl.bind("SHIFT + Print",           hl.dsp.exec_cmd("mochi-screenshot full"))
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("mochi-screenshot region"))
 
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))
