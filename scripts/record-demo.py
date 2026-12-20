@@ -467,13 +467,17 @@ grep -l "liveuser\|wheel" /etc/polkit-1/rules.d/*.rules /usr/share/polkit-1/rule
 id
 } > "/tmp/pk-$s.txt" 2>&1
 printf '\n' | sudo -S -v 2>/dev/null
+# The live user's password is empty, and PAM accepts an empty password without
+# asking: give it one for the test (the lock-screen scene sets the same one).
+echo liveuser:mochi | sudo chpasswd
 echo 'polkit.addRule(function (a, s) { if (a.id == "org.freedesktop.policykit.exec" && s.user == "liveuser") return polkit.Result.AUTH_SELF; });' \
     | sudo tee /etc/polkit-1/rules.d/00-mochi-test.rules >/dev/null
 sleep 3
 echo asking > "/tmp/pk-$s-start.txt"; up "/tmp/pk-$s-start.txt"
 timeout 60 pkexec /usr/bin/true
-echo "pkexec exit $? (126 = prompt shown and dismissed, 124 = still waiting after 60 s, 0 = no prompt)" >> "/tmp/pk-$s.txt"
+echo "pkexec exit $? (126 = prompt shown and dismissed, 124 = still waiting after 60 s, 0 = allowed without a prompt, 127 = no agent)" >> "/tmp/pk-$s.txt"
 sudo rm -f /etc/polkit-1/rules.d/00-mochi-test.rules
+sudo passwd -d liveuser >/dev/null   # back to the live USB's empty password
 up "/tmp/pk-$s.txt"
 """
 
