@@ -322,7 +322,7 @@ Earlier Phase 1 runs: 50595849096, 50597686562, 50601247083, 50604824864.
 | NetworkManager tests (fake NetworkManager on a private bus) | 15/15: list, connect new/known, wrong-password rules, WPA3, enterprise refused, forget, disconnect, tethering names, no adapter, adapter not ready, service missing |
 | Bluetooth tests (fake BlueZ) | 10/10: power, discovery, pairing agent (confirm, reject), connect, disconnect, forget, no adapter, service missing |
 | Sound tests | 9/9, against a real PipeWire + WirePlumber with pretend devices |
-| Screenshot / clipboard / polkit-agent tests | 18/18 including real cliphist, grim and wl-clipboard in a headless labwc |
+| Screenshot / clipboard / polkit-agent tests | 23/23 including real cliphist, grim and wl-clipboard in a headless labwc |
 | Booted ISO: network | `mochi-net`: cable connected with address, "Wi-Fi: no adapter" (VM has none) |
 | Booted ISO: Bluetooth | "No Bluetooth adapter found" (VM has none); no switch shown |
 | Booted ISO: sound | Emulated Intel HDA card found; volume 40%, mute on/off really applied |
