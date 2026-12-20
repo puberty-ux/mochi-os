@@ -2,8 +2,8 @@
 # mochi-polkit-agent — the password-prompt helper, the same in both sessions.
 #
 # MATE's polkit agent: a small GTK app (~11 MB) that works in Hyprland and in the
-# labwc safe session. hyprpolkitagent was tried in Phase 1 and can't be the one:
-# it doesn't start in labwc (it needs Hyprland-only Wayland protocols) and uses
+# labwc safe session. hyprpolkitagent was tried in Phase 1 and removed: it
+# doesn't start in labwc (it needs Hyprland-only Wayland protocols) and used
 # ~56 MB in Hyprland.
 set -u
 agent=${MOCHI_POLKIT_AGENT:-/usr/libexec/polkit-mate-authentication-agent-1}

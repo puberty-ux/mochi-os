@@ -64,12 +64,13 @@ anaconda-live
 firefox
 -fcoe-utils
 -device-mapper-multipath
+# Hyprland recommends kitty; Mochi's terminal is Ptyxis (foot in safe graphics).
+-kitty
 
 # ---- Mochi desktop: Hyprland + helpers
 hyprland
 hyprlock
 hypridle
-hyprpolkitagent
 xdg-desktop-portal-hyprland
 xdg-desktop-portal-gtk
 greetd

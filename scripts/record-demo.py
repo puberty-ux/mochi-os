@@ -383,7 +383,9 @@ up /tmp/apps.txt
 # Phase 1 on the real system: network, Bluetooth, sound, USB stick, portals, memory.
 {
 echo "== packages"
-rpm -q bluez ModemManager NetworkManager-wwan NetworkManager-bluetooth pipewire-utils usbmuxd 2>&1
+rpm -q bluez ModemManager NetworkManager-wwan NetworkManager-bluetooth pipewire-utils usbmuxd \
+    ptyxis cliphist nautilus gvfs-mtp gvfs-afc mate-polkit xdg-desktop-portal-wlr 2>&1
+echo "-- removed in Phase 1 (should say 'not installed'):"; rpm -q kitty hyprpolkitagent 2>&1
 for u in NetworkManager ModemManager bluetooth; do echo "-- $u: $(systemctl is-active $u.service) / $(systemctl is-enabled $u.service 2>&1)"; done
 for u in pipewire wireplumber pipewire-pulse; do echo "-- user $u: $(systemctl --user is-active $u.service)"; done
 echo; echo "== mochi-net status"; mochi-net status; echo "exit $?"
@@ -422,7 +424,7 @@ pgrep -af "wl-paste --watch" || echo "no clipboard watcher running"
 cliphist list | head -3
 shot=$(mochi-screenshot full); echo "screenshot: $shot"; ls -l "$shot"
 [ -n "$shot" ] && cp "$shot" /tmp/hypr-screenshot.png
-echo "polkit agent: $(pgrep -af 'polkit-mate-authentication-agent|hyprpolkitagent' | cut -c1-100)"
+echo "polkit agent: $(pgrep -af 'polkit-mate-authentication-agent' | cut -c1-100)"
 echo; echo "== memory with Mochi Connections open"
 echo "USED before: $(used) MiB"
 mochi-connections >/tmp/conn.log 2>&1 &
@@ -461,7 +463,7 @@ up() { curl -s -T "$1" "$H/up/" >/dev/null; }
 s=${1:-session}
 {
 echo "== polkit in the $s session, $(date -Is)"
-echo "agents running: $(pgrep -af 'polkit-mate-authentication-agent|hyprpolkitagent' | cut -c1-120 | tr '\n' ';')"
+echo "agents running: $(pgrep -af 'polkit-mate-authentication-agent' | cut -c1-120 | tr '\n' ';')"
 echo "-- rules that may answer for liveuser:"
 grep -l "liveuser\|wheel" /etc/polkit-1/rules.d/*.rules /usr/share/polkit-1/rules.d/*.rules 2>/dev/null
 id
@@ -494,7 +496,7 @@ echo "== safe session $(date -Is), uptime $(cut -d' ' -f1 /proc/uptime)s"
 cat ~/.local/state/mochi/session.log 2>/dev/null | tail -3
 echo "XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP GSK_RENDERER=${GSK_RENDERER:-unset}"
 echo; echo "== polkit agent"
-for p in $(pgrep -f 'hyprpolkitagent|polkit-mate-authentication-agent'); do echo "running: $(tr '\0' ' ' < /proc/$p/cmdline) PSS $(pss "$p") MiB"; done
+for p in $(pgrep -f 'polkit-mate-authentication-agent'); do echo "running: $(tr '\0' ' ' < /proc/$p/cmdline) PSS $(pss "$p") MiB"; done
 journalctl -b --no-pager -u polkit 2>/dev/null | grep -i "authentication agent" | cut -c1-240
 echo; echo "== clipboard history"
 pgrep -af "wl-paste --watch" || echo "no clipboard watcher running"

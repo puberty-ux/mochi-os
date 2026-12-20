@@ -83,6 +83,7 @@ safe_portals_valid() {
     # Every portal the safe session asks for must be one the image installs.
     local p
     for p in $(sed -n 's/^[a-zA-Z.]*=//p' rootfs/usr/share/xdg-desktop-portal/mochi-safe-portals.conf | tr ';' ' '); do
+        [ "$p" = none ] && continue   # "none": no portal for that feature
         grep -qx "xdg-desktop-portal-$p" <(awk '/^%packages/{f=1;next} /^%end/{f=0} f {print $1}' kickstart/mochi-live.ks) \
             || { echo "portal '$p' is not in the kickstart"; return 1; }
     done
