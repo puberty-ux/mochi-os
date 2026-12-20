@@ -422,7 +422,7 @@ pgrep -af "wl-paste --watch" || echo "no clipboard watcher running"
 cliphist list | head -3
 shot=$(mochi-screenshot full); echo "screenshot: $shot"; ls -l "$shot"
 [ -n "$shot" ] && cp "$shot" /tmp/hypr-screenshot.png
-echo "polkit agent: hyprpolkitagent $(systemctl --user is-active hyprpolkitagent.service)"
+echo "polkit agent: $(pgrep -af 'polkit-mate-authentication-agent|hyprpolkitagent' | cut -c1-100)"
 echo; echo "== memory with Mochi Connections open"
 echo "USED before: $(used) MiB"
 mochi-connections >/tmp/conn.log 2>&1 &
@@ -452,6 +452,32 @@ up /tmp/ready.txt
 """
 
 
+POLKIT_SCRIPT = r"""#!/bin/sh
+# Shows a real password prompt, then reports what pkexec said. $1 names the session.
+# The live USB lets liveuser do admin things without asking; for this test only, a
+# temporary rule makes pkexec ask for liveuser's own password (removed afterwards).
+H=http://10.0.2.2:__PORT__
+up() { curl -s -T "$1" "$H/up/" >/dev/null; }
+s=${1:-session}
+{
+echo "== polkit in the $s session, $(date -Is)"
+echo "agents running: $(pgrep -af 'polkit-mate-authentication-agent|hyprpolkitagent' | cut -c1-120 | tr '\n' ';')"
+echo "-- rules that may answer for liveuser:"
+grep -l "liveuser\|wheel" /etc/polkit-1/rules.d/*.rules /usr/share/polkit-1/rules.d/*.rules 2>/dev/null
+id
+} > "/tmp/pk-$s.txt" 2>&1
+printf '\n' | sudo -S -v 2>/dev/null
+echo 'polkit.addRule(function (a, s) { if (a.id == "org.freedesktop.policykit.exec" && s.user == "liveuser") return polkit.Result.AUTH_SELF; });' \
+    | sudo tee /etc/polkit-1/rules.d/00-mochi-test.rules >/dev/null
+sleep 3
+echo asking > "/tmp/pk-$s-start.txt"; up "/tmp/pk-$s-start.txt"
+timeout 60 pkexec /usr/bin/true
+echo "pkexec exit $? (126 = prompt shown and dismissed, 124 = still waiting after 60 s, 0 = no prompt)" >> "/tmp/pk-$s.txt"
+sudo rm -f /etc/polkit-1/rules.d/00-mochi-test.rules
+up "/tmp/pk-$s.txt"
+"""
+
+
 SAFE_SCRIPT = r"""#!/bin/sh
 # Runs inside the VM in the safe-graphics session (labwc). Phase 1 checks there.
 H=http://10.0.2.2:__PORT__
@@ -464,10 +490,8 @@ echo "== safe session $(date -Is), uptime $(cut -d' ' -f1 /proc/uptime)s"
 cat ~/.local/state/mochi/session.log 2>/dev/null | tail -3
 echo "XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP GSK_RENDERER=${GSK_RENDERER:-unset}"
 echo; echo "== polkit agent"
-echo "hyprpolkitagent: $(systemctl --user is-active hyprpolkitagent.service)"
 for p in $(pgrep -f 'hyprpolkitagent|polkit-mate-authentication-agent'); do echo "running: $(tr '\0' ' ' < /proc/$p/cmdline) PSS $(pss "$p") MiB"; done
 journalctl -b --no-pager -u polkit 2>/dev/null | grep -i "authentication agent" | cut -c1-240
-journalctl --user -b --no-pager -u hyprpolkitagent 2>/dev/null | tail -8 | cut -c1-240
 echo; echo "== clipboard history"
 pgrep -af "wl-paste --watch" || echo "no clipboard watcher running"
 printf 'copied in the safe session' | wl-copy; sleep 1
@@ -488,10 +512,8 @@ done | awk '{a[$2]+=$1} END {for (k in a) printf "%8.1f  %s\n", a[k]/1024, k}' |
 up /tmp/safe.txt
 [ -n "$f" ] && cp "$f" /tmp/safe-screenshot.png && up /tmp/safe-screenshot.png
 
-# Password prompt: the host films it and presses Esc (pkexec then exits 126).
-echo started > /tmp/pk-start.txt; up /tmp/pk-start.txt
-timeout 60 pkexec /usr/bin/true; echo "pkexec exit $? (126 = prompt shown and dismissed, 124 = still waiting after 60 s)" > /tmp/pk.txt
-up /tmp/pk.txt
+# Password prompt: the host takes a picture of it and presses Esc.
+curl -s "$H/pk.sh" | sh -s safe
 
 # Files (Nautilus): open, measure, close.
 nautilus --new-window >/dev/null 2>&1 &
@@ -539,6 +561,9 @@ def scene_list(slow):
          [("key", "meta_l-a"), ("wait", 30), ("key", "meta_l-q"), ("wait", 8)], True),
         ("connections", "Mochi Connections", "Network, Bluetooth and sound in one window, showing the real state",
          [("type", "mochi-connections >/dev/null 2>&1 &\n"), ("wait", 36), ("key", "meta_l-q"), ("wait", 8)], True),
+        ("polkit", "Password prompt", "An app asks for admin rights: the same small prompt as in safe graphics; Esc cancels",
+         [("type", f"clear; curl -s 10.0.2.2:{SHARE_PORT}/pk.sh | sh -s hyprland\n"), ("wait", 16),
+          ("shot", "hypr-polkit-prompt"), ("key", "esc"), ("wait", 6)], False),
         ("lowram", "AI Boost", "Super + Shift + R: frees memory, animations off, windows appear instantly",
          [("key", "meta_l-shift-r"), ("wait", 5), ("key", "meta_l-ret"), ("wait", 3), ("key", "meta_l-q"),
           ("wait", 3), ("key", "meta_l-shift-r"), ("wait", 5)], False),
@@ -667,6 +692,8 @@ def safe_session_checks(vm, out, work):
     os.makedirs(serve, exist_ok=True)
     with open(os.path.join(serve, "s.sh"), "w") as fh:
         fh.write(SAFE_SCRIPT.replace("__PORT__", str(SHARE_PORT)))
+    with open(os.path.join(serve, "pk.sh"), "w") as fh:
+        fh.write(POLKIT_SCRIPT.replace("__PORT__", str(SHARE_PORT)))
     guest = os.path.join(out, "guest-safe")
     server = start_share_server(serve, guest)
     steps = os.path.join(out, "steps")
@@ -678,17 +705,17 @@ def safe_session_checks(vm, out, work):
             log("  safe session: terminal did not appear")
         vm.wait_stable(2, 30)
         vm.q.type("curl -s 10.0.2.2:%d/s.sh | sh\n" % SHARE_PORT)
-        if not wait_file(os.path.join(guest, "pk-start.txt"), 240):
+        if not wait_file(os.path.join(guest, "pk-safe-start.txt"), 240):
             log("  safe session: checks did not finish")
             vm.step_shot(steps, "safe-stuck")
             return
         time.sleep(10)
         vm.step_shot(steps, "safe-polkit-prompt")
         vm.q.key("esc")
-        if not wait_file(os.path.join(guest, "pk.txt"), 30):
+        if not wait_file(os.path.join(guest, "pk-safe.txt"), 30):
             log("  safe session: no answer from pkexec; pressing Esc again")
             vm.q.key("esc")
-            wait_file(os.path.join(guest, "pk.txt"), 30)
+            wait_file(os.path.join(guest, "pk-safe.txt"), 40)
         if wait_file(os.path.join(guest, "files.txt"), 60):
             vm.step_shot(steps, "safe-files")
         wait_file(os.path.join(guest, "safe-done.txt"), 30)
@@ -732,6 +759,8 @@ def film_scenes(iso, out, work, slow, fps):
     os.makedirs(serve, exist_ok=True)
     with open(os.path.join(serve, "g.sh"), "w") as fh:
         fh.write(GUEST_SCRIPT.replace("__SLOW__", str(slow)).replace("__PORT__", str(SHARE_PORT)))
+    with open(os.path.join(serve, "pk.sh"), "w") as fh:
+        fh.write(POLKIT_SCRIPT.replace("__PORT__", str(SHARE_PORT)))
     guest_dir = os.path.join(out, "guest")
     server = start_share_server(serve, guest_dir)
     steps = os.path.join(out, "steps")
@@ -810,6 +839,8 @@ def film_scenes(iso, out, work, slow, fps):
                 vm.q.key(value)
             elif kind == "type":
                 vm.q.type(value)
+            elif kind == "shot":
+                vm.step_shot(steps, value)
             elif kind == "wait":
                 # Waits are written for 12x slow motion; scale them, but leave apps time to start.
                 time.sleep(max(value * factor / 12, 3.0) if slowmo and factor > 1 else value)

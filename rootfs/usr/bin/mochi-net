@@ -30,9 +30,11 @@ def show_status(st):
     print(net.hint(st))
     if not st["available"]:
         return
-    print(f"Wi-Fi: {'on' if st['wifi_enabled'] else 'off'}"
-          + ("" if st["wifi_hardware"] else " (blocked by a hardware switch)")
-          + f" · internet: {st['connectivity']}")
+    if any(d["kind"] == "wifi" for d in st["devices"]):
+        wifi = ("on" if st["wifi_enabled"] else "off") + ("" if st["wifi_hardware"] else " (blocked by a hardware switch)")
+    else:
+        wifi = "no adapter"
+    print(f"Wi-Fi: {wifi} · internet: {st['connectivity']}")
     for d in st["devices"]:
         line = f"  {d['iface']:<14} {d['label']:<30} {d['state_text']}"
         if d["kind"] == "wifi" and d["driver"]:

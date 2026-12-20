@@ -172,6 +172,10 @@ class NetTests(dbusmock.DBusTestCase):
     def test_hint_without_wifi_adapter(self):
         self.mock.AddEthernetDevice("eth0", "enp1s0", DeviceState.UNAVAILABLE)
         self.assertIn("No Wi-Fi adapter", self.net.hint(self.net.status()))
+        # NetworkManager still says "Wi-Fi enabled" with no adapter: the CLI must not.
+        env = dict(os.environ, MOCHI_PYDIR=PYDIR)
+        out = subprocess.run([sys.executable, CLI, "status"], env=env, capture_output=True, text=True)
+        self.assertIn("Wi-Fi: no adapter", out.stdout)
         self.assertEqual(self.net.scan(), 0)
 
     def test_adapter_not_ready(self):
@@ -200,6 +204,8 @@ class NetTests(dbusmock.DBusTestCase):
         self.assertIn("8 to 63", out.stderr)
         out = subprocess.run([sys.executable, CLI, "status", "--json"], env=env, capture_output=True, text=True)
         self.assertIn('"wifi_enabled": true', out.stdout)
+        out = subprocess.run([sys.executable, CLI, "status"], env=env, capture_output=True, text=True)
+        self.assertIn("Wi-Fi: on", out.stdout)
         self.assertEqual(subprocess.run([sys.executable, CLI, "frob"], env=env, capture_output=True).returncode, 2)
 
 

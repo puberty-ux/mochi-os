@@ -1,30 +1,16 @@
 #!/usr/bin/bash
-# mochi-polkit-agent — start the password-prompt helper for the labwc safe session.
+# mochi-polkit-agent — the password-prompt helper, the same in both sessions.
 #
-# Mochi uses one polkit agent everywhere: hyprpolkitagent (Hyprland starts it the
-# same way). If it can't start here — it needs Qt and a working Wayland display —
-# MATE's agent takes over, so the safe session is never left without password
-# prompts. Only one of them runs at a time.
+# MATE's polkit agent: a small GTK app (~11 MB) that works in Hyprland and in the
+# labwc safe session. hyprpolkitagent was tried in Phase 1 and can't be the one:
+# it doesn't start in labwc (it needs Hyprland-only Wayland protocols) and uses
+# ~56 MB in Hyprland.
 set -u
-mate=${MOCHI_POLKIT_FALLBACK:-/usr/libexec/polkit-mate-authentication-agent-1}
-
-# The agent is a systemd user service: it needs the display in the user manager's
-# environment. mochi-session-ready shares it, but runs at the same moment: do it here too.
-systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE \
-    MOCHI_SAFE_GRAPHICS 2>/dev/null || :
-
-if systemctl --user start hyprpolkitagent.service 2>/dev/null; then
-    # Started is not enough: wait a few seconds to see that it stays up.
-    sleep "${MOCHI_POLKIT_SETTLE:-4}"
-    if systemctl --user is-active --quiet hyprpolkitagent.service; then
-        echo "mochi-polkit-agent: hyprpolkitagent is running"
-        exit 0
-    fi
+agent=${MOCHI_POLKIT_AGENT:-/usr/libexec/polkit-mate-authentication-agent-1}
+if [ -x "$agent" ]; then
+    exec "$agent"
 fi
-systemctl --user stop hyprpolkitagent.service 2>/dev/null || :
-if [ -x "$mate" ]; then
-    echo "mochi-polkit-agent: hyprpolkitagent did not stay up; using the MATE agent" >&2
-    exec "$mate"
-fi
-echo "mochi-polkit-agent: no polkit agent could start: password prompts won't appear" >&2
+echo "mochi-polkit-agent: $agent is missing: password prompts won't appear" >&2
+notify-send -a "Mochi" -u critical "Password prompts are missing" \
+    "The polkit agent ($agent) isn't installed, so apps can't ask for your password." 2>/dev/null || :
 exit 1

@@ -6,6 +6,7 @@ The fake runs on a private system bus; no real Bluetooth is touched.
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 import dbus
@@ -173,11 +174,26 @@ class NoBlueZTests(dbusmock.DBusTestCase):
 
     def test_not_running(self):
         import mochi_bt
-        st = mochi_bt.state()
-        self.assertFalse(st["available"])
-        self.assertEqual(mochi_bt.hint(st), "The Bluetooth service is not running.")
-        with self.assertRaisesRegex(mochi_bt.BtError, "not running"):
-            mochi_bt.set_powered(True)
+        sysdir = tempfile.mkdtemp()
+        os.mkdir(os.path.join(sysdir, "hci0"))
+        os.environ["MOCHI_SYS_BLUETOOTH"] = sysdir
+        try:
+            st = mochi_bt.state()
+            self.assertFalse(st["available"])
+            self.assertEqual(mochi_bt.hint(st), "The Bluetooth service is not running.")
+            with self.assertRaisesRegex(mochi_bt.BtError, "not running"):
+                mochi_bt.set_powered(True)
+        finally:
+            del os.environ["MOCHI_SYS_BLUETOOTH"]
+
+    def test_no_adapter_and_no_service(self):
+        # A PC without Bluetooth: bluetoothd doesn't start at all. Say "no adapter".
+        import mochi_bt
+        os.environ["MOCHI_SYS_BLUETOOTH"] = tempfile.mkdtemp()
+        try:
+            self.assertEqual(mochi_bt.hint(mochi_bt.state()), "No Bluetooth adapter found.")
+        finally:
+            del os.environ["MOCHI_SYS_BLUETOOTH"]
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ import importlib.util, sys
 spec = importlib.util.spec_from_file_location("rd", "scripts/record-demo.py")
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
-for name in ("GUEST_SCRIPT", "SAFE_SCRIPT"):
+for name in ("GUEST_SCRIPT", "SAFE_SCRIPT", "POLKIT_SCRIPT"):
     with open(f"{sys.argv[1]}/{name}.sh", "w") as fh:
         fh.write(getattr(m, name).replace("__SLOW__", "12").replace("__PORT__", "8099"))
 PYEOF

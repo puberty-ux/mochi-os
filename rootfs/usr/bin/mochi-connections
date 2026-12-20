@@ -242,7 +242,8 @@ class Connections(Adw.ApplicationWindow):
         box, head = card("Network", self.net_status)
         self.wifi_switch = Switch(lambda on: self.run(lambda: net.set_wifi(on), f"Wi-Fi {'on' if on else 'off'}."),
                                   "Turn Wi-Fi on or off")
-        head.append(label("Wi-Fi", "mochi-small", wrap=False))
+        self.wifi_label = label("Wi-Fi", "mochi-small", wrap=False)
+        head.append(self.wifi_label)
         head.append(self.wifi_switch)
         self.wired_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.append(self.wired_box)
@@ -261,6 +262,9 @@ class Connections(Adw.ApplicationWindow):
         self.net_status.add_css_class("status-good" if connected else "status-warn")
         has_wifi = any(d["kind"] == "wifi" for d in st["devices"])
         self.wifi_switch.show_state(st["wifi_enabled"], st["available"] and has_wifi and st["wifi_hardware"])
+        # No Wi-Fi adapter: no Wi-Fi switch either (it would control nothing).
+        self.wifi_switch.set_visible(has_wifi)
+        self.wifi_label.set_visible(has_wifi)
 
         clear(self.wired_box)
         for d in st["devices"]:
@@ -417,6 +421,9 @@ class Connections(Adw.ApplicationWindow):
         self.bt_switch.show_state(bool(adapter and adapter["powered"]), adapter is not None)
         self.bt_search.set_sensitive(bool(adapter and adapter["powered"]))
         self.bt_search.set_label("Searching…" if adapter and adapter["discovering"] else "Search")
+        # No adapter: no switch or Search button that could only pretend.
+        self.bt_switch.set_visible(adapter is not None)
+        self.bt_search.set_visible(adapter is not None)
         clear(self.bt_list)
         if not adapter or not adapter["powered"]:
             return

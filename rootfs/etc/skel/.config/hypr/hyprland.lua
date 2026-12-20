@@ -29,7 +29,8 @@ hl.on("hyprland.start", function ()
     -- Announce the desktop to background services first (portals need it).
     hl.exec_cmd("/usr/libexec/mochi/mochi-session-ready")
     hl.exec_cmd("swaybg -m fill -i " .. wallpaper)
-    hl.exec_cmd("systemctl --user start hyprpolkitagent")
+    -- Password prompts (polkit): the same small agent as the safe session.
+    hl.exec_cmd("/usr/libexec/mochi/mochi-polkit-agent")
     hl.exec_cmd("mako")
     -- Clipboard history (Super + Shift + V), kept by cliphist.
     hl.exec_cmd("mochi-clipboard watch")
@@ -209,7 +210,7 @@ hl.window_rule({
 -- Small Mochi windows (welcome screen, installer) float in the middle.
 hl.window_rule({
     name  = "mochi-float",
-    match = { class = "^(org.mochi.Welcome|anaconda|liveinst)$" },
+    match = { class = "^(org.mochi.Welcome|anaconda|liveinst|polkit-mate-authentication-agent-1)$" },
     float = true,
 })
 

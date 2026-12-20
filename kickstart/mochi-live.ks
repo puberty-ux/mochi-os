@@ -77,9 +77,8 @@ tuigreet
 swaybg
 mako
 fuzzel
-# Terminal: Ptyxis (GTK 4). kitty stays until Ptyxis is confirmed on a booted image.
+# Terminal: Ptyxis (GTK 4); the safe session uses foot.
 ptyxis
-kitty
 wl-clipboard
 # Clipboard history (Super + Shift + V); screenshots use grim + slurp.
 cliphist
@@ -112,7 +111,10 @@ adwaita-icon-theme
 # ---- safe-graphics fallback session (runs without any GPU driver)
 labwc
 foot
+# Password prompts in both sessions (mochi-polkit-agent).
 mate-polkit
+# Screenshots and screen sharing for apps in labwc (see mochi-safe-portals.conf).
+xdg-desktop-portal-wlr
 
 # ---- Mochi tools (Python + GTK4)
 python3

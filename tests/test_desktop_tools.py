@@ -206,43 +206,18 @@ class ClipboardTests(Fakes):
 
 
 class PolkitAgentTests(Fakes):
-    def setUp(self):
-        super().setUp()
-        write_exe(os.path.join(self.bin, "systemctl"),
-                  'echo "systemctl $*" >> "$LOG"\n'
-                  'case "$*" in *" start "*) [ -z "$NO_START" ] ;; *is-active*) [ -z "$DIES" ] ;; *) : ;; esac\n')
-        self.mate = os.path.join(self.bin, "mate-agent")
-        write_exe(self.mate, 'echo "mate agent" >> "$LOG"\n')
-
-    def run_agent(self, **env):
-        env.update({"MOCHI_POLKIT_FALLBACK": self.mate, "MOCHI_POLKIT_SETTLE": "0"})
-        return self.run_tool(AGENT, env=env)
-
-    def test_hyprpolkitagent_used_when_it_stays_up(self):
-        r = self.run_agent()
+    def test_starts_the_agent(self):
+        agent = os.path.join(self.bin, "agent")
+        write_exe(agent, 'echo "agent running" >> "$LOG"\n')
+        r = self.run_tool(AGENT, env={"MOCHI_POLKIT_AGENT": agent})
         self.assertEqual(r.returncode, 0)
-        log = self.logged()
-        self.assertIn("systemctl --user import-environment WAYLAND_DISPLAY", log)
-        self.assertIn("systemctl --user start hyprpolkitagent.service", log)
-        self.assertNotIn("mate agent", log)
+        self.assertEqual(self.logged().strip(), "agent running")
 
-    def test_falls_back_when_it_dies(self):
-        r = self.run_agent(DIES="1")
-        self.assertEqual(r.returncode, 0)
-        log = self.logged()
-        self.assertIn("systemctl --user stop hyprpolkitagent.service", log)
-        self.assertIn("mate agent", log)
-
-    def test_falls_back_when_it_cannot_start(self):
-        r = self.run_agent(NO_START="1")
-        self.assertIn("mate agent", self.logged())
-        self.assertEqual(r.returncode, 0)
-
-    def test_says_so_when_no_agent_at_all(self):
-        os.remove(self.mate)
-        r = self.run_agent(NO_START="1")
+    def test_missing_agent_is_said_out_loud(self):
+        r = self.run_tool(AGENT, env={"MOCHI_POLKIT_AGENT": os.path.join(self.bin, "nope")})
         self.assertEqual(r.returncode, 1)
         self.assertIn("password prompts won't appear", r.stderr)
+        self.assertIn("Password prompts are missing", self.logged())
 
 
 @unittest.skipUnless(all(shutil.which(t) for t in ("labwc", "grim", "wl-copy", "wl-paste", "cliphist")),

@@ -11,6 +11,8 @@ terminal and a window can show a dialog.
 Shared by the `mochi-bt` command and the Mochi Connections window.
 """
 
+import os
+
 from gi.repository import Gio, GLib
 
 BLUEZ = "org.bluez"
@@ -315,8 +317,20 @@ def pair(address, ask):
     return name
 
 
+def adapters_in_kernel():
+    """Bluetooth adapters the kernel knows about, even while bluetoothd is stopped."""
+    sysdir = os.environ.get("MOCHI_SYS_BLUETOOTH", "/sys/class/bluetooth")
+    try:
+        return sorted(n for n in os.listdir(sysdir) if n.startswith("hci"))
+    except OSError:
+        return []
+
+
 def hint(st):
     if not st["available"]:
+        # bluetoothd only starts when the kernel has an adapter: say which case it is.
+        if not adapters_in_kernel():
+            return "No Bluetooth adapter found."
         return "The Bluetooth service is not running."
     if not st["adapters"]:
         return "No Bluetooth adapter found."
