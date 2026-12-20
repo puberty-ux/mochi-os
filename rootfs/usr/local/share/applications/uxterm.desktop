@@ -1,0 +1,7 @@
+[Desktop Entry]
+# Mochi OS: hide the UXTerm entry from the launcher (xterm is pulled in as a
+# dependency; Mochi's terminals are listed instead).
+Type=Application
+Name=UXTerm
+Exec=uxterm
+NoDisplay=true

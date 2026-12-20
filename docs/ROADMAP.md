@@ -1,17 +1,53 @@
 # Mochi OS roadmap
 
 Base: **Fedora 45** (Linux 7.x kernel, well past the 6.12 minimum) +
-**Hyprland 0.57** from the `sdegler/hyprland` COPR. Mochi's own tools use
-**GTK4 + libadwaita** (Python).
+**Hyprland 0.57** from the `sdegler/hyprland` COPR, with **labwc** as the
+safe-graphics fallback. Mochi's own UI uses **GTK4 + libadwaita** (Python); the
+desktop shell will use GTK4 + gtk4-layer-shell (decided 2026-12-20).
+
+## The plan: UI master plan, Phases 0–5
+
+Adopted 2026-12-20 after the audit report. It replaces the old Steps 4–6:
+networking (old Step 4) is Phase 1; apps and the desktop shell (old Step 5) are
+Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
+
+| Phase | What | Gate | Status |
+|---|---|---|---|
+| 0 | Audit and baseline: checkpoint, docs, safe cleanups, fresh build | Owner's OK on plan and cleanups; all checks green; BIOS + UEFI boot | **In progress** |
+| 1 | Core plumbing: Wi-Fi/LAN, USB Wi-Fi adapters, Android/iPhone tethering, Bluetooth, sound, portals and screen sharing, clipboard, screenshots, USB drives, Quick Share research | Works in VM tests where possible; radios checked on a real PC | |
+| 2 | Applications: Part C apps, Software with Flatpak/Flathub, default apps, launcher categories | Every app opens from the launcher and from a file; ISO size accepted | |
+| 3 | Mochi desktop shell: top bar, dock, launcher, Quick Settings, notification centre, session menu, workspaces, welcome guide, Mochi Settings, light/dark, reduced motion | Every control does something real; keyboard works; idle RAM measured | |
+| 4 | OS essentials: firewall, updates, firmware, disks, backups, accessibility, languages, printers, virtual machines, help, branding | Settings sections show real state; installer and boot say Mochi | |
+| 5 | Validation and release: installer, Secure Boot, real hardware, sleep/resume, monitors, memory and security review | Mochi 0.1 release | |
+
+### Decisions (2026-12-20)
+
+- Shell toolkit: GTK4 + gtk4-layer-shell; no Quickshell or second toolkit.
+- Main terminal: Ptyxis; foot stays as the no-graphics fallback.
+- Apps: Showtime instead of Totem, Papers instead of Evince, Snapshot instead
+  of Cheese (no longer in Fedora 45).
+- Cleanups C1–C7 approved, each only once its replacement is verified:
+
+| # | Cleanup | Status |
+|---|---|---|
+| C1 | One polkit agent for both sessions, after it is proven in the labwc safe session | Planned for Phase 1 |
+| C2 | Ptyxis as main terminal; kitty default removed once Ptyxis is confirmed | Planned for Phase 1 |
+| C3 | fuzzel replaced by the Mochi launcher once its tests pass | Phase 3 |
+| C4 | Hide the stray "uxterm" launcher entry | Done in Phase 0 (verified in the next booted-ISO run) |
+| C5 | Super + Shift + E opens the session menu with confirmation | Phase 3 (needs the session menu) |
+| C6 | Docs and roadmap on the Phase 0–5 plan, history kept | Done in Phase 0 |
+| C7 | Semantic success / warning / danger tokens | Done in Phase 0 ([DESIGN.md](DESIGN.md)) |
+
+Checkpoint before Phase 0: branch `checkpoint-before-phase0` (commit
+`a316637`), the state the audit report describes.
+
+## History: Steps 1–3 (before the master plan)
 
 | Step | What | Status |
 |---|---|---|
 | 1 | Repository + design audit | Done: repo was empty; designs live on the Mochi design canvas (tokens in [DESIGN.md](DESIGN.md)) |
 | 2 | Live ISO, installer, low-RAM tuning, safe display fallback | Done |
-| 3 | GPU drivers (NVIDIA current + `580xx` for GTX 10-series and older, AMD amdgpu/ROCm/Vulkan) + Ollama memory pooling | **Built**, waiting for real-hardware checks |
-| 4 | Wi-Fi/LAN, USB Wi-Fi dongles (DKMS), USB tethering (Android/iPhone), Bluetooth + dongles, Quick Share, Wi-Fi Direct, Bluetooth file transfer | |
-| 5 | Default apps (Wine + Bottles, LibreOffice, VM app) + Mochi shell (top bar, dock, launcher, quick settings, settings panels incl. Low-RAM and AI) + Mochi branding (boot splash, installer name/logo, os-release) | |
-| 6 | Full sandbox test pass, bug/UI audit, final report | |
+| 3 | GPU drivers (NVIDIA current + `580xx` for GTX 10-series and older, AMD amdgpu/ROCm/Vulkan) + Ollama memory pooling | Done in VMs; waiting for real-hardware checks |
 
 ## Step 2 details
 

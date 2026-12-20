@@ -3,9 +3,11 @@
 A soft, squishy desktop OS: Fedora 45 underneath, Hyprland on top, and a pastel
 "clay × Mac × Windows" look on the outside.
 
-> Status: **Step 3 of 6** — live USB, installer, low-RAM tuning, safe-graphics
-> fallback, graphics drivers, the local AI engine and AI Boost are in. The Mochi
-> top bar, dock and launcher come in Step 5. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: **Phase 0 of the UI master plan** (Phases 0–5). The OS core is done
+> and tested: live USB, installer, low-RAM tuning, safe-graphics fallback,
+> graphics drivers, the local AI engine and AI Boost. Next: networking and
+> devices (Phase 1), apps (Phase 2), then the Mochi top bar, dock and Settings
+> (Phase 3). See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Try it
 

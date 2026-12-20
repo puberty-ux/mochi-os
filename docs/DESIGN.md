@@ -18,6 +18,29 @@ effects are deliberately soft: light inner highlights, low-opacity shadows.
 | Accent gradient | `#a690ff → #7658ec` | `#9c86ff → #6a4be0` |
 | Divider | `#ece6fa` | `#342b4f` |
 
+## Semantic tokens
+
+The names Mochi's own apps and shell use. Existing colours keep their values;
+status colours were added for the master plan. Every text/background pair below
+passes WCAG AA (4.5:1) — lowest is 5.4:1. Status is never shown by colour
+alone: each status also has a word or an icon.
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `background` | Sky gradient (above) | Sky gradient (above) | Desktop, window backdrop |
+| `surface` | `#fcfaff` | `#221b35` | Cards, panels, windows |
+| `surface-elevated` | `#f4f0ff` | `#2c2443` | Inputs, chips, popovers |
+| `text` | `#2b2341` | `#eeeaff` | Main text |
+| `text-secondary` | `#6b6385` | `#aaa2c8` | Hints, captions (5.4:1 / 6.8:1) |
+| `border` | `#ece6fa` | `#342b4f` | Dividers, outlines |
+| `accent` | `#6a4be0` | `#b09cff` | Buttons, focus, selection (5.5:1 / 7.1:1) |
+| `success` | `#1d6b3a` on `#dff6e6` | `#7ddc9f` on `#1f3a2c` | Connected, done, fits (5.7:1 / 7.4:1) |
+| `warning` | `#7a5300` on `#fff3d6` | `#ffc266` on `#3d3020` | Needs attention, tight fit (6.2:1 / 8.0:1) |
+| `danger` | `#9b1c33` on `#fbe0e4` | `#ff8f9e` on `#42222b` | Errors, failed, destructive actions (6.5:1 / 6.5:1) |
+
+Contrast was computed with the WCAG relative-luminance formula for each
+text-on-background pair, including each colour on plain `surface`.
+
 App icon gradients (both modes): files `#cfeaff→#86c0f2`, browser
 `#d9cfff→#9a83f5`, terminal `#574a7c→#2b2341`, music `#ffdccd→#ffa486`,
 photos `#ffd8e6→#ff9bbd`, notes `#fff3c4→#ffd36a`, chat `#d2f6e6→#74d6ae`,

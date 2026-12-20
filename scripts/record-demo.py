@@ -349,6 +349,28 @@ mochi-ai unload && sleep 2 && echo "USED after unload: $(used) MiB"
 } > /tmp/ai.txt 2>&1
 up /tmp/ai.txt
 
+# Every launcher entry that is still visible (local overrides win, like fuzzel does).
+python3 - > /tmp/apps.txt 2>&1 <<'PYEOF'
+import configparser, glob, os
+seen = {}
+for d in ("/usr/local/share/applications", "/usr/share/applications"):
+    for f in sorted(glob.glob(d + "/*.desktop")):
+        i = os.path.basename(f)
+        if i in seen:
+            continue
+        c = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            c.read(f)
+            e = dict(c["Desktop Entry"])
+        except Exception:
+            e = {}
+        seen[i] = e
+for i, e in seen.items():
+    if e.get("nodisplay", "false").lower() != "true" and e.get("hidden", "false").lower() != "true":
+        print(i, "|", e.get("name", "?"), "|", e.get("onlyshowin", ""), e.get("notshowin", ""))
+PYEOF
+up /tmp/apps.txt
+
 # Slow motion for filming: every animation lasts __SLOW__x longer (Hyprland caps speed at 100).
 sed -i -E 's/speed = ([0-9.]+)/speed = \1*__SLOW__/' ~/.config/hypr/hyprland.lua
 hyprctl reload >/dev/null 2>&1
