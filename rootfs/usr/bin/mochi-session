@@ -80,7 +80,7 @@ export MOCHI_SAFE_GRAPHICS=1
 export MOCHI_SAFE_REASON="$safe_reason"
 export WLR_RENDERER=pixman
 cpu_drawing
-export XDG_CURRENT_DESKTOP=Mochi-Safe:labwc:wlroots
+export XDG_CURRENT_DESKTOP=X-Mochi-Safe:labwc:wlroots
 labwc --config-dir /usr/share/mochi/labwc >> "$log" 2>&1
 rc=$?
 end_session

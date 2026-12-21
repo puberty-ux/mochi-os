@@ -66,6 +66,10 @@ firefox
 -device-mapper-multipath
 # Hyprland recommends kitty; Mochi's terminal is Ptyxis (foot in safe graphics).
 -kitty
+# LibreOffice only recommends Java (237 MB): Writer, Calc and Impress work without it.
+-java-*-openjdk-headless
+# LibreOffice's offline help (51 MB): Help opens the online manual instead.
+-libreoffice-help-en
 
 # ---- Mochi desktop: Hyprland + helpers
 hyprland
@@ -89,6 +93,37 @@ slurp
 nautilus
 gvfs-mtp
 gvfs-afc
+# Archives (zip, 7z, tar…) in Files.
+file-roller
+
+# ---- Phase 2 apps (docs/APPS.md). Approved swaps: Showtime for Totem,
+# Papers for Evince, Snapshot for Cheese (Cheese is no longer in Fedora).
+libreoffice-writer
+libreoffice-calc
+libreoffice-impress
+# Native GTK look and file dialogs for LibreOffice.
+libreoffice-gtk3
+gnome-software
+# Flathub the way Fedora documents it: signed, opt-in from Software's banner.
+fedora-third-party
+fedora-flathub-remote
+# GNOME Settings: only the pages that work outside GNOME get launcher entries.
+gnome-control-center
+gnome-disk-utility
+baobab
+gnome-system-monitor
+showtime
+rhythmbox
+loupe
+papers
+snapshot
+gnome-text-editor
+gnome-calendar
+gnome-contacts
+gnome-weather
+gnome-clocks
+gnome-calculator
+gnome-boxes
 # System-wide settings defaults (compiled in %post with dconf update).
 dconf
 brightnessctl
@@ -114,7 +149,7 @@ labwc
 foot
 # Password prompts in both sessions (mochi-polkit-agent).
 mate-polkit
-# Screenshots and screen sharing for apps in labwc (see mochi-safe-portals.conf).
+# Screenshots and screen sharing for apps in labwc (see x-mochi-safe-portals.conf).
 xdg-desktop-portal-wlr
 
 # ---- Mochi tools (Python + GTK4)
@@ -150,6 +185,7 @@ chmod 0755 /usr/bin/mochi-session /usr/bin/mochi-lowram /usr/bin/mochi-welcome /
            /usr/bin/mochi-drivers /usr/bin/mochi-ai /usr/bin/mochi-ai-panel /usr/bin/mochi-net \
            /usr/bin/mochi-bt /usr/bin/mochi-sound /usr/bin/mochi-connections \
            /usr/bin/mochi-screenshot /usr/bin/mochi-clipboard /usr/libexec/mochi/mochi-polkit-agent \
+           /usr/bin/mochi-gnome-settings \
            /usr/libexec/mochi/mochi-lowram-helper /usr/libexec/mochi/mochi-session-ready \
            /usr/libexec/mochi/mochi-aiboost-watch \
            /etc/grub.d/01_mochi_gfx

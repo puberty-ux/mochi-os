@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Online Accounts
+Comment=Google, Microsoft and Nextcloud accounts for Calendar, Contacts and Files
+Icon=org.gnome.Settings
+Exec=mochi-gnome-settings online-accounts
+Categories=Settings;System;
+Keywords=google;microsoft;nextcloud;calendar;contacts;
+StartupNotify=true

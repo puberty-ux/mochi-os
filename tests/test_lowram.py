@@ -216,7 +216,7 @@ class HelperTests(unittest.TestCase):
         self.conf = os.path.join(base, "lowram.conf")
         write(self.conf, textwrap.dedent("""\
             # test config
-            SYSTEM_UNITS="avahi-daemon.service avahi-daemon.socket cups.service ModemManager.service evil;rm.service user.slice"
+            SYSTEM_UNITS="avahi-daemon.service avahi-daemon.socket cups.service ModemManager.service packagekit.service evil;rm.service user.slice"
             PROTECT_UNITS="systemd-journald.service"
             """))
         self.env = dict(os.environ, MOCHI_LOWRAM_CONF=self.conf, MOCHI_LOWRAM_RUNDIR=self.run_dir,
@@ -252,6 +252,23 @@ class HelperTests(unittest.TestCase):
         self.helper("on")
         stopped = self.read(os.path.join(self.run_dir, "lowram.stopped")).split()
         self.assertIn("ModemManager.service", stopped, "paused again once the modem is idle")
+
+    def test_packagekit_kept_while_installing(self):
+        import fcntl
+        with open(self.active, "a", encoding="utf-8") as handle:
+            handle.write("packagekit.service\n")
+        lock = os.path.join(self.tmp.name, ".rpm.lock")
+        self.env["MOCHI_RPM_LOCK"] = lock
+        with open(lock, "w") as held:
+            fcntl.lockf(held, fcntl.LOCK_EX)       # what rpm does during an install
+            self.helper("on")
+            stopped = self.read(os.path.join(self.run_dir, "lowram.stopped")).split()
+            self.assertNotIn("packagekit.service", stopped)
+            self.helper("off")
+            fcntl.lockf(held, fcntl.LOCK_UN)
+        self.helper("on")
+        stopped = self.read(os.path.join(self.run_dir, "lowram.stopped")).split()
+        self.assertIn("packagekit.service", stopped, "paused once the install is over")
 
     def reclaimed(self, *parts):
         return self.read(os.path.join(self.cg, *parts, "memory.reclaim"))

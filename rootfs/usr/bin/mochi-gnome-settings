@@ -1,0 +1,17 @@
+#!/usr/bin/bash
+# mochi-gnome-settings PAGE [SUBPAGE] — open one page of GNOME Settings.
+#
+# GNOME Settings refuses to start outside GNOME, and several of its pages
+# (Displays, Mouse, Keyboard, Multitasking, Notifications…) only work inside
+# GNOME Shell. Mochi's launcher therefore only has entries for pages that talk
+# to system services directly: Users, Date & Time, About, Online Accounts and
+# Apps (default apps, app permissions). Mochi's own Settings comes in Phase 3.
+set -u
+case "${1:-}" in
+    users|datetime|about) page=(system "$1") ;;
+    online-accounts|applications) page=("$1") ;;
+    *) echo "mochi-gnome-settings: page must be users, datetime, about, online-accounts or applications" >&2
+       exit 2 ;;
+esac
+# Only this process pretends to be GNOME; apps it opens get the real desktop name.
+exec env XDG_CURRENT_DESKTOP=GNOME "${MOCHI_GCC:-gnome-control-center}" "${page[@]}"

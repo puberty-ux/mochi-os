@@ -61,6 +61,74 @@ assert c["Palette"]["Name"] == "Mochi"
 PYEOF
 }
 
+default_apps_valid() {
+    python3 - rootfs/etc/xdg/mimeapps.list kickstart/mochi-live.ks << 'PYEOF'
+import configparser, sys
+c = configparser.ConfigParser(interpolation=None, strict=True, delimiters=("=",))
+c.optionxform = str
+c.read(sys.argv[1])
+assert c.sections() == ["Default Applications"], c.sections()
+d = c["Default Applications"]
+# desktop file -> the package that ships it (must be in the kickstart)
+owners = {"org.gnome.Papers": "papers", "org.gnome.Loupe": "loupe", "org.gnome.Showtime": "showtime",
+          "org.gnome.Rhythmbox3": "rhythmbox", "libreoffice-writer": "libreoffice-writer",
+          "libreoffice-calc": "libreoffice-calc", "libreoffice-impress": "libreoffice-impress",
+          "org.mozilla.firefox": "firefox", "org.gnome.TextEditor": "gnome-text-editor",
+          "gnome-disk-image-mounter": "gnome-disk-utility", "org.gnome.FileRoller": "file-roller",
+          "org.gnome.Nautilus": "nautilus", "org.gnome.Calendar": "gnome-calendar"}
+pkgs = set()
+with open(sys.argv[2]) as fh:
+    inside = False
+    for line in fh:
+        w = line.split()
+        if w[:1] == ["%packages"]: inside = True; continue
+        if w[:1] == ["%end"]: inside = False
+        if inside and w and not w[0].startswith(("#", "-")): pkgs.add(w[0])
+for mime, app in d.items():
+    assert "/" in mime and app.endswith(".desktop"), (mime, app)
+    owner = owners.get(app[:-len(".desktop")])
+    assert owner, f"{mime}: {app} is not one of Mochi's default apps"
+    assert owner in pkgs, f"{app} needs package {owner} in the kickstart"
+must = {"application/pdf": "org.gnome.Papers", "image/png": "org.gnome.Loupe", "image/jpeg": "org.gnome.Loupe",
+        "video/mp4": "org.gnome.Showtime", "video/webm": "org.gnome.Showtime", "audio/mpeg": "org.gnome.Rhythmbox3",
+        "audio/x-flac": "org.gnome.Rhythmbox3", "text/plain": "org.gnome.TextEditor", "text/html": "org.mozilla.firefox",
+        "x-scheme-handler/https": "org.mozilla.firefox", "inode/directory": "org.gnome.Nautilus",
+        "application/zip": "org.gnome.FileRoller",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "libreoffice-writer",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "libreoffice-calc",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": "libreoffice-impress",
+        "application/vnd.oasis.opendocument.text": "libreoffice-writer"}
+for mime, app in must.items():
+    assert d.get(mime) == app + ".desktop", f"{mime} opens with {d.get(mime)}, expected {app}"
+PYEOF
+}
+
+gnome_settings_pages() {
+    # Fake gnome-control-center: print what it was started with.
+    local dir out rc=0
+    dir=$(mktemp -d) || return 1
+    # shellcheck disable=SC2016  # the fake script expands these, not this one
+    printf '#!/bin/sh\necho "$XDG_CURRENT_DESKTOP $*"\n' > "$dir/gcc"; chmod +x "$dir/gcc"
+    out=$(XDG_CURRENT_DESKTOP=Hyprland MOCHI_GCC="$dir/gcc" bash rootfs/usr/bin/mochi-gnome-settings users)
+    [ "$out" = "GNOME system users" ] || { echo "users: got '$out'"; rc=1; }
+    out=$(MOCHI_GCC="$dir/gcc" bash rootfs/usr/bin/mochi-gnome-settings online-accounts)
+    [ "$out" = "GNOME online-accounts" ] || { echo "online-accounts: got '$out'"; rc=1; }
+    # Pages that would show switches doing nothing outside GNOME are refused.
+    for p in display mouse keyboard multitasking notifications; do
+        if MOCHI_GCC="$dir/gcc" bash rootfs/usr/bin/mochi-gnome-settings "$p" > /dev/null 2>&1; then
+            echo "page $p should be refused"; rc=1
+        fi
+    done
+    # Every launcher entry uses an allowed page.
+    grep -h '^Exec=' rootfs/usr/share/applications/org.mochi.Settings.*.desktop | while read -r line; do
+        read -r -a cmd <<< "${line#Exec=}"
+        MOCHI_GCC="$dir/gcc" bash "rootfs/usr/bin/${cmd[0]}" "${cmd[@]:1}" > /dev/null 2>&1 \
+            || { echo "bad entry: $line"; exit 1; }
+    done || rc=1
+    rm -rf "$dir"
+    return "$rc"
+}
+
 demo_guest_scripts_clean() {
     # The shell scripts record-demo.py runs inside the VM: shellcheck them too.
     local dir rc=0
@@ -70,7 +138,7 @@ import importlib.util, sys
 spec = importlib.util.spec_from_file_location("rd", "scripts/record-demo.py")
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
-for name in ("GUEST_SCRIPT", "SAFE_SCRIPT", "POLKIT_SCRIPT"):
+for name in ("GUEST_SCRIPT", "SAFE_SCRIPT", "POLKIT_SCRIPT", "APPS_SCRIPT"):
     with open(f"{sys.argv[1]}/{name}.sh", "w") as fh:
         fh.write(getattr(m, name).replace("__SLOW__", "12").replace("__PORT__", "8099"))
 PYEOF
@@ -82,7 +150,7 @@ PYEOF
 safe_portals_valid() {
     # Every portal the safe session asks for must be one the image installs.
     local p
-    for p in $(sed -n 's/^[a-zA-Z.]*=//p' rootfs/usr/share/xdg-desktop-portal/mochi-safe-portals.conf | tr ';' ' '); do
+    for p in $(sed -n 's/^[a-zA-Z.]*=//p' rootfs/usr/share/xdg-desktop-portal/x-mochi-safe-portals.conf | tr ';' ' '); do
         [ "$p" = none ] && continue   # "none": no portal for that feature
         grep -qx "xdg-desktop-portal-$p" <(awk '/^%packages/{f=1;next} /^%end/{f=0} f {print $1}' kickstart/mochi-live.ks) \
             || { echo "portal '$p' is not in the kickstart"; return 1; }
@@ -259,7 +327,7 @@ for f in scripts/build-iso.sh scripts/boot-test.sh tests/run-checks.sh tests/tes
          rootfs/etc/grub.d/01_mochi_gfx rootfs/usr/libexec/livesys/sessions.d/livesys-mochi \
          rootfs/usr/share/mochi/labwc/autostart rootfs/usr/libexec/mochi/mochi-aiboost-watch \
          tests/test_aiboost_watch.sh rootfs/usr/bin/mochi-screenshot rootfs/usr/bin/mochi-clipboard \
-         rootfs/usr/libexec/mochi/mochi-polkit-agent; do
+         rootfs/usr/libexec/mochi/mochi-polkit-agent rootfs/usr/bin/mochi-gnome-settings; do
     shell="sh"
     head -1 "$f" | grep -q bash && shell=bash
     check "shellcheck $f" shellcheck -s "$shell" "$f"
@@ -273,7 +341,7 @@ for f in rootfs/usr/bin/mochi-lowram rootfs/usr/bin/mochi-welcome rootfs/usr/lib
          rootfs/usr/bin/mochi-net rootfs/usr/share/mochi/python/mochi_net.py tests/test_net.py \
          rootfs/usr/bin/mochi-bt rootfs/usr/share/mochi/python/mochi_bt.py tests/test_bt.py \
          rootfs/usr/bin/mochi-sound rootfs/usr/share/mochi/python/mochi_sound.py tests/test_sound.py \
-         rootfs/usr/bin/mochi-connections tests/test_desktop_tools.py; do
+         rootfs/usr/bin/mochi-connections tests/test_desktop_tools.py scripts/gen-mimeapps.py; do
     check "pyflakes $f" python3 -m pyflakes "$f"
 done
 check "unit tests (Low-RAM mode)" python3 tests/test_lowram.py
@@ -302,13 +370,18 @@ check "xml: labwc rc.xml" xmllint --noout rootfs/usr/share/mochi/labwc/rc.xml
 check "desktop entry: mochi.desktop" desktop-file-validate rootfs/usr/share/wayland-sessions/mochi.desktop
 check "desktop entry: org.mochi.AI.desktop" desktop-file-validate rootfs/usr/share/applications/org.mochi.AI.desktop
 check "desktop entry: org.mochi.Connections.desktop" desktop-file-validate rootfs/usr/share/applications/org.mochi.Connections.desktop
+for f in rootfs/usr/share/applications/org.mochi.Settings.*.desktop; do
+    check "desktop entry: $(basename "$f") (a GNOME Settings page)" desktop-file-validate "$f"
+done
+check "default apps list (mimeapps.list) is complete and names Mochi's apps" default_apps_valid
+check "mochi-gnome-settings opens only the pages that work outside GNOME" gnome_settings_pages
 check "Mochi Connections opens and draws (headless, no services running)" connections_opens
 for f in rootfs/usr/share/icons/hicolor/scalable/apps/*.svg; do
     check "icon: $(basename "$f") is valid SVG" xmllint --noout "$f"
 done
 check "Mochi AI panel opens and draws (headless, engine off)" panel_opens
 for f in rootfs/usr/local/share/applications/*.desktop; do
-    check "desktop entry: $(basename "$f") (hidden from launcher)" desktop-file-validate "$f"
+    check "desktop entry: $(basename "$f") (launcher override)" desktop-file-validate "$f"
 done
 check "launcher config (fuzzel --check-config)" fuzzel_config_valid
 check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave

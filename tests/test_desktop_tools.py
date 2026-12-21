@@ -240,7 +240,7 @@ class LabwcTests(unittest.TestCase):
         cls.env = {"HOME": cls.home, "XDG_RUNTIME_DIR": cls.runtime, "LANG": "C.UTF-8",
                    "PATH": cls.bin + ":/usr/bin:/bin", "WLR_BACKENDS": "headless",
                    "WLR_RENDERER": "pixman", "WLR_HEADLESS_OUTPUTS": "1", "WLR_LIBINPUT_NO_DEVICES": "1",
-                   "XDG_CURRENT_DESKTOP": "Mochi-Safe:labwc:wlroots"}
+                   "XDG_CURRENT_DESKTOP": "X-Mochi-Safe:labwc:wlroots"}
         # -C: Mochi's safe-session config; no autostart (it would start the welcome window).
         cfg = os.path.join(cls.tmp, "labwc")
         os.makedirs(cfg)

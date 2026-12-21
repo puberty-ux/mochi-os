@@ -15,6 +15,7 @@ from the root-owned /etc/mochi/lowram.conf, never from the caller.
 "off": restarts what "on" paused.
 """
 
+import fcntl
 import json
 import os
 import re
@@ -29,6 +30,7 @@ MEMINFO = os.environ.get("MOCHI_MEMINFO", "/proc/meminfo")
 CGROUP = os.environ.get("MOCHI_CGROUP", "/sys/fs/cgroup")
 SYSTEMCTL = os.environ.get("MOCHI_SYSTEMCTL", "systemctl")
 NMCLI = os.environ.get("MOCHI_NMCLI", "nmcli")
+RPM_LOCK = os.environ.get("MOCHI_RPM_LOCK", "/usr/lib/sysimage/rpm/.rpm.lock")
 
 STATE_FILE = os.path.join(RUN_DIR, "lowram.state")
 STOPPED_FILE = os.path.join(RUN_DIR, "lowram.stopped")
@@ -152,8 +154,25 @@ def modem_in_use():
                for line in out.splitlines())
 
 
-# Services that are optional only while nothing uses them.
-IN_USE = {"ModemManager.service": modem_in_use}
+def installing():
+    """True while software is being installed or updated (rpm holds its lock)."""
+    try:
+        fd = os.open(RPM_LOCK, os.O_RDONLY)
+    except OSError:
+        return False
+    try:
+        fcntl.lockf(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        fcntl.lockf(fd, fcntl.LOCK_UN)
+        return False
+    except OSError:
+        return True   # rpm is writing: someone is installing right now
+    finally:
+        os.close(fd)
+
+
+# Services that are optional only while nothing uses them. (The Software app's
+# backend, dnf5daemon-server, is never on the pause list: an install would break.)
+IN_USE = {"ModemManager.service": modem_in_use, "packagekit.service": installing}
 
 
 def turn_on(conf):

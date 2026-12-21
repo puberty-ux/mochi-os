@@ -223,3 +223,18 @@ hl.window_rule({
     size   = "760 monitor_h*0.88",
     center = true,
 })
+
+-- GNOME Settings pages (Users, Date & Time…): narrow and floating, so the page
+-- itself fills the window. Calculator floats like a pocket calculator.
+hl.window_rule({
+    name   = "mochi-settings-pages",
+    match  = { class = "^(org.gnome.Settings)$" },
+    float  = true,
+    size   = "560 monitor_h*0.85",
+    center = true,
+})
+hl.window_rule({
+    name   = "mochi-calculator",
+    match  = { class = "^(org.gnome.Calculator)$" },
+    float  = true,
+})

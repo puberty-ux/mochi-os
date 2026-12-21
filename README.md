@@ -39,7 +39,8 @@ rendering: slow, but useful in virtual machines).
 | Mochi AI (Super + A) | A local AI engine (Ollama, off until you need it) and one window for it: memory pool (graphics card, RAM, compressed RAM, disk), "will it fit?" before you download a model, downloads, quick chat, driver install, AI Boost. Command line: `mochi-ai status / fit / pull / ask / unload` |
 | Mochi Connections | One window for Wi-Fi, Ethernet, phone tethering, Bluetooth (pairing included) and sound (output, input, volume, mute). Every switch shows what the system really reports. Command line: `mochi-net`, `mochi-bt`, `mochi-sound`. See [docs/NETWORKING.md](docs/NETWORKING.md) |
 | Clipboard and screenshots | Clipboard history (Super + Shift + V, kept by cliphist). Screenshots: Print or Super + Shift + S picks an area, Shift + Print takes the whole screen; saved to Pictures/Screenshots and copied (`mochi-screenshot`) |
-| Files | Nautilus, with USB sticks, Android phones (MTP) and iPhones |
+| Files | Nautilus, with USB sticks, Android phones (MTP) and iPhones; Archive Manager for zip/7z/tar |
+| Apps | LibreOffice (Writer, Calc, Impress), Software (Fedora RPMs + Flathub, opt-in), Showtime, Rhythmbox, Image Viewer, Papers, Camera, Text Editor, Calendar, Contacts, Weather, Clocks, Calculator, Disks, Disk Usage, System Monitor, Boxes, and five working GNOME Settings pages. Each file type opens in the right app. See [docs/APPS.md](docs/APPS.md) |
 | Look | Mochi wallpapers (light/dark), round corners, soft spring animations; Mochi-coloured terminal (Ptyxis, Super + Enter), app launcher (fuzzel), notifications (mako) and lock screen (hyprlock, Super + L) |
 | Demo videos | `scripts/record-demo.py` films the boot and every animation in a VM; on GitHub run the workflow by hand or put `[demo]` in a commit message, then download **mochi-demo** |
 

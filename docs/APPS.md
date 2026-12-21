@@ -1,0 +1,95 @@
+# Apps in Mochi OS
+
+Phase 2 of the UI master plan: the everyday apps, the Software store, and which
+app opens which file. Hyprland stays the desktop: these are single GNOME and
+LibreOffice apps, not the GNOME desktop.
+
+## What's installed
+
+| Area | App | Fedora package | Notes |
+|---|---|---|---|
+| Web | Firefox | `firefox` | Already on the ISO before Phase 2 |
+| Office | LibreOffice Writer, Calc, Impress | `libreoffice-writer`, `-calc`, `-impress`, `-gtk3` | GTK 3 plug-in for the native look and file dialogs. Java (237 MB) and the offline help (51 MB) are left out: Writer/Calc/Impress don't need Java, and Help opens the online manual |
+| Files | Files (Nautilus), Archive Manager | `nautilus`, `file-roller` | Phones over USB: `gvfs-mtp` (Android), `gvfs-afc` (iPhone) |
+| Software | Software | `gnome-software` | Fedora RPMs (through `dnf5daemon-server`) and Flatpak |
+| System | Disks, Disk Usage Analyzer, System Monitor | `gnome-disk-utility`, `baobab`, `gnome-system-monitor` | |
+| Settings | 5 pages of GNOME Settings | `gnome-control-center` | See below |
+| Media | Showtime (videos), Rhythmbox (music), Image Viewer (Loupe), Papers (PDF), Camera (Snapshot) | `showtime`, `rhythmbox`, `loupe`, `papers`, `snapshot` | Approved swaps: Showtime for Totem, Papers for Evince, Snapshot for Cheese (Cheese is no longer in Fedora 45) |
+| Utilities | Terminal (Ptyxis), Text Editor, Calendar, Contacts, Weather, Clocks, Calculator | `ptyxis`, `gnome-text-editor`, `gnome-calendar`, `gnome-contacts`, `gnome-weather`, `gnome-clocks`, `gnome-calculator` | |
+| Virtual machines | Boxes | `gnome-boxes` | Needs hardware virtualization (VT-x / AMD-V) switched on in the PC's firmware |
+
+Package names and sizes were checked against the Fedora 45 repositories on
+2026-12-21. Together the apps add about 1.1 GB installed (after leaving out
+Java and the offline help).
+
+## GNOME Settings: only the pages that work here
+
+GNOME Settings refuses to start outside GNOME, and several pages only work
+inside GNOME Shell (Displays, Mouse, Keyboard, Multitasking, Notifications,
+Appearance's wallpaper…): there, switches would change nothing. So the
+launcher gets one entry per page that talks to system services directly:
+
+| Launcher entry | Page | Works through |
+|---|---|---|
+| Users | System → Users | AccountsService |
+| Date & Time | System → Date & Time | systemd-timedated |
+| About This PC | System → About | os-release, hardware info |
+| Online Accounts | Online Accounts | GNOME Online Accounts (used by Calendar, Contacts, Files) |
+| Default Apps & Permissions | Apps | mimeapps.list, the Flatpak permission store |
+
+`mochi-gnome-settings PAGE` starts the page with `XDG_CURRENT_DESKTOP=GNOME`
+for that one process only. Hyprland shows it narrow and floating, so the page
+fills the window. **Known limit:** the window's back button still leads to
+GNOME Settings' full sidebar, where the GNOME-only pages are listed. Mochi's
+own Settings app (Phase 3) replaces this.
+
+## Default apps
+
+`/etc/xdg/mimeapps.list`, made by `scripts/gen-mimeapps.py` from each app's own
+list of file types (281 types). A user's choice (Files → Open With, or "Default
+Apps & Permissions") is saved in `~/.config/mimeapps.list` and wins.
+
+| Files | Open in |
+|---|---|
+| Web links, .html | Firefox |
+| PDF, comic books | Papers |
+| Pictures | Image Viewer (Loupe) |
+| Videos | Showtime |
+| Music (MP3, FLAC, Ogg, M4A) | Rhythmbox |
+| .docx, .odt, .rtf · .xlsx, .ods, .csv · .pptx, .odp | Writer · Calc · Impress |
+| Plain text, code | Text Editor |
+| .zip, .7z, .tar… | Archive Manager |
+| Disk images (.iso) | Disks (mount) |
+| Folders | Files |
+| Calendar invites (.ics) | Calendar |
+
+WAV and a few other sound formats aren't listed by Rhythmbox or Showtime, so
+they have no default yet: "Open With" works.
+
+## Software, RPMs and Flathub
+
+- **Fedora RPMs**: Software installs and updates them through `dnf5daemon-server`;
+  every Fedora repository keeps `gpgcheck=1` (signed packages only).
+- **Flathub**: added the way Fedora documents it, with `fedora-third-party` and
+  `fedora-flathub-remote`. It's **off until you turn it on**: Software shows a
+  banner "Enable third-party repositories", or run
+  `pkexec fedora-third-party enable`. The Flathub remote carries Flathub's
+  signing key, so Flatpak checks every download's signature.
+- **AI Boost** never pauses Software's backend (`dnf5daemon-server`), and it
+  leaves PackageKit running while rpm is installing something.
+
+## Launcher
+
+The launcher (fuzzel, until Phase 3) searches app names *and* what apps are for
+(desktop categories and keywords): typing "office", "video", "music" or
+"settings" finds the right apps. Grouped categories come with the Phase 3
+launcher. Foot (the safe-graphics terminal) only shows in safe graphics.
+
+## Quick Share
+
+Not installed in Phase 2. Research in [NETWORKING.md](NETWORKING.md): the
+candidate is Packet (`io.github.nozwock.Packet`) from Flathub, which needs
+Bluetooth, the same Wi-Fi network as the phone, and avahi (which AI Boost
+pauses). It won't be called working until a real file transfer with an
+Android phone has been tested. Windows Quick Share compatibility is
+undocumented and treated as unsupported.

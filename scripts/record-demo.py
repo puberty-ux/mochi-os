@@ -484,6 +484,181 @@ up "/tmp/pk-$s.txt"
 """
 
 
+APPS_SCRIPT = r"""#!/bin/sh
+# Phase 2 inside the VM (Hyprland): open every launcher app, open one file of each
+# common type with its default app, install one RPM and one Flatpak.
+H=http://10.0.2.2:__PORT__
+up() { curl -s -T "$1" "$H/up/" >/dev/null; }
+used() { awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END {printf "%.0f", (t-a)/1024}' /proc/meminfo; }
+pss() { awk '/^Pss:/ {printf "%.1f", $2/1024}' "/proc/$1/smaps_rollup" 2>/dev/null; }
+R=/tmp/apps; mkdir -p "$R/shots"; L=$R/apps.txt
+say() { echo "$*" >> "$L"; }
+pkill -f mochi-welcome
+cat > "$R/cl.py" <<'PY'
+import json, subprocess
+out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True).stdout or "[]"
+for w in json.loads(out):
+    if w.get("class"):
+        print(w["address"], w["pid"], w["class"], " ".join(w.get("title", "").split())[:60], sep="\t")
+PY
+cat > "$R/apps.py" <<'PY'
+import configparser, glob, os
+desk = os.environ.get("XDG_CURRENT_DESKTOP", "").split(":")
+seen = {}
+for d in ("/usr/local/share/applications", "/usr/share/applications"):
+    for f in sorted(glob.glob(d + "/*.desktop")):
+        i = os.path.basename(f)
+        if i in seen:
+            continue
+        c = configparser.ConfigParser(interpolation=None, strict=False)
+        try:
+            c.read(f)
+            e = dict(c["Desktop Entry"])
+        except Exception:
+            e = {}
+        seen[i] = (f, e)
+for i, (f, e) in sorted(seen.items()):
+    only = [x for x in e.get("onlyshowin", "").split(";") if x]
+    never = [x for x in e.get("notshowin", "").split(";") if x]
+    if e.get("nodisplay", "false").lower() == "true" or e.get("hidden", "false").lower() == "true":
+        continue
+    if (only and not set(only) & set(desk)) or set(never) & set(desk):
+        continue
+    print(f + "\t" + e.get("name", "?"))
+PY
+# Wait for a window that wasn't there before; print "address<TAB>pid<TAB>class<TAB>title".
+new_window() {  # $1 = file with the addresses from before, $2 = seconds
+    i=0
+    while [ "$i" -lt "$2" ]; do
+        python3 "$R/cl.py" | while IFS="$(printf '\t')" read -r a p c t; do
+            grep -qx "$a" "$1" || printf '%s\t%s\t%s\t%s\n' "$a" "$p" "$c" "$t"
+        done | head -1 > "$R/new"
+        [ -s "$R/new" ] && { cat "$R/new"; return 0; }
+        sleep 1; i=$((i + 1))
+    done
+    return 1
+}
+close_new() {  # close the window and any extra ones it opened (tips, dialogs), then leftovers
+    hyprctl dispatch closewindow "address:$1" >/dev/null
+    sleep 3
+    python3 "$R/cl.py" | while IFS="$(printf '\t')" read -r a p c t; do
+        grep -qx "$a" "$R/base.addr" || hyprctl dispatch closewindow "address:$a" >/dev/null
+    done
+    sleep 2
+    if ! grep -qx "$2" "$R/base.pid"; then kill "$2" 2>/dev/null; fi
+    python3 "$R/cl.py" | while IFS="$(printf '\t')" read -r a p c t; do
+        grep -qx "$p" "$R/base.pid" || kill "$p" 2>/dev/null
+    done
+    sleep 1
+}
+try_open() {  # $1 = name for the report, then the command that opens a window
+    name=$1; shift
+    python3 "$R/cl.py" | cut -f1 > "$R/before.addr"; python3 "$R/cl.py" > "$R/before"
+    m0=$(used); t0=$(date +%s)
+    "$@" >> "$R/launch.log" 2>&1 &
+    if w=$(new_window "$R/before.addr" 60); then
+        t1=$(date +%s); sleep 8
+        addr=$(echo "$w" | cut -f1); pid=$(echo "$w" | cut -f2)
+        grim -s 0.5 "$R/shots/$(echo "$name" | tr -c 'A-Za-z0-9.-' _).png" 2>/dev/null
+        say "OK   $name | window in $((t1 - t0)) s | $(echo "$w" | cut -f3,4 | tr '\t' '|') | PSS $(pss "$pid") MiB | +$(( $(used) - m0 )) MiB used"
+        close_new "$addr" "$pid"
+    else
+        say "FAIL $name | no window within 60 s"
+    fi
+}
+
+{
+echo "== Phase 2 apps, $(date -Is)"
+echo "USED at start: $(used) MiB"; df -h / /tmp | tail -2
+rpm -q libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3 gnome-software gnome-control-center \
+  gnome-disk-utility baobab gnome-system-monitor showtime rhythmbox loupe papers snapshot gnome-text-editor \
+  gnome-calendar gnome-contacts gnome-weather gnome-clocks gnome-calculator gnome-boxes file-roller \
+  fedora-third-party fedora-flathub-remote 2>&1
+echo "-- left out on purpose (should be 'not installed'):"; rpm -q java-25-openjdk-headless libreoffice-help-en kitty totem evince cheese 2>&1
+} >> "$L"
+
+# What is open before the tests (this terminal): never closed or killed.
+python3 "$R/cl.py" | cut -f1 > "$R/base.addr"; python3 "$R/cl.py" | cut -f2 | sort -u > "$R/base.pid"
+
+# Test files: media from the FAT USB stick, documents made here with LibreOffice.
+T=$HOME/Mochi-test; mkdir -p "$T"; cd "$T" || exit 1
+stick=$(lsblk -nrpo NAME,LABEL | awk '$2=="MOCHIFAT" {print $1; exit}')
+if [ -n "$stick" ]; then
+    udisksctl mount --no-user-interaction -b "$stick" >/dev/null 2>&1
+    mnt=$(lsblk -nro MOUNTPOINTS "$stick" | head -1)
+    cp "$mnt"/media/* . 2>/dev/null
+    udisksctl unmount --no-user-interaction -b "$stick" >/dev/null 2>&1
+fi
+printf 'Hello from Mochi OS.\nThis file was written in the test VM.\n' > test.txt
+printf 'fruit,count\nmochi,3\ndango,5\n' > test.csv
+python3 -c 'import zipfile; z = zipfile.ZipFile("test.zip", "w"); z.write("test.txt"); z.close()'
+t0=$(date +%s)
+soffice --headless --convert-to pdf test.txt >/dev/null 2>&1
+soffice --headless --convert-to docx test.txt >/dev/null 2>&1
+soffice --headless --convert-to xlsx test.csv >/dev/null 2>&1
+soffice --headless --convert-to odp --infilter=impress_png_Import test.png >/dev/null 2>&1 || :
+say "-- LibreOffice headless conversions took $(( $(date +%s) - t0 )) s"
+ls -la "$T" >> "$L"
+
+say ""; say "== every app in the launcher (opened the way the launcher does: gio launch)"
+python3 "$R/apps.py" > "$R/launcher.txt"
+say "$(wc -l < "$R/launcher.txt") launcher entries"
+while IFS="$(printf '\t')" read -r f n; do
+    case "$f" in *liveinst*) say "SKIP $n (the installer)"; continue ;; esac
+    try_open "$n" gio launch "$f"
+done < "$R/launcher.txt"
+up "$L"
+
+say ""; say "== files open in their default app (gio open, like double-clicking in Files)"
+for f in "$T"/test.*; do
+    t=$(xdg-mime query filetype "$f"); d=$(xdg-mime query default "$t")
+    say "-- $(basename "$f"): $t -> ${d:-NO DEFAULT APP}"
+    try_open "$(basename "$f")" gio open "$f"
+done
+try_open "web link" gio open https://fedoraproject.org/
+try_open "Files: Mochi-test folder" gio open "$T"
+say "USED after the app tests: $(used) MiB"
+up "$L"
+
+say ""; say "== virtual machines (GNOME Boxes)"
+{ ls -l /dev/kvm 2>&1; echo "CPU virtualization flags: $(grep -cE 'vmx|svm' /proc/cpuinfo) cores"
+  virt-host-validate qemu 2>&1 | head -12; } >> "$L"
+
+say ""; say "== RPM install (Fedora repositories, signatures checked)"
+printf '\n' | sudo -S -v 2>/dev/null
+grep -h "^gpgcheck" /etc/yum.repos.d/fedora.repo /etc/yum.repos.d/fedora-updates.repo >> "$L" 2>&1
+t0=$(date +%s)
+timeout 900 sudo dnf -y -q install --setopt=install_weak_deps=False cowsay >> "$L" 2>&1; rc=$?
+say "dnf install cowsay: exit $rc in $(( $(date +%s) - t0 )) s"
+cowsay "Mochi installs RPMs" >> "$L" 2>&1
+rpm -q --qf '%{NAME}-%{VERSION} signature: %{SIGPGP:pgpsig}\n' cowsay >> "$L" 2>&1
+sudo dnf clean all -q >/dev/null 2>&1
+
+say ""; say "== Flathub (Fedora's third-party switch, the same as Software's banner)"
+flatpak remotes --show-details >> "$L" 2>&1; say "(remotes before)"
+out=$(sudo fedora-third-party enable 2>&1); rc=$?
+say "$out"; say "fedora-third-party enable: exit $rc"
+fedora-third-party query >> "$L" 2>&1
+flatpak remotes --show-details >> "$L" 2>&1
+grep -A6 'remote "flathub"' /var/lib/flatpak/repo/config >> "$L" 2>&1
+say "Flathub apps listed: $(timeout 300 flatpak remote-ls --app flathub 2>/dev/null | wc -l)"
+t0=$(date +%s)
+timeout 900 sudo flatpak install -y --noninteractive flathub org.vim.Vim >> "$R/flatpak.log" 2>&1; rc=$?
+tail -5 "$R/flatpak.log" >> "$L"
+say "flatpak install org.vim.Vim: exit $rc in $(( $(date +%s) - t0 )) s"
+flatpak run --command=vim org.vim.Vim --version 2>&1 | head -2 >> "$L"
+flatpak list --columns=application,version,origin >> "$L" 2>&1
+df -h / | tail -1 >> "$L"; say "USED: $(used) MiB"
+
+say ""; say "== GNOME Software, Flathub on"
+try_open "Software (after Flathub)" gio launch /usr/share/applications/org.gnome.Software.desktop
+say "== done $(date -Is)"
+up "$L"; up "$R/launch.log"
+for s in "$R"/shots/*.png; do up "$s"; done
+echo finished > "$R/apps-done.txt"; up "$R/apps-done.txt"
+"""
+
+
 SAFE_SCRIPT = r"""#!/bin/sh
 # Runs inside the VM in the safe-graphics session (labwc). Phase 1 checks there.
 H=http://10.0.2.2:__PORT__
@@ -660,8 +835,8 @@ def iso_extract(iso, workdir):
     return k, i, args
 
 
-def make_usb_sticks(work):
-    """64 MB USB stick images: FAT32 (with hello.txt), exFAT and NTFS, as far as the tools exist."""
+def make_usb_sticks(work, media=None):
+    """64 MB USB stick images: FAT32 (with hello.txt, and media/ when given), exFAT and NTFS."""
     made = []
     for fs, cmd in (("fat32", ["mkfs.fat", "-F", "32", "-n", "MOCHIFAT"]),
                     ("exfat", ["mkfs.exfat", "-L", "MOCHIEXFAT"]),
@@ -680,6 +855,8 @@ def make_usb_sticks(work):
             with open(hello, "w") as fh:
                 fh.write("Hello from the USB stick\n")
             subprocess.run(["mcopy", "-i", path, hello, "::hello.txt"], check=False)
+            if media and os.listdir(media):
+                subprocess.run(["mcopy", "-i", path, "-s", media, "::media"], check=False)
         made.append(path)
     return made
 
@@ -729,6 +906,72 @@ def safe_session_checks(vm, out, work):
     finally:
         server.shutdown()
         server.server_close()
+
+
+def make_media(work):
+    """Small test media for the app checks (they ride along on the FAT USB stick)."""
+    media = os.path.join(work, "media")
+    os.makedirs(media, exist_ok=True)
+    if not shutil.which("ffmpeg"):
+        log("  no ffmpeg: no test media")
+        return media
+    src = ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-f", "lavfi", "-i", "sine=frequency=440"]
+    jobs = {"test.webm": src + ["-t", "4", "-c:v", "libvpx-vp9", "-b:v", "300k", "-c:a", "libopus"],
+            "test.mp4": src + ["-t", "4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"],
+            "test.ogg": ["-f", "lavfi", "-i", "sine=frequency=440", "-t", "4", "-c:a", "libvorbis"],
+            "test.flac": ["-f", "lavfi", "-i", "sine=frequency=523", "-t", "4"],
+            "test.mp3": ["-f", "lavfi", "-i", "sine=frequency=660", "-t", "4"],
+            "test.wav": ["-f", "lavfi", "-i", "sine=frequency=330", "-t", "2"],
+            "test.png": ["-f", "lavfi", "-i", "testsrc2=size=800x500", "-frames:v", "1"],
+            "test.jpg": ["-f", "lavfi", "-i", "testsrc2=size=800x500", "-frames:v", "1"]}
+    for name, args in jobs.items():
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", *args, os.path.join(media, name)])
+        if r.returncode:
+            log(f"  ffmpeg could not make {name}")
+    return media
+
+
+def check_apps(iso, out, work):
+    """Phase 2: boot Hyprland, run APPS_SCRIPT, collect its report and screenshots."""
+    log("app checks: Hyprland, every launcher app and file type")
+    kernel, initrd, args = iso_extract(iso, work)
+    append = f"{args} quiet mochi.session=hyprland console=tty0 console=ttyS0,115200"
+    serve = os.path.join(work, "serve-apps")
+    os.makedirs(serve, exist_ok=True)
+    with open(os.path.join(serve, "apps.sh"), "w") as fh:
+        fh.write(APPS_SCRIPT.replace("__PORT__", str(SHARE_PORT)))
+    guest = os.path.join(out, "guest-apps")
+    server = start_share_server(serve, guest)
+    steps = os.path.join(out, "steps")
+    vm = VM(work, iso, "vm-apps", kernel=kernel, initrd=initrd, append=append, mem=6144,
+            usb_image=make_usb_sticks(work, media=make_media(work)))
+    result = {"id": "apps", "ok": False}
+    try:
+        if not vm.wait_for(desktop_visible, 900 if vm.kvm else 1500, "Hyprland desktop (apps)"):
+            vm.step_shot(steps, "apps-no-desktop")
+            return result
+        vm.wait_stable(4, 90)
+        if vm.wait_change(vm.screen_hash(), 45):
+            vm.wait_stable(3, 60)
+        vm.q.mouse_corner()
+        before = vm.screen_hash()
+        vm.q.key("meta_l-ret")
+        vm.wait_change(before, 90)
+        vm.wait_stable(2, 60)
+        vm.q.type("curl -s 10.0.2.2:%d/apps.sh | sh\n" % SHARE_PORT)
+        done = os.path.join(guest, "apps-done.txt")
+        if wait_file(done, 45 * 60):
+            result["ok"] = True
+            log("  app checks finished")
+        else:
+            log("  app checks did not finish in 45 minutes")
+            vm.step_shot(steps, "apps-stuck")
+    finally:
+        vm.stop()
+        server.shutdown()
+        server.server_close()
+        shutil.copy(os.path.join(vm.dir, "serial.log"), os.path.join(out, "serial-apps.log"))
+    return result
 
 
 def film_boot(iso, out, work):
@@ -874,6 +1117,7 @@ def main():
     ap.add_argument("--fps", type=float, default=10)
     ap.add_argument("--skip-boot", action="store_true")
     ap.add_argument("--skip-scenes", action="store_true")
+    ap.add_argument("--skip-apps", action="store_true")
     a = ap.parse_args()
     os.makedirs(os.path.join(a.out, "clips"), exist_ok=True)
     work = tempfile.mkdtemp(prefix="mochi-demo-", dir=os.environ.get("RUNNER_TEMP"))
@@ -883,6 +1127,8 @@ def main():
         summary.append(film_boot(a.iso, a.out, work))
     if not a.skip_scenes:
         summary.extend(film_scenes(a.iso, a.out, work, a.slow, a.fps))
+    if not a.skip_apps:
+        summary.append(check_apps(a.iso, a.out, work))
     clips = sorted(os.path.join(a.out, "clips", c) for c in os.listdir(os.path.join(a.out, "clips")))
     if clips:
         join_clips(clips, os.path.join(a.out, "mochi-demo.mp4"))

@@ -1,0 +1,13 @@
+[Desktop Entry]
+# Mochi: foot is the safe-graphics terminal; in Hyprland the launcher shows Ptyxis
+# ("Terminal") only. (fuzzel follows OnlyShowIn.)
+Type=Application
+Name=Foot
+GenericName=Terminal
+Comment=A fast, lightweight terminal (safe graphics)
+Exec=foot
+Icon=foot
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=shell;prompt;command;commandline;
+OnlyShowIn=X-Mochi-Safe;
