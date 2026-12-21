@@ -15,7 +15,7 @@ Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
 |---|---|---|---|
 | 0 | Audit and baseline: checkpoint, docs, safe cleanups, fresh build | Owner's OK on plan and cleanups; all checks green; BIOS + UEFI boot | Done (2026-12-20, see log below) |
 | 1 | Core plumbing: Wi-Fi/LAN, USB Wi-Fi adapters, Android/iPhone tethering, Bluetooth, sound, portals and screen sharing, clipboard, screenshots, USB drives, Quick Share research | Works in VM tests where possible; radios checked on a real PC | **Gate reached** (2026-12-20): VM-verified, waiting for the owner's OK and real-PC checks (log below) |
-| 2 | Applications: Part C apps, Software with Flatpak/Flathub, default apps, launcher categories | Every app opens from the launcher and from a file; ISO size accepted | |
+| 2 | Applications: Part C apps, Software with Flatpak/Flathub, default apps, launcher categories | Every app opens from the launcher and from a file; ISO size accepted | **Gate reached** (2026-12-21): VM-verified, waiting for the owner's OK, the ISO size decision and the video-codec decision (log below) |
 | 3 | Mochi desktop shell: top bar, dock, launcher, Quick Settings, notification centre, session menu, workspaces, welcome guide, Mochi Settings, light/dark, reduced motion | Every control does something real; keyboard works; idle RAM measured | |
 | 4 | OS essentials: firewall, updates, firmware, disks, backups, accessibility, languages, printers, virtual machines, help, branding | Settings sections show real state; installer and boot say Mochi | |
 | 5 | Validation and release: installer, Secure Boot, real hardware, sleep/resume, monitors, memory and security review | Mochi 0.1 release | |
@@ -359,3 +359,57 @@ an out-of-tree dongle driver. Quick Share is research only.
   categories come in Phase 2.
 - AI Boost pauses avahi (mDNS), which Quick Share-style apps need; to be
   handled when such an app is added (Phase 2). PackageKit vs AI Boost: Phase 2.
+
+## Phase 2 verification log (2026-12-21)
+
+Gate build: commit `d8ccbf0`, CI run 50758485978. All jobs green: static
+checks (93/93), ISO build, BIOS boot, UEFI boot, booted-ISO demo (19/19
+including the new app check). First Phase 2 run: 50748874673. Details of what
+was added: [APPS.md](APPS.md).
+
+**Verified in a virtual machine** (booted ISO, Hyprland, 6 GB RAM, software rendering)
+
+| Check | Result |
+|---|---|
+| Every launcher entry started with its own command, as the launcher does | 33/33 opened a window (the installer was skipped on purpose) |
+| One file of each type opened with its default app (`gio open`, like double-clicking) | 14/14: .csv .docx .xlsx (LibreOffice), .pdf (Papers), .png .jpg (Image Viewer), .webm .mp4 (Showtime), .mp3 .flac .ogg .wav (Rhythmbox), .txt (Text Editor), .zip (Archive Manager); plus a web link (Firefox) and a folder (Files) |
+| RPM install from the Fedora repositories | `dnf install cowsay`: Fedora 45 signing key imported and checked, installed in 22 s |
+| Flathub | Turned on with Fedora's `fedora-third-party enable` (the same switch as Software's banner); remote has `gpg-verify=true`; 3,598 apps listed |
+| Flatpak install from Flathub | `io.mpv.Mpv` + its runtime (1.4 GB) installed and ran. Done into /tmp: the live USB's writable layer is only 1.2 GB |
+| GNOME Settings pages | All 5 open as a single page (no GNOME-only sidebar at 520 px) |
+| Boxes | `/dev/kvm` usable, `virt-host-validate qemu` passes (nested KVM in CI) |
+| Left out on purpose | Java, LibreOffice offline help, Totem, Evince, Cheese, kitty: not installed |
+
+**Memory and size**
+
+| | Phase 1 gate | Phase 2 gate |
+|---|---|---|
+| Hyprland session, idle | 779 MiB | 844 MiB (+65: new background services that came with the apps, e.g. Online Accounts' goa-daemon 9 MiB, accounts-daemon, systemd-machined for Boxes) |
+| Safe-graphics session, idle | 664 MiB | 705 MiB |
+| ISO (CI artifact) | 2,055,092,626 bytes | 2,719,916,434 bytes (+665 MB) |
+
+Memory per app when opened (PSS, software rendering): Firefox 410 MiB,
+LibreOffice 160–200 MiB, Showtime 120–165 MiB, Calendar 104 MiB, Boxes
+101 MiB, Software 88 MiB (its first metadata load also fills ~300–700 MiB of
+cache on the live USB), most other apps 20–60 MiB.
+
+**Not verified: needs a real PC**: playing video with real GPU drivers, real
+cameras (Snapshot), Boxes running a VM on real hardware, Flatpak installs on an
+installed system (more room than the live USB), Online Accounts sign-ins.
+
+**Decisions for the owner**
+1. ISO size: 2.72 GB (was 2.06 GB). Biggest parts: LibreOffice (~420 MB
+   installed), GNOME Settings with Online Accounts and Evolution Data Server
+   (~425 MB, shared with Calendar/Contacts), Boxes with QEMU/libvirt (~430 MB).
+2. Video codecs: H.264 MP4 videos show "Missing Plugin" in Showtime (Fedora
+   can't ship H.264). Options: Fedora's openh264 (installed from Cisco on first
+   need), or RPM Fusion (full codecs, third-party repository).
+
+**Known issues**
+- GNOME Settings pages: the Users page shows "Automatic Login" and "Language",
+  and Date & Time shows top-bar clock options; under Mochi these don't do
+  anything yet (the Phase 3 top bar can read the clock options).
+- About This PC says "Fedora Linux 45" with a "Support GNOME" button:
+  Mochi branding of the OS name is a later phase.
+- Installing Flatpaks on the live USB fails for big runtimes (1.2 GB writable
+  layer); fine on an installed system.

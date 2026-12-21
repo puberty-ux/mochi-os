@@ -63,8 +63,10 @@ Apps & Permissions") is saved in `~/.config/mimeapps.list` and wins.
 | Folders | Files |
 | Calendar invites (.ics) | Calendar |
 
-WAV and a few other sound formats aren't listed by Rhythmbox or Showtime, so
-they have no default yet: "Open With" works.
+WAV, Opus and AAC aren't listed by Rhythmbox itself, so Mochi adds them
+("Added Associations") and Rhythmbox plays them. MP4 videos with H.264 show
+"Missing Plugin": Fedora can't ship that codec (see the roadmap's Phase 2
+decisions).
 
 ## Software, RPMs and Flathub
 
@@ -75,6 +77,8 @@ they have no default yet: "Open With" works.
   banner "Enable third-party repositories", or run
   `pkexec fedora-third-party enable`. The Flathub remote carries Flathub's
   signing key, so Flatpak checks every download's signature.
+- **On the live USB** only about 1.2 GB is writable, too little for most
+  Flatpak runtimes; install Flatpaks after installing Mochi OS.
 - **AI Boost** never pauses Software's backend (`dnf5daemon-server`), and it
   leaves PackageKit running while rpm is installing something.
 
