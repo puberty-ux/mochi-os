@@ -67,8 +67,10 @@ import configparser, sys
 c = configparser.ConfigParser(interpolation=None, strict=True, delimiters=("=",))
 c.optionxform = str
 c.read(sys.argv[1])
-assert c.sections() == ["Default Applications"], c.sections()
+assert c.sections() == ["Default Applications", "Added Associations"], c.sections()
 d = c["Default Applications"]
+for mime, apps in c["Added Associations"].items():
+    assert apps.endswith(".desktop;") and d.get(mime) == apps[:-1], (mime, apps)
 # desktop file -> the package that ships it (must be in the kickstart)
 owners = {"org.gnome.Papers": "papers", "org.gnome.Loupe": "loupe", "org.gnome.Showtime": "showtime",
           "org.gnome.Rhythmbox3": "rhythmbox", "libreoffice-writer": "libreoffice-writer",
@@ -91,7 +93,8 @@ for mime, app in d.items():
     assert owner in pkgs, f"{app} needs package {owner} in the kickstart"
 must = {"application/pdf": "org.gnome.Papers", "image/png": "org.gnome.Loupe", "image/jpeg": "org.gnome.Loupe",
         "video/mp4": "org.gnome.Showtime", "video/webm": "org.gnome.Showtime", "audio/mpeg": "org.gnome.Rhythmbox3",
-        "audio/x-flac": "org.gnome.Rhythmbox3", "text/plain": "org.gnome.TextEditor", "text/html": "org.mozilla.firefox",
+        "audio/x-flac": "org.gnome.Rhythmbox3", "audio/flac": "org.gnome.Rhythmbox3",
+        "audio/ogg": "org.gnome.Rhythmbox3", "audio/x-wav": "org.gnome.Rhythmbox3", "text/plain": "org.gnome.TextEditor", "text/html": "org.mozilla.firefox",
         "x-scheme-handler/https": "org.mozilla.firefox", "inode/directory": "org.gnome.Nautilus",
         "application/zip": "org.gnome.FileRoller",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "libreoffice-writer",

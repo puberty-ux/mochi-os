@@ -1,0 +1,6 @@
+[Desktop Entry]
+# Mochi: hidden from the app launcher (still installed). Came with GNOME Settings; a specialist tool.
+Type=Application
+Name=Color Profile Viewer
+Exec=gcm-viewer
+NoDisplay=true

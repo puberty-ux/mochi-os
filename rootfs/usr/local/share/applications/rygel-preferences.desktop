@@ -1,0 +1,6 @@
+[Desktop Entry]
+# Mochi: hidden from the app launcher (still installed). Came with GNOME Settings; media sharing isn't set up on Mochi.
+Type=Application
+Name=Rygel Preferences
+Exec=rygel-preferences
+NoDisplay=true

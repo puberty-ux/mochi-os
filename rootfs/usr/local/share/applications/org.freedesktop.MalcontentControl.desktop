@@ -1,0 +1,6 @@
+[Desktop Entry]
+# Mochi: hidden from the app launcher (still installed). Came with Software; its limits need GNOME Shell to take effect.
+Type=Application
+Name=Parental Controls
+Exec=malcontent-control
+NoDisplay=true

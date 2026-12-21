@@ -39,7 +39,7 @@ launcher gets one entry per page that talks to system services directly:
 
 `mochi-gnome-settings PAGE` starts the page with `XDG_CURRENT_DESKTOP=GNOME`
 for that one process only. Hyprland shows it narrow and floating, so the page
-fills the window. **Known limit:** the window's back button still leads to
+fills the window (under 550 pixels wide GNOME Settings hides its sidebar). **Known limit:** the back arrow still leads to
 GNOME Settings' full sidebar, where the GNOME-only pages are listed. Mochi's
 own Settings app (Phase 3) replaces this.
 

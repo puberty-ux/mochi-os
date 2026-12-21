@@ -230,7 +230,7 @@ hl.window_rule({
     name   = "mochi-settings-pages",
     match  = { class = "^(org.gnome.Settings)$" },
     float  = true,
-    size   = "560 monitor_h*0.85",
+    size   = "520 monitor_h*0.85",   -- under 550: GNOME Settings hides its sidebar
     center = true,
 })
 hl.window_rule({

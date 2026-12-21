@@ -418,6 +418,12 @@ ls /usr/share/xdg-desktop-portal/portals/ 2>&1
 cat /usr/share/xdg-desktop-portal/hyprland-portals.conf 2>&1
 busctl --user introspect org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop 2>/dev/null | awk '/^org\.freedesktop\.portal\./ {print $1}'
 rpm -q xdg-desktop-portal-gnome 2>&1 | tail -1
+echo; echo "== system services and memory (all users, PSS MiB)"
+printf '\n' | sudo -S true 2>/dev/null
+sudo sh -c 'for p in /proc/[0-9]*; do s=$(awk "/^Pss:/{print \$2}" "$p/smaps_rollup" 2>/dev/null); [ -n "$s" ] && echo "$s $(cat "$p/comm")"; done' \
+    | awk '{a[$2]+=$1} END {for (k in a) printf "%8.1f  %s\n", a[k]/1024, k}' | sort -rn | head -30
+systemctl list-units --type=service --state=running --no-legend --plain | awk '{print $1}' | tr '\n' ' '; echo
+grep -E "^(Shmem|Slab|SReclaimable|SUnreclaim|Buffers|Cached):" /proc/meminfo
 echo; echo "== terminal, clipboard history, screenshot (Hyprland)"
 for p in $(pgrep -x ptyxis) $(pgrep -f ptyxis-agent); do echo "running: $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-80) PSS $(awk '/^Pss:/ {printf "%.1f", $2/1024}' /proc/$p/smaps_rollup) MiB"; done
 pgrep -af "wl-paste --watch" || echo "no clipboard watcher running"
@@ -524,7 +530,9 @@ for i, (f, e) in sorted(seen.items()):
         continue
     if (only and not set(only) & set(desk)) or set(never) & set(desk):
         continue
-    print(f + "\t" + e.get("name", "?"))
+    # The command the launcher runs: Exec without its %f/%U placeholders.
+    cmd = " ".join(w for w in e.get("exec", "").split() if not (len(w) == 2 and w[0] == "%"))
+    print(f + "\t" + e.get("name", "?") + "\t" + cmd)
 PY
 # Wait for a window that wasn't there before; print "address<TAB>pid<TAB>class<TAB>title".
 new_window() {  # $1 = file with the addresses from before, $2 = seconds
@@ -600,12 +608,13 @@ soffice --headless --convert-to odp --infilter=impress_png_Import test.png >/dev
 say "-- LibreOffice headless conversions took $(( $(date +%s) - t0 )) s"
 ls -la "$T" >> "$L"
 
-say ""; say "== every app in the launcher (opened the way the launcher does: gio launch)"
+say ""; say "== every app in the launcher (started with its Exec line, as the launcher does)"
 python3 "$R/apps.py" > "$R/launcher.txt"
 say "$(wc -l < "$R/launcher.txt") launcher entries"
-while IFS="$(printf '\t')" read -r f n; do
+while IFS="$(printf '\t')" read -r f n c; do
     case "$f" in *liveinst*) say "SKIP $n (the installer)"; continue ;; esac
-    try_open "$n" gio launch "$f"
+    # shellcheck disable=SC2086  # the Exec line is split into words on purpose
+    try_open "$n" $c
 done < "$R/launcher.txt"
 up "$L"
 
@@ -626,12 +635,12 @@ say ""; say "== virtual machines (GNOME Boxes)"
 
 say ""; say "== RPM install (Fedora repositories, signatures checked)"
 printf '\n' | sudo -S -v 2>/dev/null
-grep -h "^gpgcheck" /etc/yum.repos.d/fedora.repo /etc/yum.repos.d/fedora-updates.repo >> "$L" 2>&1
+grep -H "^gpgcheck" /etc/yum.repos.d/*.repo >> "$L" 2>&1
 t0=$(date +%s)
 timeout 900 sudo dnf -y -q install --setopt=install_weak_deps=False cowsay >> "$L" 2>&1; rc=$?
 say "dnf install cowsay: exit $rc in $(( $(date +%s) - t0 )) s"
 cowsay "Mochi installs RPMs" >> "$L" 2>&1
-rpm -q --qf '%{NAME}-%{VERSION} signature: %{SIGPGP:pgpsig}\n' cowsay >> "$L" 2>&1
+rpm -qi cowsay | grep -iE "^(Name|Version|Signature)" >> "$L" 2>&1
 sudo dnf clean all -q >/dev/null 2>&1
 
 say ""; say "== Flathub (Fedora's third-party switch, the same as Software's banner)"
@@ -642,12 +651,20 @@ fedora-third-party query >> "$L" 2>&1
 flatpak remotes --show-details >> "$L" 2>&1
 grep -A6 'remote "flathub"' /var/lib/flatpak/repo/config >> "$L" 2>&1
 say "Flathub apps listed: $(timeout 300 flatpak remote-ls --app flathub 2>/dev/null | wc -l)"
+# The live USB's writable layer is small (about 1.2 GB), too small for a Flatpak
+# runtime. Install into a separate Flatpak folder in /tmp instead, from the same
+# signed Flathub definition Fedora ships (an installed system has the room).
+export FLATPAK_USER_DIR=/tmp/flatpak-test
+flatpak --user remote-add --if-not-exists flathub /usr/lib/fedora-third-party/conf.d/fedora-flathub.flatpakrepo >> "$L" 2>&1
+grep -A4 'remote "flathub"' "$FLATPAK_USER_DIR/repo/config" | grep gpg >> "$L" 2>&1
 t0=$(date +%s)
-timeout 900 sudo flatpak install -y --noninteractive flathub org.vim.Vim >> "$R/flatpak.log" 2>&1; rc=$?
-tail -5 "$R/flatpak.log" >> "$L"
-say "flatpak install org.vim.Vim: exit $rc in $(( $(date +%s) - t0 )) s"
-flatpak run --command=vim org.vim.Vim --version 2>&1 | head -2 >> "$L"
-flatpak list --columns=application,version,origin >> "$L" 2>&1
+timeout 900 flatpak --user install -y --noninteractive flathub io.mpv.Mpv >> "$R/flatpak.log" 2>&1; rc=$?
+tail -6 "$R/flatpak.log" >> "$L"
+say "flatpak install io.mpv.Mpv (from Flathub, signature checked): exit $rc in $(( $(date +%s) - t0 )) s"
+flatpak --user run io.mpv.Mpv --version 2>&1 | head -1 >> "$L"
+flatpak --user list --columns=application,version,origin >> "$L" 2>&1
+du -sh "$FLATPAK_USER_DIR" >> "$L" 2>&1
+rm -rf "$FLATPAK_USER_DIR"; unset FLATPAK_USER_DIR
 df -h / | tail -1 >> "$L"; say "USED: $(used) MiB"
 
 say ""; say "== GNOME Software, Flathub on"

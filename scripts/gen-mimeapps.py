@@ -36,6 +36,26 @@ for app, keep in plan:
             chosen[m] = app
 for m in ("x-scheme-handler/http", "x-scheme-handler/https", "text/html"):
     chosen.setdefault(m, "org.mozilla.firefox")
+# Sound files neither music app lists (WAV, Opus, AAC…) but Rhythmbox plays
+# through GStreamer: add the association, then make it the default.
+EXTRA_AUDIO = ["audio/ogg", "audio/wav", "audio/x-wav", "audio/vnd.wave", "audio/opus", "audio/x-opus+ogg",
+               "audio/aac", "audio/x-aac", "audio/webm", "audio/x-m4a", "audio/x-ms-wma"]
+added = [m for m in EXTRA_AUDIO if m not in chosen]
+for m in added:
+    chosen[m] = "org.gnome.Rhythmbox3"
+# Apps list old alias names (audio/x-flac); tools such as xdg-mime look up the
+# current name (audio/flac): write both.
+aliases = {}
+try:
+    with open("/usr/share/mime/aliases") as fh:
+        for line in fh:
+            alias, _, canonical = line.strip().partition(" ")
+            aliases[alias] = canonical
+except OSError:
+    pass
+for m, a in list(chosen.items()):
+    if m in aliases:
+        chosen.setdefault(aliases[m], a)
 groups = {}
 for m, a in chosen.items():
     groups.setdefault(a, []).append(m)
@@ -47,5 +67,7 @@ for app in dict.fromkeys(a for a, _ in plan):
     if app in groups:
         out.append(f"# {app}")
         out += [f"{m}={app}.desktop" for m in sorted(groups[app])]
+out += ["", "[Added Associations]", "# Rhythmbox plays these too, though it doesn't list them."]
+out += [f"{m}=org.gnome.Rhythmbox3.desktop;" for m in sorted(added)]
 print("\n".join(out))
 print(f"{len(chosen)} types, " + ", ".join(f"{a.split('.')[-1]} {len(v)}" for a, v in groups.items()), file=sys.stderr)

@@ -212,6 +212,12 @@ rpm --import https://download.copr.fedorainfracloud.org/results/sdegler/hyprland
 # --- system settings defaults (Ptyxis look: /etc/dconf/db/local.d)
 dconf update
 
+# --- Terminal in the launcher opens a new window, like Super + Enter (Ptyxis'
+# own entry only brings an open terminal to the front). A copy keeps its translations.
+sed -e 's/^Exec=ptyxis$/Exec=ptyxis --new-window/' -e '/^DBusActivatable=/d' \
+    /usr/share/applications/org.gnome.Ptyxis.desktop > /usr/local/share/applications/org.gnome.Ptyxis.desktop
+grep -qx 'Exec=ptyxis --new-window' /usr/local/share/applications/org.gnome.Ptyxis.desktop
+
 # --- icon cache, so the launcher finds the Mochi AI icon
 gtk4-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || :
 
