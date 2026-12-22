@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=Task Manager
+GenericName=Task Manager
+Comment=See what's running, end or restart apps, startup apps and PC specs
+Icon=org.mochi.TaskManager
+Exec=mochi-taskmanager
+Categories=System;Monitor;
+Keywords=task manager;processes;cpu;memory;ram;kill;end task;startup;specs;performance;system monitor;
+StartupNotify=true
+Actions=startup;specs;
+
+[Desktop Action startup]
+Name=Startup apps
+Exec=mochi-taskmanager --startup
+
+[Desktop Action specs]
+Name=PC specs
+Exec=mochi-taskmanager --specs

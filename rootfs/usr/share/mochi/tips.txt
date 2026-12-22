@@ -1,0 +1,41 @@
+Update everything|sudo dnf upgrade --refresh
+Check for updates without installing|dnf check-upgrade
+Update Flatpak apps|flatpak update
+Firmware updates|fwupdmgr get-updates
+Install a program|sudo dnf install NAME
+Search for a program|dnf search WORD
+Remove a program|sudo dnf remove NAME
+Is it installed?|rpm -q NAME
+Install from Flathub|flatpak install flathub APP.ID
+List installed Flatpak apps|flatpak list --app
+Show my IP addresses|ip -brief address
+Show my public IP|curl -s https://ifconfig.me; echo
+Wi-Fi networks around|nmcli device wifi list
+Connection status|nmcli general status
+Is the internet reachable?|ping -c 4 fedoraproject.org
+DNS servers in use|resolvectl status
+Open ports and listeners|ss -tulpn
+System summary|hostnamectl
+Memory use|free -h
+Disk space|df -h
+What uses the processor|top
+Processor details|lscpu
+Graphics card|lspci -k | grep -A3 -E 'VGA|3D'
+USB devices|lsusb
+Battery health|upower -i $(upower -e | grep BAT)
+How long since boot|uptime -p
+Recent errors|journalctl -p err -b
+Failed services|systemctl --failed
+Restart the network|sudo systemctl restart NetworkManager
+Kernel messages|sudo dmesg --level=err,warn
+Graphics drivers advice|mochi-drivers
+Where am I?|pwd
+List files|ls -lh
+Go to a folder|cd ~/Downloads
+Find a file by name|find ~ -iname '*NAME*'
+Biggest folders|du -sh ~/* | sort -h
+Copy a file|cp FILE DESTINATION
+AI Boost on/off|mochi-lowram toggle
+Network in the terminal|mochi-net
+Sound in the terminal|mochi-sound
+Bluetooth in the terminal|mochi-bt

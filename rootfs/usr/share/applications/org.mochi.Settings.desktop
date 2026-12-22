@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mochi Settings
+GenericName=Settings
+Comment=Appearance, dock, display, sound, power and more
+Icon=org.mochi.Settings
+Exec=mochi-settings
+Categories=Settings;System;
+Keywords=settings;preferences;appearance;wallpaper;dark;theme;display;resolution;dock;sound;power;battery;
+StartupNotify=true

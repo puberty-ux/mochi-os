@@ -1,0 +1,27 @@
+#!/bin/sh
+# mochi-shell-ctl: open a part of the Mochi shell from a keyboard shortcut.
+#   mochi-shell-ctl launcher | quick-settings | today | session | shortcuts | dock-focus | reload
+# Talks to the running shell over D-Bus (fast: no Python start-up). If the
+# shell isn't running, the launcher falls back to fuzzel and the session
+# menu to a plain confirmation, so the keys never do nothing.
+action="${1:-}"
+case "$action" in
+    launcher|quick-settings|today|session|shortcuts|dock-focus|reload) ;;
+    *) echo "usage: mochi-shell-ctl launcher|quick-settings|today|session|shortcuts|dock-focus|reload" >&2; exit 2 ;;
+esac
+if gdbus call --session --dest org.mochi.Shell --object-path /org/mochi/Shell \
+        --method org.gtk.Actions.Activate "$action" "[]" "{}" > /dev/null 2>&1; then
+    exit 0
+fi
+case "$action" in
+    launcher) exec fuzzel ;;
+    session)
+        choice=$(printf 'Cancel\nLog out\nRestart\nShut down\n' | fuzzel --dmenu --prompt "Session: ") || exit 0
+        case "$choice" in
+            "Log out") exec loginctl terminate-session "${XDG_SESSION_ID:-}" ;;
+            "Restart") exec systemctl reboot ;;
+            "Shut down") exec systemctl poweroff ;;
+        esac ;;
+    *) notify-send --app-name=Mochi "The Mochi desktop isn't running" \
+           "It restarts by itself; if not, log out and back in." ;;
+esac

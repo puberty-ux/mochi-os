@@ -123,7 +123,7 @@ gnome_settings_pages() {
         fi
     done
     # Every launcher entry uses an allowed page.
-    grep -h '^Exec=' rootfs/usr/share/applications/org.mochi.Settings.*.desktop | while read -r line; do
+    grep -h '^Exec=mochi-gnome-settings' rootfs/usr/share/applications/org.mochi.Settings.*.desktop | while read -r line; do
         read -r -a cmd <<< "${line#Exec=}"
         MOCHI_GCC="$dir/gcc" bash "rootfs/usr/bin/${cmd[0]}" "${cmd[@]:1}" > /dev/null 2>&1 \
             || { echo "bad entry: $line"; exit 1; }
@@ -141,7 +141,7 @@ import importlib.util, sys
 spec = importlib.util.spec_from_file_location("rd", "scripts/record-demo.py")
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
-for name in ("GUEST_SCRIPT", "SAFE_SCRIPT", "POLKIT_SCRIPT", "APPS_SCRIPT"):
+for name in ("GUEST_SCRIPT", "SAFE_SCRIPT", "POLKIT_SCRIPT", "APPS_SCRIPT", "SHELL_SCRIPT"):
     with open(f"{sys.argv[1]}/{name}.sh", "w") as fh:
         fh.write(getattr(m, name).replace("__SLOW__", "12").replace("__PORT__", "8099"))
 PYEOF
@@ -200,6 +200,7 @@ user_unit_valid() {
     rt=$(mktemp -d)
     # verify also checks that ExecStart programs exist
     mkdir -p /usr/libexec/mochi && cp -a rootfs/usr/libexec/mochi/. /usr/libexec/mochi/
+    cp -a rootfs/usr/bin/mochi-shell /usr/bin/
     XDG_RUNTIME_DIR="$rt" systemd-analyze verify --user --man=no "$1"
     rc=$?
     rm -rf "$rt"
@@ -314,8 +315,12 @@ echo "==> installing check tools"
 dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-gobject gtk4 libadwaita \
     libxml2 desktop-file-utils grub2-tools nodejs polkit fuzzel systemd python3-dbusmock dbus-daemon \
     pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils \
-    labwc grim wl-clipboard cliphist dconf >/dev/null
+    labwc grim wl-clipboard cliphist dconf gtk4-layer-shell python3-psutil mako libnotify xkeyboard-config \
+    util-linux >/dev/null
 dnf -y -q copr enable sdegler/hyprland >/dev/null
+# Mochi ships RPM Fusion (codecs): the kickstart checks need its packages too.
+dnf -y -q install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm \
+    https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm >/dev/null
 dnf -y -q install --setopt=install_weak_deps=False hyprland >/dev/null
 
 echo "==> kickstart"
@@ -330,9 +335,10 @@ for f in scripts/build-iso.sh scripts/boot-test.sh tests/run-checks.sh tests/tes
          rootfs/etc/grub.d/01_mochi_gfx rootfs/usr/libexec/livesys/sessions.d/livesys-mochi \
          rootfs/usr/share/mochi/labwc/autostart rootfs/usr/libexec/mochi/mochi-aiboost-watch \
          tests/test_aiboost_watch.sh rootfs/usr/bin/mochi-screenshot rootfs/usr/bin/mochi-clipboard \
-         rootfs/usr/libexec/mochi/mochi-polkit-agent rootfs/usr/bin/mochi-gnome-settings; do
+         rootfs/usr/libexec/mochi/mochi-polkit-agent rootfs/usr/bin/mochi-gnome-settings \
+         rootfs/usr/bin/mochi-shell-ctl rootfs/etc/profile.d/mochi-tips.sh; do
     shell="sh"
-    head -1 "$f" | grep -q bash && shell=bash
+    { head -1 "$f" | grep -q bash || [[ $f == *profile.d* ]]; } && shell=bash
     check "shellcheck $f" shellcheck -s "$shell" "$f"
 done
 
@@ -344,7 +350,14 @@ for f in rootfs/usr/bin/mochi-lowram rootfs/usr/bin/mochi-welcome rootfs/usr/lib
          rootfs/usr/bin/mochi-net rootfs/usr/share/mochi/python/mochi_net.py tests/test_net.py \
          rootfs/usr/bin/mochi-bt rootfs/usr/share/mochi/python/mochi_bt.py tests/test_bt.py \
          rootfs/usr/bin/mochi-sound rootfs/usr/share/mochi/python/mochi_sound.py tests/test_sound.py \
-         rootfs/usr/bin/mochi-connections tests/test_desktop_tools.py scripts/gen-mimeapps.py; do
+         rootfs/usr/bin/mochi-connections tests/test_desktop_tools.py scripts/gen-mimeapps.py \
+         rootfs/usr/bin/mochi-shell rootfs/usr/bin/mochi-settings rootfs/usr/bin/mochi-taskmanager \
+         rootfs/usr/bin/mochi-commands rootfs/usr/share/mochi/python/mochi_apps.py \
+         rootfs/usr/share/mochi/python/mochi_hypr.py rootfs/usr/share/mochi/python/mochi_notify.py \
+         rootfs/usr/share/mochi/python/mochi_power.py rootfs/usr/share/mochi/python/mochi_prefs.py \
+         rootfs/usr/share/mochi/python/mochi_sysinfo.py rootfs/usr/share/mochi/python/mochi_tips.py \
+         rootfs/usr/share/mochi/python/mochi_keyboard.py rootfs/usr/share/mochi/python/mochishell/*.py \
+         tests/test_shell.py tests/test_shell_ui.py; do
     check "pyflakes $f" python3 -m pyflakes "$f"
 done
 check "unit tests (Low-RAM mode)" python3 tests/test_lowram.py
@@ -356,6 +369,10 @@ check "Bluetooth tests (fake BlueZ, pairing agent)" python3 tests/test_bt.py
 check "sound tests (real PipeWire with pretend devices)" python3 tests/test_sound.py
 check "screenshot, clipboard history and polkit agent tests (fake tools + real headless labwc)" \
     python3 tests/test_desktop_tools.py
+check "shell modules: apps, prefs, Hyprland IPC, mako, power (dbusmock), processes, startup apps, keyboard, tips, CSS" \
+    python3 tests/test_shell.py
+check "Mochi shell on headless labwc: popups, tiles, notifications, dark mode; every Settings/Task Manager/Commands/welcome page" \
+    dbus-run-session -- python3 tests/test_shell_ui.py
 check "dconf defaults compile (Ptyxis look)" terminal_defaults_valid
 check "safe-session portal config names installed portals" safe_portals_valid
 check "shellcheck the demo's in-VM scripts" demo_guest_scripts_clean
@@ -373,8 +390,11 @@ check "xml: labwc rc.xml" xmllint --noout rootfs/usr/share/mochi/labwc/rc.xml
 check "desktop entry: mochi.desktop" desktop-file-validate rootfs/usr/share/wayland-sessions/mochi.desktop
 check "desktop entry: org.mochi.AI.desktop" desktop-file-validate rootfs/usr/share/applications/org.mochi.AI.desktop
 check "desktop entry: org.mochi.Connections.desktop" desktop-file-validate rootfs/usr/share/applications/org.mochi.Connections.desktop
+for f in org.mochi.Settings org.mochi.TaskManager org.mochi.Commands; do
+    check "desktop entry: $f.desktop" desktop-file-validate "rootfs/usr/share/applications/$f.desktop"
+done
 for f in rootfs/usr/share/applications/org.mochi.Settings.*.desktop; do
-    check "desktop entry: $(basename "$f") (a GNOME Settings page)" desktop-file-validate "$f"
+    check "desktop entry: $(basename "$f") (a Settings page)" desktop-file-validate "$f"
 done
 check "default apps list (mimeapps.list) is complete and names Mochi's apps" default_apps_valid
 check "mochi-gnome-settings opens only the pages that work outside GNOME" gnome_settings_pages

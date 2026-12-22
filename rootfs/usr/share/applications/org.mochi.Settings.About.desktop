@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=About This PC
-Comment=Hardware, Mochi OS version and device name
-Icon=org.gnome.Settings
-Exec=mochi-gnome-settings about
+Comment=This PC and Mochi OS: system, processor, memory, graphics
+Icon=org.mochi.Settings
+Exec=mochi-settings --page about
 Categories=Settings;System;
 Keywords=system;info;hardware;version;device name;
 StartupNotify=true

@@ -1,0 +1,43 @@
+#!/usr/bin/python3
+"""mochi-shell — Mochi's desktop: wallpaper, top bar, dock, launcher and panels.
+
+Runs as the user service mochi-shell.service in the Hyprland session (it
+restarts itself if it ever crashes). Shortcuts talk to it through
+mochi-shell-ctl. Run by hand: `mochi-shell` (only one copy runs at a time).
+"""
+
+import os
+import sys
+
+LAYER_LIB = "/usr/lib64/libgtk4-layer-shell.so.0"
+
+# gtk4-layer-shell must load before libwayland-client, which Python can't
+# arrange after start-up, so re-run once with it preloaded. The variable is
+# removed again straight away, so apps started from the shell don't get it.
+if os.path.exists(LAYER_LIB) and os.environ.get("MOCHI_SHELL_PRELOADED") != "1":
+    env = dict(os.environ, LD_PRELOAD=LAYER_LIB, MOCHI_SHELL_PRELOADED="1")
+    os.execve(sys.executable, [sys.executable, *sys.argv], env)
+os.environ.pop("LD_PRELOAD", None)
+os.environ.pop("MOCHI_SHELL_PRELOADED", None)
+
+# Software rendering (safe graphics, VMs without 3D): the cairo renderer
+# uses far less memory than GTK's GPU renderer emulated on the CPU.
+if os.environ.get("MOCHI_SAFE_GRAPHICS") or not any(
+        n.startswith("renderD") for n in (os.listdir("/dev/dri") if os.path.isdir("/dev/dri") else [])):
+    os.environ.setdefault("GSK_RENDERER", "cairo")
+
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+from gi.repository import Gtk4LayerShell  # noqa: E402
+
+if not Gtk4LayerShell.is_supported():
+    print("mochi-shell: this compositor has no layer-shell support (needs Hyprland or labwc)", file=sys.stderr)
+    sys.exit(3)
+
+from mochishell.app import main  # noqa: E402
+
+sys.exit(main(sys.argv))

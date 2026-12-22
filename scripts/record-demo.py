@@ -547,10 +547,10 @@ new_window() {  # $1 = file with the addresses from before, $2 = seconds
     return 1
 }
 close_new() {  # close the window and any extra ones it opened (tips, dialogs), then leftovers
-    hyprctl dispatch closewindow "address:$1" >/dev/null
+    hyprctl dispatch "hl.dsp.window.close({ window = \"address:$1\" })" >/dev/null
     sleep 3
     python3 "$R/cl.py" | while IFS="$(printf '\t')" read -r a p c t; do
-        grep -qx "$a" "$R/base.addr" || hyprctl dispatch closewindow "address:$a" >/dev/null
+        grep -qx "$a" "$R/base.addr" || hyprctl dispatch "hl.dsp.window.close({ window = \"address:$a\" })" >/dev/null
     done
     sleep 2
     if ! grep -qx "$2" "$R/base.pid"; then kill "$2" 2>/dev/null; fi
@@ -582,7 +582,11 @@ rpm -q libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3 
   gnome-disk-utility baobab gnome-system-monitor showtime rhythmbox loupe papers snapshot gnome-text-editor \
   gnome-calendar gnome-contacts gnome-weather gnome-clocks gnome-calculator gnome-boxes file-roller \
   fedora-third-party fedora-flathub-remote 2>&1
-echo "-- left out on purpose (should be 'not installed'):"; rpm -q java-25-openjdk-headless libreoffice-help-en kitty totem evince cheese 2>&1
+echo "-- left out on purpose (should be 'not installed'):"; rpm -q java-25-openjdk-headless-slowdebug libreoffice-help-en kitty totem evince cheese 2>&1
+echo "-- Java runtime LibreOffice needs (the normal one):"; rpm -q java-25-openjdk-headless 2>&1
+echo "-- codecs (RPM Fusion):"; rpm -q rpmfusion-free-release rpmfusion-nonfree-release libavcodec-freeworld \
+  gstreamer1-plugin-libav gstreamer1-plugins-ugly gstreamer1-plugins-bad-freeworld mesa-va-drivers-freeworld \
+  intel-media-driver 2>&1
 } >> "$L"
 
 # What is open before the tests (this terminal): never closed or killed.
@@ -676,6 +680,220 @@ echo finished > "$R/apps-done.txt"; up "$R/apps-done.txt"
 """
 
 
+SHELL_SCRIPT = r"""#!/bin/sh
+# Phase 3 inside the VM (Hyprland): the Mochi shell, its panels and what they
+# show against the real services; Settings, Task Manager, Commands; codecs.
+H=http://10.0.2.2:__PORT__
+up() { curl -s -T "$1" "$H/up/" >/dev/null; }
+used() { awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END {printf "%.0f", (t-a)/1024}' /proc/meminfo; }
+pss() { awk '/^Pss:/ {printf "%.1f", $2/1024}' "/proc/$1/smaps_rollup" 2>/dev/null; }
+R=/tmp/shell; mkdir -p "$R/shots"; L=$R/shell.txt
+say() { echo "$*" >> "$L"; }
+shot() { grim -s 0.5 "$R/shots/$1.png" 2>/dev/null; }
+act() { gdbus call --session --dest org.mochi.Shell --object-path /org/mochi/Shell \
+            --method org.gtk.Actions.Activate "$1" "[]" "{}" >/dev/null 2>&1; }
+hook() { gdbus call --session --dest org.mochi.Shell --object-path /org/mochi/Shell \
+            --method org.gtk.Actions.Activate test "[<'$1'>]" "{}" >/dev/null 2>&1; }
+S=$HOME/.cache/mochi/shell-state.json
+state() { rm -f "$S"; hook state; sleep 1; cat "$S" 2>/dev/null; }
+q() { python3 -c "import json,sys; d=json.load(open('$S')); print($1)" 2>&1; }
+layers() { hyprctl layers -j | python3 -c 'import json,sys; d=json.load(sys.stdin); print(" ".join(sorted({l["namespace"] for m in d.values() for lv in m["levels"].values() for l in lv})))'; }
+shellpid() { systemctl --user show -p MainPID --value mochi-shell.service; }
+pkill -f mochi-welcome
+sleep 2
+
+{
+echo "== Phase 3 shell, $(date -Is)"
+rpm -q gtk4-layer-shell python3-psutil hyprsunset fuzzel gnome-system-monitor 2>&1
+echo "-- mochi-shell.service: $(systemctl --user is-active mochi-shell.service), restarts $(systemctl --user show -p NRestarts --value mochi-shell.service)"
+systemctl --user status mochi-shell.service --no-pager 2>&1 | head -8
+echo "-- D-Bus name: $(busctl --user status org.mochi.Shell 2>/dev/null | grep -m1 '^PID=')"
+echo "-- layer surfaces: $(layers)"
+echo "-- monitors, reserved space (top/bottom kept free for the bar and dock):"
+hyprctl monitors -j | python3 -c 'import json,sys; [print(m["name"], m["width"], "x", m["height"], "reserved", m.get("reserved")) for m in json.load(sys.stdin)]'
+echo "-- autostarted (XDG autostart):"; systemctl --user list-units --no-legend 'app-*@autostart.service' 2>&1
+} >> "$L"
+shot desktop
+state > "$R/state-idle.json"
+say "-- bar: $(q 'd["bars"][0]')"
+say "-- dock: $(q 'd["docks"][0]')"
+say "-- quick settings: $(q 'd["quick"]')"
+say "-- real: wifi radio $(nmcli radio wifi 2>&1), networking $(nmcli networking 2>&1), bluetooth $(systemctl is-active bluetooth), mako modes $(makoctl mode | tr '\n' ' ')"
+say "-- real: power profile $(busctl get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile 2>&1)"
+say "-- real: default sink $(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>&1)"
+say "-- real: battery $(busctl get-property org.freedesktop.UPower /org/freedesktop/UPower/devices/DisplayDevice org.freedesktop.UPower.Device IsPresent 2>&1)"
+up "$L"
+
+say ""; say "== memory (idle desktop with the shell)"
+sleep 10
+say "USED idle: $(used) MiB"
+pid=$(shellpid); say "mochi-shell PSS: $(pss "$pid") MiB (pid $pid)"
+for n in mako Hyprland Xwayland; do p=$(pgrep -xo "$n"); [ -n "$p" ] && say "$n PSS: $(pss "$p") MiB"; done
+
+say ""; say "== popups: open with the shortcut action, check the layer, close"
+for a in launcher quick-settings today session shortcuts; do
+    act "$a"; sleep 2
+    say "$a open -> layers: $(layers) | shell says: $(state >/dev/null; q 'd["popups"]')"
+    shot "popup-$a"
+    act "$a"; sleep 1
+    say "$a closed -> layers: $(layers)"
+done
+pid=$(shellpid); say "mochi-shell PSS after every popup once: $(pss "$pid") MiB; USED $(used) MiB"
+
+say ""; say "== launcher start -> dock shows it running -> close -> dock shows it stopped"
+hook launch:org.gnome.Calculator; sleep 8
+say "clients: $(hyprctl clients -j | python3 -c 'import json,sys; print([c["class"] for c in json.load(sys.stdin)])')"
+say "scopes: $(systemctl --user list-units --no-legend 'app-mochi-*' | awk '{print $1}' | tr '\n' ' ')"
+state >/dev/null; say "dock: $(q 'd["docks"][0]')"; say "bar app name: $(q 'd["bars"][0]["app_name"]')"
+shot dock-running
+addr=$(hyprctl clients -j | python3 -c 'import json,sys; print(next((c["address"] for c in json.load(sys.stdin) if c["class"]=="org.gnome.Calculator"), ""))')
+hyprctl dispatch "hl.dsp.window.close({ window = \"address:$addr\" })" >/dev/null; sleep 3
+state >/dev/null; say "after closing, dock: $(q 'd["docks"][0]')"
+
+say ""; say "== workspaces"
+hyprctl dispatch "hl.dsp.focus({ workspace = 3 })" >/dev/null; sleep 2
+state >/dev/null; say "on workspace 3, bar: $(q 'd["bars"][0]["workspaces"]')"
+hyprctl dispatch "hl.dsp.focus({ workspace = 1 })" >/dev/null; sleep 2
+state >/dev/null; say "back on 1, bar: $(q 'd["bars"][0]["workspaces"]')"
+
+say ""; say "== Quick Settings tiles: press, then compare with the service"
+for t in dnd profile night boost dark; do
+    hook "click:$t"; sleep 6
+    state >/dev/null
+    say "click $t -> tile: $(q "d['quick']['$t']")"
+    case $t in
+        dnd) say "   mako modes: $(makoctl mode | tr '\n' ' ')" ;;
+        profile) say "   power profile: $(busctl get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile 2>&1)" ;;
+        night) say "   mochi-night-light: $(systemctl --user is-active mochi-night-light.service); $(journalctl --user -b -u mochi-night-light --no-pager -n 3 2>&1 | tail -2 | tr '\n' ' ')" ;;
+        boost) say "   AI Boost: $(mochi-lowram status | head -1)" ;;
+        dark) say "   color-scheme $(gsettings get org.gnome.desktop.interface color-scheme), gtk-theme $(gsettings get org.gnome.desktop.interface gtk-theme), mako $(makoctl mode | tr '\n' ' ')"
+              shot desktop-dark; act quick-settings; sleep 2; shot quick-dark; act quick-settings; act today; sleep 2; shot today-dark; act today ;;
+    esac
+    hook "click:$t"; sleep 6
+    state >/dev/null
+    say "   pressed again -> tile: $(q "d['quick']['$t']")"
+done
+
+say ""; say "== notifications"
+notify-send -a Mochi "First" "one"; notify-send -a Mochi "First" "two"; notify-send -u critical -a Mochi "Battery low" "5 %"
+sleep 2; state >/dev/null; say "badge: $(q 'd["bars"][0]["badge"]') | bell: $(q 'd["bars"][0]["bell"]')"
+act today; sleep 2; shot today-notifications; act today
+state >/dev/null; say "after opening the centre, badge: '$(q 'd["bars"][0]["badge"]')'"
+makoctl dismiss --all
+
+say ""; say "== reduced motion, keyboard layouts, display"
+python3 -c 'import sys; sys.path.insert(0, "/usr/share/mochi/python"); import mochi_prefs; mochi_prefs.update(reduced_motion=True)'
+sleep 3
+say "reduced motion on: hyprland animations $(hyprctl getoption animations:enabled 2>&1 | head -2 | tr '\n' ' ') | gtk enable-animations $(gsettings get org.gnome.desktop.interface enable-animations)"
+python3 -c 'import sys; sys.path.insert(0, "/usr/share/mochi/python"); import mochi_prefs; mochi_prefs.update(reduced_motion=False)'
+sleep 3
+say "reduced motion off: hyprland animations $(hyprctl getoption animations:enabled 2>&1 | head -2 | tr '\n' ' ')"
+python3 -c 'import sys; sys.path.insert(0, "/usr/share/mochi/python"); import mochi_keyboard; print(mochi_keyboard.apply(["us", "de"]))' >> "$L" 2>&1
+say "keyboard: $(hyprctl getoption input:kb_layout 2>&1 | head -1) / $(hyprctl devices -j | python3 -c 'import json,sys; print([k.get("layout") for k in json.load(sys.stdin)["keyboards"]])' 2>&1)"
+cat "$HOME/.config/mochi/input.lua" >> "$L" 2>&1
+python3 -c 'import sys; sys.path.insert(0, "/usr/share/mochi/python"); import mochi_keyboard; mochi_keyboard.apply(["us"])'
+hyprctl monitors -j > "$R/monitors.json"; cp "$R/monitors.json" "$R/monitors.txt"
+
+say ""; say "== crash recovery and fallbacks"
+old=$(shellpid); kill -SEGV "$old"; sleep 8
+say "after a crash: $(systemctl --user is-active mochi-shell.service), pid $old -> $(shellpid), restarts $(systemctl --user show -p NRestarts --value mochi-shell.service), layers: $(layers)"
+systemctl --user stop mochi-shell.service; sleep 2
+mochi-shell-ctl launcher & sleep 3
+say "shell stopped, Super + Space fallback -> layers: $(layers)"
+shot fallback-fuzzel
+pkill -x fuzzel; systemctl --user start mochi-shell.service; sleep 6
+say "shell started again: $(systemctl --user is-active mochi-shell.service), layers: $(layers)"
+up "$L"
+
+say ""; say "== Mochi Settings: every page"
+mochi-settings > "$R/settings.log" 2>&1 & sleep 6
+for p in appearance desktop display keyboard network bluetooth sound notifications power apps storage users datetime ai aiboost graphics about; do
+    mochi-settings --page "$p" >> "$R/settings.log" 2>&1; sleep 3; shot "settings-$p"
+done
+sp=$(pgrep -f 'bin/mochi-settings' | head -1); say "Settings PSS: $(pss "$sp") MiB"
+pkill -f bin/mochi-settings; sleep 1
+grep -c Traceback "$R/settings.log" | sed 's/^/settings tracebacks: /' >> "$L"
+
+say ""; say "== Task Manager"
+for tab in processes performance startup specs; do
+    mochi-taskmanager "--$tab" > "$R/tm-$tab.log" 2>&1 & sleep 8; shot "taskmanager-$tab"
+    tp=$(pgrep -f 'bin/mochi-taskmanager' | head -1); say "Task Manager ($tab) PSS: $(pss "$tp") MiB"
+    pkill -f bin/mochi-taskmanager; sleep 1
+done
+cat "$R"/tm-*.log | grep -c Traceback | sed 's/^/task manager tracebacks: /' >> "$L"
+python3 - >> "$L" 2>&1 <<'PY'
+import sys, time, subprocess
+sys.path.insert(0, "/usr/share/mochi/python")
+import mochi_apps, mochi_hypr, mochi_sysinfo as si
+apps = mochi_apps.installed()
+calc = mochi_apps.lookup("org.gnome.Calculator")
+def windows():
+    return {c["pid"]: (mochi_apps.match_window(apps, c["class"]) or {"id": c["class"]})["id"] for c in mochi_hypr.clients()}
+def find():
+    table = si.ProcessTable()
+    groups, _bg, _other = si.group_apps(table.snapshot(), windows())
+    return next((g for g in groups if g["id"] in ("org.gnome.Calculator", "org.gnome.Calculator".replace("-", "_"))), None)
+mochi_apps.start(calc); time.sleep(6)
+g = find()
+print("Task Manager sees Calculator as an app:", bool(g), [p["pid"] for p in g["procs"]] if g else "")
+pids = [p["pid"] for p in g["procs"]] if g else []
+for pid in pids:
+    si.end(pid)
+print("End task: closed within 5 s:", si.wait_gone(pids, 5))
+mochi_apps.start(calc); time.sleep(6)
+g2 = find()
+print("Restart (start again): running with new pids:", bool(g2), [p["pid"] for p in g2["procs"]] if g2 else "")
+for p in (g2 or {}).get("procs", []):
+    si.end(p["pid"])
+print("startup apps:", [(e["name"], e["enabled"]) for e in si.startup_entries()])
+try:
+    si.end(1)
+    print("ending PID 1: NOT refused (bad)")
+except PermissionError as e:
+    print("ending PID 1 (systemd, root): refused:", e)
+PY
+
+say ""; say "== Mochi Commands and the terminal tip"
+mochi-commands > "$R/commands.log" 2>&1 & sleep 6; shot commands
+mochi-commands --search ip >> "$R/commands.log" 2>&1; sleep 2; shot commands-ip
+pkill -f bin/mochi-commands
+say "terminal tip: $(script -qc 'bash -i -c exit' /dev/null 2>&1 | tr -d '\r' | grep -m1 'Tip')"
+mochi-welcome --force > "$R/welcome.log" 2>&1 & sleep 6; shot welcome; pkill -f mochi-welcome
+
+say ""; say "== codecs: decode every test file with GStreamer (what Showtime and Rhythmbox use)"
+T=$HOME/Mochi-media; mkdir -p "$T"
+stick=$(lsblk -nrpo NAME,LABEL | awk '$2=="MOCHIFAT" {print $1; exit}')
+if [ -n "$stick" ]; then
+    udisksctl mount --no-user-interaction -b "$stick" >/dev/null 2>&1
+    mnt=$(lsblk -nro MOUNTPOINTS "$stick" | head -1)
+    cp "$mnt"/media/* "$T"/ 2>/dev/null
+    udisksctl unmount --no-user-interaction -b "$stick" >/dev/null 2>&1
+fi
+for f in "$T"/*; do
+    case "$f" in *.png|*.jpg) continue ;; esac
+    if timeout 60 gst-launch-1.0 -q filesrc location="$f" ! decodebin ! fakesink >/dev/null 2>"$R/gst.err"; then r=OK; else r="FAIL $(tail -1 "$R/gst.err")"; fi
+    say "$(basename "$f"): $r | $(gst-discoverer-1.0 "$f" 2>/dev/null | grep -iE 'video:|audio:' | sed 's/^ *//' | tr '\n' ' ')"
+done
+for f in "$T"/test.mp4 "$T"/test-hevc.mp4 "$T"/test-av1.mkv; do
+    [ -f "$f" ] || continue
+    gio open "$f" & sleep 10; shot "showtime-$(basename "$f")"
+    pkill -x showtime; pkill -f org.gnome.Showtime; sleep 2
+done
+say "vainfo: $(vainfo 2>&1 | tail -3 | tr '\n' ' ')"
+
+say ""; say "== idle again"
+sleep 15; say "USED idle at the end: $(used) MiB; shell PSS $(pss "$(shellpid)") MiB"
+printf '\n' | sudo -S true 2>/dev/null
+sudo sh -c 'for p in /proc/[0-9]*; do s=$(awk "/^Pss:/{print \$2}" "$p/smaps_rollup" 2>/dev/null); [ -n "$s" ] && echo "$s $(cat "$p/comm")"; done' \
+    | awk '{a[$2]+=$1} END {for (k in a) printf "%8.1f  %s\n", a[k]/1024, k}' | sort -rn | head -25 >> "$L"
+journalctl --user -b -u mochi-shell.service --no-pager > "$R/shell-journal.txt" 2>&1
+say "== done $(date -Is)"
+up "$L"; up "$R/shell-journal.txt"; up "$R/settings.log"; up "$R/monitors.txt"; up "$R/state-idle.json"
+for s in "$R"/shots/*.png; do up "$s"; done
+echo finished > "$R/shell-done.txt"; up "$R/shell-done.txt"
+"""
+
+
 SAFE_SCRIPT = r"""#!/bin/sh
 # Runs inside the VM in the safe-graphics session (labwc). Phase 1 checks there.
 H=http://10.0.2.2:__PORT__
@@ -748,13 +966,29 @@ def scene_list(slow):
          [("key", "meta_l-2"), ("wait", 6), ("key", "meta_l-1"), ("wait", 6)], True),
         ("move-to-workspace", "Send a window to workspace 2", "Super + Shift + 2",
          [("key", "meta_l-shift-2"), ("wait", 8), ("key", "meta_l-2"), ("wait", 6), ("key", "meta_l-1"), ("wait", 6)], True),
-        ("launcher", "App launcher", "Super + Space: fades in; Esc: fades out",
-         [("key", "meta_l-spc"), ("wait", 8), ("type", "fire"), ("wait", 3), ("key", "esc"), ("wait", 5)], True),
+        ("launcher", "App launcher", "Super + Space: search as you type; Esc closes",
+         [("key", "meta_l-spc"), ("wait", 8), ("type", "calc"), ("wait", 4), ("key", "esc"), ("wait", 5)], True),
+        ("launch-app", "Start an app from the launcher", "Type, Enter: it opens and the dock shows it running",
+         [("key", "meta_l-spc"), ("wait", 6), ("type", "calc"), ("wait", 3), ("key", "ret"), ("wait", 12),
+          ("key", "meta_l-q"), ("wait", 6)], True),
+        ("quick-settings", "Quick Settings", "Super + S: real switches for network, sound, Do Not Disturb, dark style",
+         [("key", "meta_l-s"), ("wait", 10), ("key", "esc"), ("wait", 5)], True),
+        ("today", "Calendar and notifications", "Super + N: the clock's calendar and the notification centre",
+         [("key", "meta_l-n"), ("wait", 10), ("key", "esc"), ("wait", 5)], True),
+        ("session-menu", "Session menu", "Super + Shift + E: lock, sleep, log out, restart, shut down; Esc cancels",
+         [("key", "meta_l-shift-e"), ("wait", 10), ("key", "esc"), ("wait", 5)], True),
+        ("shortcuts", "Keyboard shortcuts", "Super + /: every shortcut on one sheet",
+         [("key", "meta_l-slash"), ("wait", 10), ("key", "esc"), ("wait", 5)], True),
         # -t 60000: notifications hide after 5 s; 60 s in 12x slow motion looks like 5 s.
         ("notification", "Notification", "A message fades in, then hides by itself after 5 s",
          [("type", "notify-send -t 60000 'Mochi' 'Hi! Your notifications look like this.'\n"), ("wait", 72)], True),
-        ("welcome", "Welcome window", "The first-run window pops in and closes",
-         [("type", "mochi-welcome --force 2>/dev/null &\n"), ("wait", 12), ("key", "meta_l-q"), ("wait", 6)], True),
+        ("welcome", "Welcome guide", "Eight short steps; Alt + Right moves on",
+         [("type", "mochi-welcome --force 2>/dev/null &\n"), ("wait", 12)]
+         + [("key", "alt-right"), ("wait", 6)] * 7 + [("key", "meta_l-q"), ("wait", 6)], True),
+        ("settings", "Mochi Settings", "Appearance, dock, display, keyboard, sound, power and more",
+         [("type", "mochi-settings >/dev/null 2>&1 &\n"), ("wait", 24), ("key", "meta_l-q"), ("wait", 6)], True),
+        ("task-manager", "Task Manager", "Ctrl + Shift + Esc: apps, usage graphs, startup apps, PC specs",
+         [("key", "ctrl-shift-esc"), ("wait", 24), ("key", "meta_l-q"), ("wait", 6)], True),
         ("ai-panel", "Mochi AI", "Super + A: drivers, memory pool, models and chat in one window",
          [("key", "meta_l-a"), ("wait", 30), ("key", "meta_l-q"), ("wait", 8)], True),
         ("connections", "Mochi Connections", "Network, Bluetooth and sound in one window, showing the real state",
@@ -935,6 +1169,14 @@ def make_media(work):
     src = ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=25", "-f", "lavfi", "-i", "sine=frequency=440"]
     jobs = {"test.webm": src + ["-t", "4", "-c:v", "libvpx-vp9", "-b:v", "300k", "-c:a", "libopus"],
             "test.mp4": src + ["-t", "4", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"],
+            # Phase 3 codecs: H.265/HEVC video, AAC audio, MPEG-2, AVI/Xvid-style MPEG-4, MKV/AV1.
+            "test-hevc.mp4": src + ["-t", "4", "-c:v", "libx265", "-pix_fmt", "yuv420p", "-tag:v", "hvc1",
+                                    "-c:a", "aac"],
+            "test.m4a": ["-f", "lavfi", "-i", "sine=frequency=550", "-t", "4", "-c:a", "aac"],
+            "test-mpeg2.mpg": src + ["-t", "4", "-c:v", "mpeg2video", "-c:a", "mp2"],
+            "test-mpeg4.avi": src + ["-t", "4", "-c:v", "mpeg4", "-c:a", "libmp3lame"],
+            "test-av1.mkv": src + ["-t", "2", "-c:v", "libaom-av1", "-cpu-used", "8", "-b:v", "200k",
+                                   "-c:a", "libopus"],
             "test.ogg": ["-f", "lavfi", "-i", "sine=frequency=440", "-t", "4", "-c:a", "libvorbis"],
             "test.flac": ["-f", "lavfi", "-i", "sine=frequency=523", "-t", "4"],
             "test.mp3": ["-f", "lavfi", "-i", "sine=frequency=660", "-t", "4"],
@@ -988,6 +1230,50 @@ def check_apps(iso, out, work):
         server.shutdown()
         server.server_close()
         shutil.copy(os.path.join(vm.dir, "serial.log"), os.path.join(out, "serial-apps.log"))
+    return result
+
+
+def check_shell(iso, out, work):
+    """Phase 3: boot Hyprland with 4 GB, run SHELL_SCRIPT, collect its report and screenshots."""
+    log("shell checks: Hyprland, the Mochi shell, Settings, Task Manager, codecs")
+    kernel, initrd, args = iso_extract(iso, work)
+    append = f"{args} quiet mochi.session=hyprland console=tty0 console=ttyS0,115200"
+    serve = os.path.join(work, "serve-shell")
+    os.makedirs(serve, exist_ok=True)
+    with open(os.path.join(serve, "shell.sh"), "w") as fh:
+        fh.write(SHELL_SCRIPT.replace("__PORT__", str(SHARE_PORT)))
+    guest = os.path.join(out, "guest-shell")
+    server = start_share_server(serve, guest)
+    steps = os.path.join(out, "steps")
+    vm = VM(work, iso, "vm-shell", kernel=kernel, initrd=initrd, append=append, mem=4096,
+            usb_image=make_usb_sticks(work, media=make_media(work)))
+    result = {"id": "shell", "ok": False}
+    try:
+        if not vm.wait_for(desktop_visible, 900 if vm.kvm else 1500, "Hyprland desktop (shell)"):
+            vm.step_shot(steps, "shell-no-desktop")
+            return result
+        vm.wait_stable(4, 90)
+        if vm.wait_change(vm.screen_hash(), 45):
+            vm.wait_stable(3, 60)
+        vm.step_shot(steps, "shell-first-screen")
+        vm.q.mouse_corner()
+        before = vm.screen_hash()
+        vm.q.key("meta_l-ret")
+        vm.wait_change(before, 90)
+        vm.wait_stable(2, 60)
+        vm.q.type("curl -s 10.0.2.2:%d/shell.sh | sh\n" % SHARE_PORT)
+        done = os.path.join(guest, "shell-done.txt")
+        if wait_file(done, 40 * 60):
+            result["ok"] = True
+            log("  shell checks finished")
+        else:
+            log("  shell checks did not finish in 40 minutes")
+            vm.step_shot(steps, "shell-stuck")
+    finally:
+        vm.stop()
+        server.shutdown()
+        server.server_close()
+        shutil.copy(os.path.join(vm.dir, "serial.log"), os.path.join(out, "serial-shell.log"))
     return result
 
 
@@ -1135,6 +1421,7 @@ def main():
     ap.add_argument("--skip-boot", action="store_true")
     ap.add_argument("--skip-scenes", action="store_true")
     ap.add_argument("--skip-apps", action="store_true")
+    ap.add_argument("--skip-shell", action="store_true")
     a = ap.parse_args()
     os.makedirs(os.path.join(a.out, "clips"), exist_ok=True)
     work = tempfile.mkdtemp(prefix="mochi-demo-", dir=os.environ.get("RUNNER_TEMP"))
@@ -1144,6 +1431,8 @@ def main():
         summary.append(film_boot(a.iso, a.out, work))
     if not a.skip_scenes:
         summary.extend(film_scenes(a.iso, a.out, work, a.slow, a.fps))
+    if not a.skip_shell:
+        summary.append(check_shell(a.iso, a.out, work))
     if not a.skip_apps:
         summary.append(check_apps(a.iso, a.out, work))
     clips = sorted(os.path.join(a.out, "clips", c) for c in os.listdir(os.path.join(a.out, "clips")))

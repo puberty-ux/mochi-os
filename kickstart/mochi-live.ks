@@ -29,6 +29,13 @@ url --mirrorlist=https://mirrors.fedoraproject.org/mirrorlist?repo=fedora-45&arc
 repo --name=mochi-updates --mirrorlist=https://mirrors.fedoraproject.org/mirrorlist?repo=updates-released-f45&arch=x86_64
 # Hyprland is not in Fedora itself; it comes from this community (COPR) repository.
 repo --name=copr-hyprland --baseurl=https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/fedora-45-x86_64/
+# RPM Fusion: video and audio codecs Fedora can't ship (H.264, H.265/HEVC, AAC...)
+# and hardware video decoding. Set up the way RPM Fusion documents it: the
+# rpmfusion-*-release packages below install the signed repos and keys.
+repo --name=mochi-rpmfusion-free --metalink=https://mirrors.rpmfusion.org/metalink?repo=free-fedora-45&arch=x86_64
+repo --name=mochi-rpmfusion-free-updates --metalink=https://mirrors.rpmfusion.org/metalink?repo=free-fedora-updates-released-45&arch=x86_64
+repo --name=mochi-rpmfusion-nonfree --metalink=https://mirrors.rpmfusion.org/metalink?repo=nonfree-fedora-45&arch=x86_64
+repo --name=mochi-rpmfusion-nonfree-updates --metalink=https://mirrors.rpmfusion.org/metalink?repo=nonfree-fedora-updates-released-45&arch=x86_64
 
 %packages
 # ---- base system + hardware support (firmware for Wi-Fi, Bluetooth, GPUs...)
@@ -66,8 +73,10 @@ firefox
 -device-mapper-multipath
 # Hyprland recommends kitty; Mochi's terminal is Ptyxis (foot in safe graphics).
 -kitty
-# LibreOffice only recommends Java (237 MB): Writer, Calc and Impress work without it.
--java-*-openjdk-headless
+# LibreOffice needs a Java runtime (libjvm). Keep the normal one (~240 MB): with
+# it excluded, dnf picked the 750 MB debug build instead (Phase 2 ISO).
+-java-*-openjdk*-slowdebug
+-java-*-openjdk*-fastdebug
 # LibreOffice's offline help (51 MB): Help opens the online manual instead.
 -libreoffice-help-en
 
@@ -144,6 +153,20 @@ pipewire-utils
 google-noto-sans-fonts
 adwaita-icon-theme
 
+# ---- Codecs: every common video and audio format (docs/APPS.md)
+rpmfusion-free-release
+rpmfusion-nonfree-release
+# Fedora's ffmpeg libraries + RPM Fusion's full decoder library (H.264, HEVC,
+# AAC...), used by Showtime/Rhythmbox (GStreamer libav), Firefox and others.
+libavcodec-freeworld
+gstreamer1-plugin-libav
+gstreamer1-plugins-ugly
+gstreamer1-plugins-bad-freeworld
+# Hardware video decoding: AMD (H.264/HEVC) and Intel (newer chips).
+mesa-va-drivers-freeworld
+intel-media-driver
+libva-utils
+
 # ---- safe-graphics fallback session (runs without any GPU driver)
 labwc
 foot
@@ -157,7 +180,12 @@ python3
 python3-gobject
 gtk4
 libadwaita
+# Mochi shell (top bar, dock, launcher, panels): GTK 4 on the layer-shell protocol.
 gtk4-layer-shell
+# Task Manager: processes and usage.
+python3-psutil
+# Night Light in Quick Settings (warmer screen colours, Hyprland only).
+hyprsunset
 
 # ---- Mochi AI: local AI engine (Ollama) using the graphics card through Vulkan.
 # The ROCm add-on (ollama-rocm, up to 2 GB) is installed later by mochi-drivers,
@@ -185,7 +213,8 @@ chmod 0755 /usr/bin/mochi-session /usr/bin/mochi-lowram /usr/bin/mochi-welcome /
            /usr/bin/mochi-drivers /usr/bin/mochi-ai /usr/bin/mochi-ai-panel /usr/bin/mochi-net \
            /usr/bin/mochi-bt /usr/bin/mochi-sound /usr/bin/mochi-connections \
            /usr/bin/mochi-screenshot /usr/bin/mochi-clipboard /usr/libexec/mochi/mochi-polkit-agent \
-           /usr/bin/mochi-gnome-settings \
+           /usr/bin/mochi-gnome-settings /usr/bin/mochi-shell /usr/bin/mochi-shell-ctl \
+           /usr/bin/mochi-settings /usr/bin/mochi-taskmanager /usr/bin/mochi-commands \
            /usr/libexec/mochi/mochi-lowram-helper /usr/libexec/mochi/mochi-session-ready \
            /usr/libexec/mochi/mochi-aiboost-watch \
            /etc/grub.d/01_mochi_gfx
@@ -205,9 +234,15 @@ systemctl enable systemd-oomd.service 2>/dev/null || :
 systemctl disable ollama.service 2>/dev/null || :
 # Automatic AI Boost, in every desktop session (settings: /etc/mochi/lowram.conf).
 systemctl --global enable mochi-aiboost-watch.service
+# The Mochi desktop shell (Hyprland sessions; restarts itself if it crashes).
+systemctl --global enable mochi-shell.service
 
 # --- trust the Hyprland community repo on the installed system too
 rpm --import https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/pubkey.gpg || :
+
+# --- trust RPM Fusion's signing keys (shipped by the signed release packages)
+rpmkeys --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-free-fedora-45 \
+                 /usr/share/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-nonfree-fedora-45
 
 # --- system settings defaults (Ptyxis look: /etc/dconf/db/local.d)
 dconf update

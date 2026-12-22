@@ -1,0 +1,198 @@
+#!/usr/bin/python3
+"""mochi-commands — Mochi Commands: everyday terminal commands, explained.
+
+Search or pick a topic; each command says in plain words what it does,
+whether it needs your password (sudo) and whether it changes anything.
+Copy puts it on the clipboard; "Try it" opens a terminal and runs commands
+that only look at things (never ones that change the system or need a
+password: those you paste and run yourself, so you always see them first).
+
+  mochi-commands [--search WORDS]
+  mochi-commands --export-tips     the one-line tips a new terminal shows
+"""
+
+import os
+import shlex
+import sys
+
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+
+import mochi_tips  # noqa: E402
+
+
+def export_tips():
+    for t in mochi_tips.all_tips():
+        print(f"{t['title']}|{t['command']}")
+    return 0
+
+
+if "--export-tips" in sys.argv:
+    sys.exit(export_tips())
+
+if os.environ.get("MOCHI_SAFE_GRAPHICS") or not any(
+        n.startswith("renderD") for n in (os.listdir("/dev/dri") if os.path.isdir("/dev/dri") else [])):
+    os.environ.setdefault("GSK_RENDERER", "cairo")
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gtk, Pango  # noqa: E402
+
+import mochi_apps  # noqa: E402
+import mochi_prefs  # noqa: E402
+
+ALL = "All topics"
+
+
+def can_try(tip):
+    return not tip["admin"] and not tip["changes"] and not mochi_tips.needs_editing(tip["command"])
+
+
+def terminal_argv(command):
+    # Runs the command, then leaves an ordinary shell open to keep going.
+    return ["ptyxis", "--new-window", "--", "bash", "-c",
+            f"echo {shlex.quote('$ ' + command)}; {command}; echo; exec bash"]
+
+
+class Commands(Adw.Application):
+    def __init__(self, query=""):
+        super().__init__(application_id="org.mochi.Commands")
+        self.query = query
+        self.topic = ALL
+        self.connect("activate", self.on_activate)
+
+    def on_activate(self, _app):
+        if self.get_active_window():
+            self.get_active_window().present()
+            return
+        self.win = Adw.ApplicationWindow(application=self, title="Mochi Commands", default_width=720,
+                                         default_height=640)
+        self.toasts = Adw.ToastOverlay()
+        view = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        view.add_top_bar(header)
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=8, margin_start=12,
+                       margin_end=12, margin_bottom=8)
+        intro = Gtk.Label(wrap=True, xalign=0, label=(
+            "Handy commands for the Terminal (Super + Enter). “sudo” runs a command as administrator: it asks "
+            "for your password. Words in CAPITALS are for you to replace."))
+        intro.add_css_class("dim-label")
+        body.append(intro)
+        row = Gtk.Box(spacing=8)
+        self.search = Gtk.SearchEntry(placeholder_text="Search: update, ip, install, disk…", hexpand=True)
+        self.search.set_text(self.query or "")
+        self.search.connect("search-changed", lambda *_: self.render())
+        row.append(self.search)
+        self.topics = Gtk.DropDown.new_from_strings([ALL] + mochi_tips.TOPICS)
+        self.topics.connect("notify::selected", self._topic)
+        row.append(self.topics)
+        body.append(row)
+        self.page = Adw.PreferencesPage(vexpand=True)
+        body.append(self.page)
+        prefs = mochi_prefs.load()
+        tips_row = Adw.SwitchRow(title="Show a tip when a terminal opens", active=prefs["terminal_tips"])
+        tips_row.connect("notify::active", lambda r, _p: mochi_prefs.update(terminal_tips=r.get_active()))
+        g = Adw.PreferencesGroup()
+        g.add(tips_row)
+        body.append(g)
+        view.set_content(body)
+        self.toasts.set_child(view)
+        self.win.set_content(self.toasts)
+        self.groups = []
+        self.render()
+        self.win.present()
+        self.search.grab_focus()
+
+    def _topic(self, drop, _p):
+        self.topic = ([ALL] + mochi_tips.TOPICS)[drop.get_selected()]
+        self.render()
+
+    def render(self):
+        for g in self.groups:
+            self.page.remove(g)
+        self.groups = []
+        tips = mochi_tips.search(self.search.get_text())
+        if self.topic != ALL:
+            tips = [t for t in tips if t["topic"] == self.topic]
+        if not tips:
+            g = Adw.PreferencesGroup()
+            g.add(Adw.ActionRow(title="No command matches that",
+                                subtitle="Try another word, or pick “All topics”."))
+            self.page.add(g)
+            self.groups.append(g)
+            return
+        by_topic = {}
+        for t in tips:
+            by_topic.setdefault(t["topic"], []).append(t)
+        for topic, items in by_topic.items():
+            g = Adw.PreferencesGroup(title=topic)
+            for t in items:
+                g.add(self._row(t))
+            self.page.add(g)
+            self.groups.append(g)
+
+    def _row(self, t):
+        row = Adw.ExpanderRow(title=t["title"], subtitle=t["command"])
+        row.set_subtitle_lines(1)
+        about = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=8, margin_bottom=8,
+                        margin_start=12, margin_end=12)
+        text = Gtk.Label(label=t["about"], wrap=True, xalign=0)
+        about.append(text)
+        cmd = Gtk.Label(label=t["command"], xalign=0, selectable=True, wrap=True,
+                        wrap_mode=Pango.WrapMode.CHAR)
+        cmd.add_css_class("monospace")
+        about.append(cmd)
+        badges = []
+        badges.append("Needs your password (sudo)" if t["admin"] else "No password needed")
+        badges.append("Changes your system" if t["changes"] else "Only looks — changes nothing")
+        if mochi_tips.needs_editing(t["command"]):
+            badges.append("Replace the CAPITAL word first")
+        b = Gtk.Label(label=" · ".join(badges), xalign=0, wrap=True)
+        b.add_css_class("caption")
+        b.add_css_class("dim-label")
+        about.append(b)
+        buttons = Gtk.Box(spacing=8)
+        copy = Gtk.Button(label="Copy")
+        copy.connect("clicked", lambda *_: self.copy(t))
+        buttons.append(copy)
+        if can_try(t):
+            run = Gtk.Button(label="Try it in Terminal")
+            run.add_css_class("suggested-action")
+            run.connect("clicked", lambda *_: self.try_it(t))
+            buttons.append(run)
+        else:
+            why = Gtk.Label(label="Paste it in a terminal (Ctrl + Shift + V) and press Enter yourself.",
+                            wrap=True, xalign=0)
+            why.add_css_class("caption")
+            buttons.append(why)
+        about.append(buttons)
+        row.add_row(about)
+        return row
+
+    def copy(self, t):
+        Gdk.Display.get_default().get_clipboard().set(t["command"])
+        self.toasts.add_toast(Adw.Toast(title="Copied. Paste it in a terminal with Ctrl + Shift + V.", timeout=3))
+
+    def try_it(self, t):
+        if not can_try(t):
+            return
+        try:
+            mochi_apps.start_scoped(terminal_argv(t["command"]), name="org.gnome.Ptyxis")
+        except OSError as err:
+            self.toasts.add_toast(Adw.Toast(title=f"Couldn't open a terminal: {err}"))
+
+
+App = Commands  # used by scripts/screenshot-gtk.py and the tests
+
+
+def main(argv):
+    query = ""
+    if "--search" in argv:
+        i = argv.index("--search")
+        query = " ".join(argv[i + 1:i + 2])
+    return Commands(query).run(sys.argv[:1])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -263,6 +263,12 @@ def set_wifi(enabled):
     return enabled
 
 
+def set_wwan(enabled):
+    """Turn mobile-broadband radios (modems) on or off; part of airplane mode."""
+    _call(NM_PATH, PROPS, "Set", GLib.Variant("(ssv)", (NM, "WwanEnabled", GLib.Variant("b", enabled))))
+    return enabled
+
+
 def valid_password(security, password):
     """None if fine, else what is wrong (said for people)."""
     if security in ("open", "owe"):

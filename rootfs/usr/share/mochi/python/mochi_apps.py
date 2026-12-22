@@ -1,0 +1,181 @@
+"""Installed apps for the Mochi launcher and dock.
+
+Apps come only from installed desktop entries (Gio), filtered the way the
+desktop spec says (NoDisplay, Hidden, OnlyShowIn/NotShowIn for this session),
+so nothing that isn't installed is ever shown. Each app gets one Mochi
+category; search ranks name matches above keywords and descriptions.
+"""
+
+import os
+import shutil
+import subprocess
+import time
+import unicodedata
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio  # noqa: E402
+
+try:  # GLib 2.86+ moved it to GioUnix (the Gio name still works, with a warning)
+    gi.require_version("GioUnix", "2.0")
+    from gi.repository import GioUnix  # noqa: E402
+    DesktopAppInfo = GioUnix.DesktopAppInfo
+except (ImportError, ValueError):
+    DesktopAppInfo = Gio.DesktopAppInfo
+
+CATEGORIES = ["Internet", "Productivity", "Files", "Media", "Utilities", "System", "Development", "Mochi"]
+
+# Desktop-file categories -> Mochi category, checked in this order.
+RULES = [
+    ("Development", {"Development", "IDE", "Debugger", "RevisionControl"}),
+    ("Internet", {"Network", "WebBrowser", "Email", "Chat", "InstantMessaging", "FileTransfer"}),
+    ("Files", {"FileManager", "Archiving", "Compression", "FileTools", "Filesystem"}),
+    ("Productivity", {"Office", "Calendar", "ContactManagement", "WordProcessor", "Spreadsheet",
+                      "Presentation", "Viewer"}),
+    ("Media", {"AudioVideo", "Audio", "Video", "Graphics", "Photography", "Player", "Recorder"}),
+    ("System", {"System", "Settings", "PackageManager", "Monitor", "Emulator", "HardwareSettings"}),
+    ("Utilities", {"Utility", "Accessories", "Calculator", "Clock", "TerminalEmulator", "TextEditor"}),
+]
+# A few apps whose desktop categories put them somewhere surprising.
+OVERRIDES = {"org.gnome.DiskUtility": "System", "org.gnome.Ptyxis": "Utilities",
+             "org.gnome.TextEditor": "Utilities", "org.gnome.Weather": "Utilities",
+             "org.gnome.Papers": "Productivity", "org.gnome.Loupe": "Media"}
+
+
+def fold(text):
+    """Lowercase without accents, so 'cafe' finds 'Café'."""
+    norm = unicodedata.normalize("NFKD", text or "")
+    return "".join(c for c in norm if not unicodedata.combining(c)).casefold()
+
+
+def app_id(info):
+    did = info.get_id() or ""
+    return did[:-8] if did.endswith(".desktop") else did
+
+
+def category(info):
+    aid = app_id(info)
+    if aid.startswith("org.mochi."):
+        return "Mochi"
+    if aid in OVERRIDES:
+        return OVERRIDES[aid]
+    cats = set(filter(None, (info.get_categories() or "").split(";")))
+    for name, keys in RULES:
+        if cats & keys:
+            return name
+    return "Utilities"
+
+
+def describe(info):
+    return {"id": app_id(info), "name": info.get_display_name() or info.get_name() or app_id(info),
+            "generic": info.get_generic_name() or "", "comment": info.get_description() or "",
+            "keywords": list(info.get_keywords() or []), "category": category(info),
+            "icon": info.get_icon(), "wmclass": info.get_startup_wm_class() or "",
+            "exec": info.get_executable() or "", "info": info}
+
+
+def installed():
+    """Visible apps for this session, sorted by name."""
+    apps = []
+    for info in Gio.AppInfo.get_all():
+        # GLib already leaves out entries whose program isn't installed.
+        if not isinstance(info, DesktopAppInfo) or not info.should_show():
+            continue
+        apps.append(describe(info))
+    return sorted(apps, key=lambda a: fold(a["name"]))
+
+
+def lookup(aid):
+    try:
+        info = DesktopAppInfo.new(aid + ".desktop")
+    except TypeError:
+        info = None
+    return describe(info) if info else None
+
+
+def score(app, query):
+    """Higher is better; 0 means no match."""
+    q = fold(query).strip()
+    if not q:
+        return 1
+    name = fold(app["name"])
+    words = name.replace("-", " ").split()
+    if name == q:
+        return 100
+    if name.startswith(q):
+        return 90
+    if any(w.startswith(q) for w in words):
+        return 80
+    if q in name:
+        return 70
+    if any(fold(k).startswith(q) for k in app["keywords"]):
+        return 60
+    if fold(app["generic"]).find(q) >= 0:
+        return 50
+    if any(q in fold(k) for k in app["keywords"]):
+        return 45
+    if q in fold(app["comment"]):
+        return 30
+    if q in fold(app["exec"]) or q in fold(app["id"]):
+        return 20
+    return 0
+
+
+def search(apps, query):
+    hits = [(score(a, query), a) for a in apps]
+    return [a for s, a in sorted(hits, key=lambda h: (-h[0], fold(h[1]["name"]))) if s > 0]
+
+
+def match_window(apps, wm_class):
+    """Which installed app a window belongs to (by its class / app id)."""
+    if not wm_class:
+        return None
+    wc = wm_class.lower()
+    for a in apps:
+        if a["wmclass"] and a["wmclass"].lower() == wc:
+            return a
+    for a in apps:
+        aid = a["id"].lower()
+        if aid == wc or aid.rsplit(".", 1)[-1] == wc or a["exec"].lower() == wc:
+            return a
+    return None
+
+
+def launch(app, context=None):
+    info = app["info"] if isinstance(app, dict) else app
+    return info.launch([], context)
+
+
+def start_scoped(argv, name=None):
+    """Start a program in its own systemd scope, app-mochi-<name>-<n>.scope
+    (the freedesktop naming): it outlives whoever started it, and Task Manager
+    can tell which app its processes belong to."""
+    env = dict(os.environ)
+    env.pop("LD_PRELOAD", None)
+    safe = "".join(c if c.isalnum() or c in "._" else "_" for c in (name or os.path.basename(argv[0])))[:60]
+    cmd = list(argv)
+    if shutil.which("systemd-run"):
+        unit = f"app-mochi-{safe}-{os.getpid()}-{int(time.monotonic() * 1000) % 1000000}.scope"
+        cmd = ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--slice=app.slice",
+               f"--unit={unit}", "--", *argv]
+    return subprocess.Popen(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def start(app):
+    """Start an installed app the way the launcher does."""
+    path = app["info"].get_filename()
+    if path and shutil.which("gio"):
+        return start_scoped(["gio", "launch", path], name=app["id"])
+    return launch(app)
+
+
+def from_unit_name(apps, name):
+    """The app a scope name (app-mochi-<name>-…) or window belongs to."""
+    if not name:
+        return None
+    for a in apps:
+        if name in (a["id"], a["id"].replace("-", "_")) or name.lower() == a["exec"].lower():
+            return a
+    return None

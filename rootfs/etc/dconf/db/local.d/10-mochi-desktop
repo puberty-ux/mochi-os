@@ -1,0 +1,8 @@
+# Mochi desktop defaults (compiled by `dconf update` in the kickstart).
+# Every user can change these; Mochi Settings and the GNOME pages do.
+[org/gnome/desktop/interface]
+# Mochi's lavender accent in GTK 4 / libadwaita apps.
+accent-color='purple'
+# Top bar clock: "Tue 22 Dec 14:23" (Date & Time can change it).
+clock-show-weekday=true
+clock-show-date=true

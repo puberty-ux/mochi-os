@@ -92,7 +92,7 @@ jobs:
     # Only on request: run the workflow by hand, or put [demo] in the commit message.
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[demo]')
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

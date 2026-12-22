@@ -3,11 +3,12 @@
 A soft, squishy desktop OS: Fedora 45 underneath, Hyprland on top, and a pastel
 "clay × Mac × Windows" look on the outside.
 
-> Status: **Phase 0 of the UI master plan** (Phases 0–5). The OS core is done
-> and tested: live USB, installer, low-RAM tuning, safe-graphics fallback,
-> graphics drivers, the local AI engine and AI Boost. Next: networking and
-> devices (Phase 1), apps (Phase 2), then the Mochi top bar, dock and Settings
-> (Phase 3). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: **Phase 3 of the UI master plan** (Phases 0–5). Done and tested in
+> virtual machines: the OS core (live USB, installer, low-RAM tuning, safe
+> graphics, drivers, local AI, AI Boost), networking and devices (Phase 1),
+> apps (Phase 2). Phase 3 (the Mochi desktop: bar, dock, launcher, Quick
+> Settings, Settings, Task Manager) is being built. Real-PC checks are still
+> to come. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Try it
 
@@ -40,7 +41,8 @@ rendering: slow, but useful in virtual machines).
 | Mochi Connections | One window for Wi-Fi, Ethernet, phone tethering, Bluetooth (pairing included) and sound (output, input, volume, mute). Every switch shows what the system really reports. Command line: `mochi-net`, `mochi-bt`, `mochi-sound`. See [docs/NETWORKING.md](docs/NETWORKING.md) |
 | Clipboard and screenshots | Clipboard history (Super + Shift + V, kept by cliphist). Screenshots: Print or Super + Shift + S picks an area, Shift + Print takes the whole screen; saved to Pictures/Screenshots and copied (`mochi-screenshot`) |
 | Files | Nautilus, with USB sticks, Android phones (MTP) and iPhones; Archive Manager for zip/7z/tar |
-| Apps | LibreOffice (Writer, Calc, Impress), Software (Fedora RPMs + Flathub, opt-in), Showtime, Rhythmbox, Image Viewer, Papers, Camera, Text Editor, Calendar, Contacts, Weather, Clocks, Calculator, Disks, Disk Usage, System Monitor, Boxes, and five working GNOME Settings pages. Each file type opens in the right app. See [docs/APPS.md](docs/APPS.md) |
+| Apps | LibreOffice (Writer, Calc, Impress), Software (Fedora RPMs + Flathub, opt-in), Showtime, Rhythmbox, Image Viewer, Papers, Camera, Text Editor, Calendar, Contacts, Weather, Clocks, Calculator, Disks, Disk Usage, Boxes, and four working GNOME Settings pages. Each file type opens in the right app; every common video and audio format plays (RPM Fusion codecs). See [docs/APPS.md](docs/APPS.md) |
+| Desktop | Mochi shell: top bar, dock, launcher, Quick Settings, calendar and notification centre, session menu, light/dark, reduced motion. Mochi Settings, Task Manager, Mochi Commands (command tips), welcome guide. See [docs/SHELL.md](docs/SHELL.md) |
 | Look | Mochi wallpapers (light/dark), round corners, soft spring animations; Mochi-coloured terminal (Ptyxis, Super + Enter), app launcher (fuzzel), notifications (mako) and lock screen (hyprlock, Super + L) |
 | Demo videos | `scripts/record-demo.py` films the boot and every animation in a VM; on GitHub run the workflow by hand or put `[demo]` in a commit message, then download **mochi-demo** |
 

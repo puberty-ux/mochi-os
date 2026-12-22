@@ -1,0 +1,633 @@
+#!/usr/bin/python3
+"""Phase 3 tests: the modules behind the Mochi shell, Settings, Task Manager
+and Commands, each against fakes of the real services:
+
+  apps        fake desktop entries (XDG_DATA_DIRS): visibility, categories, search
+  prefs       a temporary config folder
+  hypr        a fake Hyprland IPC server (both Unix sockets)
+  notify      a fake makoctl
+  power       python-dbusmock UPower, power profiles and logind on a private bus
+  sysinfo     real child processes, fake autostart folders
+  keyboard    a fake xkeyboard-config rules file
+  tips        the shipped tips file matches the tips module
+  style       the generated CSS parses in GTK without errors
+"""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PY = os.path.join(ROOT, "rootfs/usr/share/mochi/python")
+sys.path.insert(0, PY)
+
+# Fake app folder and config before Gio reads them.
+TMP = tempfile.mkdtemp(prefix="mochi-shell-test-")
+APPS_DIR = os.path.join(TMP, "data", "applications")
+os.makedirs(APPS_DIR)
+os.environ["XDG_DATA_DIRS"] = os.path.join(TMP, "data")
+os.environ["XDG_DATA_HOME"] = os.path.join(TMP, "home-data")
+os.environ["XDG_CONFIG_HOME"] = os.path.join(TMP, "config")
+os.environ["XDG_CURRENT_DESKTOP"] = "Hyprland"
+# GLib hides entries whose program isn't installed: give them stand-in programs.
+BIN = os.path.join(TMP, "bin")
+os.makedirs(BIN)
+for prog in ("firefox", "nautilus", "ptyxis", "libreoffice", "mochi-ai-panel", "gnome-calculator"):
+    with open(os.path.join(BIN, prog), "w") as fh:
+        fh.write("#!/bin/sh\n")
+    os.chmod(os.path.join(BIN, prog), 0o755)
+os.environ["PATH"] = BIN + ":" + os.environ["PATH"]
+for name, body in {
+    "firefox.desktop": "Name=Firefox\nExec=firefox %u\nIcon=firefox\nCategories=Network;WebBrowser;\n"
+                       "Keywords=web;internet;browser;\nStartupWMClass=firefox\n",
+    "org.gnome.Nautilus.desktop": "Name=Files\nExec=nautilus --new-window %U\nIcon=x\n"
+                                  "Categories=GNOME;GTK;Utility;Core;FileManager;\nKeywords=folder;manager;\n",
+    "org.gnome.Ptyxis.desktop": "Name=Terminal\nExec=ptyxis\nCategories=System;TerminalEmulator;\n",
+    "libreoffice-writer.desktop": "Name=LibreOffice Writer\nExec=libreoffice --writer %U\n"
+                                  "Categories=Office;WordProcessor;\nStartupWMClass=libreoffice-writer\n",
+    "org.mochi.AI.desktop": "Name=Mochi AI\nExec=mochi-ai-panel\nCategories=Utility;\n",
+    "gnome-only.desktop": "Name=GNOME Only\nExec=true\nOnlyShowIn=GNOME;\n",
+    "hidden.desktop": "Name=Hidden\nExec=true\nNoDisplay=true\n",
+    "missing-program.desktop": "Name=Gone\nExec=no-such-program-here\n",
+    "hypr-only.desktop": "Name=Hypr Thing\nExec=true\nOnlyShowIn=Hyprland;\nCategories=Development;\n",
+    "org.gnome.Calculator.desktop": "Name=Calculator\nExec=gnome-calculator\nCategories=GNOME;GTK;Utility;Calculator;\n"
+                                    "Comment=Perform arithmetic\n",
+}.items():
+    with open(os.path.join(APPS_DIR, name), "w") as fh:
+        fh.write("[Desktop Entry]\nType=Application\n" + body)
+
+import mochi_apps  # noqa: E402
+import mochi_hypr  # noqa: E402
+import mochi_keyboard  # noqa: E402
+import mochi_notify  # noqa: E402
+import mochi_prefs  # noqa: E402
+import mochi_sysinfo as si  # noqa: E402
+import mochi_tips  # noqa: E402
+
+
+def write(path, text, mode=0o644):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        fh.write(text)
+    os.chmod(path, mode)
+
+
+class AppsTests(unittest.TestCase):
+    def setUp(self):
+        self.apps = mochi_apps.installed()
+        self.ids = [a["id"] for a in self.apps]
+
+    def test_only_visible_apps_for_this_desktop(self):
+        self.assertIn("firefox", self.ids)
+        self.assertNotIn("missing-program", self.ids, "apps whose program isn't installed are not shown")
+        self.assertIn("hypr-only", self.ids)
+        self.assertNotIn("gnome-only", self.ids, "OnlyShowIn=GNOME must not show in Hyprland")
+        self.assertNotIn("hidden", self.ids, "NoDisplay apps are not listed")
+
+    def test_categories(self):
+        cats = {a["id"]: a["category"] for a in self.apps}
+        self.assertEqual(cats["firefox"], "Internet")
+        self.assertEqual(cats["org.gnome.Nautilus"], "Files")
+        self.assertEqual(cats["libreoffice-writer"], "Productivity")
+        self.assertEqual(cats["org.mochi.AI"], "Mochi")
+        self.assertEqual(cats["org.gnome.Ptyxis"], "Utilities")
+        self.assertEqual(cats["hypr-only"], "Development")
+        self.assertEqual(cats["org.gnome.Calculator"], "Utilities")
+        for c in cats.values():
+            self.assertIn(c, mochi_apps.CATEGORIES)
+
+    def test_search_ranks_names_first(self):
+        self.assertEqual(mochi_apps.search(self.apps, "fire")[0]["id"], "firefox")
+        self.assertEqual(mochi_apps.search(self.apps, "browser")[0]["id"], "firefox")   # keyword
+        self.assertEqual(mochi_apps.search(self.apps, "writer")[0]["id"], "libreoffice-writer")
+        self.assertEqual(mochi_apps.search(self.apps, "arithmetic")[0]["id"], "org.gnome.Calculator")
+        self.assertEqual(mochi_apps.search(self.apps, "FIREFOX")[0]["id"], "firefox")
+        self.assertEqual(mochi_apps.search(self.apps, "zzzqqq"), [])
+        self.assertEqual(len(mochi_apps.search(self.apps, "")), len(self.apps))
+
+    def test_windows_match_their_app(self):
+        self.assertEqual(mochi_apps.match_window(self.apps, "firefox")["id"], "firefox")
+        self.assertEqual(mochi_apps.match_window(self.apps, "libreoffice-writer")["id"], "libreoffice-writer")
+        self.assertEqual(mochi_apps.match_window(self.apps, "org.gnome.Nautilus")["id"], "org.gnome.Nautilus")
+        self.assertEqual(mochi_apps.match_window(self.apps, "org.gnome.Calculator")["id"], "org.gnome.Calculator")
+        self.assertIsNone(mochi_apps.match_window(self.apps, "something-else"))
+        self.assertIsNone(mochi_apps.match_window(self.apps, ""))
+
+    def test_scope_names_map_back_to_apps(self):
+        self.assertEqual(mochi_apps.from_unit_name(self.apps, "libreoffice_writer")["id"], "libreoffice-writer")
+        self.assertEqual(mochi_apps.from_unit_name(self.apps, "org.gnome.Calculator")["id"], "org.gnome.Calculator")
+        self.assertIsNone(mochi_apps.from_unit_name(self.apps, "nope"))
+
+    def test_start_scoped_names_the_scope_after_the_app(self):
+        with mock.patch("subprocess.Popen") as popen, mock.patch("shutil.which", return_value="/usr/bin/x"):
+            mochi_apps.start_scoped(["gio", "launch", "/x/libreoffice-writer.desktop"], name="libreoffice-writer")
+        argv = popen.call_args[0][0]
+        self.assertEqual(argv[:4], ["systemd-run", "--user", "--scope", "--collect"])
+        unit = next(a for a in argv if a.startswith("--unit="))[7:]
+        self.assertTrue(unit.startswith("app-mochi-libreoffice_writer-") and unit.endswith(".scope"), unit)
+        self.assertEqual(si.app_from_unit(unit), "libreoffice_writer")
+        self.assertNotIn("LD_PRELOAD", popen.call_args[1]["env"])
+
+
+class PrefsTests(unittest.TestCase):
+    def setUp(self):
+        if os.path.exists(mochi_prefs.path()):
+            os.remove(mochi_prefs.path())
+
+    def test_defaults_and_roundtrip(self):
+        p = mochi_prefs.load()
+        self.assertEqual(p["theme"], "light")
+        self.assertIn("firefox", p["pinned"])
+        p = mochi_prefs.update(theme="dark", dock_size=56)
+        self.assertEqual(mochi_prefs.load()["theme"], "dark")
+        self.assertEqual(mochi_prefs.load()["dock_size"], 56)
+
+    def test_bad_values_fall_back(self):
+        write(mochi_prefs.path(), json.dumps({"theme": "neon", "dock_size": 999, "pinned": "nope", "x": 1}))
+        p = mochi_prefs.load()
+        self.assertEqual(p["theme"], "light")
+        self.assertEqual(p["dock_size"], 48)
+        self.assertIsInstance(p["pinned"], list)
+        write(mochi_prefs.path(), "{ broken")
+        self.assertEqual(mochi_prefs.load()["theme"], "light")
+
+    def test_recent_apps(self):
+        p = mochi_prefs.load()
+        for a in ["a", "b", "c", "a"] + [f"x{i}" for i in range(10)]:
+            mochi_prefs.add_recent(p, a)
+        self.assertEqual(len(p["recent"]), mochi_prefs.RECENT_MAX)
+        self.assertEqual(len(set(p["recent"])), len(p["recent"]))
+        self.assertEqual(p["recent"][0], "x9")
+
+    def test_automatic_dark(self):
+        import datetime
+        at = lambda h: datetime.datetime(2026, 12, 22, h, 0)  # noqa: E731
+        self.assertTrue(mochi_prefs.dark_now("auto", at(21)))
+        self.assertTrue(mochi_prefs.dark_now("auto", at(3)))
+        self.assertFalse(mochi_prefs.dark_now("auto", at(12)))
+        self.assertTrue(mochi_prefs.dark_now("dark", at(12)))
+        self.assertFalse(mochi_prefs.dark_now("light", at(23)))
+
+
+class FakeHyprland:
+    """Both Hyprland sockets: answers requests, records them, sends events."""
+
+    def __init__(self):
+        self.runtime = tempfile.mkdtemp(prefix="mochi-hypr-")
+        self.dir = os.path.join(self.runtime, "hypr", "SIG")
+        os.makedirs(self.dir)
+        self.requests = []
+        self.answers = {
+            "j/clients": json.dumps([
+                {"address": "0x1", "class": "firefox", "title": "Mochi", "pid": 11, "mapped": True,
+                 "workspace": {"id": 1}, "focusHistoryID": 0},
+                {"address": "0x2", "class": "", "initialClass": "org.gnome.Nautilus", "title": "Home", "pid": 12,
+                 "mapped": True, "workspace": {"id": 2}, "focusHistoryID": 1},
+                {"address": "0x3", "class": "ghost", "mapped": False, "workspace": {"id": 1}}]),
+            "j/workspaces": json.dumps([{"id": 2, "name": "2", "windows": 1}, {"id": 1, "name": "1", "windows": 1},
+                                        {"id": -98, "name": "special:x", "windows": 0}]),
+            "j/activeworkspace": json.dumps({"id": 1}),
+            "j/activewindow": json.dumps({"address": "0x1", "class": "firefox", "title": "Mochi", "pid": 11}),
+        }
+        self.s1 = socket.socket(socket.AF_UNIX)
+        self.s1.bind(os.path.join(self.dir, ".socket.sock"))
+        self.s1.listen()
+        self.s2 = socket.socket(socket.AF_UNIX)
+        self.s2.bind(os.path.join(self.dir, ".socket2.sock"))
+        self.s2.listen()
+        self.event_conns = []
+        threading.Thread(target=self._serve, daemon=True).start()
+        threading.Thread(target=self._events, daemon=True).start()
+
+    def _serve(self):
+        while True:
+            conn, _ = self.s1.accept()
+            req = conn.recv(65536).decode()
+            self.requests.append(req)
+            if req in self.answers:
+                ans = self.answers[req]
+            elif req.startswith(("dispatch ", "eval ")):
+                ans = "bad dispatcher" if "explode" in req else "ok"
+            else:
+                ans = "unknown request"
+            conn.sendall(ans.encode())
+            conn.close()
+
+    def _events(self):
+        while True:
+            conn, _ = self.s2.accept()
+            self.event_conns.append(conn)
+
+    def send_event(self, line):
+        for c in self.event_conns:
+            c.sendall((line + "\n").encode())
+
+
+class HyprTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fake = FakeHyprland()
+
+    def env(self):
+        return mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": self.fake.runtime,
+                                            "HYPRLAND_INSTANCE_SIGNATURE": "SIG"})
+
+    def test_not_running(self):
+        with mock.patch.dict(os.environ, {"HYPRLAND_INSTANCE_SIGNATURE": ""}):
+            self.assertFalse(mochi_hypr.available())
+            with self.assertRaises(mochi_hypr.HyprError):
+                mochi_hypr.clients()
+
+    def test_queries(self):
+        with self.env():
+            self.assertTrue(mochi_hypr.available())
+            clients = mochi_hypr.clients()
+            self.assertEqual([c["class"] for c in clients], ["firefox", "org.gnome.Nautilus"])
+            self.assertEqual([w["id"] for w in mochi_hypr.workspaces()], [1, 2])
+            self.assertEqual(mochi_hypr.active_workspace(), 1)
+            self.assertEqual(mochi_hypr.active_window()["address"], "0x1")
+
+    def test_dispatchers_are_lua(self):
+        with self.env():
+            mochi_hypr.focus_window("0xabc")
+            mochi_hypr.focus_workspace(3)
+            mochi_hypr.close_window("0xabc")
+            mochi_hypr.set_animations(False)
+            mochi_hypr.exit_session()
+        reqs = self.fake.requests[-5:]
+        self.assertEqual(reqs[0], 'dispatch hl.dsp.focus({ window = "address:0xabc" })')
+        self.assertEqual(reqs[1], "dispatch hl.dsp.focus({ workspace = 3 })")
+        self.assertEqual(reqs[2], 'dispatch hl.dsp.window.close({ window = "address:0xabc" })')
+        self.assertEqual(reqs[3], "eval hl.config({ animations = { enabled = false } })")
+        self.assertEqual(reqs[4], "dispatch hl.dsp.exit()")
+
+    def test_errors_are_reported(self):
+        with self.env(), self.assertRaises(mochi_hypr.HyprError):
+            mochi_hypr.dispatch("explode()")
+
+    def test_lua_strings_cannot_escape(self):
+        self.assertEqual(mochi_hypr.lua_string('a"b'), '"a\\"b"')
+        self.assertEqual(mochi_hypr.lua_string("a\\b"), '"a\\\\b"')
+        self.assertEqual(mochi_hypr.lua_string("a\nb"), '"a\\nb"')
+        self.assertEqual(mochi_hypr.lua_string("\x01"), '"\\001"')
+        with self.assertRaises(ValueError):
+            mochi_hypr.focus_workspace("1); os.exit(")
+
+    def test_events_arrive(self):
+        got = []
+        with self.env():
+            ev = mochi_hypr.Events(lambda n, p: got.append((n, p)), lambda cb, *a: cb(*a)).start()
+            deadline = time.time() + 5
+            while not self.fake.event_conns and time.time() < deadline:
+                time.sleep(0.05)
+            self.fake.send_event("openwindow>>0x9,1,firefox,Hi")
+            self.fake.send_event("workspacev2>>2,2")
+            deadline = time.time() + 5
+            while len(got) < 2 and time.time() < deadline:
+                time.sleep(0.05)
+            ev.stop.set()
+        self.assertEqual(got[:2], [("openwindow", "0x9,1,firefox,Hi"), ("workspacev2", "2,2")])
+
+
+class NotifyTests(unittest.TestCase):
+    """A fake makoctl keeping its state in files, like mako would."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="mochi-mako-")
+        self.log = os.path.join(self.dir, "log")
+        write(os.path.join(self.dir, "modes"), "default\n")
+        write(os.path.join(self.dir, "list.json"), json.dumps([
+            {"id": 5, "app_name": "Firefox", "app_icon": "firefox", "summary": "Done", "body": "a.pdf",
+             "urgency": "normal", "actions": {"default": "Open", "show": "Show"}},
+            {"id": 4, "app_name": "Firefox", "app_icon": "firefox", "summary": "Done", "body": "b.pdf",
+             "urgency": "normal", "actions": {}}]))
+        write(os.path.join(self.dir, "history.json"), json.dumps([
+            {"id": 2, "app_name": "Mochi", "summary": "Battery low", "body": "5%", "urgency": "critical",
+             "actions": {}}]))
+        write(os.path.join(self.dir, "makoctl"), f"""#!/bin/sh
+D={self.dir}
+echo "$*" >> $D/log
+case "$1" in
+  list) cat $D/list.json ;;
+  history) cat $D/history.json ;;
+  mode)
+    if [ "$2" = -a ]; then grep -qx "$3" $D/modes || echo "$3" >> $D/modes; fi
+    if [ "$2" = -r ]; then grep -vx "$3" $D/modes > $D/m2; mv $D/m2 $D/modes; fi
+    cat $D/modes ;;
+  dismiss|invoke) ;;
+  *) exit 1 ;;
+esac
+""", 0o755)
+        self.path = mock.patch.dict(os.environ, {"PATH": self.dir + ":" + os.environ["PATH"]})
+        self.path.start()
+
+    def tearDown(self):
+        self.path.stop()
+
+    def test_everything_newest_first_and_hidden(self):
+        items = mochi_notify.everything()
+        self.assertEqual([n["id"] for n in items], [5, 4, 2])
+        self.assertTrue(items[0]["on_screen"])
+        self.assertFalse(items[2]["on_screen"])
+        self.assertEqual([n["id"] for n in mochi_notify.everything(hidden={4})], [5, 2])
+
+    def test_grouping(self):
+        groups = mochi_notify.group(mochi_notify.everything())
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(groups[0]["count"], 2)
+        self.assertEqual(groups[0]["ids"], [5, 4])
+
+    def test_do_not_disturb_is_mako_mode(self):
+        self.assertFalse(mochi_notify.dnd())
+        self.assertTrue(mochi_notify.set_dnd(True))
+        self.assertTrue(mochi_notify.dnd())
+        self.assertFalse(mochi_notify.set_dnd(False))
+        with open(self.log) as fh:
+            self.assertIn("mode -a do-not-disturb", fh.read())
+
+    def test_dismiss_and_invoke(self):
+        mochi_notify.dismiss(5)
+        mochi_notify.dismiss_all()
+        mochi_notify.invoke(5, "show")
+        with open(self.log) as fh:
+            log = fh.read()
+        self.assertIn("dismiss -n 5", log)
+        self.assertIn("dismiss --all", log)
+        self.assertIn("invoke -n 5 show", log)
+
+    def test_no_mako(self):
+        with mock.patch.dict(os.environ, {"PATH": "/nonexistent"}):
+            self.assertFalse(mochi_notify.available())
+            with self.assertRaises(mochi_notify.NotifyError):
+                mochi_notify.current()
+
+
+try:
+    import dbus
+    import dbusmock
+    HAVE_DBUSMOCK = True
+except ImportError:
+    HAVE_DBUSMOCK = False
+
+
+@unittest.skipUnless(HAVE_DBUSMOCK, "python3-dbusmock not installed")
+class PowerTests(dbusmock.DBusTestCase if HAVE_DBUSMOCK else unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.start_system_bus()
+        cls.dbus_con = cls.get_dbus(system_bus=True)
+        import mochi_power
+        cls.mp = mochi_power
+
+    def setUp(self):
+        self.procs = []
+
+    def tearDown(self):
+        for p in self.procs:
+            p.terminate()
+            p.wait()
+
+    def spawn(self, template, params=None):
+        proc, obj = self.spawn_server_template(template, params or {})
+        self.procs.append(proc)
+        return obj
+
+    def test_no_upower(self):
+        self.assertFalse(self.mp.battery()["present"])
+        self.assertFalse(self.mp.profiles()["available"])
+
+    def test_battery(self):
+        up = self.spawn("upower", {"OnBattery": True})
+        mockif = dbus.Interface(up, dbusmock.MOCK_IFACE)
+        mockif.SetupDisplayDevice(2, 2, 42.0, 0.0, 0.0, 0.0, 3600, 0, True, "battery-level-40-symbolic", 0)
+        b = self.mp.battery()
+        self.assertTrue(b["present"])
+        self.assertEqual(b["percent"], 42)
+        self.assertEqual(b["state"], "discharging")
+        self.assertEqual(b["minutes"], 60)
+        self.assertEqual(self.mp.battery_text(b), "42%, discharging (1 h 0 min left)")
+
+    def test_power_profiles(self):
+        self.spawn("power_profiles_daemon")
+        p = self.mp.profiles()
+        self.assertTrue(p["available"])
+        self.assertEqual(p["active"], "balanced")
+        self.assertIn(("power-saver", "Power saver"), p["choices"])
+        self.mp.set_profile("power-saver")
+        self.assertEqual(self.mp.profiles()["active"], "power-saver")
+        with self.assertRaises(self.mp.PowerError):
+            self.mp.set_profile("turbo-ludicrous")
+
+    def test_session_actions_go_to_logind(self):
+        login = self.spawn("logind", {"CanSuspend": "na"})
+        self.assertEqual(self.mp.can("poweroff"), "yes")
+        self.assertEqual(self.mp.can("suspend"), "na")
+        self.mp.do("reboot")
+        calls = dbus.Interface(login, dbusmock.MOCK_IFACE).GetMethodCalls("Reboot")
+        self.assertEqual(len(calls), 1)
+        with self.assertRaises(self.mp.PowerError):
+            self.mp.do("format-disk")
+
+    def test_brightness_through_logind(self):
+        sysroot = tempfile.mkdtemp()
+        for name, kind, top, now in (("acpi_video0", "firmware", 15, 15), ("intel_backlight", "raw", 1000, 500)):
+            d = os.path.join(sysroot, "sys/class/backlight", name)
+            write(os.path.join(d, "max_brightness"), str(top))
+            write(os.path.join(d, "brightness"), str(now))
+            write(os.path.join(d, "type"), kind)
+        login = self.spawn("logind")
+        mockif = dbus.Interface(login, dbusmock.MOCK_IFACE)
+        mockif.AddObject("/org/freedesktop/login1/session/auto", "org.freedesktop.login1.Session", {}, [
+            ("SetBrightness", "ssu", "", "")])
+        session = dbus.Interface(self.dbus_con.get_object("org.freedesktop.login1",
+                                                          "/org/freedesktop/login1/session/auto"),
+                                 dbusmock.MOCK_IFACE)
+        with mock.patch.object(self.mp, "SYSROOT", sysroot):
+            self.assertEqual(self.mp.backlights()[0]["name"], "acpi_video0", "firmware interface first")
+            self.assertEqual(self.mp.brightness()["percent"], 100)
+            self.mp.set_brightness(40)
+            self.mp.set_brightness(0)    # never fully black
+        calls = session.GetMethodCalls("SetBrightness")
+        self.assertEqual([list(c[1]) for c in calls], [["backlight", "acpi_video0", 6], ["backlight", "acpi_video0", 1]])
+        with mock.patch.object(self.mp, "SYSROOT", tempfile.mkdtemp()):
+            self.assertFalse(self.mp.brightness()["available"])
+            with self.assertRaises(self.mp.PowerError):
+                self.mp.set_brightness(50)
+
+
+class SysinfoTests(unittest.TestCase):
+    def test_app_scopes(self):
+        cases = {"app-mochi-firefox-123-4567.scope": "firefox",
+                 "app-mochi-org.gnome.Calculator-55-1.scope": "org.gnome.Calculator",
+                 "app-gnome-org.gnome.Nautilus-1234.scope": "org.gnome.Nautilus",
+                 "app-flatpak-io.mpv.Mpv-98765.scope": "io.mpv.Mpv",
+                 "app-geoclue\\x2ddemo\\x2dagent@autostart.service": "geoclue-demo-agent",
+                 "mochi-shell.service": None, "session-2.scope": None, "": None}
+        for unit, want in cases.items():
+            self.assertEqual(si.app_from_unit(unit), want, unit)
+
+    def test_grouping(self):
+        def p(pid, ppid, name, unit="", mine=True, kernel=False):
+            return {"pid": pid, "ppid": ppid, "name": name, "unit": unit, "mine": mine, "kernel": kernel,
+                    "cpu": 1.0, "memory": 100, "user": "me" if mine else "root"}
+        procs = [p(10, 1, "firefox", "app-mochi-firefox-1-2.scope"), p(11, 10, "Isolated Web Co", ""),
+                 p(20, 1, "gnome-calculator", "session-2.scope"), p(30, 1, "pipewire", "pipewire.service"),
+                 p(40, 1, "sshd", mine=False), p(2, 0, "kthreadd", kernel=True)]
+        apps, background, other = si.group_apps(procs, windows={20: "org.gnome.Calculator"})
+        by = {a["id"]: a for a in apps}
+        self.assertEqual(sorted(by), ["firefox", "org.gnome.Calculator"])
+        self.assertEqual(sorted(x["pid"] for x in by["firefox"]["procs"]), [10, 11], "children belong to their app")
+        self.assertEqual(by["firefox"]["memory"], 200)
+        self.assertEqual([x["pid"] for x in background], [30])
+        self.assertEqual([x["pid"] for x in other], [40])
+
+    def test_end_and_restart_rules(self):
+        child = subprocess.Popen(["sleep", "60"])
+        try:
+            with mock.patch("os.getuid", return_value=os.getuid() + 4242):
+                with self.assertRaises(PermissionError):
+                    si.end(child.pid)
+            self.assertTrue(si._alive(child.pid))
+            si.end(child.pid)
+            child.wait(5)
+            self.assertTrue(si.wait_gone([child.pid], 2))
+        finally:
+            child.kill()
+        stubborn = subprocess.Popen(["sh", "-c", "trap '' TERM; sleep 60"])
+        time.sleep(0.3)
+        si.end(stubborn.pid)
+        self.assertFalse(si.wait_gone([stubborn.pid], 0.8), "ignores SIGTERM: needs Force quit")
+        si.end(stubborn.pid, force=True)
+        stubborn.wait(5)
+
+    def test_process_table_and_usage(self):
+        rows = si.ProcessTable().snapshot()
+        me = [r for r in rows if r["pid"] == os.getpid()]
+        self.assertEqual(len(me), 1)
+        self.assertGreater(me[0]["memory"], 0)
+        u = si.Usage()
+        time.sleep(0.2)
+        s = u.sample()
+        for key in ("cpu", "mem_used", "mem_total", "disk_read", "net_down", "gpus", "uptime"):
+            self.assertIn(key, s)
+        self.assertLessEqual(s["mem_used"], s["mem_total"])
+
+    def test_startup_apps(self):
+        home = tempfile.mkdtemp()
+        sysdir = tempfile.mkdtemp()
+        write(os.path.join(sysdir, "autostart/geoclue-demo-agent.desktop"),
+              "[Desktop Entry]\nType=Application\nName=Geoclue Agent\nExec=/x/agent\nNotShowIn=GNOME;\n")
+        write(os.path.join(sysdir, "autostart/gnome-thing.desktop"),
+              "[Desktop Entry]\nType=Application\nName=GNOME thing\nExec=x\nOnlyShowIn=GNOME;\n")
+        write(os.path.join(sysdir, "autostart/skipped.desktop"),
+              "[Desktop Entry]\nType=Application\nName=Skipped\nExec=x\nX-systemd-skip=true\n")
+        env = {"XDG_CONFIG_HOME": home, "XDG_CONFIG_DIRS": sysdir}
+        with mock.patch.dict(os.environ, env):
+            entries = si.startup_entries(["Hyprland"])
+            self.assertEqual([e["name"] for e in entries], ["Geoclue Agent"])
+            self.assertTrue(entries[0]["enabled"])
+            si.set_startup("geoclue-demo-agent.desktop", False)
+            self.assertFalse(si.startup_entries(["Hyprland"])[0]["enabled"])
+            with open(os.path.join(home, "autostart/geoclue-demo-agent.desktop")) as fh:
+                self.assertIn("Hidden=true", fh.read())
+            with open(os.path.join(sysdir, "autostart/geoclue-demo-agent.desktop")) as fh:
+                self.assertNotIn("Hidden", fh.read(), "the system's file is never changed")
+            si.set_startup("geoclue-demo-agent.desktop", True)
+            self.assertTrue(si.startup_entries(["Hyprland"])[0]["enabled"])
+            self.assertFalse(os.path.exists(os.path.join(home, "autostart/geoclue-demo-agent.desktop")))
+            with self.assertRaises(PermissionError):
+                si.remove_startup("geoclue-demo-agent.desktop")
+            si.add_startup(os.path.join(APPS_DIR, "org.gnome.Calculator.desktop"))
+            names = [e["name"] for e in si.startup_entries(["Hyprland"])]
+            self.assertIn("Calculator", names)
+            si.remove_startup("org.gnome.Calculator.desktop")
+            self.assertNotIn("Calculator", [e["name"] for e in si.startup_entries(["Hyprland"])])
+
+    def test_human_sizes(self):
+        self.assertEqual(si.human(1500), "2 KB")
+        self.assertEqual(si.human(2_500_000, True), "2.5 MB/s")
+        self.assertEqual(si.human_bin(3 * 2**30), "3.0 GiB")
+
+
+class KeyboardTests(unittest.TestCase):
+    def setUp(self):
+        self.rules = os.path.join(TMP, "evdev.lst")
+        write(self.rules, "! model\n  pc105  Generic 105-key PC\n\n! layout\n  us              English (US)\n"
+                          "  af              Dari\n  de              German\n  ir              Persian\n\n"
+                          "! variant\n  ps af  Pashto\n")
+        self.patch = mock.patch.object(mochi_keyboard, "RULES", self.rules)
+        self.patch.start()
+        if os.path.exists(mochi_keyboard.config_path()):
+            os.remove(mochi_keyboard.config_path())
+
+    def tearDown(self):
+        self.patch.stop()
+
+    def test_layouts_and_apply(self):
+        self.assertEqual(mochi_keyboard.layouts(), [("us", "English (US)"), ("af", "Dari"), ("de", "German"),
+                                                    ("ir", "Persian")])
+        self.assertEqual(mochi_keyboard.saved(), ["us"])
+        with mock.patch.object(mochi_hypr, "available", return_value=False):
+            used = mochi_keyboard.apply(["us", "af", "nonsense", "af"])
+        self.assertEqual(used, ["us", "af"])
+        self.assertEqual(mochi_keyboard.saved(), ["us", "af"])
+        with open(mochi_keyboard.config_path()) as fh:
+            text = fh.read()
+        self.assertIn('kb_layout = "us,af"', text)
+        self.assertIn('kb_options = "grp:alt_shift_toggle"', text)
+        with mock.patch.object(mochi_hypr, "available", return_value=True), \
+                mock.patch.object(mochi_hypr, "evaluate") as ev:
+            mochi_keyboard.apply(["de"])
+        ev.assert_called_once_with('hl.config({ input = { kb_layout = "de", kb_options = "" } })')
+
+
+class TipsTests(unittest.TestCase):
+    def test_shipped_tips_file_matches(self):
+        with open(os.path.join(ROOT, "rootfs/usr/share/mochi/tips.txt")) as fh:
+            shipped = fh.read().splitlines()
+        self.assertEqual(shipped, [f"{t['title']}|{t['command']}" for t in mochi_tips.all_tips()],
+                         "run: mochi-commands --export-tips > rootfs/usr/share/mochi/tips.txt")
+
+    def test_search_and_safety_labels(self):
+        self.assertEqual(mochi_tips.search("update")[0]["title"], "Update everything")
+        self.assertEqual(mochi_tips.search("ip")[0]["topic"], "Network")
+        self.assertEqual(mochi_tips.search("zzzz"), [])
+        for t in mochi_tips.all_tips():
+            self.assertTrue(t["title"] and t["command"] and t["about"])
+            if t["command"].startswith("sudo"):
+                self.assertTrue(t["admin"], t["title"])
+        self.assertTrue(mochi_tips.needs_editing("sudo dnf install NAME"))
+        self.assertTrue(mochi_tips.needs_editing("flatpak install flathub APP.ID"))
+        self.assertFalse(mochi_tips.needs_editing("ip -brief address"))
+        self.assertFalse(mochi_tips.needs_editing("lspci -k | grep -A3 -E 'VGA|3D'"))
+
+
+class StyleTests(unittest.TestCase):
+    def test_css_parses(self):
+        try:
+            import gi
+            gi.require_version("Gtk", "4.0")
+            from gi.repository import Gtk
+        except (ImportError, ValueError):
+            self.skipTest("GTK 4 not installed")
+        from mochishell import style
+        from mochishell.app import EXTRA_CSS
+        for dark in (False, True):
+            for reduced in (False, True):
+                errors = []
+                provider = Gtk.CssProvider()
+                provider.connect("parsing-error", lambda _p, _s, err: errors.append(err.message))
+                provider.load_from_string(style.css(dark, reduced) + ("" if reduced else EXTRA_CSS))
+                self.assertEqual(errors, [], (dark, reduced))
+        self.assertNotIn("transition: all", style.css(False, True), "reduced motion: no transitions")
+
+
+if __name__ == "__main__":
+    unittest.main()

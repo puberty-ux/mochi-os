@@ -1,0 +1,21 @@
+[Unit]
+Description=Mochi desktop shell (top bar, dock, launcher, panels)
+Documentation=file:///usr/bin/mochi-shell
+PartOf=mochi-session.target
+After=mochi-session.target
+
+[Service]
+Type=dbus
+BusName=org.mochi.Shell
+# Hyprland only: the safe-graphics session (labwc) keeps its minimal desktop.
+ExecCondition=/bin/sh -c '[ "$XDG_CURRENT_DESKTOP" = Hyprland ]'
+ExecStart=/usr/bin/mochi-shell
+Restart=on-failure
+RestartSec=2
+# Apps start in their own scopes (systemd-run --scope); only the shell
+# itself stops or restarts with this unit.
+KillMode=process
+Slice=session.slice
+
+[Install]
+WantedBy=mochi-session.target

@@ -9,10 +9,11 @@ LibreOffice apps, not the GNOME desktop.
 | Area | App | Fedora package | Notes |
 |---|---|---|---|
 | Web | Firefox | `firefox` | Already on the ISO before Phase 2 |
-| Office | LibreOffice Writer, Calc, Impress | `libreoffice-writer`, `-calc`, `-impress`, `-gtk3` | GTK 3 plug-in for the native look and file dialogs. Java (237 MB) and the offline help (51 MB) are left out: Writer/Calc/Impress don't need Java, and Help opens the online manual |
+| Office | LibreOffice Writer, Calc, Impress | `libreoffice-writer`, `-calc`, `-impress`, `-gtk3` | GTK 3 plug-in for the native look and file dialogs. The offline help (51 MB) is left out: Help opens the online manual. LibreOffice needs a Java runtime (`libjvm`); Phase 3 keeps the normal one and blocks the 750 MB debug build that the Phase 2 exclusion had pulled in instead |
 | Files | Files (Nautilus), Archive Manager | `nautilus`, `file-roller` | Phones over USB: `gvfs-mtp` (Android), `gvfs-afc` (iPhone) |
 | Software | Software | `gnome-software` | Fedora RPMs (through `dnf5daemon-server`) and Flatpak |
-| System | Disks, Disk Usage Analyzer, System Monitor | `gnome-disk-utility`, `baobab`, `gnome-system-monitor` | |
+| System | Disks, Disk Usage Analyzer, Task Manager | `gnome-disk-utility`, `baobab`, Mochi's own | Task Manager (Phase 3) replaces GNOME System Monitor (owner's choice, 2026-12-22) once it passes its booted-ISO test |
+| Mochi | Mochi Settings, Task Manager, Mochi Commands | Mochi's own | See [SHELL.md](SHELL.md) |
 | Settings | 5 pages of GNOME Settings | `gnome-control-center` | See below |
 | Media | Showtime (videos), Rhythmbox (music), Image Viewer (Loupe), Papers (PDF), Camera (Snapshot) | `showtime`, `rhythmbox`, `loupe`, `papers`, `snapshot` | Approved swaps: Showtime for Totem, Papers for Evince, Snapshot for Cheese (Cheese is no longer in Fedora 45) |
 | Utilities | Terminal (Ptyxis), Text Editor, Calendar, Contacts, Weather, Clocks, Calculator | `ptyxis`, `gnome-text-editor`, `gnome-calendar`, `gnome-contacts`, `gnome-weather`, `gnome-clocks`, `gnome-calculator` | |
@@ -33,7 +34,7 @@ launcher gets one entry per page that talks to system services directly:
 |---|---|---|
 | Users | System → Users | AccountsService |
 | Date & Time | System → Date & Time | systemd-timedated |
-| About This PC | System → About | os-release, hardware info |
+| About This PC | Mochi Settings → About Mochi (Phase 3) | os-release, hardware info; no more Fedora branding or "Support GNOME" |
 | Online Accounts | Online Accounts | GNOME Online Accounts (used by Calendar, Contacts, Files) |
 | Default Apps & Permissions | Apps | mimeapps.list, the Flatpak permission store |
 
@@ -97,3 +98,23 @@ Bluetooth, the same Wi-Fi network as the phone, and avahi (which AI Boost
 pauses). It won't be called working until a real file transfer with an
 Android phone has been tested. Windows Quick Share compatibility is
 undocumented and treated as unsupported.
+
+## Codecs: every common video and audio format (Phase 3)
+
+Fedora leaves out patented codecs. Mochi adds them from **RPM Fusion**, set up
+the way RPM Fusion documents it: the signed `rpmfusion-free-release` and
+`rpmfusion-nonfree-release` packages install the repositories and their keys
+(imported in the kickstart, `gpgcheck=1`), so updates keep coming.
+
+| Package | Gives |
+|---|---|
+| `libavcodec-freeworld` | Full FFmpeg decoders next to Fedora's: H.264, H.265/HEVC, AAC, MPEG-2/4… for GStreamer's libav plug-in (Showtime, Rhythmbox) and Firefox |
+| `gstreamer1-plugin-libav`, `gstreamer1-plugins-ugly`, `gstreamer1-plugins-bad-freeworld` | GStreamer plug-ins that use them (and a few extra formats) |
+| `mesa-va-drivers-freeworld` | AMD hardware video decoding for H.264/HEVC |
+| `intel-media-driver` | Intel hardware video decoding (Broadwell and newer) |
+
+`mochi-drivers` no longer adds RPM Fusion or these two decoders when the ISO
+already has them (NVIDIA's driver still comes from RPM Fusion nonfree).
+
+Note: shipping patented codecs on an ISO is legal in most places but not
+everywhere; RPM Fusion's own terms apply.

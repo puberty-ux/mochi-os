@@ -60,6 +60,13 @@ class FakePC:
             self.kfd += 1
         return self
 
+    def mochi_iso(self):
+        """What the Mochi ISO ships: RPM Fusion repos and both video decoders."""
+        write(self.path("usr/share/dnf5/repos.d/rpmfusion-nonfree.repo"), "[rpmfusion-nonfree]\n")
+        write(self.path("usr/lib64/dri-freeworld/radeonsi_drv_video.so"), "")
+        write(self.path("usr/lib64/dri-nonfree/iHD_drv_video.so"), "")
+        return self
+
     def other_device(self):
         """A non-graphics PCI device (network card) that must be ignored."""
         dev = self.path("sys/bus/pci/devices", f"0000:0{self.slot}:00.0")
@@ -221,6 +228,21 @@ class AmdIntelTests(unittest.TestCase):
         p = m.plan(info)
         self.assertEqual(packages(p), ["intel-media-driver"])
         self.assertFalse(p["needs_restart"])
+
+    def test_mochi_iso_skips_what_it_already_has(self):
+        # RPM Fusion and the AMD/Intel decoders come with the ISO: nothing to do
+        # for those cards, and NVIDIA skips straight to the driver.
+        pc = FakePC().mochi_iso().gpu("0x8086", "0x9a49", "i915")
+        m = load(pc.root)
+        self.assertEqual(m.plan(m.detect())["steps"], [])
+        pc = FakePC().mochi_iso().gpu("0x1002", "0x73bf", "amdgpu", gfx=100300)
+        m = load(pc.root)
+        self.assertEqual(m.plan(m.detect())["steps"], [])
+        pc = FakePC().mochi_iso().gpu("0x10de", "0x2786", "nouveau")
+        m = load(pc.root)
+        p = m.plan(m.detect())
+        self.assertNotIn("rpmfusion", " ".join(" ".join(a) for _, a in p["steps"]))
+        self.assertEqual(packages(p), ["akmod-nvidia", "xorg-x11-drv-nvidia-cuda", "libva-nvidia-driver"])
 
     def test_virtual_machine_graphics(self):
         pc = FakePC().gpu("0x1234", "0x1111", "bochs-drm")

@@ -16,7 +16,7 @@ Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
 | 0 | Audit and baseline: checkpoint, docs, safe cleanups, fresh build | Owner's OK on plan and cleanups; all checks green; BIOS + UEFI boot | Done (2026-12-20, see log below) |
 | 1 | Core plumbing: Wi-Fi/LAN, USB Wi-Fi adapters, Android/iPhone tethering, Bluetooth, sound, portals and screen sharing, clipboard, screenshots, USB drives, Quick Share research | Works in VM tests where possible; radios checked on a real PC | **Gate reached** (2026-12-20): VM-verified, waiting for the owner's OK and real-PC checks (log below) |
 | 2 | Applications: Part C apps, Software with Flatpak/Flathub, default apps, launcher categories | Every app opens from the launcher and from a file; ISO size accepted | **Gate reached** (2026-12-21): VM-verified, waiting for the owner's OK, the ISO size decision and the video-codec decision (log below) |
-| 3 | Mochi desktop shell: top bar, dock, launcher, Quick Settings, notification centre, session menu, workspaces, welcome guide, Mochi Settings, light/dark, reduced motion | Every control does something real; keyboard works; idle RAM measured | |
+| 3 | Mochi desktop shell: top bar, dock, launcher, Quick Settings, notification centre, session menu, workspaces, welcome guide, Mochi Settings, light/dark, reduced motion. Owner's additions (2026-12-22): Task Manager (replaces System Monitor), command tips, smaller ISO, codecs for every format | Every control does something real; keyboard works; idle RAM measured | **In progress** (started 2026-12-22, [SHELL.md](SHELL.md)) |
 | 4 | OS essentials: firewall, updates, firmware, disks, backups, accessibility, languages, printers, virtual machines, help, branding | Settings sections show real state; installer and boot say Mochi | |
 | 5 | Validation and release: installer, Secure Boot, real hardware, sleep/resume, monitors, memory and security review | Mochi 0.1 release | |
 
@@ -32,9 +32,9 @@ Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
 |---|---|---|
 | C1 | One polkit agent for both sessions, after it is proven in the labwc safe session | Done in Phase 1: MATE's agent in both sessions. hyprpolkitagent was tried first and can't start in labwc (needs Hyprland-only protocols), so it was removed after MATE's prompt was seen in both sessions |
 | C2 | Ptyxis as main terminal; kitty default removed once Ptyxis is confirmed | Done in Phase 1: Ptyxis (Mochi palette) in Hyprland, foot in safe graphics; kitty removed after Ptyxis ran on the booted ISO |
-| C3 | fuzzel replaced by the Mochi launcher once its tests pass | Phase 3 |
+| C3 | fuzzel replaced by the Mochi launcher once its tests pass | Phase 3: the Mochi launcher is Super + Space in Hyprland; fuzzel stays as its fallback and in safe graphics |
 | C4 | Hide the stray "uxterm" launcher entry | Done in Phase 0; verified gone on the booted ISO (run 50571948612) |
-| C5 | Super + Shift + E opens the session menu with confirmation | Phase 3 (needs the session menu) |
+| C5 | Super + Shift + E opens the session menu with confirmation | Phase 3: done (fallback menu when the shell isn't running) |
 | C6 | Docs and roadmap on the Phase 0–5 plan, history kept | Done in Phase 0 |
 | C7 | Semantic success / warning / danger tokens | Done in Phase 0 ([DESIGN.md](DESIGN.md)) |
 

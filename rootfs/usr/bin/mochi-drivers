@@ -138,7 +138,19 @@ def detect():
     for gpu in gpus:
         gpu["advice"] = advice(gpu)
     return {"gpus": gpus, "secure_boot": secure_boot_enabled(), "live": is_live(),
-            "fedora": fedora_version()}
+            "fedora": fedora_version(), "rpmfusion": rpmfusion_present(),
+            "codecs_present": [name for name, f in CODEC_FILES.items() if os.path.exists(path(f))]}
+
+
+# Mochi ships RPM Fusion and its video decoders on the ISO; older installs and
+# custom builds may not have them. Each decoder package is spotted by one file.
+CODEC_FILES = {"mesa-va-drivers-freeworld": "usr/lib64/dri-freeworld/radeonsi_drv_video.so",
+               "intel-media-driver": "usr/lib64/dri-nonfree/iHD_drv_video.so"}
+
+
+def rpmfusion_present():
+    return any(os.path.exists(path(d, "rpmfusion-nonfree.repo"))
+               for d in ("usr/share/dnf5/repos.d", "etc/yum.repos.d"))
 
 
 def advice(gpu):
@@ -189,12 +201,13 @@ def plan(info, with_rocm=False):
         codecs.append("mesa-va-drivers-freeworld")
     if any(g["vendor"] == "Intel" for g in gpus):
         codecs.append("intel-media-driver")
+    codecs = [c for c in codecs if c not in info.get("codecs_present", [])]
     rocm_gpus = [g for g in gpus if g.get("rocm") in ("supported", "with-override")]
     if with_rocm and rocm_gpus:
         packages += ["ollama-rocm", "rocminfo"]
     secure_boot = needs_kmod and info.get("secure_boot", False)
     steps = []
-    if packages or codecs:
+    if (packages or codecs) and not info.get("rpmfusion"):
         ver = info.get("fedora") or "$(rpm -E %fedora)"
         steps.append(("Turn on RPM Fusion (free + nonfree) for drivers and codecs",
                       ["dnf", "-y", "install",

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Mochi Commands
+GenericName=Command Tips
+Comment=Everyday terminal commands explained: updates, IP address, installing apps
+Icon=org.mochi.Commands
+Exec=mochi-commands
+Categories=Utility;
+Keywords=terminal;commands;tips;help;update;ip;install;dnf;cheat sheet;
+StartupNotify=true

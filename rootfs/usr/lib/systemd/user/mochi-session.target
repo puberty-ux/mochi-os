@@ -7,3 +7,6 @@ Documentation=file:///usr/bin/mochi-session
 BindsTo=graphical-session.target
 Wants=graphical-session-pre.target
 After=graphical-session-pre.target
+# Startup apps (XDG autostart; Task Manager → Startup apps turns them on/off):
+# systemd's autostart generator runs them for this desktop.
+Wants=xdg-desktop-autostart.target

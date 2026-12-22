@@ -1,0 +1,594 @@
+#!/usr/bin/python3
+"""mochi-taskmanager — Mochi Task Manager (Ctrl + Shift + Esc).
+
+  Processes    apps and background processes with processor and memory use;
+               end a task, force it, or restart an app
+  Performance  processor, memory, disk, network and graphics, live graphs
+  Startup      apps that start at login (XDG autostart): on/off, add, remove
+  Specs        what this PC is made of
+
+Only your own processes can be ended; system processes are shown read-only.
+Restart and Shut down the PC ask for confirmation and go through logind.
+"""
+
+import os
+import sys
+from collections import deque
+
+if os.environ.get("MOCHI_SAFE_GRAPHICS") or not any(
+        n.startswith("renderD") for n in (os.listdir("/dev/dri") if os.path.isdir("/dev/dri") else [])):
+    os.environ.setdefault("GSK_RENDERER", "cairo")
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+
+import mochi_apps  # noqa: E402
+import mochi_hypr  # noqa: E402
+import mochi_power  # noqa: E402
+import mochi_sysinfo as si  # noqa: E402
+
+REFRESH_MS = 2000
+HISTORY = 60
+CSS = """
+.tm-value { font-size: 20pt; font-weight: 800; font-feature-settings: "tnum"; }
+.tm-card { padding: 12px; border-radius: 18px; }
+.tm-num { font-feature-settings: "tnum"; }
+.tm-section { font-weight: 800; margin-top: 8px; }
+.tm-graph { border-radius: 12px; }
+"""
+SORTS = [("cpu", "Processor"), ("memory", "Memory"), ("name", "Name")]
+
+
+def pct(v):
+    return f"{v:.1f} %" if v < 10 else f"{v:.0f} %"
+
+
+class Graph(Gtk.DrawingArea):
+    """A line graph of the last HISTORY readings (0..max)."""
+
+    def __init__(self, maximum=100.0, height=70):
+        super().__init__(content_height=height, hexpand=True)
+        self.add_css_class("tm-graph")
+        self.maximum = maximum
+        self.values = deque([0.0] * HISTORY, maxlen=HISTORY)
+        self.set_draw_func(self.draw)
+
+    def push(self, value, maximum=None):
+        self.values.append(float(value or 0))
+        if maximum:
+            self.maximum = maximum
+        self.queue_draw()
+
+    def draw(self, _area, cr, w, h):
+        rgba = self.get_color()
+        top = max(self.maximum, max(self.values) or 1)
+        cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 0.08)
+        cr.rectangle(0, 0, w, h)
+        cr.fill()
+        step = w / (HISTORY - 1)
+        cr.move_to(0, h)
+        for i, v in enumerate(self.values):
+            cr.line_to(i * step, h - (v / top) * (h - 4))
+        cr.line_to(w, h)
+        cr.close_path()
+        cr.set_source_rgba(0.46, 0.35, 0.93, 0.25)
+        cr.fill_preserve()
+        cr.new_path()
+        for i, v in enumerate(self.values):
+            cr.line_to(i * step, h - (v / top) * (h - 4))
+        cr.set_source_rgba(0.42, 0.29, 0.88, 1)
+        cr.set_line_width(2)
+        cr.stroke()
+
+
+class TaskManager(Adw.Application):
+    initial_page = None
+
+    def __init__(self):
+        super().__init__(application_id="org.mochi.TaskManager")
+        self.connect("activate", self.on_activate)
+        self.table = si.ProcessTable()
+        self.usage = None
+        self.sort = "cpu"
+        self.show_system = False
+        self.selected = None   # ("app", id) or ("proc", pid)
+        self.ending = {}
+
+    # ---- window
+    def on_activate(self, _app):
+        if self.get_active_window():
+            self.get_active_window().present()
+            return
+        provider = Gtk.CssProvider()
+        provider.load_from_string(CSS)
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
+                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.apps = mochi_apps.installed()
+        self.win = Adw.ApplicationWindow(application=self, title="Task Manager", default_width=820,
+                                         default_height=620)
+        self.toasts = Adw.ToastOverlay()
+        view = Adw.ToolbarView()
+        header = Adw.HeaderBar()
+        self.stack = Adw.ViewStack()
+        switcher = Adw.ViewSwitcher(stack=self.stack, policy=Adw.ViewSwitcherPolicy.WIDE)
+        header.set_title_widget(switcher)
+        header.pack_end(self._power_button())
+        view.add_top_bar(header)
+        self.stack.add_titled_with_icon(self._processes_page(), "processes", "Processes",
+                                        "view-list-symbolic")
+        self.stack.add_titled_with_icon(self._performance_page(), "performance", "Performance",
+                                        "utilities-system-monitor-symbolic")
+        self.stack.add_titled_with_icon(self._startup_page(), "startup", "Startup apps",
+                                        "system-run-symbolic")
+        self.stack.add_titled_with_icon(self._specs_page(), "specs", "Specs", "computer-symbolic")
+        bottom = Adw.ViewSwitcherBar(stack=self.stack)
+        view.add_bottom_bar(bottom)
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 560sp"))
+        bp.add_setter(bottom, "reveal", True)
+        bp.add_setter(header, "title-widget", Gtk.Label(label="Task Manager"))
+        self.win.add_breakpoint(bp)
+        view.set_content(self.stack)
+        self.toasts.set_child(view)
+        self.win.set_content(self.toasts)
+        page = self.initial_page or "processes"
+        self.stack.set_visible_child_name(page)
+        self.win.present()
+        self.refresh()
+        GLib.timeout_add(REFRESH_MS, self.refresh)
+
+    def toast(self, text):
+        self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
+
+    def _power_button(self):
+        menu = Gio.Menu()
+        menu.append("Restart the PC…", "app.reboot")
+        menu.append("Shut down the PC…", "app.poweroff")
+        for name in ("reboot", "poweroff"):
+            act = Gio.SimpleAction.new(name, None)
+            act.connect("activate", lambda _a, _p, n=name: self.confirm_power(n))
+            self.add_action(act)
+        btn = Gtk.MenuButton(icon_name="system-shutdown-symbolic", menu_model=menu,
+                             tooltip_text="Restart or shut down the PC")
+        return btn
+
+    def confirm_power(self, action):
+        what = "Restart" if action == "reboot" else "Shut down"
+        if mochi_power.can(action) not in ("yes", "challenge"):
+            self.toast(f"{what} isn't available on this PC.")
+            return
+        dialog = Adw.AlertDialog(heading=f"{what} the PC now?",
+                                 body="Open apps close, and unsaved work in them is lost.")
+        dialog.add_response("cancel", "Cancel")
+        dialog.add_response("go", what)
+        dialog.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE)
+        dialog.set_default_response("cancel")
+
+        def answered(_d, response):
+            if response == "go":
+                try:
+                    mochi_power.do(action)
+                except mochi_power.PowerError as err:
+                    self.toast(str(err))
+        dialog.connect("response", answered)
+        dialog.present(self.win)
+
+    # ---- processes
+    def _processes_page(self):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=8, margin_bottom=8,
+                      margin_start=12, margin_end=12)
+        top = Gtk.Box(spacing=8)
+        self.summary = Gtk.Label(xalign=0, hexpand=True)
+        self.summary.add_css_class("dim-label")
+        top.append(self.summary)
+        top.append(Gtk.Label(label="Sort by"))
+        sort = Gtk.DropDown.new_from_strings([label for _, label in SORTS])
+        sort.connect("notify::selected", lambda d, _p: self._set_sort(SORTS[d.get_selected()][0]))
+        top.append(sort)
+        system = Gtk.CheckButton(label="System processes")
+        system.connect("toggled", lambda b: (setattr(self, "show_system", b.get_active()), self.refresh()))
+        top.append(system)
+        box.append(top)
+        scroller = Gtk.ScrolledWindow(vexpand=True, hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.plist = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.plist.add_css_class("boxed-list")
+        self.plist.connect("row-selected", self._row_selected)
+        scroller.set_child(self.plist)
+        box.append(scroller)
+        bar = Gtk.Box(spacing=8)
+        self.sel_label = Gtk.Label(xalign=0, hexpand=True, ellipsize=Pango.EllipsizeMode.END)
+        bar.append(self.sel_label)
+        self.restart_btn = Gtk.Button(label="Restart app", sensitive=False)
+        self.restart_btn.connect("clicked", lambda *_: self.restart_selected())
+        bar.append(self.restart_btn)
+        self.force_btn = Gtk.Button(label="Force quit", sensitive=False, visible=False)
+        self.force_btn.add_css_class("destructive-action")
+        self.force_btn.connect("clicked", lambda *_: self.end_selected(force=True))
+        bar.append(self.force_btn)
+        self.end_btn = Gtk.Button(label="End task", sensitive=False)
+        self.end_btn.add_css_class("destructive-action")
+        self.end_btn.connect("clicked", lambda *_: self.end_selected())
+        bar.append(self.end_btn)
+        box.append(bar)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", lambda _c, k, _code, _s: (k == Gdk.KEY_Delete and self.end_btn.get_sensitive()
+                                                              and (self.end_selected() or True)))
+        self.plist.add_controller(keys)
+        return box
+
+    def _set_sort(self, key):
+        self.sort = key
+        self.refresh()
+
+    def _sorted(self, items):
+        if self.sort == "name":
+            return sorted(items, key=lambda x: x["label"].lower())
+        return sorted(items, key=lambda x: -x[self.sort])
+
+    def window_apps(self):
+        """pid -> app id for every window Hyprland shows."""
+        out = {}
+        try:
+            for c in mochi_hypr.clients():
+                app = mochi_apps.match_window(self.apps, c["class"])
+                out[c["pid"]] = app["id"] if app else c["class"]
+        except mochi_hypr.HyprError:
+            pass
+        return out
+
+    def describe_app(self, app_id):
+        app = mochi_apps.from_unit_name(self.apps, app_id) or mochi_apps.match_window(self.apps, app_id)
+        if app:
+            return app["name"], app["icon"], app
+        return app_id.replace("_", " "), None, None
+
+    def refresh(self):
+        if self.stack.get_visible_child_name() == "processes":
+            self.refresh_processes()
+        if self.usage is None:
+            self.usage = si.Usage()
+        else:
+            self.refresh_performance(self.usage.sample())
+        return True
+
+    def refresh_processes(self):
+        procs = self.table.snapshot()
+        apps, background, other = si.group_apps(procs, self.window_apps())
+        items = []
+        for a in apps:
+            name, icon, app = self.describe_app(a["id"])
+            items.append({"kind": "app", "key": ("app", a["id"]), "label": name, "icon": icon, "app": app,
+                          "cpu": a["cpu"], "memory": a["memory"], "pids": [p["pid"] for p in a["procs"]],
+                          "detail": f"{len(a['procs'])} process{'es' if len(a['procs']) != 1 else ''}"})
+        bg = [{"kind": "proc", "key": ("proc", p["pid"]), "label": p["name"], "icon": None, "app": None,
+               "cpu": p["cpu"], "memory": p["memory"], "pids": [p["pid"]],
+               "detail": f"PID {p['pid']}"} for p in background]
+        sysp = [{"kind": "system", "key": ("proc", p["pid"]), "label": p["name"], "icon": None, "app": None,
+                 "cpu": p["cpu"], "memory": p["memory"], "pids": [p["pid"]],
+                 "detail": f"PID {p['pid']} · {p['user']}"} for p in other]
+        total_cpu = sum(p["cpu"] for p in procs)
+        self.summary.set_label(f"{len(apps)} apps · {len(background)} background · {len(other)} system · "
+                               f"processor {pct(total_cpu)}")
+        self.rows = {}
+        child = self.plist.get_first_child()
+        while child:
+            nxt = child.get_next_sibling()
+            self.plist.remove(child)
+            child = nxt
+        self._section(f"Apps ({len(items)})", self._sorted(items))
+        self._section(f"Background processes ({len(bg)})", self._sorted(bg)[:60])
+        if self.show_system:
+            self._section(f"System processes ({len(sysp)})", self._sorted(sysp)[:60])
+        if self.selected in self.rows:
+            self.plist.select_row(self.rows[self.selected])
+        else:
+            self.selected = None
+            self._update_actions(None)
+
+    def _section(self, title, items):
+        head = Gtk.ListBoxRow(selectable=False, activatable=False)
+        lbl = Gtk.Label(label=title, xalign=0)
+        lbl.add_css_class("tm-section")
+        head.set_child(lbl)
+        self.plist.append(head)
+        for it in items:
+            row = Gtk.ListBoxRow()
+            row.item = it
+            box = Gtk.Box(spacing=10, margin_top=4, margin_bottom=4, margin_start=6, margin_end=6)
+            img = Gtk.Image.new_from_gicon(it["icon"]) if it["icon"] else \
+                Gtk.Image.new_from_icon_name("application-x-executable-symbolic")
+            img.set_pixel_size(24)
+            box.append(img)
+            names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+            names.append(Gtk.Label(label=it["label"], xalign=0, ellipsize=Pango.EllipsizeMode.END))
+            d = Gtk.Label(label=it["detail"], xalign=0)
+            d.add_css_class("dim-label")
+            d.add_css_class("caption")
+            names.append(d)
+            box.append(names)
+            cpu = Gtk.Label(label=pct(it["cpu"]), width_chars=8, xalign=1)
+            cpu.add_css_class("tm-num")
+            mem = Gtk.Label(label=si.human_bin(it["memory"]), width_chars=10, xalign=1)
+            mem.add_css_class("tm-num")
+            box.append(cpu)
+            box.append(mem)
+            row.set_child(box)
+            row.update_property([Gtk.AccessibleProperty.LABEL],
+                                [f"{it['label']}, processor {pct(it['cpu'])}, memory {si.human_bin(it['memory'])}"])
+            self.rows[it["key"]] = row
+            self.plist.append(row)
+
+    def _row_selected(self, _lst, row):
+        item = getattr(row, "item", None) if row else None
+        if item is not None:
+            self.selected = item["key"]
+        self._update_actions(item)
+
+    def _update_actions(self, item):
+        self.current = item
+        if not item:
+            self.sel_label.set_label("Select an app or process.")
+            for b in (self.end_btn, self.restart_btn, self.force_btn):
+                b.set_sensitive(False)
+            self.force_btn.set_visible(False)
+            return
+        mine = item["kind"] != "system"
+        self.sel_label.set_label(item["label"] + ("" if mine else " — system process (read-only)"))
+        self.end_btn.set_sensitive(mine)
+        self.restart_btn.set_sensitive(item["kind"] == "app" and item["app"] is not None)
+        stuck = item["key"] in self.ending
+        self.force_btn.set_visible(stuck)
+        self.force_btn.set_sensitive(stuck)
+
+    def end_selected(self, force=False):
+        item = self.current
+        if not item:
+            return
+        failed = []
+        for pid in item["pids"]:
+            try:
+                si.end(pid, force=force)
+            except (PermissionError, OSError) as err:
+                failed.append(str(err))
+            except Exception as err:  # noqa: BLE001 - psutil's NoSuchProcess etc.
+                if "no such process" not in str(err).lower():
+                    failed.append(str(err))
+        if failed:
+            self.toast(failed[0])
+            return
+        key = item["key"]
+        if force:
+            self.ending.pop(key, None)
+            self.toast(f"{item['label']} was forced to quit.")
+            return
+        self.ending[key] = item["pids"]
+        self.toast(f"Asked {item['label']} to close…")
+
+        def check():
+            if si.wait_gone(item["pids"], 0.1):
+                self.ending.pop(key, None)
+                self.toast(f"{item['label']} closed.")
+            else:
+                self.toast(f"{item['label']} isn't closing. Use Force quit (unsaved work is lost).")
+            self._update_actions(self.current)
+            return False
+        GLib.timeout_add(3000, check)
+
+    def restart_selected(self):
+        item = self.current
+        if not item or not item["app"]:
+            return
+        app = item["app"]
+        for pid in item["pids"]:
+            try:
+                si.end(pid)
+            except Exception:  # noqa: BLE001 - already gone is fine
+                pass
+        self.toast(f"Restarting {item['label']}…")
+
+        def relaunch():
+            if not si.wait_gone(item["pids"], 0.1):
+                self.toast(f"{item['label']} didn't close, so it wasn't restarted. Try End task, then Force quit.")
+                return False
+            try:
+                mochi_apps.start(app)
+            except (OSError, GLib.Error) as err:
+                self.toast(f"Couldn't start {item['label']}: {err}")
+            return False
+        GLib.timeout_add(3000, relaunch)
+
+    # ---- performance
+    def _performance_page(self):
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=12,
+                      margin_start=12, margin_end=12)
+        self.cards = {}
+        for key, title in (("cpu", "Processor"), ("mem", "Memory"), ("disk", "Disk"), ("net", "Network"),
+                           ("gpu", "Graphics")):
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            card.add_css_class("card")
+            card.add_css_class("tm-card")
+            head = Gtk.Box(spacing=8)
+            t = Gtk.Label(label=title, xalign=0, hexpand=True)
+            t.add_css_class("heading")
+            head.append(t)
+            value = Gtk.Label(xalign=1)
+            value.add_css_class("tm-value")
+            head.append(value)
+            card.append(head)
+            graph = Graph()
+            card.append(graph)
+            detail = Gtk.Label(xalign=0, wrap=True)
+            detail.add_css_class("dim-label")
+            card.append(detail)
+            box.append(card)
+            self.cards[key] = {"value": value, "graph": graph, "detail": detail, "card": card}
+        scroller.set_child(box)
+        return scroller
+
+    def refresh_performance(self, u):
+        c = self.cards
+        c["cpu"]["value"].set_label(pct(u["cpu"]))
+        c["cpu"]["graph"].push(u["cpu"], 100)
+        freq = f" · {u['freq'] / 1000:.2f} GHz" if u["freq"] else ""
+        busiest = max(u["per_cpu"]) if u["per_cpu"] else 0
+        up = int(u["uptime"])
+        c["cpu"]["detail"].set_label(f"{len(u['per_cpu'])} threads{freq} · busiest thread {pct(busiest)} · "
+                                     f"running for {up // 86400} d {up % 86400 // 3600} h {up % 3600 // 60} min")
+        c["mem"]["value"].set_label(f"{u['mem_percent']:.0f} %")
+        c["mem"]["graph"].push(u["mem_used"], u["mem_total"])
+        c["mem"]["detail"].set_label(f"{si.human_bin(u['mem_used'])} used of {si.human_bin(u['mem_total'])} · "
+                                     f"swap (zram) {si.human_bin(u['swap_used'])} of {si.human_bin(u['swap_total'])}")
+        c["disk"]["value"].set_label(si.human(u["disk_read"] + u["disk_write"], True))
+        c["disk"]["graph"].push(u["disk_read"] + u["disk_write"], 1)
+        c["disk"]["detail"].set_label(f"reading {si.human(u['disk_read'], True)} · "
+                                      f"writing {si.human(u['disk_write'], True)}")
+        c["net"]["value"].set_label(si.human(u["net_down"] + u["net_up"], True))
+        c["net"]["graph"].push(u["net_down"] + u["net_up"], 1)
+        c["net"]["detail"].set_label(f"down {si.human(u['net_down'], True)} · up {si.human(u['net_up'], True)}")
+        gpus = u["gpus"]
+        busy = [g for g in gpus if g["busy"] is not None]
+        if busy:
+            g = busy[0]
+            c["gpu"]["value"].set_label(f"{g['busy']} %")
+            c["gpu"]["graph"].push(g["busy"], 100)
+            vram = f" · video memory {si.human_bin(g['vram_used'])} of {si.human_bin(g['vram_total'])}" \
+                if g["vram_total"] else ""
+            c["gpu"]["detail"].set_label(f"{g['vendor']} ({g['driver']}){vram}")
+        elif gpus:
+            c["gpu"]["value"].set_label("—")
+            names = ", ".join(f"{g['vendor']} ({g['driver'] or 'no driver'})" for g in gpus)
+            c["gpu"]["detail"].set_label(f"{names}: this driver doesn't report how busy the card is.")
+        else:
+            c["gpu"]["card"].set_visible(False)
+
+    # ---- startup apps
+    def _startup_page(self):
+        page = Adw.PreferencesPage()
+        self.startup_group = Adw.PreferencesGroup(
+            title="Apps that start when you log in",
+            description="Turning one off only affects you. Changes apply from the next login.")
+        add = Gtk.MenuButton(label="Add app…", valign=Gtk.Align.CENTER)
+        add.set_popover(self._add_popover())
+        self.startup_group.set_header_suffix(add)
+        page.add(self.startup_group)
+        self.startup_rows = []
+        self.render_startup()
+        return page
+
+    def render_startup(self):
+        for r in self.startup_rows:
+            self.startup_group.remove(r)
+        self.startup_rows = []
+        entries = si.startup_entries()
+        if not entries:
+            row = Adw.ActionRow(title="Nothing starts automatically")
+            self.startup_group.add(row)
+            self.startup_rows.append(row)
+        for e in entries:
+            row = Adw.SwitchRow(title=e["name"], subtitle=e["comment"] or e["exec"], active=e["enabled"])
+            if e["icon"]:
+                row.add_prefix(Gtk.Image.new_from_icon_name(e["icon"]))
+            row.connect("notify::active", lambda r, _p, f=e["file"]: self._toggle_startup(f, r.get_active()))
+            if not e["system"]:
+                rm = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                                tooltip_text=f"Remove {e['name']} from startup")
+                rm.add_css_class("flat")
+                rm.connect("clicked", lambda _b, f=e["file"]: self._remove_startup(f))
+                row.add_suffix(rm)
+            self.startup_group.add(row)
+            self.startup_rows.append(row)
+
+    def _toggle_startup(self, fname, on):
+        try:
+            si.set_startup(fname, on)
+        except OSError as err:
+            self.toast(f"Couldn't change it: {err}")
+            self.render_startup()
+
+    def _remove_startup(self, fname):
+        try:
+            si.remove_startup(fname)
+        except OSError as err:
+            self.toast(str(err))
+        self.render_startup()
+
+    def _add_popover(self):
+        pop = Gtk.Popover()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_top=6, margin_bottom=6,
+                      margin_start=6, margin_end=6)
+        search = Gtk.SearchEntry(placeholder_text="Find an app")
+        box.append(search)
+        scroller = Gtk.ScrolledWindow(min_content_height=260, min_content_width=260,
+                                      hscrollbar_policy=Gtk.PolicyType.NEVER)
+        lst = Gtk.ListBox()
+        scroller.set_child(lst)
+        box.append(scroller)
+        pop.set_child(box)
+
+        def fill(*_):
+            child = lst.get_first_child()
+            while child:
+                nxt = child.get_next_sibling()
+                lst.remove(child)
+                child = nxt
+            for app in mochi_apps.search(self.apps, search.get_text())[:40]:
+                row = Gtk.Button(label=app["name"])
+                row.add_css_class("flat")
+                row.connect("clicked", lambda _b, a=app: (pop.popdown(), self._add_startup(a)))
+                lst.append(row)
+        search.connect("search-changed", fill)
+        fill()
+        return pop
+
+    def _add_startup(self, app):
+        try:
+            si.add_startup(app["info"].get_filename())
+            self.toast(f"{app['name']} will start when you log in.")
+        except OSError as err:
+            self.toast(f"Couldn't add it: {err}")
+        self.render_startup()
+
+    # ---- specs
+    def _specs_page(self):
+        page = Adw.PreferencesPage()
+        s = si.specs()
+        groups = [
+            ("This PC", [("Model", s["maker"] or "Unknown"), ("Motherboard", s["board"] or "Unknown"),
+                         ("Firmware", f"{s['firmware']} {s['bios']}".strip()), ("Name", s["hostname"])]),
+            ("Processor and memory", [("Processor", s["cpu"]),
+                                      ("Cores", f"{s['cores']} cores, {s['threads']} threads"
+                                       + (f", up to {s['max_mhz'] / 1000:.2f} GHz" if s["max_mhz"] else "")),
+                                      ("Memory (RAM)", si.human_bin(s["ram"]))]),
+            ("Graphics", [("Card", g) for g in s["gpus"]] or [("Card", "Not found")]),
+            ("Storage", [(d["model"], f"{si.human(d['size'])} · {d['kind']}") for d in s["disks"]]
+             or [("Disks", "None found")]),
+            ("Software", [("System", s["os"]), ("Kernel", s["kernel"]),
+                          ("Running from", "Live USB (nothing is saved)" if s["live"] else "Installed")]),
+        ]
+        for title, rows in groups:
+            g = Adw.PreferencesGroup(title=title)
+            for k, v in rows:
+                r = Adw.ActionRow(title=k, subtitle=v, subtitle_selectable=True)
+                r.add_css_class("property")
+                g.add(r)
+            page.add(g)
+        return page
+
+
+App = TaskManager  # used by scripts/screenshot-gtk.py and the tests
+
+
+def main(argv):
+    app = TaskManager()
+    for name in ("performance", "startup", "specs", "processes"):
+        if f"--{name}" in argv:
+            app.initial_page = name
+    return app.run(argv[:1])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
