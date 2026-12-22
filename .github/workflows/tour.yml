@@ -32,7 +32,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
       - name: Film the tour
-        run: python3 scripts/record-tour.py out/mochi-os-0.1-x86_64.iso tour
+        run: python3 scripts/record-tour.py out/*.iso tour
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v4

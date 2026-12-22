@@ -106,7 +106,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
       - name: Record the boot and every animation
-        run: python3 scripts/record-demo.py out/mochi-os-0.1-x86_64.iso demo
+        run: python3 scripts/record-demo.py out/*.iso demo
       - name: Upload videos and reports
         if: always()
         uses: actions/upload-artifact@v4

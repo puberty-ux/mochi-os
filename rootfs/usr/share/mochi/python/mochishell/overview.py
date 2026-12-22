@@ -104,6 +104,9 @@ class Overview(Popup):
         self.fill(self.shell.hub.get("windows") or {})
         self.win.present()
 
+    def origin_px(self):
+        return 0, 0                     # it covers the screen
+
     def close(self):
         if self.visible:
             self.win.set_visible(False)

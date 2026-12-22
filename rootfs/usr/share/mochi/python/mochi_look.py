@@ -137,6 +137,8 @@ def hypr_lua(t, prefs):
     rule("still", "mochi-(catcher|ghost)", no_anim=True)
     rule("overview", "mochi-overview", blur=True, animation="fade")
     rule("mako", "notifications", blur=True, ignore_alpha=.3, animation="slide right")
+    out.append("hl.window_rule({ name = \"mochi-welcome\", match = { class = \"^(org.mochi.Welcome)$\" }, "
+               f"rounding = {round(30 * t.round)}, dim_around = true }})")
     return "\n".join(out) + "\n"
 
 

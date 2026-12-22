@@ -263,8 +263,9 @@ class VM:
 
 
 def desktop_visible(mean, distinct, size):
-    # Mochi's pastel wallpaper: bright and colourful.
-    return mean > 150 and distinct > 40
+    # A wallpaper with bar and dock: many shades (First Light: mean 122, over 1000).
+    # The boot menu, the splash and text screens are nearly black with few colours.
+    return mean > 45 and distinct > 150
 
 
 # ------------------------------------------------------------- file exchange
@@ -447,12 +448,12 @@ up /tmp/phase1.txt
 [ -f /tmp/hypr-screenshot.png ] && up /tmp/hypr-screenshot.png
 
 # Slow motion for filming: every animation lasts __SLOW__x longer (Hyprland caps speed at 100).
-sed -i -E 's/speed = ([0-9.]+)/speed = \1*__SLOW__/' ~/.config/hypr/hyprland.lua
+sed -i -E 's/speed = ([0-9.]+)/speed = \1*__SLOW__/' ~/.config/mochi/look.lua
 hyprctl reload >/dev/null 2>&1
 # The lock screen (hyprlock) has its own animations: slow those too.
-if [ -f ~/.config/hypr/hyprlock.conf ]; then
+if [ -f ~/.config/mochi/hyprlock.conf ]; then
     awk -v k=__SLOW__ 'BEGIN { FS = OFS = "," } /^[[:space:]]*animation = / { $3 = " " ($3 + 0) * k } { print }' \
-        ~/.config/hypr/hyprlock.conf > /tmp/hyprlock.conf && cp /tmp/hyprlock.conf ~/.config/hypr/hyprlock.conf
+        ~/.config/mochi/hyprlock.conf > /tmp/hyprlock.conf && cp /tmp/hyprlock.conf ~/.config/mochi/hyprlock.conf
 fi
 sleep 2
 echo "slow motion on: __SLOW__x" > /tmp/ready.txt

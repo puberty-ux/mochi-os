@@ -518,12 +518,12 @@ def install_drivers(app, btn, info):
 
 # ---------------------------------------------------------------- About
 def page_about(app, page):
-    s, osr = si.specs(), si.os_release()
+    s = si.specs()
     logo = ui.icon("hand-large", 60)
     logo.add_css_class("logo-tile")
     page.append(ui.box(logo, ui.box(ui.label("Mochi OS", "big"), ui.label("Dream · Create · Explore", "dim"), vertical=True,
                                     valign=Gtk.Align.CENTER), spacing=22, css=("grp", "icon-set")))
-    page.append(ui.group(fact("System", f"Mochi OS, based on {osr.get('NAME', 'Fedora Linux')} {osr.get('VERSION_ID', '')}"),
+    page.append(ui.group(fact("System", si.system_name()),
                          fact("Running from", "Live USB" if s["live"] else "Installed"),
                          fact("Desktop", "Hyprland" if mochi_hypr.available() else "Safe graphics (labwc)"), fact("Kernel", s["kernel"])))
     page.append(ui.group(fact("Processor", s["cpu"]), fact("Memory", si.human_bin(s["ram"])), fact("Graphics", ", ".join(s["gpus"]) or "Unknown"),

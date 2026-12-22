@@ -57,6 +57,15 @@ grub2-pc
 grub2-tools-extra
 efibootmgr
 
+# ---- the name and the pictures are Mochi's, so Fedora's trademarks stay out
+generic-logos
+-fedora-logos
+
+# ---- boot splash (theme: rootfs/usr/share/plymouth/themes/mochi)
+plymouth
+plymouth-plugin-two-step
+plymouth-theme-spinner
+
 # ---- live session + installer
 livesys-scripts
 dracut-live
@@ -192,6 +201,15 @@ gtk4-layer-shell
 python3-psutil
 # Night Light in Quick Settings (warmer screen colours, Hyprland only).
 hyprsunset
+# Mochi's typeface (SIL Open Font License).
+vercel-geist-vf-fonts
+# Screen recording, from Quick Settings or Super + Shift + P.
+wf-recorder
+# The safe session: its lock screen, and the window list for bar and dock.
+swaylock
+python3-pywayland
+# Screen reader (Settings, Accessibility).
+orca
 
 # ---- Mochi AI: local AI engine (Ollama) using the graphics card through Vulkan.
 # The ROCm add-on (ollama-rocm, up to 2 GB) is installed later by mochi-drivers,
@@ -215,15 +233,7 @@ cp -a /mochi-overlay/. "$ANA_INSTALL_PATH"/
 set -e
 
 # --- Mochi scripts must be executable
-chmod 0755 /usr/bin/mochi-session /usr/bin/mochi-lowram /usr/bin/mochi-welcome /usr/bin/mochi-lock \
-           /usr/bin/mochi-drivers /usr/bin/mochi-ai /usr/bin/mochi-ai-panel /usr/bin/mochi-net \
-           /usr/bin/mochi-bt /usr/bin/mochi-sound /usr/bin/mochi-connections \
-           /usr/bin/mochi-screenshot /usr/bin/mochi-clipboard /usr/libexec/mochi/mochi-polkit-agent \
-           /usr/bin/mochi-gnome-settings /usr/bin/mochi-shell /usr/bin/mochi-shell-ctl \
-           /usr/bin/mochi-settings /usr/bin/mochi-taskmanager /usr/bin/mochi-commands \
-           /usr/libexec/mochi/mochi-lowram-helper /usr/libexec/mochi/mochi-session-ready \
-           /usr/libexec/mochi/mochi-aiboost-watch \
-           /etc/grub.d/01_mochi_gfx
+chmod 0755 /usr/bin/mochi-* /usr/libexec/mochi/mochi-* /etc/grub.d/01_mochi_gfx
 
 # --- live session: autologin into Mochi via greetd (see livesys-mochi)
 sed -i 's/^livesys_session=.*/livesys_session="mochi"/' /etc/sysconfig/livesys
@@ -240,7 +250,7 @@ systemctl enable systemd-oomd.service 2>/dev/null || :
 systemctl disable ollama.service 2>/dev/null || :
 # Automatic AI Boost, in every desktop session (settings: /etc/mochi/lowram.conf).
 systemctl --global enable mochi-aiboost-watch.service
-# The Mochi desktop shell (Hyprland sessions; restarts itself if it crashes).
+# The Mochi desktop shell (both sessions; restarts itself if it crashes).
 systemctl --global enable mochi-shell.service
 
 # --- trust the Hyprland community repo on the installed system too
@@ -258,6 +268,17 @@ dconf update
 sed -e 's/^Exec=ptyxis$/Exec=ptyxis --new-window/' -e '/^DBusActivatable=/d' \
     /usr/share/applications/org.gnome.Ptyxis.desktop > /usr/local/share/applications/org.gnome.Ptyxis.desktop
 grep -qx 'Exec=ptyxis --new-window' /usr/local/share/applications/org.gnome.Ptyxis.desktop
+
+# --- the system's name, in the boot menu, the installer and Settings
+/usr/libexec/mochi/mochi-identity
+systemctl enable mochi-identity.service
+
+# --- boot splash: the Mochi hand (docs/DESIGN.md, "Logo"). Its small keyboard
+# pictures come from Fedora's own theme.
+for picture in capslock keyboard keymap-render; do
+    cp /usr/share/plymouth/themes/spinner/$picture.png /usr/share/plymouth/themes/mochi/
+done
+plymouth-set-default-theme mochi
 
 # --- icon cache, so the launcher finds the Mochi AI icon
 gtk4-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || :

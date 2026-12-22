@@ -27,6 +27,7 @@ def label_for(widget, text, tip=True):
     if tip:
         widget.set_tooltip_text(text)
     widget.update_property([Gtk.AccessibleProperty.LABEL], [text])
+    widget.called = text                     # GTK can't be asked for it again
 
 
 def icon(name, size=None, line=False, css=()):
@@ -341,6 +342,11 @@ class Popup:
         x = {"right": sw - self.side - w, "left": self.side}.get(self.across, (sw - w) / 2)
         y = {"top": self.top, "bottom": sh - self.top - h}.get(self.down, (sh - h) / 2)
         return x, y, w, h
+
+    def origin_px(self):
+        """Where the window (panel and shadow) starts on its screen."""
+        x, y, _w, _h = self.rect()
+        return x - SHADOW[3], y - SHADOW[0]
 
     # ---- open and close
     def open(self, monitor=None):

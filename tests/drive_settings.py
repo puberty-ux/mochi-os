@@ -7,7 +7,8 @@ controls by the names a screen reader reads out:
   page:glass          open a page              press:Soft Silver   click a button
   flip:Turn blur off  move a switch            slide:Opacity=20    set a slider
   pick:Fit=Crop       choose from a drop-down  find:wifi           type in the search
-  done:               close the window
+  done:               close the window     where:Dark             its place in the window
+  value:Opacity       a slider's place, 0 to 100
 
 After every command it writes what it found to ANSWER.json.
 """
@@ -51,6 +52,7 @@ class Driven(Settings):
         act.connect("activate", lambda _a, v: self.obey(v.get_string()))
         self.add_action(act)
         self.count = 0
+        self.spot = self.value = None
 
     def obey(self, command):
         what, _, rest = command.partition(":")
@@ -65,7 +67,8 @@ class Driven(Settings):
             return
         page = self.stack.get_visible_child() if getattr(self, "stack", None) else None
         with open(ANSWER + ".new", "w") as fh:
-            json.dump({"count": self.count, "command": command, "ok": bool(ok), "error": error, "page": self.current,
+            json.dump({"count": self.count, "command": command, "ok": bool(ok), "error": error, "page": self.current, "spot": self.spot,
+                       "value": self.value,
                        "pages": [k for k, b in self.nav.items() if b.get_visible()],
                        "names": sorted({w.called for w in everything(page) if getattr(w, "called", None) and w.get_mapped()}) if page else [],
                        "says": [w.get_label() for w in everything(page) if isinstance(w, Gtk.Label) and w.get_mapped()] if page else []}, fh)
@@ -112,6 +115,30 @@ class Driven(Settings):
         return True
 
     def do_the_look(self, _name, _value):
+        return True
+
+    def do_the_where(self, name, value):
+        """For a real mouse: the middle of a control, or VALUE percent along a slider.
+        The page scrolls until the control is in view."""
+        w = named(self, name, Gtk.Widget)
+        if w is None:
+            return False
+        view = self.scroller.get_child()
+        if w.is_ancestor(view) and hasattr(view, "scroll_to"):
+            view.scroll_to(w, None)
+        ok, box = w.compute_bounds(self.win)
+        x, wide = box.get_x(), box.get_width()
+        if isinstance(w, Gtk.Scale):          # the knob is 20 px wide and stays inside
+            x, wide = x + 10, wide - 20
+        self.spot = [round(x + wide * (float(value) / 100 if value else .5)), round(box.get_y() + box.get_height() / 2)]
+        return ok
+
+    def do_the_value(self, name, _value):
+        w = named(self, name, Gtk.Scale)
+        if w is None:
+            return False
+        a = w.get_adjustment()
+        self.value = round(100 * (a.get_value() - a.get_lower()) / (a.get_upper() - a.get_lower()), 1)
         return True
 
     def do_the_done(self, _name, _value):

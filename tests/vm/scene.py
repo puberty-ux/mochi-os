@@ -42,7 +42,7 @@ def apps(t):
         look(t, "app-" + name, wait)
         t.check(len(t.clients()) >= 1, f"{name} opens a window", [(c["class"], c["size"]) for c in t.clients()])
         t.close_all()
-    print("--- app logs\n" + t.guest("tail -n 4 /tmp/app-*.txt | grep -v 'Running as unit\|Running scope'"), flush=True)
+    print("--- app logs\n" + t.guest("tail -n 4 /tmp/app-*.txt | grep -vE 'Running as unit|Running scope'"), flush=True)
 
 
 def settings(t):

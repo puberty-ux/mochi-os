@@ -42,7 +42,7 @@ jobs:
           fi
           ls -la rpms
       - name: Run the scene
-        run: python3 scripts/preview-vm.py out/mochi-os-0.1-x86_64.iso preview tests/vm/scene.py rpms
+        run: python3 scripts/preview-vm.py out/*.iso preview tests/vm/scene.py rpms
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v4

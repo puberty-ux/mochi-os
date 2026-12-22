@@ -215,13 +215,62 @@ sysctl_keys_exist() {
 }
 
 hyprland_config_valid() {
+    # The person's file, Mochi's own part of the setup (/usr/share/mochi/hypr) and the
+    # generated look, in every look, with the lens and in low-resource mode.
     # Hyprland refuses to run as root, so verify as a normal user.
     id mochicheck >/dev/null 2>&1 || useradd -m mochicheck
-    install -m 0644 rootfs/etc/skel/.config/hypr/hyprland.lua /tmp/mochi-hyprland.lua
-    local out
-    out=$(runuser -u mochicheck -- env XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c /tmp/mochi-hyprland.lua 2>&1)
-    echo "$out"
-    ! grep -qiE 'error|failed' <<< "$out"
+    mkdir -p /usr/share/mochi/hypr
+    install -m 0644 rootfs/usr/share/mochi/hypr/*.lua /usr/share/mochi/hypr/
+    local home out rc=0
+    home=$(mktemp -d)
+    mkdir -p "$home/mochi" "$home/hypr"
+    install -m 0644 rootfs/etc/skel/.config/hypr/hyprland.lua "$home/hypr/"
+    python3 - "$home" << 'PYEOF' || return 1
+import sys
+sys.path.insert(0, "rootfs/usr/share/mochi/python")
+import mochi_look, mochi_prefs, mochi_theme
+for n, changes in enumerate([{}, *({"look": k} for k in mochi_theme.LOOK_NAMES), {"glass_style": "lens"}, {"low_resource": True},
+                             {"high_contrast": True, "magnifier": True}, {"reduced_motion": True}, {"motion_speed": 0.5}]):
+    p = mochi_prefs.clean({})
+    if "look" in changes:
+        p.update(mochi_prefs.choose_look(p, changes["look"]))
+    else:
+        p.update(changes)
+    with open(f"{sys.argv[1]}/look-{n}.lua", "w") as fh:
+        fh.write(mochi_look.hypr_lua(mochi_theme.resolve(p), p))
+PYEOF
+    chmod -R a+rX "$home"
+    for look in "$home"/look-*.lua; do
+        cp "$look" "$home/mochi/look.lua"; chmod a+r "$home/mochi/look.lua"
+        out=$(runuser -u mochicheck -- env XDG_RUNTIME_DIR=/tmp XDG_CONFIG_HOME="$home" \
+              Hyprland --verify-config -c "$home/hypr/hyprland.lua" 2>&1)
+        if grep -qiE 'error|failed' <<< "$out" || ! grep -q 'config ok' <<< "$out"; then
+            echo "$(basename "$look"):"; tail -15 <<< "$out"; rc=1
+        fi
+    done
+    rm -rf "$home"
+    return "$rc"
+}
+
+boot_splash_complete() {
+    # Every picture Plymouth asks for is in the theme or copied there by the kickstart,
+    # and the installer's branding folder is the one os-release leads to.
+    local p dir=rootfs/usr/share/plymouth/themes/mochi root
+    for p in watermark throbber-0001 throbber-0036 animation-0001 lock entry bullet; do
+        [ -s "$dir/$p.png" ] || { echo "missing: $p.png"; return 1; }
+    done
+    grep -q '^for picture in capslock keyboard keymap-render' kickstart/mochi-live.ks || return 1
+    root=$(mktemp -d)
+    mkdir -p "$root/etc" "$root/usr/lib" "$root/usr/share/mochi"
+    cp /usr/lib/os-release "$root/usr/lib/"
+    ln -s ../usr/lib/os-release "$root/etc/os-release"
+    cp rootfs/usr/share/mochi/version "$root/usr/share/mochi/"
+    bash rootfs/usr/libexec/mochi/mochi-identity "$root" || return 1
+    # shellcheck disable=SC1091,SC2153  # the file was just written; NAME is in it
+    ( . "$root/etc/os-release" && [ "$NAME" = "Mochi OS" ] && [ "$ID-$VERSION_ID" = "fedora-45" ] \
+        && [ -s "rootfs/usr/share/cockpit/branding/$ID-$VARIANT_ID/logo.png" ] && [ ! -L "$root/etc/os-release" ] ) || return 1
+    grep -q '^Mochi OS release 45$' "$root/etc/system-release" || return 1
+    rm -rf "$root"
 }
 
 grub_cfg_valid() {
@@ -316,7 +365,8 @@ dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-g
     libxml2 desktop-file-utils grub2-tools nodejs polkit fuzzel systemd python3-dbusmock dbus-daemon \
     pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils \
     labwc grim wl-clipboard cliphist dconf gtk4-layer-shell python3-psutil mako libnotify wtype xkeyboard-config \
-    util-linux >/dev/null
+    util-linux dbus-tools foot wlr-randr swaylock python3-pywayland python3-cairo vercel-geist-vf-fonts \
+    adwaita-icon-theme procps-ng >/dev/null
 dnf -y -q copr enable sdegler/hyprland >/dev/null
 # Mochi ships RPM Fusion (codecs): the kickstart checks need its packages too.
 dnf -y -q install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm \
@@ -330,36 +380,16 @@ check "every package/group in the kickstart exists (Fedora 45 + Hyprland COPR)" 
 check "the whole package list installs together (no dependency clashes)" kickstart_packages_resolve
 
 echo "==> shell scripts"
-for f in scripts/build-iso.sh scripts/boot-test.sh tests/run-checks.sh tests/test_session.sh \
-         rootfs/usr/bin/mochi-session rootfs/usr/libexec/mochi/mochi-session-ready rootfs/usr/bin/mochi-lock \
-         rootfs/etc/grub.d/01_mochi_gfx rootfs/usr/libexec/livesys/sessions.d/livesys-mochi \
-         rootfs/usr/share/mochi/labwc/autostart rootfs/usr/libexec/mochi/mochi-aiboost-watch \
-         tests/test_aiboost_watch.sh rootfs/usr/bin/mochi-screenshot rootfs/usr/bin/mochi-clipboard \
-         rootfs/usr/libexec/mochi/mochi-polkit-agent rootfs/usr/bin/mochi-gnome-settings \
-         rootfs/usr/bin/mochi-shell-ctl rootfs/etc/profile.d/mochi-tips.sh; do
+mapfile -t shell_files < <(grep -rIlE '^#!.*[/ ](ba)?sh' rootfs scripts tests | sort)
+for f in "${shell_files[@]}" rootfs/usr/share/mochi/labwc/autostart rootfs/etc/profile.d/mochi-tips.sh; do
     shell="sh"
     { head -1 "$f" | grep -q bash || [[ $f == *profile.d* ]]; } && shell=bash
     check "shellcheck $f" shellcheck -s "$shell" "$f"
 done
 
 echo "==> python tools"
-for f in rootfs/usr/bin/mochi-lowram rootfs/usr/bin/mochi-welcome rootfs/usr/libexec/mochi/mochi-lowram-helper \
-         rootfs/usr/bin/mochi-drivers scripts/ppm2png.py scripts/record-demo.py scripts/record-tour.py tests/test_lowram.py \
-         tests/test_drivers.py rootfs/usr/bin/mochi-ai rootfs/usr/share/mochi/python/mochi_ai.py tests/test_ai.py \
-         rootfs/usr/bin/mochi-ai-panel scripts/screenshot-gtk.py \
-         rootfs/usr/bin/mochi-net rootfs/usr/share/mochi/python/mochi_net.py tests/test_net.py \
-         rootfs/usr/bin/mochi-bt rootfs/usr/share/mochi/python/mochi_bt.py tests/test_bt.py \
-         rootfs/usr/bin/mochi-sound rootfs/usr/share/mochi/python/mochi_sound.py tests/test_sound.py \
-         rootfs/usr/bin/mochi-connections tests/test_desktop_tools.py scripts/gen-mimeapps.py \
-         rootfs/usr/bin/mochi-shell rootfs/usr/bin/mochi-settings rootfs/usr/bin/mochi-taskmanager \
-         rootfs/usr/bin/mochi-commands rootfs/usr/share/mochi/python/mochi_apps.py \
-         rootfs/usr/share/mochi/python/mochi_hypr.py rootfs/usr/share/mochi/python/mochi_notify.py \
-         rootfs/usr/share/mochi/python/mochi_power.py rootfs/usr/share/mochi/python/mochi_prefs.py \
-         rootfs/usr/share/mochi/python/mochi_sysinfo.py rootfs/usr/share/mochi/python/mochi_tips.py \
-         rootfs/usr/share/mochi/python/mochi_keyboard.py rootfs/usr/share/mochi/python/mochishell/*.py \
-         tests/test_shell.py tests/test_shell_ui.py; do
-    check "pyflakes $f" python3 -m pyflakes "$f"
-done
+mapfile -t python_files < <({ grep -rIlE '^#!.*python' rootfs scripts tests artwork; find rootfs scripts tests artwork -name '*.py' -not -path '*/__pycache__/*'; } | sort -u)
+check "pyflakes: all ${#python_files[@]} Python files" python3 -m pyflakes "${python_files[@]}"
 check "unit tests (Low-RAM mode)" python3 tests/test_lowram.py
 check "session choice tests (Hyprland vs safe graphics)" bash tests/test_session.sh
 check "driver tool tests (fake NVIDIA/AMD/Intel PCs)" python3 tests/test_drivers.py
@@ -371,7 +401,9 @@ check "screenshot, clipboard history and polkit agent tests (fake tools + real h
     python3 tests/test_desktop_tools.py
 check "shell modules: apps, prefs, Hyprland IPC, mako, power (dbusmock), processes, startup apps, keyboard, tips, CSS" \
     python3 tests/test_shell.py
-check "Mochi shell on headless labwc: popups, tiles, notifications, dark mode; every Settings/Task Manager/Commands/welcome page" \
+check "the look: themes, glass, wallpapers, icons, generated files, calendar, Settings' own logic" python3 tests/test_look.py
+check "files for new users (/etc/skel) match what Mochi generates" python3 scripts/update-skel.py --check
+check "Mochi shell and apps on headless labwc: every panel and menu, Settings changing the desktop, windows, pretend services, pretend Hyprland" \
     dbus-run-session -- python3 tests/test_shell_ui.py
 check "dconf defaults compile (Ptyxis look)" terminal_defaults_valid
 check "safe-session portal config names installed portals" safe_portals_valid
@@ -380,6 +412,8 @@ for f in rootfs/usr/lib/systemd/user/*.service rootfs/usr/lib/systemd/user/*.tar
     check "systemd user unit: $(basename "$f")" user_unit_valid "$f"
 done
 check "AI Boost watcher tests (fake memory pressure)" bash tests/test_aiboost_watch.sh
+mkdir -p /usr/libexec/mochi && cp -a rootfs/usr/libexec/mochi/. /usr/libexec/mochi/
+check "systemd unit: mochi-identity.service" systemd-analyze verify --man=no rootfs/usr/lib/systemd/system/mochi-identity.service
 
 echo "==> config files"
 for f in rootfs/usr/share/polkit-1/actions/*.policy; do
@@ -388,20 +422,15 @@ done
 check "systemd: ollama.service settings for Mochi" ollama_dropin_valid
 check "xml: labwc rc.xml" xmllint --noout rootfs/usr/share/mochi/labwc/rc.xml
 check "desktop entry: mochi.desktop" desktop-file-validate rootfs/usr/share/wayland-sessions/mochi.desktop
-check "desktop entry: org.mochi.AI.desktop" desktop-file-validate rootfs/usr/share/applications/org.mochi.AI.desktop
-check "desktop entry: org.mochi.Connections.desktop" desktop-file-validate rootfs/usr/share/applications/org.mochi.Connections.desktop
-for f in org.mochi.Settings org.mochi.TaskManager org.mochi.Commands; do
-    check "desktop entry: $f.desktop" desktop-file-validate "rootfs/usr/share/applications/$f.desktop"
-done
-for f in rootfs/usr/share/applications/org.mochi.Settings.*.desktop; do
-    check "desktop entry: $(basename "$f") (a Settings page)" desktop-file-validate "$f"
+for f in rootfs/usr/share/applications/*.desktop; do
+    check "desktop entry: $(basename "$f")" desktop-file-validate "$f"
 done
 check "default apps list (mimeapps.list) is complete and names Mochi's apps" default_apps_valid
 check "mochi-gnome-settings opens only the pages that work outside GNOME" gnome_settings_pages
 check "Mochi Connections opens and draws (headless, no services running)" connections_opens
-for f in rootfs/usr/share/icons/hicolor/scalable/apps/*.svg; do
-    check "icon: $(basename "$f") is valid SVG" xmllint --noout "$f"
-done
+mapfile -t pictures < <(find rootfs -name '*.svg')
+check "icons: all ${#pictures[@]} drawings are valid SVG" xmllint --noout "${pictures[@]}"
+check "boot splash, system name and installer branding" boot_splash_complete
 check "Mochi AI panel opens and draws (headless, engine off)" panel_opens
 for f in rootfs/usr/local/share/applications/*.desktop; do
     check "desktop entry: $(basename "$f") (launcher override)" desktop-file-validate "$f"
@@ -409,7 +438,7 @@ done
 check "launcher config (fuzzel --check-config)" fuzzel_config_valid
 check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave
 check "sysctl keys exist in this kernel" sysctl_keys_exist
-check "hyprland.lua passes Hyprland --verify-config" hyprland_config_valid
+check "Hyprland setup passes --verify-config in every look" hyprland_config_valid
 
 echo "==> graphics drivers"
 check "every package mochi-drivers can install exists (Fedora 45 + RPM Fusion)" driver_packages_exist

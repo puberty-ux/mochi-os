@@ -1,4 +1,4 @@
-import bpy, sys, math, random, numpy as np
+import bpy, sys, math, numpy as np
 a=sys.argv[sys.argv.index("--")+1:]; name,W,H,spp,out=a[0],int(a[1]),int(a[2]),int(a[3]),a[4]
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene; ops=bpy.ops
 def lin(h): return tuple((int(h[i:i+2],16)/255)**2.2 for i in (0,2,4))+(1,)

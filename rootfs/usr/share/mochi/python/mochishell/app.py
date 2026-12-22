@@ -55,6 +55,7 @@ class Shell:
         self.per_monitor = []
         self.catchers = []
         self.popups = []
+        self.spot = None
         self.notes_seen_upto = 0
         self.class_cache = {}
         self.last_look = None
@@ -233,7 +234,8 @@ class Shell:
 
     def app_for_class(self, wm_class):
         if wm_class not in self.class_cache:
-            self.class_cache[wm_class] = mochi_apps.match_window(self.apps, wm_class)
+            # Apps that hide from the launcher (the welcome guide) have a name and icon too.
+            self.class_cache[wm_class] = mochi_apps.match_window(self.apps, wm_class) or mochi_apps.lookup(wm_class)
         return self.class_cache[wm_class]
 
     def app_for_note(self, note):
@@ -682,14 +684,27 @@ class Shell:
                     break
         elif kind == "press":              # a button in the open panel, by what it says
             for panel in self.popups:
-                if panel.visible and press(panel.win, value):
+                w = find_button(panel.win, value) if panel.visible else None
+                if w is not None:
+                    w.emit("clicked")
                     break
+        elif kind == "where":              # its place on the first screen, for a real mouse
+            self.spot = self.find_spot(value)
         elif kind == "state":
             path = os.path.join(GLib.get_user_cache_dir(), "mochi", "shell-state.json")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + ".tmp", "w", encoding="utf-8") as f:
                 json.dump(self.describe(), f, indent=2, default=str)
             os.replace(path + ".tmp", path)
+
+    def find_spot(self, words):
+        places = [(p.win, p.origin_px()) for p in self.popups if p.visible] + [(self.per_monitor[0]["bar"].win, (0, 0))]
+        for window, (x, y) in places:
+            w = find_button(window, words)
+            ok, box = w.compute_bounds(window) if w is not None else (False, None)
+            if ok:
+                return [round(x + box.get_x() + box.get_width() / 2), round(y + box.get_y() + box.get_height() / 2)]
+        return None
 
     def describe(self):
         def tip(b, name):
@@ -727,13 +742,13 @@ class Shell:
                 "alpha": {k: p["alpha"] for k, p in t.parts.items()}, "motion": t.motion, "prefs": self.prefs,
                 "wallpapers": [m["desktop"].shown[0] if m["desktop"].shown else "" for m in self.per_monitor],
                 "popups": {p.name: p.visible for p in self.popups}, "toasts": len(self.toasts.cards),
-                "launcher": self.launcher.describe(),
+                "launcher": self.launcher.describe(), "assistant": self.assistant.describe(), "spot": self.spot,
                 "apps": len(self.apps)}
 
 
 def words_on(widget):
     """What a person reads on a widget: its tooltip and the labels inside it."""
-    found = [widget.get_tooltip_text() or ""]
+    found = [widget.get_tooltip_text() or "", getattr(widget, "called", "")]
     if isinstance(widget, Gtk.Label):
         found.append(widget.get_label())
     for child in children(widget):
@@ -741,13 +756,12 @@ def words_on(widget):
     return [w for w in found if w]
 
 
-def press(widget, text):
-    """Click the first button under `widget` that says `text` (for the tests)."""
+def find_button(widget, text):
+    """The first button under `widget` that says `text` and can be pressed (for the tests)."""
     if isinstance(widget, Gtk.Button) and widget.get_mapped() and widget.get_sensitive() and any(
             text in w for w in words_on(widget)):
-        widget.emit("clicked")
-        return True
-    return any(press(child, text) for child in list(children(widget)))
+        return widget
+    return next(filter(None, (find_button(child, text) for child in children(widget))), None)
 
 
 def main(argv):

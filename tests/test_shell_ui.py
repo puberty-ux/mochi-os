@@ -80,6 +80,7 @@ env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, XDG_CONFIG_HOME=os.path.jo
 for name in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DBUS_SYSTEM_BUS_ADDRESS", "LC_ALL"):
     env.pop(name, None)
 procs = []
+fakes = None                                 # dbusmock's pretend system bus, while there is one
 
 
 def start(argv, log, extra=None):
@@ -613,6 +614,8 @@ finally:
     for p in procs:
         if p.poll() is None:
             p.terminate()
+    if fakes:
+        fakes.tearDownClass()                # stops the pretend system bus too
     time.sleep(0.5)
 
 print("== 4. every page of every Mochi app")

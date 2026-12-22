@@ -141,10 +141,9 @@ class Panel(Adw.ApplicationWindow):
         top.append(titles)
         page.append(top)
 
-        self.live_banner = Adw.Banner(
-            title="Running from the USB stick: downloaded models are kept in RAM and vanish at restart.",
-            revealed=ai.is_live())
-        page.append(self.live_banner)
+        if ai.is_live():
+            page.append(ui.box(ui.icon("usb", 18), label("Running from the USB stick: downloaded models are kept in memory and vanish at restart.",
+                                                         hexpand=True), spacing=12, css=("note",)))
 
         page.append(self.build_pool())
         page.append(self.build_boost())

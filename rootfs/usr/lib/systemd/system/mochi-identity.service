@@ -1,0 +1,14 @@
+[Unit]
+Description=Keep the system's name Mochi OS after updates
+Documentation=file:///usr/libexec/mochi/mochi-identity
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/mochi/mochi-identity
+ProtectHome=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

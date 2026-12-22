@@ -1,0 +1,54 @@
+[Plymouth Theme]
+Name=Mochi
+Description=The Mochi hand on graphite, with a small ring that turns
+ModuleName=two-step
+
+[two-step]
+Font=Geist 12
+TitleFont=Geist 24
+ImageDir=/usr/share/plymouth/themes/mochi
+DialogHorizontalAlignment=.5
+DialogVerticalAlignment=.72
+TitleHorizontalAlignment=.5
+TitleVerticalAlignment=.62
+HorizontalAlignment=.5
+VerticalAlignment=.70
+WatermarkHorizontalAlignment=.5
+WatermarkVerticalAlignment=.44
+Transition=none
+TransitionDuration=0.0
+BackgroundStartColor=0x0b0c0d
+BackgroundEndColor=0x0b0c0d
+ProgressBarBackgroundColor=0x3d3f44
+ProgressBarForegroundColor=0xffffff
+MessageBelowAnimation=true
+
+[boot-up]
+UseEndAnimation=false
+
+[shutdown]
+UseEndAnimation=false
+
+[reboot]
+UseEndAnimation=false
+
+[updates]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=Installing updates…
+SubTitle=Please leave the PC on
+
+[system-upgrade]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=Upgrading Mochi…
+SubTitle=Please leave the PC on
+
+[firmware-upgrade]
+SuppressMessages=true
+ProgressBarShowPercentComplete=true
+UseProgressBar=true
+Title=Upgrading the PC's firmware…
+SubTitle=Please leave the PC on

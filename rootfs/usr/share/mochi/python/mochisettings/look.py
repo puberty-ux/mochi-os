@@ -13,6 +13,7 @@ import mochi_pages
 import mochi_person
 import mochi_power
 import mochi_prefs
+import mochi_sysinfo
 import mochi_theme
 import mochi_ui as ui
 import mochi_wallpaper as walls
@@ -181,7 +182,7 @@ def page_home(app, page):
     logo = ui.icon("hand-large", 60)
     logo.add_css_class("logo-tile")
     words = ui.box(ui.label("Mochi on a USB stick" if live else f"{first}'s PC", "big"),
-                   ui.label(system_name() + (". Nothing here is kept after a restart." if live else ""), "dim", wrap=True),
+                   ui.label(mochi_sysinfo.system_name() + (". Nothing here is kept after a restart." if live else ""), "dim", wrap=True),
                    vertical=True, hexpand=True, valign=Gtk.Align.CENTER)
     page.append(ui.box(logo, words, ui.chip("About this PC", lambda: app.show_page("about")), spacing=22, css=("grp", "icon-set")))
 
@@ -244,18 +245,6 @@ def page_home(app, page):
     def read():
         ui.background(both, done=show)
     read()
-
-
-def system_name():
-    values = {}
-    try:
-        with open("/etc/os-release", encoding="utf-8") as fh:
-            for line in fh:
-                key, _, value = line.strip().partition("=")
-                values[key] = value.strip('"')
-    except OSError:
-        pass
-    return f"Mochi OS, based on {values.get('NAME', 'Fedora Linux')} {values.get('VERSION_ID', '')}".strip()
 
 
 # ---------------------------------------------------------------- Appearance

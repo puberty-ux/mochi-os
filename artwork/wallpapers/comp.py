@@ -1,7 +1,7 @@
 """Composite: sky, clouds, light arc, mist by height+distance, lake reflection, trees. Mono or dusk."""
 import numpy as np, OpenEXR, sys
 from PIL import Image, ImageDraw, ImageFilter
-from scipy.ndimage import gaussian_filter, zoom, map_coordinates, gaussian_filter1d
+from scipy.ndimage import gaussian_filter, map_coordinates, gaussian_filter1d
 mode=sys.argv[1]; out=sys.argv[2]
 rd=lambda p:list(OpenEXR.File(p).channels().values())[0].pixels
 C=rd("mt_c.exr").astype(np.float32); P=rd("mt_p.exr")[...,:3].astype(np.float32)

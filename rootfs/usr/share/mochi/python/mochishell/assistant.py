@@ -141,6 +141,13 @@ class Assistant(Popup):
         self.resized()
         self.entry.grab_focus()
 
+    def describe(self):
+        """What the tests read."""
+        if self.win is None:
+            return {"state": "", "busy": False, "last": ""}
+        said = [m["content"] for m in self.messages if m["role"] == "assistant"]
+        return {"state": self.state.get_label(), "busy": self.busy, "last": said[-1] if said else ""}
+
     def say(self, words, who):
         label = Gtk.Label(label=words, xalign=0, wrap=True, wrap_mode=Pango.WrapMode.WORD_CHAR, selectable=who == "ai",
                           max_width_chars=42)
