@@ -101,6 +101,12 @@ def log_in(t):
 
 
 def helper(t):
+    """Start the guest helper of a fresh session; it counts from one, so old questions and answers must go."""
+    t.n = 0
+    for folder, first in ((t.serve, "c"), (t.guest_dir, "o")):
+        for f in os.listdir(folder):
+            if f[0] == first and f[1:].split(".")[0].isdigit():
+                os.unlink(os.path.join(folder, f))
     t.key("meta_l-ret", 6)
     t.type(f"curl -s 10.0.2.2:{rd.SHARE_PORT}/a >/tmp/a;systemd-run --user sh /tmp/a\n", 3)
     for c in t.clients():
@@ -142,12 +148,6 @@ def installed(t):
     time.sleep(20)
     t.stage = "second"
     t.check(log_in(t), "it starts and logs in again after a restart")
-    t.n = 0                                                   # the helper counts from one again
-    for f in os.listdir(t.serve):
-        if f.startswith("c") and f.endswith(".sh"):
-            os.unlink(os.path.join(t.serve, f))
-    for f in os.listdir(t.guest_dir):
-        os.unlink(os.path.join(t.guest_dir, f))
     helper(t)
     s = t.state()
     kept = (s["look"], os.path.basename(s["wallpapers"][0]), s["prefs"]["dock_size"])
@@ -187,6 +187,7 @@ def main():
     if ok:
         t = tour.Tour(None, out, disk=disk)
         t.results = results
+        t.stage = ""
         try:
             installed(t)
         finally:

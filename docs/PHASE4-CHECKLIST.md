@@ -17,68 +17,68 @@ always listed apart.
 
 ## 2. Glass foundation and themes
 
-- [ ] One theme module: five looks, light/dark/automatic, accent, glass tint, high contrast
-- [ ] Settings file: new keys, migration from the old ones, validation, Restore defaults
-- [ ] One stylesheet for all panels; per-part glass values; text scaling
-- [ ] Readability guard: opacity rises when the wallpaper would make text hard to read
-- [ ] Mochi's own apps and other GTK apps follow the look
-- [ ] Hyprland look values move from each user's file to a system file; blur, corners, gaps follow Settings live
-- [ ] Geist font shipped
-- [ ] Icon glyphs and the hand logo shipped as real icons
+- [x] One theme module: five looks, light/dark/automatic, accent, glass tint, high contrast (unit, screen, VM)
+- [x] Settings file: new keys, migration from the old ones, validation, Restore defaults (unit, screen, VM)
+- [x] One stylesheet for all panels; per-part glass values; text scaling (unit, screen, VM)
+- [x] Readability guard: opacity rises when the wallpaper would make text hard to read (unit: every look on every wallpaper)
+- [x] Mochi's own apps and other GTK apps follow the look (screen, VM)
+- [x] Hyprland look values move from each user's file to a system file; blur, corners, gaps follow Settings live (VM)
+- [x] Geist font shipped (VM)
+- [x] Icon glyphs and the hand logo shipped as real icons (unit, screen, VM)
 
 ## 3. Wallpapers
 
-- [ ] Ten wallpapers, sources and licences on record
-- [ ] Fill, fit, stretch, crop with position, blur, dim
-- [ ] Your own pictures; full-screen preview
-- [ ] Changes by itself: daily or at set times
-- [ ] One per screen, one per workspace, its own for the lock screen
-- [ ] Kept after a restart
+- [x] Ten wallpapers, sources and licences on record (all drawn for Mochi, `artwork/wallpapers`)
+- [x] Fill, fit, stretch, crop with position, blur, dim (unit, screen)
+- [x] Your own pictures; full-screen preview (screen)
+- [x] Changes by itself: daily or at set times (unit with a pretend clock)
+- [x] One per screen, one per workspace, its own for the lock screen (unit, screen; two real monitors not tested)
+- [x] Kept after a restart (VM, installed system)
 
 ## 4. Top bar
 
-- [ ] Logo menu, app menu, Window, Go and Help, all with real actions
-- [ ] Workspaces as numbers, dots or names
-- [ ] Modules can be moved, hidden and reordered
-- [ ] Clock and date formats
-- [ ] Every status icon shows the real service
+- [x] Logo menu, app menu, Window, Go and Help, all with real actions (screen, VM)
+- [x] Workspaces as numbers, dots or names (screen, VM)
+- [x] Modules can be moved, hidden and reordered (screen, VM)
+- [x] Clock and date formats (unit, screen)
+- [x] Every status icon shows the real service (screen with pretend services, VM)
 
 ## 5. Dock
 
-- [ ] Glass, tiles, running marks, launcher and Trash
-- [ ] Magnifies under the pointer
-- [ ] Bottom, left or right; size; spacing; hide by itself; every screen
-- [ ] Drag to reorder, pin, unpin; menus
-- [ ] Minimise and restore
+- [x] Glass, tiles, running marks, launcher and Trash (screen, VM)
+- [x] Magnifies under the pointer (VM)
+- [x] Bottom, left or right; size; spacing; hide by itself; every screen (screen, VM)
+- [x] Drag to reorder, pin, unpin; menus (screen; menus also VM)
+- [x] Minimise and restore (screen, VM)
 
 ## 6. Launcher, Quick Settings, notifications, calendar
 
-- [ ] Launcher: favourites, categories, recent, apps + files + settings search, user and power
-- [ ] Quick Settings: every tile from Phase 3 plus VPN where there is one
-- [ ] Notifications: grouping, per-app switches, Do Not Disturb, clear all, same look
-- [ ] Calendar and clock panel
+- [x] Launcher: favourites, categories, recent, apps + files + settings search, user and power (screen, VM)
+- [x] Quick Settings: every tile from Phase 3 plus VPN where there is one (screen with pretend services, VM)
+- [x] Notifications: grouping, per-app switches, Do Not Disturb, clear all, same look (screen, VM)
+- [x] Calendar and clock panel (unit, screen, VM)
 
 ## 7. Windows, workspaces, movement
 
-- [ ] Window menu actions, snapping, full screen, minimise
-- [ ] Overview with still pictures
-- [ ] Movement table from the design; speed, strength, per-part switches, reduce motion
-- [ ] Lock screen
-- [ ] Safe session (labwc): the same bar and dock as solid panels
+- [x] Window menu actions, snapping, full screen, minimise (screen, VM)
+- [x] Overview with still pictures (screen, VM)
+- [x] Movement table from the design; speed, strength, per-part switches, reduce motion (unit, VM)
+- [x] Lock screen: wrong password refused, right one unlocks (VM)
+- [x] Safe session (labwc): the same bar and dock as solid panels (screen, VM)
 
 ## 8. Mochi Settings
 
-- [ ] Appearance, Glass, Wallpaper, Icons, Top bar, Dock, Motion, Accessibility
-- [ ] Every earlier page still there
-- [ ] Restore defaults on each new page
-- [ ] Text size, high contrast, pointer size, magnifier, screen reader, low-resource mode
+- [x] Appearance, Glass, Wallpaper, Icons, Top bar, Dock, Motion, Accessibility (screen: every control pressed; VM)
+- [x] Every earlier page still there (24 pages, VM)
+- [x] Restore defaults on each new page, with Undo (screen, VM)
+- [x] Text size, high contrast, pointer size, magnifier, screen reader, low-resource mode (screen, VM)
 
 ## 9. Tools, AI and branding
 
-- [ ] Desktop icons, system monitor widget, weather only if it works
-- [ ] Screen recording
-- [ ] Mochi AI quick panel with engine and AI Boost state
-- [ ] Boot splash, installer, welcome guide and lock screen carry the hand logo
+- [x] Desktop icons, system monitor widget, weather only if it works
+- [x] Screen recording
+- [x] Mochi AI quick panel with engine and AI Boost state (VM, with a real model)
+- [x] Boot splash, installer, welcome guide and lock screen carry the hand logo (VM)
 
 ## 10. Gate
 
@@ -89,6 +89,17 @@ always listed apart.
 
 ## Log
 
-| Date | Stage | Commit | Files | Dependencies | Tests | Problems |
-|---|---|---|---|---|---|---|
-| 2026-12-22 | 1 | (this one) | `docs/` | none | none needed | none |
+What changed in each stage, its tests and its problems. "Unit" is
+`tests/test_look.py` + `tests/test_shell.py`, "screen" `tests/test_shell_ui.py`.
+
+| Stage | Commit | Main files | Dependencies added | Tests | Problems found, and what became of them |
+|---|---|---|---|---|---|
+| 1 Design on record | `f213ffd` | `docs/` | none | none needed | none |
+| Tool: preview on real Hyprland | `ea2977c` | `scripts/preview-vm.py`, `tests/vm`, `preview.yml` | none | 29 checks in a virtual PC | Hyprland blurs only where GTK asks: Phase 3's "frosted" panels had no real blur. Fixed in the next stage |
+| 2–7 Glass, themes, wallpapers, bar, dock, launcher, panels, windows | `60142bf` | `mochi_theme`, `mochi_look`, `mochi_prefs`, `mochi_wallpaper`, `mochi_icons`, `mochi_tiles`, `mochishell/*`, `hypr/mochi.lua`, `labwc/*` | `vercel-geist-vf-fonts`, `python3-pywayland`, `swaylock` | unit 57 + 36, screen, Hyprland's own check of every look | Phase 3 asked for a font it never shipped. Fixed |
+| 8 Settings, accessibility | `3dd6d69` | `mochisettings/*`, `mochi_ui`, `mochi-screen-reader` | `orca` | screen: a remote control presses every control; VM 29 passed, 1 failed | "Restore defaults" missed icons and opacities; hidden modules landed in the wrong place. Fixed. Escape in the launcher failed in the VM: see below |
+| 9 Welcome, other apps, icon files | `f3aad16` | `mochi-welcome`, `mochi-taskmanager`, `mochi-commands`, `mochi-connections`, `mochi-ai-panel`, icon themes | none | screen, VM 38 passed, 1 failed | Overview pictures too big on small screens; dock menus vanished on Hyprland. Fixed in `db30044` |
+| 9 Boot splash, installer, name | `2036ca2` | `plymouth/themes/mochi`, `cockpit/branding`, `mochi-identity` | `wf-recorder`, `generic-logos` (for `fedora-logos`), Plymouth packages named | real Plymouth on a test screen | An old test expected the old lock file. Updated |
+| Panels on Hyprland | `860d44b` | `mochi_hover`, `common.py` | none | whole suite passed; VM 48 passed, 2 failed | Tooltips took the keyboard (Escape and typing lost); the sheet behind panels never appeared, so clicks elsewhere did nothing and 20 messages a second went back and forth; the installer opened at 552 × 304. Fixed |
+| Launcher menu, title bars | `bf38587` | `launcher.py`, `mochi_prefs`, `branding.css` | none | unit, screen | After an app's menu typing was lost; other apps showed buttons that do nothing on Hyprland. Fixed |
+| Click areas, dock, installer test | `97adedb` | `common.py`, `dock.py`, `scripts/install-test.py` | none | unit, screen | Found by the film rehearsal: buttons that appear after a panel opened ("Start the engine", "Shut down") let the click through. Fixed |

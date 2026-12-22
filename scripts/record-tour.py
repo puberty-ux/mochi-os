@@ -507,6 +507,7 @@ def workspaces(t):
 
 def open_settings(t, page):
     """The normal Settings window, with a remote control that says where things are."""
+    t.close_all()
     shutil.copy(os.path.join(HERE, "../tests/drive_settings.py"), os.path.join(t.serve, "drive_settings.py"))
     t.guest(f"curl -s -o /tmp/drive_settings.py http://10.0.2.2:{rd.SHARE_PORT}/drive_settings.py; rm -f /tmp/settings-answer.json; "
             f"systemd-run --user python3 /tmp/drive_settings.py /tmp/settings-answer.json {page}")
