@@ -78,6 +78,8 @@ class Shell:
             services.run_bg(mochi_hypr.request, "reload")
         self.prefs = mochi_prefs.load()
         mochi_hover.tooltips_ignore_pointer()
+        # A blinking text mark is redrawn all the time, and all the glass behind it with it.
+        Gtk.Settings.get_default().props.gtk_cursor_blink = False
         display = Gdk.Display.get_default()
         Gtk.IconTheme.get_for_display(display).add_search_path(os.environ.get("MOCHI_ICONS", mochi_icons.FOLDER))
         self.theme = self.new_theme()
@@ -397,6 +399,8 @@ class Shell:
         mochi_prefs.apply_motion(self.prefs["reduced_motion"])
         mochi_prefs.apply_icon_theme(self.theme.icons)
         self.apply_look()
+        if startup:
+            mochi_prefs.apply_buttons("safe" if self.safe else "hyprland")
         if startup and self.prefs["night_light"]:
             def night():
                 if services.night_light_available():

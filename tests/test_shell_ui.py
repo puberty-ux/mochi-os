@@ -263,10 +263,10 @@ try:
 
     # A real mouse. A click anywhere else closes a panel, also when a window is there;
     # the top bar needs only one click while a panel is open.
-    def click(x, y):
+    def click(x, y, which="left"):
         run("wlrctl", "pointer", "move", "-4000", "-4000", env=env)      # it only knows steps: start in the corner
         run("wlrctl", "pointer", "move", str(x), str(y), env=env)
-        run("wlrctl", "pointer", "click", "left", env=env)
+        run("wlrctl", "pointer", "click", which, env=env)
     run("wlrctl", "pointer", "move", "1", "1", env=env)                  # plug the mouse in; programs need a moment to see it
     below = start(["foot", "-F", "-T", "Below", "sleep", "60"], "foot0.log")
     time.sleep(1.5)
@@ -277,6 +277,21 @@ try:
         click(*spot)
         check(not when(lambda s: not s["popups"][key], 4)["popups"][key], f"{name}: a click elsewhere closes it, also over a window")
     below.terminate()
+    action("launcher")
+    when(lambda s: s["popups"]["launcher"])
+    time.sleep(.5)
+    action("test", "where:Calculator")
+    spot = state()["spot"]
+    click(*(spot or (0, 0)), "right")
+    time.sleep(.8)
+    shot("launcher-menu")
+    run("wtype", "-k", "Escape", env=env)
+    time.sleep(.4)
+    check(state()["popups"]["launcher"], "launcher: Escape in an app's menu closes only the menu")
+    run("wtype", "cal", env=env)
+    check(when(lambda s: s["launcher"]["query"] == "cal", 4)["launcher"]["query"] == "cal", "launcher: and typing goes on")
+    action("launcher")
+    when(lambda s: not s["popups"]["launcher"])
     action("launcher")
     when(lambda s: s["popups"]["launcher"])
     action("test", "where:Notifications")

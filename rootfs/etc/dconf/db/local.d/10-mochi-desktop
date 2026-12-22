@@ -11,6 +11,7 @@ clock-show-weekday=true
 clock-show-date=true
 
 [org/gnome/desktop/wm/preferences]
-# Apps with GTK's own title bar show the same three buttons as Mochi's.
-button-layout='appmenu:minimize,maximize,close'
+# Buttons in the title bars of other apps. The desktop adds minimise and maximise in
+# the safe session, where they work (mochi_prefs.apply_buttons).
+button-layout='appmenu:close'
 titlebar-font='Geist Medium 10.5'

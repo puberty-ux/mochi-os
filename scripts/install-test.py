@@ -34,7 +34,8 @@ def install(t):
     """Through the installer, page by page. True when it says it is done."""
     shutil.copy(os.path.join(HERE, "../tests/vm/a11y.py"), t.serve)
     t.guest(f"curl -s -o /tmp/a11y.py {SHARE}/a11y.py; gsettings set org.gnome.desktop.interface toolkit-accessibility true; "
-            "gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true")
+            "gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set "
+            "org.a11y.Status IsEnabled '<true>'")
     before = {c["address"] for c in t.clients()}
     t.guest("systemd-run --user liveinst")
     w = t.wait_window(before, 120)
@@ -56,7 +57,10 @@ def install(t):
         if "full name" in low:
             for field, value in (("Full name", NAME), ("User name", LOGIN), ("Passphrase", WORD), ("Password", WORD),
                                  ("Confirm passphrase", WORD), ("Confirm password", WORD)):
-                print(use("fill", "firefox", field, value), flush=True)
+                if f"| {field} |".casefold() in low:
+                    print(use("focus", "firefox", field), flush=True)
+                    t.key("ctrl-a", .2)
+                    t.type(value, .5)
             time.sleep(1.5)
             t.shot(f"install-{page:02d}-filled")
         done = [b for b in ("Exit to live desktop", "Reboot", "Restart now") if f"button | {b}".casefold() in low]
