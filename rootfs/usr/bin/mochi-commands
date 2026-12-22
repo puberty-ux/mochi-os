@@ -41,6 +41,7 @@ from gi.repository import Adw, Gdk, Gtk, Pango  # noqa: E402
 
 import mochi_apps  # noqa: E402
 import mochi_prefs  # noqa: E402
+import mochi_ui as ui  # noqa: E402
 
 ALL = "All topics"
 
@@ -68,12 +69,12 @@ class Commands(Adw.Application):
             return
         self.win = Adw.ApplicationWindow(application=self, title="Mochi Commands", default_width=720,
                                          default_height=640)
+        self.dress = ui.Dress(self.win)
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
-        view.add_top_bar(header)
-        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=8, margin_start=12,
-                       margin_end=12, margin_bottom=8)
+        view.add_top_bar(ui.title_bar(self.win, "lightbulb", "Commands"))
+        body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=18, margin_start=24,
+                       margin_end=24, margin_bottom=14)
         intro = Gtk.Label(wrap=True, xalign=0, label=(
             "Handy commands for the Terminal (Super + Enter). “sudo” runs a command as administrator: it asks "
             "for your password. Words in CAPITALS are for you to replace."))
@@ -96,7 +97,7 @@ class Commands(Adw.Application):
         g = Adw.PreferencesGroup()
         g.add(tips_row)
         body.append(g)
-        view.set_content(body)
+        view.set_content(ui.box(body, vertical=True, css=("sheet",)))
         self.toasts.set_child(view)
         self.win.set_content(self.toasts)
         self.groups = []
@@ -141,7 +142,8 @@ class Commands(Adw.Application):
         about.append(text)
         cmd = Gtk.Label(label=t["command"], xalign=0, selectable=True, wrap=True,
                         wrap_mode=Pango.WrapMode.CHAR)
-        cmd.add_css_class("monospace")
+        cmd.add_css_class("mono")
+        cmd.add_css_class("note")
         about.append(cmd)
         badges = []
         badges.append("Needs your password (sudo)" if t["admin"] else "No password needed")

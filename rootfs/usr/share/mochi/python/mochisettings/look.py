@@ -150,12 +150,12 @@ class LookPicture(Picture):
 
     __gtype_name__ = "MochiLook"
 
-    def __init__(self):
-        super().__init__(104, 14, 110)
+    def __init__(self, height=104, radius=14, width=110):
+        super().__init__(height, radius, width)
         self.theme = None
 
     def more(self, s, w, h):
-        t = self.theme
+        t, k = self.theme, h / 104
         if t is None:
             return
 
@@ -167,11 +167,11 @@ class LookPicture(Picture):
             s.pop()
             if line:
                 s.append_border(shape, [1, 1, 1, 1], [rgba((255, 255, 255), line)] * 4)
-        part(0, 0, w, 8, 0, t["btint"], .8)
-        part(10, 20, w * .46, 52, 8, t["tint"], max(.72, t["pa"]), t["line"])
-        part(18, 30, min(30, w * .3), 5, 2.5, t["fg"], 1)
-        part(18, 41, min(44, w * .38), 5, 2.5, t["acc"], .85)
-        part(w * .24, h - 19, w * .52, 13, 6, t["dtint"], .7, t["line"] * .8)
+        part(0, 0, w, 8 * k, 0, t["btint"], .8)
+        part(10 * k, 20 * k, w * .46, 52 * k, 8 * k, t["tint"], max(.72, t["pa"]), t["line"])
+        part(18 * k, 30 * k, min(30 * k, w * .3), 5 * k, 2.5 * k, t["fg"], 1)
+        part(18 * k, 41 * k, min(44 * k, w * .38), 5 * k, 2.5 * k, t["acc"], .85)
+        part(w * .24, h - 19 * k, w * .52, 13 * k, 6 * k, t["dtint"], .7, t["line"] * .8)
 
 
 # ---------------------------------------------------------------- Home

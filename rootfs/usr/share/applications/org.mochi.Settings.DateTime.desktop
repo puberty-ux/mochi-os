@@ -2,7 +2,7 @@
 Type=Application
 Name=Date & Time
 Comment=Time zone and automatic time
-Icon=org.gnome.Settings
+Icon=org.mochi.Settings
 Exec=mochi-gnome-settings datetime
 Categories=Settings;System;
 Keywords=clock;timezone;time zone;date;

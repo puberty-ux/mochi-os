@@ -2,7 +2,7 @@
 Type=Application
 Name=Default Apps & Permissions
 Comment=Which app opens links, music, videos and photos; what apps may access
-Icon=org.gnome.Settings
+Icon=org.mochi.Settings
 Exec=mochi-gnome-settings applications
 Categories=Settings;System;
 Keywords=default;open with;permissions;flatpak;

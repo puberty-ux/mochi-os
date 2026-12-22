@@ -92,6 +92,19 @@ def css(t):
 .mochi-app levelbar > trough > block.filled {{ background-color: {acc}; }}
 .mochi-app levelbar.tight > trough > block.filled {{ background-color: {'#ff8a80' if t.dark else '#c62f3a'}; }}
 
+/* GTK's and libadwaita's own widgets, where an app uses them */
+.mochi-app button.text-button:not(.chip):not(.seg):not(.nav), .mochi-app button.mochi-primary, .mochi-app button.mochi-quiet {{
+  min-height: 32px; padding: 0 16px; border-radius: 99px; font-weight: 500; font-size: 13px; box-shadow: none; {edge} }}
+.mochi-app button.mochi-quiet {{ background-color: var(--mochi-soft); background-image: none; }}
+.mochi-app button.mochi-quiet:hover {{ background-color: var(--mochi-track); }}
+.mochi-app button.mochi-primary, .mochi-app button.suggested-action {{ background-color: {acc}; background-image: none; color: {onacc}; }}
+.mochi-app .boxed-list, .mochi-app preferencesgroup > box > box {{ border-radius: {r(16)}px; box-shadow: none; {edge} }}
+.mochi-app .boxed-list > row:first-child {{ border-top-left-radius: {r(16)}px; border-top-right-radius: {r(16)}px; }}
+.mochi-app .boxed-list > row:last-child {{ border-bottom-left-radius: {r(16)}px; border-bottom-right-radius: {r(16)}px; }}
+.mochi-app .boxed-list > row:selected {{ background-color: var(--mochi-soft); color: inherit; }}
+.mochi-app preferencesgroup .heading {{ font-size: 13px; font-weight: 600; }}
+.mochi-app entry {{ min-height: 34px; padding: 0 12px; border-radius: {r(12)}px; }}
+
 .mochi-app .side {{ padding: 6px 10px 12px; }}
 .mochi-app button.nav {{ min-height: 34px; padding: 0 12px; border-radius: {r(11)}px; font-size: 13.5px; font-weight: 500; -gtk-icon-size: 18px; }}
 .mochi-app button.nav:hover {{ background-color: var(--mochi-card); }}
@@ -105,6 +118,37 @@ def css(t):
 .mochi-app dropdown > button label, .mochi-app menubutton > button label {{ font-weight: 500; }}
 .mochi-app .sheet {{ background-color: var(--mochi-sheet); }}
 .mochi-app .page {{ padding: 24px 30px 30px; }}
+"""
+
+
+def cards_css(t):
+    """Mochi Connections and Mochi AI: pages made of cards."""
+    def r(px):
+        return round(px * t.round)
+    good, warn, bad = ("#7ddc9f", "#ffc266", "#ff8f9e") if t.dark else ("#1d6b3a", "#7a5300", "#9b1c33")
+    return f"""
+.mochi-app .mochi-title {{ font-size: 25px; font-weight: 600; letter-spacing: -.3px; }}
+.mochi-app .mochi-sub {{ color: var(--mochi-dim); }}
+.mochi-app .mochi-small {{ font-size: 12.5px; color: var(--mochi-dim); }}
+.mochi-app .mochi-big {{ font-size: 20px; font-weight: 600; }}
+.mochi-app .mochi-strong {{ font-weight: 600; }}
+.mochi-app .mochi-card {{ padding: 16px; border-radius: {r(16)}px; background-color: var(--mochi-group);
+  {'border: 1px solid var(--mochi-dim);' if t.high_contrast else ''} }}
+.mochi-app .mochi-card-title {{ font-size: 15px; font-weight: 600; }}
+.mochi-app .mochi-row {{ padding: 6px 4px; }}
+.mochi-app .mochi-code, .mochi-app .mochi-secret {{ font-family: "Adwaita Mono", monospace; font-size: 26px; font-weight: 600; letter-spacing: 5px; }}
+.mochi-app .status-good {{ color: {good}; font-weight: 600; }}
+.mochi-app .status-warn {{ color: {warn}; font-weight: 600; }}
+.mochi-app .status-bad {{ color: {bad}; font-weight: 600; }}
+.mochi-app levelbar.mochi-bar > trough, .mochi-app levelbar.mochi-bar > trough > block {{ min-height: 9px; }}
+.mochi-app .mochi-chip {{ padding: 3px 11px; border-radius: 99px; font-size: 12px; font-weight: 600; background-color: var(--mochi-soft); }}
+.mochi-app .chip-gpu {{ color: {good}; }}
+.mochi-app .chip-tight, .mochi-app .chip-ram {{ color: {warn}; }}
+.mochi-app .chip-no {{ color: {bad}; }}
+.mochi-app .bubble-me, .mochi-app .bubble-ai {{ padding: 10px 14px; border-radius: 18px; background-color: var(--mochi-soft); }}
+.mochi-app .bubble-ai {{ border-bottom-left-radius: 5px; }}
+.mochi-app .bubble-me {{ border-bottom-right-radius: 5px; background-color: {t['acc']}; color: {t['onacc']}; }}
+.mochi-app textview.mochi-log, .mochi-app textview.mochi-log text {{ background: transparent; font-family: "Adwaita Mono", monospace; font-size: 12px; }}
 """
 
 

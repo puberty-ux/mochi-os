@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """mochi-welcome — the Mochi welcome guide.
 
-Eight short steps: welcome, Wi-Fi, keyboard, look, privacy and updates,
+Eight short steps: welcome, look, Wi-Fi, keyboard, privacy and updates,
 apps, Mochi AI, shortcuts. Every button does the real thing (or opens the
 app that does). Nothing large is downloaded here.
 
@@ -32,41 +32,38 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
 import mochi_keyboard  # noqa: E402
 import mochi_prefs  # noqa: E402
+import mochi_theme  # noqa: E402
+import mochi_ui as ui  # noqa: E402
+import mochi_wallpaper  # noqa: E402
+from mochisettings import look  # noqa: E402
 
 # If the installer exits this quickly, it never really started: say so.
 EARLY_EXIT_SECONDS = 20
 
-CSS = """
-window.mochi-welcome { background: linear-gradient(160deg, #f4efff, #ffe9df); }
-window.mochi-welcome.dark { background: linear-gradient(160deg, #1c1533, #432b52); }
-.mochi-blob {
-  min-width: 64px; min-height: 64px; border-radius: 32px;
-  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #c4b2ff 38%, #7658ec 100%);
-  box-shadow: 0 8px 18px alpha(#5a3cb4, 0.25);
-}
-.mochi-title { font-size: 22pt; font-weight: 800; }
-.mochi-body { font-size: 12pt; }
-.mochi-note { padding: 12px 16px; border-radius: 16px; background: alpha(#ffffff, 0.6); }
-.dark .mochi-note { background: alpha(#2c2443, 0.8); }
-.mochi-memory, .mochi-step { font-size: 10pt; opacity: 0.75; }
-.mochi-hint { font-size: 10pt; color: #6b5bb0; }
-button.mochi-primary {
-  padding: 10px 22px; border-radius: 16px; background: linear-gradient(150deg, #a690ff, #7658ec);
-  color: #ffffff; font-weight: 700;
-}
-button.mochi-secondary { padding: 10px 22px; border-radius: 16px; font-weight: 700; }
-.theme-card { padding: 10px; border-radius: 18px; }
-.theme-swatch { min-width: 120px; min-height: 70px; border-radius: 14px; }
-.swatch-light { background: linear-gradient(180deg, #d6caff, #ffe8de); }
-.swatch-dark { background: linear-gradient(180deg, #100c20, #432b52); }
-.swatch-auto { background: linear-gradient(90deg, #d6caff 50%, #1c1533 50%); }
-.key { border-radius: 8px; padding: 1px 7px; background: alpha(#ffffff, 0.7); font-weight: 800; }
-.dark .key { background: alpha(#2c2443, 0.9); }
-.dot { min-width: 8px; min-height: 8px; border-radius: 99px; background: alpha(#6b6385, 0.35); }
-.dot.on { min-width: 20px; background: #7658ec; }
-"""
+STEPS = ["welcome", "look", "wifi", "keyboard", "privacy", "apps", "ai", "done"]
+LOOKS = (("pure", "Monochrome", "Black, white and silver glass"), ("colour", "Colourful", "Warm glass and colour icons"),
+         ("silver", "Soft Silver", "Bright and calm"))
+KEYS = (("Apps and search", "Super + Space"), ("Overview", "Super + Tab"), ("Terminal", "Super + Enter"),
+        ("Quick Settings", "Super + S"), ("Notifications", "Super + N"), ("Minimise a window", "Super + M"),
+        ("Close a window", "Super + Q"), ("All shortcuts", "Super + /"))
 
-STEPS = ["welcome", "wifi", "keyboard", "look", "privacy", "apps", "ai", "done"]
+
+def css(t):
+    return look.css(t) + f"""
+:root {{ --window-radius: {round(30 * t.round)}px; }}
+.welcome .top {{ min-height: 40px; padding: 10px 12px 0; }}
+.welcome .step {{ padding: 0 48px 8px; }}
+.welcome .hello {{ font-size: 32px; font-weight: 600; letter-spacing: -.6px; }}
+.welcome .under {{ font-size: 16px; color: var(--mochi-dim); }}
+.welcome .tell {{ padding: 13px 18px; border-radius: {round(18 * t.round)}px; background-color: var(--mochi-card); }}
+.welcome .look-name {{ font-size: 16px; font-weight: 600; }}
+.welcome button.big {{ min-height: 44px; padding: 0 24px; font-size: 14px; }}
+.welcome .tell button.chip {{ min-height: 36px; padding: 0 16px; }}
+.welcome .nav {{ padding: 10px 48px 30px; }}
+.welcome .way > box {{ min-width: 8px; min-height: 8px; border-radius: 9px; background-color: alpha(currentColor, .3); }}
+.welcome .way > box.on {{ min-width: 22px; background-color: currentColor; }}
+.welcome .key {{ font-size: 12.5px; font-weight: 600; padding: 3px 9px; border-radius: 7px; background-color: var(--mochi-soft); }}
+"""
 
 
 def is_live():
@@ -96,11 +93,13 @@ def start(argv):
         pass
 
 
-def label(text, css=None, **kw):
-    w = Gtk.Label(label=text, wrap=True, justify=Gtk.Justification.CENTER, max_width_chars=52, **kw)
-    for c in (css or []):
-        w.add_css_class(c)
-    return w
+def tell(symbol, title, sub=None, *controls, line=False):
+    """One thing to know, with its button."""
+    said = ui.label(sub or "", "small", "dim", wrap=True, visible=bool(sub))
+    words = ui.box(ui.label(title, "strong", wrap=True), said, vertical=True, spacing=1, hexpand=True, valign=Gtk.Align.CENTER)
+    b = ui.box(ui.icon(symbol, 22, line), words, *controls, spacing=14, css=("tell",))
+    b.said, b.words = said, words
+    return b
 
 
 class Welcome(Adw.Application):
@@ -111,73 +110,45 @@ class Welcome(Adw.Application):
         self.connect("activate", self.on_activate)
 
     def on_activate(self, _app):
-        provider = Gtk.CssProvider()
-        provider.load_from_string(CSS)
-        Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.prefs = mochi_prefs.load()
-        window = Adw.ApplicationWindow(application=self, title="Welcome to Mochi", default_width=620,
-                                       default_height=560)
-        window.add_css_class("mochi-welcome")
+        if self.get_active_window():
+            self.get_active_window().present()
+            return
+        window = Adw.ApplicationWindow(application=self, title="Welcome to Mochi", default_width=900, default_height=566)
+        window.set_size_request(360, 420)
+        window.add_css_class("welcome")
         self.window = window
-        self.apply_dark_class()
+        self.looks, self.installs = {}, []
+        self.dress = ui.Dress(window, extra=css, changed=self.follow)
 
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vexpand=True)
+        self.stack = Gtk.Stack(vexpand=True)
         for name in STEPS:
-            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, valign=Gtk.Align.CENTER,
-                           margin_top=12, margin_bottom=12, margin_start=36, margin_end=36)
+            page = ui.box(vertical=True, spacing=14, css=("step",))
             getattr(self, "step_" + name)(page)
-            self.stack.add_named(page, name)
+            scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
+            scroller.set_child(page)
+            self.stack.add_named(scroller, name)
 
-        nav = Gtk.Box(spacing=12, margin_bottom=18, margin_start=24, margin_end=24)
-        self.back = Gtk.Button(label="Back")
-        self.back.add_css_class("mochi-secondary")
-        self.back.connect("clicked", lambda *_: self.go(-1))
-        nav.append(self.back)
-        self.dots = Gtk.Box(spacing=6, hexpand=True, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-        for _ in STEPS:
-            d = Gtk.Box()
-            d.add_css_class("dot")
-            self.dots.append(d)
-        nav.append(self.dots)
-        self.next = Gtk.Button(label="Next")
-        self.next.add_css_class("mochi-primary")
-        self.next.connect("clicked", lambda *_: self.go(1))
-        nav.append(self.next)
-
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box.append(self.stack)
-        box.append(nav)
-        view = Adw.ToolbarView()
-        header = Adw.HeaderBar(show_title=False)
-        if self.live:
-            self.install = Gtk.Button(label="Install Mochi OS")
-            self.install.add_css_class("suggested-action")
-            self.install.connect("clicked", self.on_install, window)
-            header.pack_start(self.install)
-        view.add_top_bar(header)
-        view.set_content(box)
-        self.toasts = Adw.ToastOverlay(child=view)
+        self.back = ui.button("Back", lambda: self.go(-1), "Back", ("chip", "big"))
+        self.next_label = Gtk.Label(label="Next")
+        self.next = ui.button(self.next_label, lambda: self.go(1), "Next", ("chip", "big", "on"), tip=False)
+        self.dots = ui.box(*(Gtk.Box() for _ in STEPS), spacing=7, hexpand=True, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, css=("way",))
+        close = ui.button(ui.icon("x", 12), window.close, "Close the guide", ("wb",))
+        close.set_hexpand(True)
+        close.set_halign(Gtk.Align.END)
+        top = Gtk.WindowHandle(child=ui.box(close, css=("top",)))
+        self.toasts = Adw.ToastOverlay(child=ui.box(top, self.stack, ui.box(self.back, self.dots, self.next, css=("nav",)), vertical=True))
         window.set_content(self.toasts)
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self.on_key)
         window.add_controller(keys)
         self.index = 0
+        self.follow(self.dress.prefs, self.dress.theme)
         self.show_step()
         window.present()
 
-    def apply_dark_class(self):
-        if mochi_prefs.dark_now(self.prefs["theme"]):
-            self.window.add_css_class("dark")
-        else:
-            self.window.remove_css_class("dark")
-
     def on_key(self, _c, keyval, _code, state):
-        if state & Gdk.ModifierType.ALT_MASK and keyval == Gdk.KEY_Right:
-            self.go(1)
-            return True
-        if state & Gdk.ModifierType.ALT_MASK and keyval == Gdk.KEY_Left:
-            self.go(-1)
+        if state & Gdk.ModifierType.ALT_MASK and keyval in (Gdk.KEY_Right, Gdk.KEY_Left):
+            self.go(1 if keyval == Gdk.KEY_Right else -1)
             return True
         return False
 
@@ -186,30 +157,32 @@ class Welcome(Adw.Application):
             self.finish()
             return
         self.index = max(0, self.index + delta)
-        self.show_step()
+        self.show_step(delta)
 
-    def show_step(self):
+    def show_step(self, delta=0):
         name = STEPS[self.index]
-        self.stack.set_visible_child_name(name)
+        self.stack.set_transition_duration(mochi_theme.ms(self.dress.theme, 260) if delta else 0)
+        self.stack.set_visible_child_full(name, Gtk.StackTransitionType.SLIDE_LEFT if delta > 0 else Gtk.StackTransitionType.SLIDE_RIGHT)
         self.back.set_sensitive(self.index > 0)
-        self.next.set_label("Done" if name == "done" else "Next")
-        for i, d in enumerate(self._children(self.dots)):
-            if i == self.index:
-                d.add_css_class("on")
-            else:
-                d.remove_css_class("on")
-        self.dots.update_property([Gtk.AccessibleProperty.LABEL], [f"Step {self.index + 1} of {len(STEPS)}"])
+        self.back.set_opacity(1 if self.index > 0 else 0)
+        self.next_label.set_label("Done" if name == "done" else "Next")
+        ui.name_it(self.next, "Done" if name == "done" else "Next")
+        dot = self.dots.get_first_child()
+        for i in range(len(STEPS)):
+            (dot.add_css_class if i == self.index else dot.remove_css_class)("on")
+            dot = dot.get_next_sibling()
+        ui.name_it(self.dots, f"Step {self.index + 1} of {len(STEPS)}")
         refresh = getattr(self, "enter_" + name, None)
         if refresh:
             refresh()
         self.next.grab_focus()
 
-    @staticmethod
-    def _children(box):
-        child = box.get_first_child()
-        while child:
-            yield child
-            child = child.get_next_sibling()
+    def follow(self, prefs, theme):
+        """The look changed: mark its card."""
+        for key, (btn, picture) in self.looks.items():
+            (btn.add_css_class if theme.look == key else btn.remove_css_class)("on")
+            picture.theme = mochi_theme.resolve(prefs, look=key)
+            picture.queue_draw()
 
     def finish(self):
         if not self.live:
@@ -217,95 +190,98 @@ class Welcome(Adw.Application):
         self.window.close()
 
     def toast(self, text):
-        self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
+        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(str(text)), timeout=4))
+
+    def head(self, page, title, sub):
+        page.append(ui.box(ui.icon("hand-large", 58), ui.box(ui.label(title, "hello", wrap=True), ui.label(sub, "under", wrap=True),
+                                                             vertical=True, hexpand=True, valign=Gtk.Align.CENTER), spacing=18, margin_bottom=8))
+
+    def install_card(self):
+        btn = ui.chip("Install Mochi OS", self.on_install)
+        btn.add_css_class("on")
+        card = tell("download-simple", "Install Mochi on this PC", "It asks which disk to use, and changes nothing before you confirm.", btn)
+        self.installs.append((btn, card))
+        return card
 
     # ---- 1. welcome
     def step_welcome(self, page):
-        blob = Gtk.Box(halign=Gtk.Align.CENTER)
-        blob.add_css_class("mochi-blob")
-        page.append(blob)
-        page.append(label("Welcome to Mochi", ["mochi-title"]))
+        self.head(page, "Welcome to Mochi", "A few quick steps to make it yours.")
         if self.live:
-            text = ("You're running Mochi straight from the USB stick. Nothing on this PC has been "
-                    "changed, and nothing you do here is kept after you shut down. Look around, then "
-                    "install it when you're ready.")
+            page.append(tell("usb", "You're running Mochi from the USB stick",
+                             "Nothing on this PC has been changed, and nothing you do here is kept after you shut down. Look around first."))
+            page.append(self.install_card())
         else:
-            text = "A few quick steps to make Mochi yours. You can change all of this later in Mochi Settings."
-        page.append(label(text, ["mochi-body"]))
+            page.append(tell("sliders-horizontal", "You can change all of this later", "Everything here is in Settings too (Super + I)."))
         if self.safe_reason:
-            page.append(label("Safe graphics: " + self.safe_reason + ".\nThe screen stays at a fixed, readable "
-                              "size until drivers are set up.", ["mochi-note"]))
-        self.hint = label("The installer opens in its own window. This can take up to a minute.",
-                          ["mochi-hint"], visible=False)
-        page.append(self.hint)
+            page.append(tell("monitor", "Safe graphics", f"{self.safe_reason}. The screen stays at a fixed, readable size until drivers are set up."))
+        self.access_card(page)
         memory = memory_line()
         if memory:
-            page.append(label(memory, ["mochi-memory"]))
+            page.append(ui.label(memory, "small", "dim", margin_start=4))
 
-    # ---- 2. Wi-Fi
+    def access_card(self, page):
+        btn = ui.chip("Accessibility", lambda: start(["mochi-settings", "--page", "access"]))
+        btn.add_css_class("on")
+        page.append(tell("person-arms-spread", "Need bigger text, less motion or a screen reader?", "Turn them on now, before anything else.", btn))
+
+    # ---- 2. look
+    def step_look(self, page):
+        self.head(page, "Pick a look to start with", "You can change every part of it later in Settings.")
+        grid = Gtk.Grid(column_homogeneous=True, column_spacing=16)
+        for n, (key, name, about) in enumerate(LOOKS):
+            picture = look.LookPicture(170, 18, 90)
+            look.pictures.get(mochi_wallpaper.file_for(mochi_theme.LOOKS[key]["wallpaper"]), picture.show)
+            btn = ui.button(ui.box(picture, ui.box(ui.label(name, "look-name"), ui.label(about, "dim"), vertical=True), vertical=True, spacing=10),
+                            lambda k=key: self.dress.follow(mochi_prefs.update(**mochi_prefs.choose_look(
+                                dict(self.dress.prefs, keep_wallpaper=False), k))), name, ("look",), tip=False)
+            btn.set_valign(Gtk.Align.START)
+            self.looks[key] = (btn, picture)
+            grid.attach(btn, n, 0, 1, 1)
+        page.append(grid)
+        self.access_card(page)
+
+    # ---- 3. Wi-Fi
     def step_wifi(self, page):
-        page.append(label("Get online", ["mochi-title"]))
-        self.net_status = label("Checking the network…", ["mochi-body"])
-        page.append(self.net_status)
-        btn = Gtk.Button(label="Choose a Wi-Fi network", halign=Gtk.Align.CENTER)
-        btn.add_css_class("mochi-secondary")
-        btn.connect("clicked", lambda *_: start(["mochi-connections"]))
-        page.append(btn)
-        page.append(label("Phones work too: plug yours in by USB and turn on USB tethering.", ["mochi-step"]))
+        self.head(page, "Get online", "For updates, apps and the web.")
+        choose = ui.chip("Choose a network", lambda: start(["mochi-connections"]))
+        choose.add_css_class("on")
+        self.net = tell("wifi-high", "Checking the network…", " ", choose)
+        page.append(self.net)
+        page.append(tell("plugs-connected", "No Wi-Fi here?", "Plug in a network cable, or your phone by USB with USB tethering turned on."))
 
     def enter_wifi(self):
-        def work():
-            import mochi_net
-            return mochi_net.hint(mochi_net.status())
+        import mochi_net
 
-        def done(text):
-            self.net_status.set_label(text)
-            return False
-        import threading
-        threading.Thread(target=lambda: GLib.idle_add(done, self._safe(work)), daemon=True).start()
+        def done(st, error):
+            words = self.net.words.get_first_child()
+            online = bool(st) and any(d["connected"] for d in st["devices"])
+            words.set_label("You're connected" if online else "Not connected yet")
+            self.net.said.set_label(f"Couldn't read the network: {error}" if error else mochi_net.hint(st))
+        ui.background(mochi_net.status, done=done)
 
-    @staticmethod
-    def _safe(fn):
-        try:
-            return fn()
-        except Exception as err:  # noqa: BLE001 - shown as text
-            return f"Couldn't read the network: {err}"
-
-    # ---- 3. keyboard
+    # ---- 4. keyboard
     def step_keyboard(self, page):
-        page.append(label("Keyboard", ["mochi-title"]))
-        page.append(label("Pick the layouts you type with. With two or more, Alt + Shift switches between them.",
-                          ["mochi-body"]))
-        self.kb_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER)
+        self.head(page, "Your keyboard", "With two or more layouts, Alt + Shift switches between them.")
+        self.kb_box = ui.box(vertical=True, spacing=14)
         page.append(self.kb_box)
-        lang = os.environ.get("LANG", "en_US.UTF-8").split(".")[0]
-        page.append(label(f"Language: {lang}. The installer sets the system language.", ["mochi-step"]))
 
     def enter_keyboard(self):
-        for c in list(self._children(self.kb_box)):
-            self.kb_box.remove(c)
+        ui.clear(self.kb_box)
         codes = mochi_keyboard.saved()
         names = dict(mochi_keyboard.layouts())
-        for code in codes:
-            row = Gtk.Box(spacing=8)
-            row.append(Gtk.Label(label=names.get(code, code), hexpand=True, xalign=0))
-            if len(codes) > 1:
-                rm = Gtk.Button(icon_name="list-remove-symbolic", tooltip_text="Remove")
-                rm.add_css_class("flat")
-                rm.connect("clicked", lambda _b, c=code: self.set_layouts([x for x in codes if x != c]))
-                row.append(rm)
-            self.kb_box.append(row)
+        for i, code in enumerate(codes):
+            gone = ui.button(ui.icon("x", 13), lambda c=code: self.set_layouts([x for x in codes if x != c]),
+                             f"Remove {names.get(code, code)}", ("plain",)) if len(codes) > 1 else None
+            self.kb_box.append(tell("keyboard", names.get(code, code), "Used at login" if i == 0 else None, gone))
         if len(codes) < mochi_keyboard.MAX_LAYOUTS:
-            choices = [(c, names.get(c, c)) for c in mochi_keyboard.COMMON if c not in codes and c in names]
-            drop = Gtk.DropDown.new_from_strings(["Add a layout…"] + [d for _, d in choices])
-            drop.connect("notify::selected", lambda d, _p: d.get_selected() and self.set_layouts(
-                codes + [choices[d.get_selected() - 1][0]]))
-            self.kb_box.append(drop)
-            more = Gtk.Button(label="More layouts in Settings")
-            more.add_css_class("flat")
-            more.connect("clicked", lambda *_: start(["mochi-settings", "--page", "keyboard"]))
-            self.kb_box.append(more)
-        self.kb_box.append(Gtk.Entry(placeholder_text="Type here to try it"))
+            choices = [(c, names[c]) for c in mochi_keyboard.COMMON if c not in codes and c in names]
+            add = ui.drop_down([("", "Add a layout…"), *choices], "", lambda c: c and self.set_layouts([*codes, c]))
+            ui.name_it(add, "Add a layout")
+            self.kb_box.append(tell("plus", "Another language", "Every other layout is in Settings.", add, ui.chip(
+                "All layouts", lambda: start(["mochi-settings", "--page", "keyboard"])), line=True))
+        entry = Gtk.Entry(placeholder_text="Type here to try it", hexpand=True)
+        ui.name_it(entry, "Type here to try the keyboard")
+        self.kb_box.append(entry)
 
     def set_layouts(self, codes):
         try:
@@ -314,132 +290,87 @@ class Welcome(Adw.Application):
             self.toast(f"Couldn't switch layouts: {err}")
         GLib.idle_add(lambda: self.enter_keyboard() and False)
 
-    # ---- 4. look
-    def step_look(self, page):
-        page.append(label("Light or dark?", ["mochi-title"]))
-        row = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
-        first = None
-        for key, title, swatch in (("light", "Light", "swatch-light"), ("dark", "Dark", "swatch-dark"),
-                                   ("auto", "Automatic", "swatch-auto")):
-            btn = Gtk.ToggleButton(active=self.prefs["theme"] == key)
-            if first:
-                btn.set_group(first)
-            first = first or btn
-            btn.add_css_class("theme-card")
-            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-            sw = Gtk.Box()
-            sw.add_css_class("theme-swatch")
-            sw.add_css_class(swatch)
-            col.append(sw)
-            col.append(Gtk.Label(label=title))
-            btn.set_child(col)
-            btn.connect("toggled", lambda b, k=key: b.get_active() and self.set_theme(k))
-            row.append(btn)
-        page.append(row)
-        page.append(label("Automatic is dark from 7 pm to 7 am.", ["mochi-step"]))
-        motion = Gtk.CheckButton(label="Reduce motion (fewer animations)", halign=Gtk.Align.CENTER,
-                                 active=self.prefs["reduced_motion"])
-        motion.connect("toggled", lambda b: mochi_prefs.update(reduced_motion=b.get_active()))
-        page.append(motion)
-
-    def set_theme(self, key):
-        self.prefs = mochi_prefs.update(theme=key)   # the desktop follows the file
-        if not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-            mochi_prefs.apply_colour_scheme(mochi_prefs.dark_now(key))
-        self.apply_dark_class()
-
     # ---- 5. privacy and updates
     def step_privacy(self, page):
-        page.append(label("Privacy and updates", ["mochi-title"]))
-        page.append(label("Mochi sends nothing about you anywhere. Mochi AI runs on this PC; your chats stay "
-                          "here. Flathub (extra apps) stays off until you turn it on in Software.", ["mochi-body"]))
-        page.append(label("Updates: open Software → Updates, or run “sudo dnf upgrade --refresh” in the "
-                          "Terminal. Security fixes come from Fedora, signed and checked.", ["mochi-note"]))
-        if self.live:
-            page.append(label("On the live USB, updates and settings are lost at shutdown.", ["mochi-step"]))
+        self.head(page, "Privacy and updates", "Yours stays yours.")
+        page.append(tell("shield-check", "Mochi sends nothing about you anywhere", "Mochi AI runs on this PC, and your chats stay here."))
+        page.append(tell("arrow-clockwise", "Updates come from Fedora, signed and checked",
+                         "Software → Updates, or “sudo dnf upgrade --refresh” in the Terminal." + (
+                             " On the live USB they are lost at shutdown." if self.live else ""),
+                         ui.chip("Open Software", lambda: start(["gnome-software", "--mode=updates"]))))
+        page.append(tell("package", "Flathub is off", "It has many more apps, from outside Fedora. Turn it on in Software when you want it."))
 
     # ---- 6. apps
     def step_apps(self, page):
-        page.append(label("Apps", ["mochi-title"]))
-        page.append(label("Firefox, LibreOffice, Files, music, videos, photos, a calendar and more are already "
-                          "here (Super + Space). Software has thousands more.", ["mochi-body"]))
-        row = Gtk.Box(spacing=12, halign=Gtk.Align.CENTER)
-        sw = Gtk.Button(label="Open Software")
-        sw.add_css_class("mochi-secondary")
-        sw.connect("clicked", lambda *_: start(["gnome-software"]))
-        row.append(sw)
-        tips = Gtk.Button(label="Command tips")
-        tips.add_css_class("mochi-secondary")
-        tips.connect("clicked", lambda *_: start(["mochi-commands"]))
-        row.append(tips)
-        page.append(row)
+        self.head(page, "Apps", "Super + Space opens them all, and finds files and settings too.")
+        page.append(tell("squares-four", "Ready to use", "Firefox, LibreOffice, Files, music, videos, photos, a calendar, weather and more."))
+        page.append(tell("bag", "Thousands more in Software", "Install, update and remove apps with a click.",
+                         ui.chip("Open Software", lambda: start(["gnome-software"]))))
+        page.append(tell("lightbulb", "Rather type?", "Commands shows what to type to install, update and look things up.",
+                         ui.chip("Command tips", lambda: start(["mochi-commands"]))))
 
     # ---- 7. Mochi AI
     def step_ai(self, page):
-        page.append(label("Mochi AI", ["mochi-title"]))
-        page.append(label("An assistant that runs on this PC, with no account and no cloud. It needs a model: "
-                          "small ones are about 1–2 GB to download and want 4 GB of free memory; bigger ones "
-                          "are smarter but slower.", ["mochi-body"]))
-        page.append(label("Nothing is downloaded until you pick a model. AI Boost (Super + Shift + R) frees "
-                          "memory for it.", ["mochi-note"]))
-        b = Gtk.Button(label="Set up Mochi AI", halign=Gtk.Align.CENTER)
-        b.add_css_class("mochi-secondary")
-        b.connect("clicked", lambda *_: start(["mochi-ai-panel"]))
-        page.append(b)
+        self.head(page, "Mochi AI", "An assistant that runs on this PC: no account, no cloud.")
+        go = ui.chip("Set up Mochi AI", lambda: start(["mochi-ai-panel"]))
+        go.add_css_class("on")
+        page.append(tell("sparkle", "It needs a model first", "Small ones are 1 to 2 GB to download and want 4 GB of free memory. Bigger ones are "
+                         "smarter but slower. Nothing is downloaded until you pick one.", go))
+        page.append(tell("lightning", "AI Boost", "Pauses background services to free memory for it (Super + Shift + R)."))
 
     # ---- 8. done
     def step_done(self, page):
-        page.append(label("You're all set", ["mochi-title"]))
-        grid = Gtk.Grid(column_spacing=14, row_spacing=6, halign=Gtk.Align.CENTER)
-        for i, (what, keys) in enumerate((("Apps and search", "Super + Space"), ("Terminal", "Super + Enter"),
-                                          ("Quick Settings", "Super + S"), ("Notifications", "Super + N"),
-                                          ("Close a window", "Super + Q"), ("All shortcuts", "Super + /"))):
-            grid.attach(Gtk.Label(label=what, xalign=0), 0, i, 1, 1)
-            k = Gtk.Label(label=keys, xalign=0, halign=Gtk.Align.START)
-            k.add_css_class("key")
-            grid.attach(k, 1, i, 1, 1)
+        self.head(page, "You're all set", "Super is the Windows key. These are worth knowing:")
+        grid = Gtk.Grid(column_spacing=16, row_spacing=10, margin_start=4)
+        for i, (what, keys) in enumerate(KEYS):
+            col, line = (0, i) if i < 4 else (2, i - 4)
+            name = ui.label(what, margin_start=0 if col == 0 else 34)
+            name.set_size_request(170, -1)
+            grid.attach(name, col, line, 1, 1)
+            key = ui.label(keys, "key", halign=Gtk.Align.START)
+            key.set_size_request(120, -1)
+            grid.attach(key, col + 1, line, 1, 1)
         page.append(grid)
-        page.append(label("Super is the Windows key.", ["mochi-step"]))
         if self.live:
-            page.append(label("Remember: this is the live USB. Install Mochi to keep your files and settings.",
-                              ["mochi-note"]))
+            page.append(self.install_card())
+        else:
+            page.append(tell("question", "See this again", "The hand in the top bar's corner → Help has the guide and all shortcuts."))
 
     # ---- installer (live USB)
-    def on_install(self, button, window):
+    def on_install(self):
         try:
             proc = Gio.Subprocess.new(["liveinst"], Gio.SubprocessFlags.NONE)
         except GLib.Error as error:
-            self.show_error(window, error.message)
+            self.show_error(error.message)
             return
         # Stay on screen with feedback instead of vanishing, so nobody clicks twice
         # wondering whether anything happened.
-        button.set_sensitive(False)
-        button.set_label("Opening the installer…")
-        self.index = 0
-        self.show_step()
-        self.hint.set_visible(True)
+        self.installing(True)
         started = GLib.get_monotonic_time()
-        proc.wait_async(None, self.on_installer_exit, (button, window, started))
+        proc.wait_async(None, self.on_installer_exit, started)
 
-    def on_installer_exit(self, proc, result, data):
-        button, window, started = data
+    def installing(self, on):
+        for btn, card in self.installs:
+            btn.set_sensitive(not on)
+            btn.get_child().set_label("Opening the installer…" if on else "Install Mochi OS")
+            card.said.set_label("The installer opens in its own window. This can take up to a minute." if on else
+                                "It asks which disk to use, and changes nothing before you confirm.")
+
+    def on_installer_exit(self, proc, result, started):
         try:
             proc.wait_finish(result)
         except GLib.Error:
             pass
-        button.set_sensitive(True)
-        button.set_label("Install Mochi OS")
-        self.hint.set_visible(False)
+        self.installing(False)
         ran_for = (GLib.get_monotonic_time() - started) / 1_000_000
         if proc.get_if_exited() and proc.get_exit_status() != 0 and ran_for < EARLY_EXIT_SECONDS:
-            self.show_error(window, "The installer stopped right away (code %d). Try again, or "
-                                    "restart the PC from the USB stick." % proc.get_exit_status())
+            self.show_error("The installer stopped right away (code %d). Try again, or "
+                            "restart the PC from the USB stick." % proc.get_exit_status())
 
-    @staticmethod
-    def show_error(window, message):
+    def show_error(self, message):
         dialog = Adw.AlertDialog(heading="Couldn't start the installer", body=message)
         dialog.add_response("ok", "OK")
-        dialog.present(window)
+        dialog.present(self.window)
 
 
 App = Welcome  # scripts/screenshot-gtk.py and the tests open the window through this

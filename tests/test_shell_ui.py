@@ -570,6 +570,8 @@ def go():
         elif kind == "welcome":
             for _ in range(len(m.STEPS) - 1):
                 app.go(1)
+        elif app.get_active_window() is None:
+            errors.append("no window")
     except Exception:
         errors.append(traceback.format_exc())
     app.quit()
@@ -585,10 +587,11 @@ time.sleep(1.5)
 screen_up()
 env["WAYLAND_DISPLAY"] = sorted(socks)[-1]
 for prog, kind in (("mochi-settings", "settings"), ("mochi-taskmanager", "taskmanager"),
-                   ("mochi-commands", "commands"), ("mochi-welcome", "welcome")):
+                   ("mochi-commands", "commands"), ("mochi-welcome", "welcome"),
+                   ("mochi-connections", "connections"), ("mochi-ai-panel", "ai")):
     res = subprocess.run([sys.executable, "-c", APP_CHECK, os.path.join(ROOT, "rootfs/usr/bin", prog), kind],
                          env=env, capture_output=True, text=True, timeout=180)
-    ok = res.returncode == 0 and "Traceback" not in res.stderr
+    ok = res.returncode == 0 and "Traceback" not in res.stderr and "style:" not in res.stdout + res.stderr
     check(ok, f"{prog}: every page builds with no services running")
     if not ok:
         print((res.stdout + res.stderr)[-3000:])

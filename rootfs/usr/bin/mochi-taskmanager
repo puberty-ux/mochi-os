@@ -28,18 +28,28 @@ from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 import mochi_apps  # noqa: E402
 import mochi_hypr  # noqa: E402
+import mochi_icons  # noqa: E402
 import mochi_power  # noqa: E402
 import mochi_sysinfo as si  # noqa: E402
+import mochi_theme  # noqa: E402
+import mochi_ui as ui  # noqa: E402
+from mochi_tiles import tile, tiles  # noqa: E402
 
 REFRESH_MS = 2000
 HISTORY = 60
-CSS = """
-.tm-value { font-size: 20pt; font-weight: 800; font-feature-settings: "tnum"; }
-.tm-card { padding: 12px; border-radius: 18px; }
-.tm-num { font-feature-settings: "tnum"; }
-.tm-section { font-weight: 800; margin-top: 8px; }
-.tm-graph { border-radius: 12px; }
+PAGES = [("processes", "Processes"), ("performance", "Performance"), ("startup", "Startup apps"), ("specs", "Specs")]
+
+
+def css(t):
+    return tiles(t, (28,)) + f"""
+.tm-value {{ font-size: 25px; font-weight: 600; letter-spacing: -.3px; font-feature-settings: "tnum"; }}
+.tm-card {{ padding: 16px; border-radius: {round(16 * t.round)}px; background-color: var(--mochi-group); box-shadow: none; }}
+.tm-num {{ font-feature-settings: "tnum"; }}
+.tm-section {{ font-weight: 600; margin-top: 8px; margin-bottom: 4px; margin-left: 6px; }}
+.tm-graph {{ border-radius: {round(12 * t.round)}px; background-color: var(--mochi-soft); }}
 """
+
+
 SORTS = [("cpu", "Processor"), ("memory", "Memory"), ("name", "Name")]
 
 
@@ -55,7 +65,15 @@ class Graph(Gtk.DrawingArea):
         self.add_css_class("tm-graph")
         self.maximum = maximum
         self.values = deque([0.0] * HISTORY, maxlen=HISTORY)
+        self.line = (0.5, 0.5, 0.5)
+        self.set_overflow(Gtk.Overflow.HIDDEN)
         self.set_draw_func(self.draw)
+
+    def follow(self, theme):
+        """In the accent colour, or a readable neighbour of it."""
+        colour = mochi_theme.visible_accent(theme["acc"], theme["onacc"], theme["wtint"], theme.dark)[0]
+        self.line = tuple(v / 255 for v in mochi_theme.rgb(colour))
+        self.queue_draw()
 
     def push(self, value, maximum=None):
         self.values.append(float(value or 0))
@@ -64,23 +82,19 @@ class Graph(Gtk.DrawingArea):
         self.queue_draw()
 
     def draw(self, _area, cr, w, h):
-        rgba = self.get_color()
         top = max(self.maximum, max(self.values) or 1)
-        cr.set_source_rgba(rgba.red, rgba.green, rgba.blue, 0.08)
-        cr.rectangle(0, 0, w, h)
-        cr.fill()
         step = w / (HISTORY - 1)
         cr.move_to(0, h)
         for i, v in enumerate(self.values):
             cr.line_to(i * step, h - (v / top) * (h - 4))
         cr.line_to(w, h)
         cr.close_path()
-        cr.set_source_rgba(0.46, 0.35, 0.93, 0.25)
+        cr.set_source_rgba(*self.line, 0.18)
         cr.fill_preserve()
         cr.new_path()
         for i, v in enumerate(self.values):
             cr.line_to(i * step, h - (v / top) * (h - 4))
-        cr.set_source_rgba(0.42, 0.29, 0.88, 1)
+        cr.set_source_rgba(*self.line, 1)
         cr.set_line_width(2)
         cr.stroke()
 
@@ -103,21 +117,18 @@ class TaskManager(Adw.Application):
         if self.get_active_window():
             self.get_active_window().present()
             return
-        provider = Gtk.CssProvider()
-        provider.load_from_string(CSS)
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
-                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         self.apps = mochi_apps.installed()
-        self.win = Adw.ApplicationWindow(application=self, title="Task Manager", default_width=820,
-                                         default_height=620)
+        self.win = Adw.ApplicationWindow(application=self, title="Task Manager", default_width=880,
+                                         default_height=640)
+        self.cards = {}
+        self.dress = ui.Dress(self.win, extra=css, changed=self.follow)
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
-        header = Adw.HeaderBar()
         self.stack = Adw.ViewStack()
-        switcher = Adw.ViewSwitcher(stack=self.stack, policy=Adw.ViewSwitcherPolicy.WIDE)
-        header.set_title_widget(switcher)
-        header.pack_end(self._power_button())
-        view.add_top_bar(header)
+        self.stack.add_css_class("sheet")
+        tabs = ui.segments(PAGES, self.initial_page or "processes", self.stack.set_visible_child_name, "Page")
+        self.stack.connect("notify::visible-child-name", lambda *_: tabs.show_value(self.stack.get_visible_child_name()))
+        view.add_top_bar(ui.title_bar(self.win, "chart-line-up", "Task Manager", tabs, self._power_button()))
         self.stack.add_titled_with_icon(self._processes_page(), "processes", "Processes",
                                         "view-list-symbolic")
         self.stack.add_titled_with_icon(self._performance_page(), "performance", "Performance",
@@ -127,18 +138,22 @@ class TaskManager(Adw.Application):
         self.stack.add_titled_with_icon(self._specs_page(), "specs", "Specs", "computer-symbolic")
         bottom = Adw.ViewSwitcherBar(stack=self.stack)
         view.add_bottom_bar(bottom)
-        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 560sp"))
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 700sp"))
         bp.add_setter(bottom, "reveal", True)
-        bp.add_setter(header, "title-widget", Gtk.Label(label="Task Manager"))
+        bp.add_setter(tabs, "visible", False)
         self.win.add_breakpoint(bp)
         view.set_content(self.stack)
         self.toasts.set_child(view)
         self.win.set_content(self.toasts)
-        page = self.initial_page or "processes"
-        self.stack.set_visible_child_name(page)
+        self.stack.set_visible_child_name(self.initial_page or "processes")
+        self.follow(self.dress.prefs, self.dress.theme)
         self.win.present()
         self.refresh()
         GLib.timeout_add(REFRESH_MS, self.refresh)
+
+    def follow(self, _prefs, theme):
+        for card in self.cards.values():
+            card["graph"].follow(theme)
 
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
@@ -151,7 +166,7 @@ class TaskManager(Adw.Application):
             act = Gio.SimpleAction.new(name, None)
             act.connect("activate", lambda _a, _p, n=name: self.confirm_power(n))
             self.add_action(act)
-        btn = Gtk.MenuButton(icon_name="system-shutdown-symbolic", menu_model=menu,
+        btn = Gtk.MenuButton(icon_name=mochi_icons.symbol("power"), menu_model=menu, valign=Gtk.Align.CENTER,
                              tooltip_text="Restart or shut down the PC")
         return btn
 
@@ -178,9 +193,9 @@ class TaskManager(Adw.Application):
 
     # ---- processes
     def _processes_page(self):
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=8, margin_bottom=8,
-                      margin_start=12, margin_end=12)
-        top = Gtk.Box(spacing=8)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=16, margin_bottom=14,
+                      margin_start=20, margin_end=20)
+        top = Gtk.Box(spacing=12)
         self.summary = Gtk.Label(xalign=0, hexpand=True)
         self.summary.add_css_class("dim-label")
         top.append(self.summary)
@@ -298,9 +313,11 @@ class TaskManager(Adw.Application):
             row = Gtk.ListBoxRow()
             row.item = it
             box = Gtk.Box(spacing=10, margin_top=4, margin_bottom=4, margin_start=6, margin_end=6)
-            img = Gtk.Image.new_from_gicon(it["icon"]) if it["icon"] else \
-                Gtk.Image.new_from_icon_name("application-x-executable-symbolic")
-            img.set_pixel_size(24)
+            if it["app"]:
+                img = tile(28, app=it["app"], custom=self.dress.prefs["icon_custom"], own=self.dress.theme.icons == "theme")
+            else:
+                img = ui.icon("cube" if it["kind"] != "app" else "app-window", 18)
+                img.set_size_request(28, 28)
             box.append(img)
             names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
             names.append(Gtk.Label(label=it["label"], xalign=0, ellipsize=Pango.EllipsizeMode.END))
@@ -403,13 +420,11 @@ class TaskManager(Adw.Application):
     # ---- performance
     def _performance_page(self):
         scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=12,
-                      margin_start=12, margin_end=12)
-        self.cards = {}
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=18, margin_bottom=20,
+                      margin_start=20, margin_end=20)
         for key, title in (("cpu", "Processor"), ("mem", "Memory"), ("disk", "Disk"), ("net", "Network"),
                            ("gpu", "Graphics")):
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-            card.add_css_class("card")
             card.add_css_class("tm-card")
             head = Gtk.Box(spacing=8)
             t = Gtk.Label(label=title, xalign=0, hexpand=True)
@@ -494,7 +509,7 @@ class TaskManager(Adw.Application):
                 row.add_prefix(Gtk.Image.new_from_icon_name(e["icon"]))
             row.connect("notify::active", lambda r, _p, f=e["file"]: self._toggle_startup(f, r.get_active()))
             if not e["system"]:
-                rm = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
+                rm = Gtk.Button(icon_name=mochi_icons.symbol("trash"), valign=Gtk.Align.CENTER,
                                 tooltip_text=f"Remove {e['name']} from startup")
                 rm.add_css_class("flat")
                 rm.connect("clicked", lambda _b, f=e["file"]: self._remove_startup(f))

@@ -46,6 +46,7 @@ _TABLE = [
     ("cube", "d", "#7fd0ff", "#1f6fc0", "org.gnome.Boxes"),
     ("plugs-connected", "s", "#6fdcff", "#1d86b4", "org.mochi.Connections"),
     ("lightbulb", "l", "#ffe07a", "#dc9a16", "org.mochi.Commands"),
+    ("hand", "d", "#b8a7ff", "#6a4be0", "org.mochi.Welcome"),
     ("users", "s", "#8fb8ff", "#4a63d8", "org.mochi.Settings.Users"),
     ("clock-countdown", "l", "#ff9bb8", "#cf3f72", "org.mochi.Settings.DateTime"),
     ("cloud", "s", "#8fd4ff", "#3a86d6", "org.mochi.Settings.OnlineAccounts"),
