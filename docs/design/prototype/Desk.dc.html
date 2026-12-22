@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mochi desktop</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="mochi.css">
+<script src="mochi.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Vazirmatn:wght@400..700&display=swap">
+<style>
+@font-face{font-family:MochiFill;src:url(/_blob/46a3f526872f3c42b372bae5822e9f70) format("woff2")}
+@font-face{font-family:MochiBold;src:url(/_blob/7b44d2e561bf30480da48bb996363802) format("woff2")}
+body{margin:0}
+</style>
+</helmet>
+<div class="{{ rootCls }}" style="{{ vars }}" onClick="{{ away }}" onContextMenu="{{ ctx }}">
+  <img class="wall" alt="" src="{{ prevWall }}" style="{{ wallStyle }}">
+  <sc-for list="{{ curWall }}" as="w" hint-placeholder-count="1"><img class="wall fade" alt="" key="{{ w.id }}" src="{{ w.src }}" style="{{ wallStyle }}"></sc-for>
+  <div style="{{ dimStyle }}"></div>
+
+  <div style="{{ markStyle }}">
+    <svg viewBox="0 0 100 100" width="86" height="86" aria-hidden="true" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(13 50 52)"><path d="M43 55V22M56 55V17.5M69 54V27"/><path d="M30 35V60C30 79 39 89 53 89C67 89 74.500 79 79 66C81 60 84 55 88.500 49"/></g></svg>
+    <div style="font-size: 42px; font-weight: 500; letter-spacing: -.5px; margin-top: 4px">Mochi OS</div>
+    <div style="font-size: 16px; margin-top: 2px">Dream · Create · Explore</div>
+  </div>
+
+  <div style="{{ iconsStyle }}">
+    <sc-for list="{{ deskIcons }}" as="d" hint-placeholder-count="3">
+      <button style="width: 88px; display: grid; justify-items: center; gap: 7px; color: #fff; font-size: 12.5px; font-weight: 500; text-shadow: 0 1px 4px rgba(0,0,0,.7)" onClick="{{ d.go }}"><span class="{{ d.tone }}" style="{{ d.vars }}"><i class="{{ d.cls }}"></i></span>{{ d.name }}</button>
+    </sc-for>
+  </div>
+
+  <sc-if value="{{ showWidget }}" hint-placeholder-val="{{ true }}">
+  <button class="glass" style="position: absolute; right: 14px; bottom: 16px; width: 252px; padding: 14px 16px; --r: 20" onClick="{{ openTasks }}">
+    <span class="b6">System monitor</span>
+    <svg viewBox="0 0 220 44" width="218" height="44" aria-hidden="true" style="display: block; margin: 6px 0 8px"><path d="M0 36 C20 34 28 26 46 28 S74 36 92 30 S118 18 136 22 S160 32 176 20 S206 14 220 8" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/><path d="M0 40 C24 38 40 37 60 36 S104 34 130 33 S190 31 220 30" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" opacity=".42"/></svg>
+    <span style="display: flex; gap: 22px" class="sm"><span>CPU <b class="b6">12%</b></span><span>RAM <b class="b6">34%</b></span></span>
+  </button>
+  </sc-if>
+
+  <div style="{{ stripStyle }}">
+    <sc-for list="{{ spaces }}" as="s" hint-placeholder-count="4">
+      <div style="{{ s.style }}">
+        <sc-for list="{{ s.wins }}" as="w" hint-placeholder-count="1">
+          <section class="{{ w.cls }}" style="{{ w.style }}" aria-label="{{ w.title }}">
+            <header class="tb"><i class="{{ w.icon }}" style="font-size: 18px"></i>{{ w.title }}
+              <span class="wc"><button aria-label="Minimise" onClick="{{ w.min }}"><i class="i o b-minus"></i></button><button aria-label="Maximise" onClick="{{ w.max }}"><i class="i o b-corners-out"></i></button><button aria-label="Close" onClick="{{ w.close }}"><i class="i o b-x"></i></button></span>
+            </header>
+            <sc-if value="{{ w.isFiles }}" hint-placeholder-val="{{ true }}">
+            <div class="body">
+              <nav class="side"><button class="cat on"><i class="i f-house"></i>Home</button><button class="cat"><i class="i f-clock"></i>Recent</button><button class="cat"><i class="i f-star"></i>Starred</button><button class="cat"><i class="i f-images"></i>Pictures</button><button class="cat"><i class="i f-download-simple"></i>Downloads</button><button class="cat"><i class="i f-hard-drives"></i>Disks</button><button class="cat"><i class="i f-trash"></i>Trash</button></nav>
+              <div class="sheet" style="padding: 22px; display: grid; grid-template-columns: repeat(auto-fill,minmax(112px,1fr)); gap: 18px 10px; align-content: start">
+                <sc-for list="{{ folders }}" as="f" hint-placeholder-count="8"><div style="display: grid; justify-items: center; gap: 8px; font-weight: 500; font-size: 13px"><span class="t s" style="--z: 62px; --c1: #6fb4ff; --c2: #2f6fe0"><i class="{{ f.icon }}"></i></span>{{ f.name }}</div></sc-for>
+              </div>
+            </div>
+            </sc-if>
+            <sc-if value="{{ w.isTerm }}" hint-placeholder-val="{{ false }}">
+            <div class="body" style="background: rgba(10,11,13,.74); color: #e9eaec; font: 14px/1.7 'Geist Mono','Adwaita Mono',ui-monospace,monospace; padding: 16px 18px; display: block">
+              <div style="color: #b9bcc2">Tip: update everything → sudo dnf upgrade --refresh</div>
+              <div>mostafa@mochi ~ $ mochi-ai status</div><div>Engine      off, uses no memory</div><div>RAM         3.7 GB free of 5.8 GB</div><div>Graphics    models run on the processor</div><div>mostafa@mochi ~ $ <span style="display: inline-block; width: 9px; height: 17px; background: #e9eaec; vertical-align: -3px"></span></div>
+            </div>
+            </sc-if>
+            <sc-if value="{{ w.isWeb }}" hint-placeholder-val="{{ false }}">
+            <div class="body" style="flex-direction: column; align-items: center; justify-content: center; gap: 22px">
+              <div style="font-size: 30px; font-weight: 600">New tab</div>
+              <div class="grp" style="width: 62%; height: 50px; display: flex; align-items: center; gap: 12px; padding: 0 18px"><i class="i o b-magnifying-glass" style="font-size: 18px"></i><span class="dim">Search the web or type an address</span></div>
+            </div>
+            </sc-if>
+            <sc-if value="{{ w.isAi }}" hint-placeholder-val="{{ false }}">
+            <div class="body" style="flex-direction: column; padding: 20px; gap: 14px; justify-content: flex-end">
+              <div class="grp" style="padding: 14px 16px; display: flex; gap: 14px; align-items: center"><i class="i f-cpu" style="font-size: 22px"></i><span style="flex: 1"><b class="b6">Local model</b><br><span class="dim sm">Runs on this PC with Ollama. Nothing goes to the cloud.</span></span><span class="chip on">Engine on</span></div>
+              <div style="flex: 1"></div>
+              <div style="align-self: flex-end; max-width: 70%; padding: 12px 16px; border-radius: 18px; background: var(--sel); color: var(--selfg)">Find the photos I took in Bamyan</div>
+              <div class="grp" style="max-width: 76%; padding: 12px 16px">I can open Files with that search ready. Want me to?</div>
+              <div class="grp" style="height: 50px; display: flex; align-items: center; padding: 0 8px 0 18px"><span class="dim" style="flex: 1">Ask Mochi</span><button class="rb" aria-label="Send" style="background: var(--sel); color: var(--selfg)"><i class="i o b-caret-up"></i></button></div>
+            </div>
+            </sc-if>
+            <sc-if value="{{ w.isOther }}" hint-placeholder-val="{{ false }}">
+            <div class="body" style="flex-direction: column; align-items: center; justify-content: center; gap: 16px"><span class="{{ w.tone }}" style="{{ w.tvars }}"><i class="{{ w.icon }}"></i></span><span class="b6" style="font-size: 18px">{{ w.title }}</span><span class="dim">Apps keep their own content; Mochi gives them the frame.</span></div>
+            </sc-if>
+            <sc-if value="{{ w.isSettings }}" hint-placeholder-val="{{ false }}">
+            <div style="flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0,1fr)"><dc-import name="SettingsApp" cfg="{{ cfg }}" set="{{ set }}" page="{{ settingsPage }}" hint-size="100%,100%"></dc-import></div>
+            </sc-if>
+          </section>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+
+  <header class="bar" style="{{ barStyle }}" onClick="{{ stop }}">
+    <div>
+      <button class="{{ b.logo }}" aria-label="Mochi menu" onClick="{{ t.mochi }}" style="gap: 8px"><svg viewBox="0 0 100 100" width="25" height="25" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="9.500" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(13 50 52)"><path d="M43 55V22M56 55V17.5M69 54V27"/><path d="M30 35V60C30 79 39 89 53 89C67 89 74.500 79 79 66C81 60 84 55 88.500 49"/></g></svg></button>
+      <button class="{{ b.app }}" onClick="{{ t.app }}" style="font-weight: 700">{{ appName }}</button>
+      <button class="bb" onClick="{{ t.window }}">Window</button>
+      <button class="bb" onClick="{{ t.go }}">Go</button>
+      <button class="bb" onClick="{{ t.help }}">Help</button>
+    </div>
+    <nav class="ws" aria-label="Workspaces"><sc-for list="{{ wsBtns }}" as="w" hint-placeholder-count="4"><button class="{{ w.cls }}" onClick="{{ w.go }}" aria-label="{{ w.label }}">{{ w.n }}</button></sc-for></nav>
+    <div class="r">
+      <button class="bb k" aria-label="Search" onClick="{{ t.launcher }}"><i class="i o b-magnifying-glass"></i></button>
+      <button class="bb k" aria-label="Mochi AI" onClick="{{ openAi }}"><i class="i f-sparkle"></i></button>
+      <button class="{{ b.qs }}" aria-label="Quick Settings: Wi-Fi, Bluetooth, sound" onClick="{{ t.qs }}" style="gap: 10px"><i class="i f-wifi-high"></i><i class="i o b-bluetooth"></i><i class="{{ volIcon }}"></i></button>
+      <button class="bb k" onClick="{{ t.qs }}" aria-label="Battery 78 percent"><i class="i f-battery-high"></i>78%</button>
+      <button class="{{ b.nc }}" aria-label="Notifications" onClick="{{ t.nc }}"><i class="i f-bell"></i><sc-if value="{{ hasNotes }}" hint-placeholder-val="{{ true }}"><span style="min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: rgba(var(--bhov),.92); color: rgb(var(--binv)); font-size: 11px; font-weight: 700; display: grid; place-items: center">{{ noteCount }}</span></sc-if></button>
+      <button class="{{ b.cal }}" onClick="{{ t.cal }}">{{ clock }}</button>
+      <button class="bb k" aria-label="You and power" onClick="{{ t.power }}"><span class="av"><i class="i f-user"></i></span></button>
+    </div>
+  </header>
+
+  <div class="{{ scrimCls }}"></div>
+
+  <section class="{{ p.launcher }}" aria-label="Apps" onClick="{{ stop }}">
+    <label class="srch card" style="flex: none"><i class="i o b-magnifying-glass" style="font-size: 19px"></i><input placeholder="Search apps, files and settings" value="{{ q }}" onChange="{{ typeQ }}" aria-label="Search"><span class="key">Super + Space</span></label>
+    <div style="flex: 1; min-height: 0; display: flex; gap: 12px; padding-top: 12px">
+      <nav style="width: 164px; flex: none; display: flex; flex-direction: column; gap: 2px"><sc-for list="{{ cats }}" as="c" hint-placeholder-count="10"><button class="{{ c.cls }}" onClick="{{ c.go }}"><i class="{{ c.icon }}"></i>{{ c.name }}</button></sc-for></nav>
+      <div style="flex: 1; min-width: 0" class="sc">
+        <div class="ag"><sc-for list="{{ found }}" as="a" hint-placeholder-count="15"><button class="ap" onClick="{{ a.go }}"><span class="{{ a.tone }}" style="{{ a.vars }}"><i class="{{ a.cls }}"></i></span>{{ a.name }}</button></sc-for></div>
+        <sc-if value="{{ showRecent }}" hint-placeholder-val="{{ true }}"><p class="h" style="margin: 10px 0 2px 14px">Recent</p><div class="ag"><sc-for list="{{ recent }}" as="a" hint-placeholder-count="5"><button class="ap" onClick="{{ a.go }}"><span class="{{ a.tone }}" style="{{ a.vars }}"><i class="{{ a.cls }}"></i></span>{{ a.name }}</button></sc-for></div></sc-if>
+        <sc-if value="{{ noneFound }}" hint-placeholder-val="{{ false }}"><p class="dim" style="padding: 24px 14px">No app has that name. Press Enter to look in Software.</p></sc-if>
+      </div>
+    </div>
+    <footer style="height: 50px; flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 4px 0 6px"><span class="av" style="width: 34px; height: 34px; background: var(--sel); color: var(--selfg); font-size: 18px"><i class="i f-user"></i></span><span class="b6" style="flex: 1; padding-left: 4px">Mostafa</span><button class="rb" aria-label="Settings" onClick="{{ openSettings }}"><i class="i f-gear-fine"></i></button><button class="rb" aria-label="Lock" onClick="{{ lock }}"><i class="i f-lock"></i></button><button class="rb" aria-label="Restart"><i class="i o b-arrow-clockwise"></i></button><button class="rb" aria-label="Shut down" onClick="{{ t.power }}"><i class="i o b-power"></i></button></footer>
+  </section>
+
+  <section class="{{ p.qs }}" aria-label="Quick Settings" onClick="{{ stop }}">
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px"><sc-for list="{{ tiles }}" as="x" hint-placeholder-count="6"><button class="{{ x.cls }}" onClick="{{ x.go }}" aria-pressed="{{ x.on }}"><i class="{{ x.icon }}"></i><span class="b6">{{ x.name }}<small class="dim">{{ x.sub }}</small></span></button></sc-for></div>
+    <div class="card" style="padding: 10px 14px; display: grid; grid-template-columns: 22px 1fr; gap: 6px 12px; align-items: center"><i class="i f-sun" style="font-size: 19px"></i><input class="rng" type="range" aria-label="Brightness" value="{{ bright }}" onChange="{{ setBright }}" style="{{ brightV }}"><i class="{{ volIcon }}" style="font-size: 19px"></i><input class="rng" type="range" aria-label="Volume" value="{{ vol }}" onChange="{{ setVol }}" style="{{ volV }}"></div>
+    <div style="display: flex; align-items: center; gap: 8px"><span class="dim sm" style="flex: 1; padding-left: 6px">Battery 78%, about 4 h left</span><button class="rb" aria-label="Screenshot"><i class="i f-camera"></i></button><button class="rb" aria-label="All settings" onClick="{{ openSettings }}"><i class="i f-gear-fine"></i></button></div>
+  </section>
+
+  <section class="{{ p.nc }}" style="{{ ncStyle }}" aria-label="Notifications" onClick="{{ stop }}">
+    <div style="display: flex; align-items: center; padding: 2px 2px 4px 6px"><span class="b6" style="flex: 1; font-size: 15px">Notifications</span><button class="chip" onClick="{{ clearNotes }}">Clear all</button></div>
+    <sc-for list="{{ notes }}" as="n" hint-placeholder-count="3"><div class="nt card"><span class="{{ n.tone }}" style="{{ n.vars }}"><i class="{{ n.icon }}"></i></span><div style="flex: 1; min-width: 0"><div style="display: flex; gap: 8px"><span class="b6" style="flex: 1">{{ n.title }}</span><span class="dim sm">{{ n.when }}</span></div><p class="dim">{{ n.text }}</p></div><button aria-label="Dismiss" onClick="{{ n.go }}" style="padding: 3px"><i class="i o b-x" style="font-size: 12px"></i></button></div></sc-for>
+    <sc-if value="{{ noNotes }}" hint-placeholder-val="{{ false }}"><p class="dim" style="padding: 18px 8px 22px; text-align: center">Nothing new. Enjoy the quiet.</p></sc-if>
+  </section>
+
+  <section class="{{ p.cal }}" style="right: 58px; top: 50px; width: 322px; padding: 16px; transform-origin: 84% 0" aria-label="Calendar" onClick="{{ stop }}">
+    <div style="font-size: 40px; font-weight: 600; letter-spacing: -1px; line-height: 1.1">{{ bigTime }}</div><div class="dim" style="margin-bottom: 14px">Tuesday 22 December 2026</div>
+    <div style="display: flex; align-items: center; margin-bottom: 8px"><span class="b6" style="flex: 1; padding-left: 8px">December</span><button class="rb" aria-label="Previous month" style="width: 30px; height: 30px; font-size: 13px"><i class="i o b-caret-left"></i></button><button class="rb" aria-label="Next month" style="width: 30px; height: 30px; font-size: 13px; margin-left: 6px"><i class="i o b-caret-right"></i></button></div>
+    <div class="cal"><sc-for list="{{ days }}" as="d" hint-placeholder-count="42"><span class="{{ d.cls }}">{{ d.n }}</span></sc-for></div>
+    <div class="card" style="padding: 12px 14px; margin-top: 12px; display: flex; gap: 12px; align-items: center"><i class="i f-calendar-blank" style="font-size: 20px"></i><span><b class="b6">Nothing planned today</b><br><span class="dim sm">Events come from Calendar</span></span></div>
+  </section>
+
+  <section class="{{ p.mochi }}" style="left: 10px; top: 48px" aria-label="Mochi menu" onClick="{{ stop }}"><button class="mi" onClick="{{ openAbout }}"><i class="i f-info"></i>About this PC</button><button class="mi" onClick="{{ openSettings }}"><i class="i f-gear-fine"></i>Settings<em>Super + I</em></button><button class="mi"><i class="i f-bag"></i>Software</button><button class="mi" onClick="{{ openTasks }}"><i class="i f-chart-line-up"></i>Task Manager</button><div class="ms"></div><button class="mi" onClick="{{ lock }}"><i class="i f-lock"></i>Lock<em>Super + L</em></button><button class="mi"><i class="i f-moon"></i>Sleep</button><button class="mi"><i class="i o b-arrow-clockwise"></i>Restart…</button><button class="mi"><i class="i o b-power"></i>Shut down…</button></section>
+  <section class="{{ p.app }}" style="left: 62px; top: 48px" aria-label="App menu" onClick="{{ stop }}"><button class="mi"><i class="i o b-plus"></i>New window</button><button class="mi"><i class="i f-push-pin"></i>Keep in dock</button><button class="mi"><i class="i f-info"></i>App details</button><div class="ms"></div><button class="mi"><i class="i o b-x"></i>Quit<em>Super + Q</em></button></section>
+  <section class="{{ p.window }}" style="left: 122px; top: 48px" aria-label="Window menu" onClick="{{ stop }}"><button class="mi"><i class="i f-columns"></i>Tile left</button><button class="mi"><i class="i f-columns"></i>Tile right</button><button class="mi"><i class="i f-app-window"></i>Float<em>Super + V</em></button><button class="mi"><i class="i o b-corners-out"></i>Full screen<em>Super + F</em></button><button class="mi"><i class="i o b-minus"></i>Minimise<em>Super + M</em></button><div class="ms"></div><button class="mi"><i class="i f-stack"></i>Move to workspace<em><i class="i o b-caret-right" style="font-size: 12px"></i></em></button><button class="mi" onClick="{{ t.overview }}"><i class="i f-squares-four"></i>Overview<em>Super + Tab</em></button></section>
+  <section class="{{ p.go }}" style="left: 194px; top: 48px" aria-label="Go menu" onClick="{{ stop }}"><button class="mi"><i class="i f-house"></i>Home</button><button class="mi"><i class="i f-download-simple"></i>Downloads</button><button class="mi"><i class="i f-files"></i>Documents</button><button class="mi"><i class="i f-images"></i>Pictures</button><button class="mi"><i class="i f-trash"></i>Trash</button></section>
+  <section class="{{ p.help }}" style="left: 238px; top: 48px" aria-label="Help menu" onClick="{{ stop }}"><button class="mi"><i class="i f-keyboard"></i>All shortcuts<em>Super + /</em></button><button class="mi"><i class="i f-terminal"></i>Command tips</button><button class="mi"><i class="i f-hand-waving"></i>Welcome guide</button></section>
+  <section class="{{ p.power }}" style="right: 10px; top: 48px; transform-origin: 96% 0" aria-label="Power menu" onClick="{{ stop }}"><button class="mi" onClick="{{ lock }}"><i class="i f-lock"></i>Lock<em>Super + L</em></button><button class="mi"><i class="i f-moon"></i>Sleep</button><button class="mi"><i class="i o b-sign-out"></i>Log out…</button><div class="ms"></div><button class="mi"><i class="i o b-arrow-clockwise"></i>Restart…</button><button class="mi"><i class="i o b-power"></i>Shut down…</button></section>
+  <section class="{{ p.ctx }}" style="{{ ctxPos }}" aria-label="Desktop menu" onClick="{{ stop }}"><button class="mi" onClick="{{ openWall }}"><i class="i f-image"></i>Change wallpaper</button><button class="mi" onClick="{{ openLook }}"><i class="i f-palette"></i>Change the look</button><button class="mi" onClick="{{ toggleWidget }}"><i class="i f-stack"></i>Widgets</button><div class="ms"></div><button class="mi"><i class="i f-folder"></i>New folder</button><button class="mi"><i class="i f-terminal"></i>Open Terminal here</button><button class="mi"><i class="i f-monitor"></i>Display settings</button></section>
+
+  <sc-if value="{{ toast }}" hint-placeholder-val="{{ false }}"><div class="toast on glass" style="--r: 20"><div class="nt"><span class="t l" style="--c1: #c79bff; --c2: #7a3ff0"><i class="i f-sparkle"></i></span><div style="flex: 1"><span class="b6">Mochi AI</span><p class="dim">Your picture is ready.</p></div><span class="dim sm">now</span></div></div></sc-if>
+
+  <nav class="{{ dockCls }}" style="{{ dockStyle }}" aria-label="Dock" onMouseMove="{{ dockMove }}" onMouseLeave="{{ dockOut }}" onClick="{{ stop }}">
+    <sc-for list="{{ dock }}" as="d" hint-placeholder-count="10"><button class="{{ d.btn }}" style="{{ d.st }}" onClick="{{ d.go }}" aria-label="{{ d.name }}"><span class="tip">{{ d.name }}</span><span class="{{ d.tone }}" style="{{ d.vars }}"><i class="{{ d.cls }}"></i></span><span class="dot"></span></button></sc-for>
+    <span class="dsep"></span>
+    <button class="di" style="{{ trashSt }}" aria-label="Trash"><span class="tip">Trash</span><span class="t l" style="{{ trashVars }}"><i class="i f-trash"></i></span><span class="dot"></span></button>
+  </nav>
+
+  <sc-if value="{{ overview }}" hint-placeholder-val="{{ false }}">
+  <div class="fade" style="position: absolute; inset: 0; z-index: 80; background: rgba(8,9,11,.46); backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px); color: #fff" onClick="{{ stop }}">
+    <div style="position: absolute; left: 0; right: 0; top: 34px; display: flex; justify-content: center; gap: 18px">
+      <sc-for list="{{ ovSpaces }}" as="s" hint-placeholder-count="4"><button onClick="{{ s.go }}" style="{{ s.ring }}"><img src="{{ thumb }}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 14px"><sc-for list="{{ s.minis }}" as="m" hint-placeholder-count="1"><span class="glass" style="{{ m.st }}"></span></sc-for><span style="position: absolute; left: 0; right: 0; top: calc(100% + 8px); text-align: center; font-size: 13px; font-weight: 600">{{ s.name }}</span></button></sc-for>
+      <button aria-label="Add a workspace" style="width: 60px; height: 124px; border-radius: 14px; background: rgba(255,255,255,.14); display: grid; place-items: center; font-size: 20px"><i class="i o b-plus"></i></button>
+    </div>
+    <div style="{{ ovGrid }}">
+      <sc-for list="{{ ovWins }}" as="w" hint-placeholder-count="3"><button onClick="{{ w.go }}" style="display: grid; gap: 14px; justify-items: center; font-weight: 600"><span class="glass" style="width: 100%; aspect-ratio: var(--ar); --r: 20; padding: 0; overflow: hidden; display: flex; flex-direction: column"><span class="tb" style="height: 38px; font-size: 13px"><i class="{{ w.icon }}" style="font-size: 16px"></i>{{ w.title }}</span><span class="body" style="display: grid; place-items: center"><span class="{{ w.tone }}" style="{{ w.tvars }}"><i class="{{ w.icon }}"></i></span></span></span></button></sc-for>
+    </div>
+    <div style="position: absolute; left: 0; right: 0; bottom: 56px; text-align: center; font-size: 13.5px">Drag a window onto a workspace to move it. Type to find a window.</div>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ locked }}" hint-placeholder-val="{{ false }}"><div style="position: absolute; inset: 0; z-index: 90" onClick="{{ stop }}"><dc-import name="Lock" wall="{{ lockWall }}" unlock="{{ unlock }}" look="{{ cfg }}" hint-size="1600px,900px"></dc-import></div></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"open":{"editor":"enum","default":"","options":["","launcher","qs","nc","cal","mochi","window","ctx","overview","lock","side"]},"look":{"editor":"enum","default":"pure","options":["pure","silver","graphite","colour","custom"]},"wall":{"editor":"text","default":"first-light"},"wins":{"editor":"text","default":""},"page":{"editor":"text","default":"home"},"ws":{"editor":"int","default":1},"$preview":{"width":1600,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    const M = window.MOCHI, look = this.props.look || 'pure', L = M.looks[look];
+    const wall = this.props.wall || L[3];
+    this.state = {
+      cfg: { look, wall, prev: wall, icons: this.props.icons || L[2], dock: { size: 52, gap: 10, mag: 45, hide: false, pos: 'bottom', dots: true }, bar: {}, over: {}, h24: false, dimWall: 0, blurWall: 0, fit: 'cover', speed: 1, still: false, lowfx: false, hc: false, vars: {} },
+      open: this.props.open === 'overview' || this.props.open === 'lock' ? '' : (this.props.open || ''),
+      overview: this.props.open === 'overview', locked: this.props.open === 'lock',
+      ws: +(this.props.ws || 1), q: '', cat: 'Favourites', vol: 62, bright: 70, mx: null, lift: '', widget: true, toast: false, page: this.props.page || 'home', cx: 700, cy: 330, full: '',
+      on: { wifi: true, bt: true, night: false, dnd: false, power: true, air: false },
+      notes: [['ai', 'Mochi AI', 'Your picture is ready.', '2 min'], ['software', 'Updates', '6 updates are ready to install.', '5 min'], ['images', 'Screenshot saved', 'It is in Pictures and on the clipboard.', '10 min']],
+      wins: { files: 'min', web: 'open', term: 'open' }, at: { files: 1, web: 2, term: 2, settings: 1, ai: 3 }, top: ''
+    };
+    delete this.state.wins.files;
+    (this.props.wins || '').split(',').filter(Boolean).forEach((w) => { this.state.wins[w] = 'open'; this.state.at[w] = 1; this.state.top = w; });
+  }
+  componentWillUnmount() { clearTimeout(this.tt); }
+  toggle(k) { return (e) => { e && e.stopPropagation(); this.setState((s) => k === 'overview' ? { overview: !s.overview, open: '' } : { open: s.open === k ? '' : k, q: '' }); }; }
+  launch(id) {
+    return (e) => {
+      e && e.stopPropagation();
+      const first = !this.state.wins[id];
+      this.setState((s) => {
+        const at = { ...s.at }; if (!s.wins[id]) at[id] = at[id] && id !== 'web' && id !== 'term' ? s.ws : (at[id] || s.ws);
+        return { open: '', overview: false, lift: first ? id : '', at, wins: { ...s.wins, [id]: first ? 'pre' : 'open' }, top: id, ws: first ? at[id] : (s.at[id] || s.ws) };
+      });
+      if (first) { clearTimeout(this.tt); this.tt = setTimeout(() => this.setState((s) => ({ wins: { ...s.wins, [id]: 'open' }, lift: '' })), 180 / this.state.cfg.speed); }
+    };
+  }
+  setCfg(patch) {
+    this.setState((s) => {
+      const c = { ...s.cfg, ...patch }; if (patch.wall && patch.wall !== s.cfg.wall) c.prev = s.cfg.wall; return { cfg: c };
+    });
+  }
+  renderVals() {
+    const M = window.MOCHI, s = this.state, c = s.cfg, L = M.looks[c.look], sp = c.still ? 100 : c.speed, W = 1600, H = 900;
+    const wallOf = (id) => M.walls.find((w) => w.id === id) || M.walls[0];
+    const custom = c.look === 'custom' ? M.custom : {};
+    const vars = { width: W, height: H, position: 'relative', overflow: 'hidden', background: '#101113', ...custom, ...c.vars, '--sp': 1 / sp, ...(c.hc ? { '--pa': '.97', '--ba': '.95', '--da': '.92', '--line': '.9', '--wa': '.99' } : {}) };
+    // windows
+    const box = { files: [250, 118, 900, 560], web: [14, 54, 900, 736], term: [928, 54, 658, 736], settings: [230, 66, 1140, 712], ai: [430, 100, 760, 620] };
+    const dockIds = ['launcher', 'web', 'files', 'writer', 'term', 'ai', 'settings', 'calendar', 'weather', 'music', 'video'];
+    const extra = Object.keys(s.wins).filter((w) => !dockIds.includes(w)); const all = dockIds.concat(extra);
+    const D = c.dock, side = D.pos !== 'bottom', z = side ? Math.min(D.size, Math.floor((H - 130) / (all.length + 1)) - D.gap - 9) : D.size, slot = z + D.gap;
+    const total = all.length * slot + 25 + slot;
+    const x0 = W / 2 - total / 2 + slot / 2;
+    const mk = (id) => {
+      const a = M.by[id] || { name: id, cls: 'i f-app-window', tone: 't d', vars: {} }, st = s.wins[id], b = box[id] || [360, 130, 820, 540], i = all.indexOf(id);
+      const full = s.full === id; const [x, y, w, h] = full ? [10, 50, W - 20, H - 60] : b;
+      const style = { left: x, top: y, width: w, height: h, zIndex: s.top === id ? 5 : 3 };
+      if (st === 'min') { const dx = x0 + i * slot - (x + w / 2), dy = H - 50 - (y + h / 2); style.transform = `translate(${dx}px,${dy}px) scale(.06)`; style.opacity = 0; style.pointerEvents = 'none'; }
+      return { id, title: a.name, icon: a.cls, tone: a.tone, tvars: { ...a.vars, '--z': '84px' }, cls: 'win glass' + (st === 'pre' || st === 'x' ? ' x' : ''), style,
+        isFiles: id === 'files', isTerm: id === 'term', isWeb: id === 'web', isAi: id === 'ai', isSettings: id === 'settings', isOther: !['files', 'term', 'web', 'ai', 'settings'].includes(id),
+        min: (e) => { e.stopPropagation(); this.setState((q) => ({ wins: { ...q.wins, [id]: 'min' } })); },
+        max: (e) => { e.stopPropagation(); this.setState((q) => ({ full: q.full === id ? '' : id, top: id })); },
+        close: (e) => { e.stopPropagation(); this.setState((q) => ({ wins: { ...q.wins, [id]: 'x' } })); setTimeout(() => this.setState((q) => { const w2 = { ...q.wins }; delete w2[id]; return { wins: w2, full: q.full === id ? '' : q.full }; }), 200 / sp); } };
+    };
+    const ids = Object.keys(s.wins), onWs = (n) => ids.filter((i) => s.at[i] === n);
+    const visible = onWs(s.ws).filter((i) => s.wins[i] === 'open'), front = visible.includes(s.top) ? s.top : visible[visible.length - 1];
+    // dock
+    const mag = (i) => { if (s.mx === null || !D.mag) return 0; const d = Math.abs(s.mx - i * slot - slot / 2); return d > slot * 2.4 ? 0 : Math.cos(d / (slot * 2.4) * Math.PI / 2) ** 2 * D.mag / 100; };
+    const ico = (i, v) => ({ ...v, '--z': Math.round(z * (1 + mag(i))) + 'px' });
+    const dock = all.map((id, i) => {
+      const L0 = id === 'launcher', a = L0 ? { name: 'Apps', cls: 'i f-squares-four', tone: 't s', vars: { '--c1': '#8f97ab', '--c2': '#474f63' } } : M.by[id];
+      return { name: a.name, cls: a.cls, tone: a.tone, vars: ico(i, a.vars), st: { margin: side ? D.gap / 2 + 'px 0' : '0 ' + D.gap / 2 + 'px' }, btn: 'di' + (s.wins[id] && D.dots ? ' run' : '') + (front === id && D.dots ? ' act' : '') + (s.lift === id ? ' lift' : ''), go: L0 ? this.toggle('launcher') : this.launch(id) };
+    });
+    const favs = ['web', 'files', 'writer', 'video', 'papers', 'camera', 'term', 'ai', 'settings', 'software', 'calendar', 'weather', 'calcu', 'notes', 'contacts', 'music', 'images', 'tasks', 'calc', 'impress'];
+    const q = s.q.trim().toLowerCase();
+    const list = q ? M.apps.filter((a) => a.name.toLowerCase().includes(q)) : s.cat === 'Favourites' ? favs.slice(0, 15).map((i) => M.by[i]) : s.cat === 'All apps' ? favs.map((i) => M.by[i]) : M.apps.filter((a) => a.cat === s.cat);
+    const cats = [['Favourites', 'star'], ['All apps', 'squares-four'], ['Internet', 'globe'], ['Graphics', 'image'], ['Multimedia', 'play-circle'], ['Productivity', 'file-text'], ['Utilities', 'wrench'], ['System', 'gear-fine'], ['Development', 'code'], ['AI', 'sparkle']]
+      .map(([n, i]) => ({ name: n, icon: (i === 'code' ? 'i o b-' : 'i f-') + i, cls: 'cat' + (!q && s.cat === n ? ' on' : ''), go: () => this.setState({ cat: n, q: '' }) }));
+    const T = [['wifi', 'Wi-Fi', 'wifi-high', 'Connected', 'Off'], ['bt', 'Bluetooth', 'bluetooth', 'On', 'Off'], ['night', 'Night Light', 'moon', 'On', 'Off'], ['dnd', 'Do Not Disturb', 'bell-slash', 'On', 'Off'], ['power', 'Power mode', 'leaf', 'Balanced', 'Performance'], ['air', 'Airplane mode', 'airplane-tilt', 'On', 'Off']];
+    const tiles = T.map(([k, n, i, a, b]) => ({ name: n, icon: (k === 'bt' ? 'i o b-' : 'i f-') + i, on: s.on[k], sub: s.on[k] ? a : b, cls: 'tile card' + (s.on[k] && k !== 'power' ? ' on' : ''), go: () => this.setState((x) => ({ on: { ...x.on, [k]: !x.on[k], ...(k === 'air' ? { wifi: x.on.air, bt: x.on.air } : {}) } })) }));
+    const days = 'Su Mo Tu We Th Fr Sa'.split(' ').map((n) => ({ n, cls: 'dim' })); for (let i = 0; i < 35; i++) { const d = i - 1; days.push({ n: d < 1 ? 30 + d : d > 31 ? d - 31 : d, cls: d < 1 || d > 31 ? 'ot' : d === 22 ? 'td' : '' }); }
+    const on = (k, base) => base + (s.open === k ? ' on' : ''), side2 = s.open === 'side';
+    const pop = (k, cls) => 'pop glass ' + cls + (s.open === k || (side2 && (k === 'qs' || k === 'nc' || k === 'launcher')) ? ' on' : '');
+    const noted = s.notes.map(([id, title, text, when], i) => { const a = M.by[id]; return { title, text, when, icon: id === 'software' ? 'i o b-arrows-clockwise' : a.cls, tone: a.tone, vars: a.vars, go: () => this.setState((x) => ({ notes: x.notes.filter((_, j) => j !== i) })) }; });
+    const openAt = (page) => (e) => { this.setState({ page }); this.launch('settings')(e); };
+    const vol = s.vol, wall = wallOf(c.wall), names = { 1: 'Desktop', 2: 'Work', 3: 'Mochi AI', 4: 'Empty' };
+    const mini = (id) => { const b = box[id] || [360, 130, 820, 540], k = 200 / W; return { st: { position: 'absolute', left: b[0] * k, top: b[1] * k, width: b[2] * k, height: b[3] * k, '--r': 6, '--blur': 6 } }; };
+    const t12 = c.h24 ? '23:24' : '11:24 PM';
+    return {
+      cfg: c, set: (p) => this.setCfg(p), settingsPage: s.page,
+      rootCls: `m ${L[1]} ic-${c.icons}${c.still ? ' still' : ''}${c.lowfx ? ' lowfx' : ''}`, vars,
+      prevWall: wallOf(c.prev).src, curWall: [{ id: wall.id, src: wall.src }], thumb: wall.th,
+      wallStyle: { objectFit: c.fit === 'fit' ? 'contain' : c.fit === 'stretch' ? 'fill' : 'cover', filter: c.blurWall ? `blur(${c.blurWall / 4}px)` : 'none', transform: c.blurWall ? 'scale(1.04)' : 'none' },
+      dimStyle: { position: 'absolute', inset: 0, background: '#000', opacity: c.dimWall / 100, transition: 'opacity 200ms' },
+      markStyle: { position: 'absolute', left: 0, right: 0, top: 214, textAlign: 'center', color: '#fff', textShadow: '0 2px 18px rgba(0,0,0,.4)', opacity: visible.length || !s.widget ? 0 : 1, transition: `opacity ${300 / sp}ms` },
+      iconsStyle: { position: 'absolute', left: 20, top: 66, display: 'grid', gap: 18, opacity: visible.length ? 0 : 1, transition: `opacity ${300 / sp}ms`, '--z': '54px' },
+      deskIcons: [['Home', 'files', 'house'], ['Trash', 'files', 'trash'], ['Terminal', 'term', 'terminal']].map(([n, id, i]) => ({ name: n, cls: 'i f-' + i, tone: M.by[id].tone, vars: { ...M.by[id].vars, '--z': '54px' }, go: this.launch(id) })),
+      showWidget: s.widget && !visible.length && s.open !== 'nc' && s.open !== 'cal' && !side2,
+      stripStyle: { opacity: s.overview ? 0 : 1, position: 'absolute', left: 0, top: 0, width: W * 4, height: H, transform: `translateX(${-(s.ws - 1) * W}px)`, transition: `transform ${420 / sp}ms var(--settle)`, zIndex: 20, pointerEvents: 'none' },
+      spaces: [1, 2, 3, 4].map((n) => ({ style: { position: 'absolute', left: (n - 1) * W, top: 0, width: W, height: H }, wins: onWs(n).map(mk).map((w) => ({ ...w, style: { pointerEvents: 'auto', ...w.style } })) })),
+      folders: [['Documents', 'folder'], ['Downloads', 'folder'], ['Music', 'music-notes'], ['Pictures', 'image'], ['Videos', 'film-strip'], ['Projects', 'code'], ['Public', 'users'], ['Templates', 'files']].map(([name, i]) => ({ name, icon: (i === 'code' ? 'i o b-' : 'i f-') + i })),
+      barStyle: { '--sp': 1 / sp }, appName: front ? (M.by[front] || { name: front }).name : 'Mochi',
+      wsBtns: [1, 2, 3, 4].map((n) => ({ n, cls: (n === s.ws ? 'on' : '') + (onWs(n).length ? ' has' : ''), label: 'Workspace ' + n, go: () => this.setState({ ws: n, open: '', full: '' }) })),
+      b: { logo: on('mochi', 'bb k'), app: on('app', 'bb'), qs: on('qs', 'bb k'), nc: on('nc', 'bb k'), cal: on('cal', 'bb') },
+      t: { launcher: this.toggle('launcher'), qs: this.toggle('qs'), nc: this.toggle('nc'), cal: this.toggle('cal'), mochi: this.toggle('mochi'), app: this.toggle('app'), window: this.toggle('window'), go: this.toggle('go'), help: this.toggle('help'), power: this.toggle('power'), overview: this.toggle('overview') },
+      p: { launcher: pop('launcher', 'launch'), qs: pop('qs', 'qs'), nc: pop('nc', 'nc'), cal: pop('cal', ''), mochi: pop('mochi', 'menu'), app: pop('app', 'menu'), window: pop('window', 'menu'), go: pop('go', 'menu'), help: pop('help', 'menu'), power: pop('power', 'menu'), ctx: pop('ctx', 'menu') },
+      ncStyle: { top: side2 ? 486 : 50 }, ctxPos: { left: s.cx, top: s.cy },
+      scrimCls: 'scrim' + (s.open === 'launcher' ? ' on' : ''),
+      hasNotes: s.notes.length > 0, noNotes: !s.notes.length, noteCount: s.notes.length, notes: noted, clearNotes: () => this.setState({ notes: [] }),
+      clock: 'Tue 22 Dec  ' + t12, bigTime: t12, days, tiles, vol, bright: s.bright,
+      volIcon: 'i f-speaker-' + (vol < 1 ? 'slash' : vol < 45 ? 'low' : 'high'),
+      setVol: (e) => this.setState({ vol: +e.target.value }), setBright: (e) => this.setState({ bright: +e.target.value }), volV: { '--v': vol + '%' }, brightV: { '--v': s.bright + '%' },
+      q: s.q, typeQ: (e) => this.setState({ q: e.target.value }), cats, found: list.map((a) => ({ ...a, go: this.launch(a.id) })), noneFound: !list.length, showRecent: !q && s.cat === 'Favourites', recent: ['music', 'images', 'tasks', 'calc', 'impress'].map((i) => ({ ...M.by[i], go: this.launch(i) })),
+      dock, dockCls: 'dock glass' + (D.hide ? ' hide' : ''),
+      dockStyle: side ? { flexDirection: 'column', alignItems: 'center', bottom: 'auto', top: 470, transform: 'translateY(-50%)', left: D.pos === 'left' ? 12 : 'auto', right: D.pos === 'right' ? 12 : 'auto', padding: '14px 9px', '--dir': 'column' } : {},
+      trashSt: { margin: side ? D.gap / 2 + 'px 0' : '0 ' + D.gap / 2 + 'px' }, trashVars: ico(all.length + .4, { '--c1': '#f4f5f8', '--c2': '#b9bfcc' }),
+      dockMove: (e) => { if (side) return; const r = e.currentTarget.getBoundingClientRect(), k = r.width ? e.currentTarget.offsetWidth / r.width : 1; this.setState({ mx: (e.clientX - r.left) * k - 14 }); },
+      dockOut: () => this.setState({ mx: null }),
+      openSettings: openAt('home'), openAbout: openAt('home'), openWall: openAt('wallpaper'), openLook: openAt('appearance'), openAi: this.launch('ai'), openTasks: this.launch('tasks'),
+      toggleWidget: () => this.setState((x) => ({ widget: !x.widget, open: '' })),
+      toast: s.toast, stop: (e) => e.stopPropagation(), away: () => this.setState({ open: '', overview: false }),
+      ctx: (e) => { e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), k = W / r.width; this.setState({ open: 'ctx', cx: Math.min((e.clientX - r.left) * k, W - 250), cy: Math.min((e.clientY - r.top) * k, H - 260) }); },
+      overview: s.overview, locked: s.locked, lock: () => this.setState({ locked: true, open: '' }), unlock: () => this.setState({ locked: false }), lockWall: c.lockWall ? wallOf(c.lockWall).src : wall.src,
+      ovSpaces: [1, 2, 3, 4].map((n) => ({ name: names[n], minis: onWs(n).map(mini), ring: { position: 'relative', width: 200, height: 124, borderRadius: 14, boxShadow: n === s.ws ? '0 0 0 3px #fff, 0 12px 30px rgba(0,0,0,.4)' : '0 12px 30px rgba(0,0,0,.4)' }, go: () => this.setState({ ws: n, overview: false }) })),
+      ovGrid: { position: 'absolute', left: ids.length > 3 ? 230 : 110, right: ids.length > 3 ? 230 : 110, top: 216, bottom: 96, display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))', gap: ids.length > 3 ? 22 : 30, alignContent: 'center', '--ar': ids.length > 3 ? '16/9.6' : '16/11' },
+      ovWins: (ids.length ? ids : ['files']).slice(0, 6).map((id) => { const a = M.by[id]; return { title: a.name, icon: a.cls, tone: a.tone, tvars: { ...a.vars, '--z': '76px' }, go: () => this.setState({ overview: false, ws: s.at[id] || 1, top: id }) }; })
+    };
+  }
+}
+</script>
+</body>
+</html>

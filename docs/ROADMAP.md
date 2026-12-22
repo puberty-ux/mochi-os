@@ -5,7 +5,7 @@ Base: **Fedora 45** (Linux 7.x kernel, well past the 6.12 minimum) +
 safe-graphics fallback. Mochi's own UI uses **GTK4 + libadwaita** (Python); the
 desktop shell will use GTK4 + gtk4-layer-shell (decided 2026-12-20).
 
-## The plan: UI master plan, Phases 0–5
+## The plan: Phases 0–6
 
 Adopted 2026-12-20 after the audit report. It replaces the old Steps 4–6:
 networking (old Step 4) is Phase 1; apps and the desktop shell (old Step 5) are
@@ -17,8 +17,12 @@ Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
 | 1 | Core plumbing: Wi-Fi/LAN, USB Wi-Fi adapters, Android/iPhone tethering, Bluetooth, sound, portals and screen sharing, clipboard, screenshots, USB drives, Quick Share research | Works in VM tests where possible; radios checked on a real PC | **Gate reached** (2026-12-20): VM-verified, waiting for the owner's OK and real-PC checks (log below) |
 | 2 | Applications: Part C apps, Software with Flatpak/Flathub, default apps, launcher categories | Every app opens from the launcher and from a file; ISO size accepted | **Gate reached** (2026-12-21): VM-verified, waiting for the owner's OK, the ISO size decision and the video-codec decision (log below) |
 | 3 | Mochi desktop shell: top bar, dock, launcher, Quick Settings, notification centre, session menu, workspaces, welcome guide, Mochi Settings, light/dark, reduced motion. Owner's additions (2026-12-22): Task Manager (replaces System Monitor), command tips, smaller ISO, codecs for every format | Every control does something real; keyboard works; idle RAM measured | **Gate reached** (2026-12-22): VM-verified, waiting for the owner's OK and real-PC checks (log below, [SHELL.md](SHELL.md)) |
-| 4 | OS essentials: firewall, updates, firmware, disks, backups, accessibility, languages, printers, virtual machines, help, branding | Settings sections show real state; installer and boot say Mochi | |
-| 5 | Validation and release: installer, Secure Boot, real hardware, sleep/resume, monitors, memory and security review | Mochi 0.1 release | |
+| 4 | **Mochi Glass**: the premium glass desktop. Looks, wallpapers, top bar, dock, launcher, panels, windows, motion, Mochi Settings, widgets, hand logo ([DESIGN.md](DESIGN.md), [PHASE4-CHECKLIST.md](PHASE4-CHECKLIST.md)) | Every item in Part 19 of the owner's Phase 4 prompt classified PASS, FAIL, BLOCKED or NOT TESTED; a real video of the running desktop; owner's approval | Design approved 2026-12-22, being built |
+| 5 | Polish, validation and release: the owner's change requests, installer, real hardware, sleep and resume, monitors, memory, speed and security review, second video | Mochi 0.1 release: ISO, checksum, final report | After Phase 4 is approved |
+| 6 | OS essentials (moved here by the owner on 2026-12-22, was Phase 4): firewall, updates, firmware, disks, backups, languages, printers, virtual machines, help | Settings sections show real state | After Phase 5 |
+
+Adopted 2026-12-22: the owner's "Phase 4 and Phase 5" prompt replaced the last
+two rows above. Accessibility and branding moved into the new Phase 4.
 
 ### Decisions (2026-12-20)
 

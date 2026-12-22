@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mochi Settings</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="mochi.css">
+<script src="mochi.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Vazirmatn:wght@400..700&display=swap">
+<style>
+@font-face{font-family:MochiFill;src:url(/_blob/46a3f526872f3c42b372bae5822e9f70) format("woff2")}
+@font-face{font-family:MochiBold;src:url(/_blob/7b44d2e561bf30480da48bb996363802) format("woff2")}
+body{margin:0}
+</style>
+</helmet>
+<div class="{{ rootCls }}" style="{{ rootStyle }}">
+  <nav style="width: 224px; flex: none; padding: 6px 10px 12px; display: flex; flex-direction: column; gap: 1px; overflow-y: auto" class="sc" aria-label="Settings pages">
+    <label class="card" style="height: 38px; display: flex; align-items: center; gap: 9px; padding: 0 12px; margin-bottom: 8px; flex: none"><i class="i o b-magnifying-glass" style="font-size: 15px"></i><input placeholder="Find a setting" aria-label="Find a setting" value="{{ q }}" onChange="{{ type }}" style="background: none; border: 0; outline: 0; min-width: 0; flex: 1"></label>
+    <sc-for list="{{ nav }}" as="n" hint-placeholder-count="16"><button class="{{ n.cls }}" onClick="{{ n.go }}" style="{{ n.st }}"><i class="{{ n.icon }}"></i>{{ n.name }}</button></sc-for>
+  </nav>
+  <div style="flex: 1; min-width: 0; background: var(--sheet); overflow-y: auto" class="sc">
+    <sc-for list="{{ pageKey }}" as="pk" hint-placeholder-count="1"><div class="pv" key="{{ pk }}" style="padding: 24px 30px 30px; display: flex; flex-direction: column; gap: 20px">
+      <div style="display: flex; align-items: center"><h2 style="font-size: 25px; font-weight: 600; letter-spacing: -.3px; flex: 1">{{ title }}</h2><sc-if value="{{ canReset }}" hint-placeholder-val="{{ true }}"><button class="chip" onClick="{{ reset }}" style="background: var(--grp)"><i class="i o b-arrow-clockwise"></i>Restore defaults</button></sc-if></div>
+
+      <sc-if value="{{ is.home }}" hint-placeholder-val="{{ true }}">
+        <div class="grp" style="display: flex; gap: 22px; align-items: center; padding: 18px 20px"><span style="width: 84px; height: 84px; border-radius: 23px; background: linear-gradient(180deg,#3d3f44,#101113); color: #fff; display: grid; place-items: center; flex: none"><svg viewBox="0 0 100 100" width="58" height="58" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(13 50 52)"><path d="M43 55V22M56 55V17.5M69 54V27"/><path d="M30 35V60C30 79 39 89 53 89C67 89 74.500 79 79 66C81 60 84 55 88.500 49"/></g></svg></span><div style="flex: 1"><div style="font-size: 20px; font-weight: 600">Mostafa's PC</div><div class="dim">Mochi OS, based on Fedora Linux 45. Up to date.</div></div><button class="chip" style="background: var(--trk2)">About this PC</button></div>
+        <div style="display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px"><sc-for list="{{ homeCards }}" as="h" hint-placeholder-count="6"><button class="grp" onClick="{{ h.go }}" style="padding: 16px; display: grid; gap: 12px; height: 128px; align-content: space-between"><i class="{{ h.icon }}" style="font-size: 24px"></i><span><b class="b6" style="font-size: 15px">{{ h.name }}</b><br><span class="dim sm">{{ h.sub }}</span></span></button></sc-for></div>
+        <div class="grp"><div class="row"><span>Wi-Fi<small>Connected to Home</small></span><button class="sw on" aria-label="Wi-Fi"></button></div><div class="row"><span>Bluetooth<small>On, no devices connected</small></span><button class="sw on" aria-label="Bluetooth"></button></div></div>
+      </sc-if>
+
+      <sc-if value="{{ is.appearance }}" hint-placeholder-val="{{ false }}">
+        <div style="display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 12px"><sc-for list="{{ looks }}" as="l" hint-placeholder-count="5"><button onClick="{{ l.go }}" style="display: grid; gap: 9px; font-weight: 600; font-size: 13px; text-align: center" aria-pressed="{{ l.on }}"><span class="{{ l.cls }}" style="{{ l.st }}"><img src="{{ l.th }}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover"><span style="position: absolute; left: 0; right: 0; top: 0; height: 8px; background: rgba(var(--btint),.8)"></span><span class="glass" style="position: absolute; left: 10px; top: 20px; width: 46%; height: 52px; --r: 8; --blur: 6"></span><span style="position: absolute; left: 18px; top: 30px; width: 30px; height: 5px; border-radius: 4px; background: var(--fg)"></span><span style="position: absolute; left: 18px; top: 41px; width: 44px; height: 5px; border-radius: 4px; background: var(--acc); opacity: .7"></span><span class="glass" style="position: absolute; left: 24%; right: 24%; bottom: 6px; height: 13px; --r: 6; --blur: 6; background: rgba(var(--dtint),.7)"></span></span>{{ l.name }}</button></sc-for></div>
+        <div class="grp">
+          <div class="row"><span>Mode<small>Automatic is dark from 7 pm to 7 am</small></span><span class="seg"><sc-for list="{{ modes }}" as="o" hint-placeholder-count="3"><button class="{{ o.cls }}" onClick="{{ o.go }}">{{ o.n }}</button></sc-for></span></div>
+          <div class="row"><span>Accent colour<small>Buttons, switches and selected items</small></span><span style="display: flex; gap: 9px"><sc-for list="{{ accents }}" as="a" hint-placeholder-count="8"><button aria-label="{{ a.n }}" onClick="{{ a.go }}" style="{{ a.st }}"></button></sc-for></span></div>
+          <div class="row"><span>Glass tint<small>The colour inside the glass itself</small></span><span style="display: flex; gap: 9px"><sc-for list="{{ tints }}" as="a" hint-placeholder-count="7"><button aria-label="{{ a.n }}" onClick="{{ a.go }}" style="{{ a.st }}"></button></sc-for></span></div>
+          <div class="row"><span>Icons</span><span class="seg"><sc-for list="{{ iconSeg }}" as="o" hint-placeholder-count="3"><button class="{{ o.cls }}" onClick="{{ o.go }}">{{ o.n }}</button></sc-for></span></div>
+          <div class="row"><span>Keep my wallpaper when I change the look<small>Off: each look brings the wallpaper it was made with</small></span><button class="{{ keep.cls }}" aria-label="Keep my wallpaper" onClick="{{ keep.go }}"></button></div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ is.glass }}" hint-placeholder-val="{{ false }}">
+        <div style="position: relative; height: 150px; border-radius: 16px; overflow: hidden; flex: none"><img src="{{ wallNow }}" alt="" class="wall"><div class="glass" style="position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 330px; padding: 16px 18px"><b class="b6">This is your glass</b><br><span class="dim sm">Text stays readable: Mochi stops the sliders before it fades.</span></div></div>
+        <div style="display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{ parts }}" as="o" hint-placeholder-count="7"><button class="{{ o.cls }}" onClick="{{ o.go }}">{{ o.n }}</button></sc-for></div>
+        <div class="grp"><sc-for list="{{ glass }}" as="g" hint-placeholder-count="7"><div class="row"><span style="flex: 0 0 210px">{{ g.n }}</span><input class="rng" type="range" min="{{ g.min }}" max="{{ g.max }}" value="{{ g.v }}" onChange="{{ g.go }}" style="{{ g.st }}" aria-label="{{ g.n }}"><span class="dim" style="width: 56px; white-space: nowrap; text-align: right">{{ g.t }}</span></div></sc-for></div>
+        <div class="grp"><div class="row"><span>Glass style<small>Lens bends the picture at the edges. Needs a real graphics card.</small></span><span class="seg"><button class="on">Frosted</button><button>Lens</button></span></div><div class="row"><span>Reduce transparency<small>Panels become almost solid</small></span><button class="{{ hc.cls }}" onClick="{{ hc.go }}" aria-label="Reduce transparency"></button></div><div class="row"><span>Turn blur off<small>Saves graphics power on older PCs</small></span><button class="{{ low.cls }}" onClick="{{ low.go }}" aria-label="Turn blur off"></button></div></div>
+      </sc-if>
+
+      <sc-if value="{{ is.wallpaper }}" hint-placeholder-val="{{ false }}">
+        <div style="display: flex; gap: 20px">
+          <div style="flex: 0 0 372px"><div style="position: relative; height: 210px; border-radius: 16px; overflow: hidden; background: #000"><img src="{{ wallNow }}" alt="" class="wall" style="{{ wallSt }}"><div style="{{ wallDim }}"></div></div><div style="display: flex; gap: 8px; margin-top: 12px"><button class="chip" style="background: var(--grp)"><i class="i o b-corners-out"></i>Full-screen preview</button><button class="chip" style="background: var(--grp)"><i class="i o b-plus"></i>Add picture</button></div></div>
+          <div class="grp" style="flex: 1"><div class="row"><span>Fit</span><span class="seg"><sc-for list="{{ fits }}" as="o" hint-placeholder-count="4"><button class="{{ o.cls }}" onClick="{{ o.go }}" style="padding: 0 11px">{{ o.n }}</button></sc-for></span></div><sc-for list="{{ wallSl }}" as="g" hint-placeholder-count="2"><div class="row"><span style="flex: 0 0 64px">{{ g.n }}</span><input class="rng" type="range" min="0" max="{{ g.max }}" value="{{ g.v }}" onChange="{{ g.go }}" style="{{ g.st }}" aria-label="{{ g.n }}"><span class="dim" style="width: 44px; text-align: right">{{ g.t }}</span></div></sc-for><div class="row"><span>Change by itself</span><span class="seg"><button class="on">Off</button><button>Daily</button><button>Set times</button></span></div><div class="row"><span>Lock screen</span><span class="seg"><button class="on">Same</button><button>Its own</button></span></div></div>
+        </div>
+        <div style="display: flex; gap: 6px"><sc-for list="{{ kinds }}" as="o" hint-placeholder-count="4"><button class="{{ o.cls }}" onClick="{{ o.go }}">{{ o.n }}</button></sc-for></div>
+        <div style="display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px 12px"><sc-for list="{{ walls }}" as="w" hint-placeholder-count="8"><button onClick="{{ w.go }}" style="display: grid; gap: 7px; font-size: 12.5px; font-weight: 500"><img src="{{ w.th }}" alt="" style="{{ w.st }}">{{ w.name }}</button></sc-for></div>
+      </sc-if>
+
+      <sc-if value="{{ is.topbar }}" hint-placeholder-val="{{ false }}">
+        <p class="dim">Drag modules between the three areas, or into Hidden. The bar changes as you drop them.</p>
+        <div style="display: grid; grid-template-columns: 1fr .7fr 1.5fr; gap: 12px"><sc-for list="{{ zones }}" as="z" hint-placeholder-count="3"><div class="grp" style="padding: 12px; min-height: 216px"><p class="h">{{ z.n }}</p><div style="{{ z.st }}"><sc-for list="{{ z.items }}" as="m" hint-placeholder-count="5"><div style="height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 9px; border-radius: 10px; background: var(--trk2); font-size: 13px; font-weight: 500; cursor: grab"><i class="i o b-dots-six-vertical" style="font-size: 13px; opacity: .7"></i><span style="flex: 1">{{ m }}</span></div></sc-for></div></div></sc-for></div>
+        <div class="grp" style="padding: 12px"><p class="h">Hidden</p><div style="display: flex; gap: 6px; flex-wrap: wrap"><sc-for list="{{ hidden }}" as="m" hint-placeholder-count="5"><span class="chip" style="background: var(--trk2); border: 1px dashed currentColor">{{ m }}</span></sc-for></div></div>
+        <div class="grp"><div class="row"><span>Clock</span><span class="seg"><sc-for list="{{ clocks }}" as="o" hint-placeholder-count="2"><button class="{{ o.cls }}" onClick="{{ o.go }}">{{ o.n }}</button></sc-for></span></div><div class="row"><span>Date</span><span class="seg"><button class="on">Tue 22 Dec</button><button>22/12/2026</button><button>Hidden</button></span></div><div class="row"><span>Workspaces</span><span class="seg"><button class="on">Numbers</button><button>Dots</button><button>Names</button></span></div><sc-for list="{{ barSl }}" as="g" hint-placeholder-count="1"><div class="row"><span style="flex: 0 0 150px">{{ g.n }}</span><input class="rng" type="range" min="{{ g.min }}" max="{{ g.max }}" value="{{ g.v }}" onChange="{{ g.go }}" style="{{ g.st }}" aria-label="{{ g.n }}"><span class="dim" style="width: 56px; white-space: nowrap; text-align: right">{{ g.t }}</span></div></sc-for></div>
+      </sc-if>
+
+      <sc-if value="{{ is.dock }}" hint-placeholder-val="{{ false }}">
+        <div class="grp"><div class="row"><span>Position<small>Magnification works at the bottom</small></span><span class="seg"><sc-for list="{{ poss }}" as="o" hint-placeholder-count="3"><button class="{{ o.cls }}" onClick="{{ o.go }}">{{ o.n }}</button></sc-for></span></div><sc-for list="{{ dockSl }}" as="g" hint-placeholder-count="5"><div class="row"><span style="flex: 0 0 190px">{{ g.n }}</span><input class="rng" type="range" min="{{ g.min }}" max="{{ g.max }}" value="{{ g.v }}" onChange="{{ g.go }}" style="{{ g.st }}" aria-label="{{ g.n }}"><span class="dim" style="width: 56px; white-space: nowrap; text-align: right">{{ g.t }}</span></div></sc-for></div>
+        <div class="grp"><div class="row"><span>Hide the dock<small>It slides up when the pointer touches the bottom edge</small></span><button class="{{ hide.cls }}" onClick="{{ hide.go }}" aria-label="Hide the dock"></button></div><div class="row"><span>Show which apps are running</span><button class="{{ dots.cls }}" onClick="{{ dots.go }}" aria-label="Show running apps"></button></div><div class="row"><span>Show on every screen</span><button class="sw on" aria-label="Show on every screen"></button></div></div>
+      </sc-if>
+
+      <sc-if value="{{ is.icons }}" hint-placeholder-val="{{ false }}">
+        <div style="display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px"><sc-for list="{{ iconSets }}" as="k" hint-placeholder-count="3"><button onClick="{{ k.go }}" class="{{ k.cls }}" style="{{ k.st }}"><span style="display: flex; gap: 10px; justify-content: center; padding: 8px 0 14px"><sc-for list="{{ k.apps }}" as="a" hint-placeholder-count="4"><span class="{{ a.tone }}" style="{{ a.vars }}"><i class="{{ a.cls }}"></i></span></sc-for></span><b class="b6">{{ k.n }}</b><br><span class="dim sm">{{ k.d }}</span></button></sc-for></div>
+        <div class="grp"><div class="row"><span>Other icon themes<small>Any Linux icon theme you install appears here</small></span><span class="chip" style="background: var(--trk2)">Adwaita<i class="i o b-caret-down"></i></span></div><div class="row"><span>Change one app's icon<small>Pick an app, then a picture or symbol. File links keep working.</small></span><span class="chip" style="background: var(--trk2)">Choose app…</span></div></div>
+      </sc-if>
+
+      <sc-if value="{{ is.motion }}" hint-placeholder-val="{{ false }}">
+        <div class="grp"><div class="row"><span>Reduce motion<small>Changes appear at once, in apps too</small></span><button class="{{ still.cls }}" onClick="{{ still.go }}" aria-label="Reduce motion"></button></div><sc-for list="{{ motSl }}" as="g" hint-placeholder-count="2"><div class="row"><span style="flex: 0 0 190px">{{ g.n }}</span><input class="rng" type="range" min="{{ g.min }}" max="{{ g.max }}" value="{{ g.v }}" onChange="{{ g.go }}" style="{{ g.st }}" aria-label="{{ g.n }}"><span class="dim" style="width: 70px; text-align: right">{{ g.t }}</span></div></sc-for></div>
+        <div class="grp"><sc-for list="{{ motParts }}" as="m" hint-placeholder-count="6"><div class="row"><span>{{ m.n }}<small>{{ m.d }}</small></span><button class="sw on" aria-label="{{ m.n }}"></button></div></sc-for></div>
+      </sc-if>
+
+      <sc-if value="{{ is.access }}" hint-placeholder-val="{{ false }}">
+        <p class="h" style="margin-bottom: -12px">Seeing</p>
+        <div class="grp"><div class="row"><span>Text size</span><span class="seg"><button class="on">100%</button><button>125%</button><button>150%</button><button>200%</button></span></div><div class="row"><span>High contrast<small>Solid panels, strong borders</small></span><button class="{{ hc.cls }}" onClick="{{ hc.go }}" aria-label="High contrast"></button></div><div class="row"><span>Bigger pointer</span><span class="seg"><button class="on">Normal</button><button>Large</button><button>Extra large</button></span></div><div class="row"><span>Magnifier<small>Super + plus and minus</small></span><button class="sw" aria-label="Magnifier"></button></div><div class="row"><span>Screen reader<small>Reads the screen aloud</small></span><button class="sw" aria-label="Screen reader"></button></div></div>
+        <p class="h" style="margin-bottom: -12px">Comfort and speed</p>
+        <div class="grp"><div class="row"><span>Reduce motion</span><button class="{{ still.cls }}" onClick="{{ still.go }}" aria-label="Reduce motion"></button></div><div class="row"><span>Turn blur off</span><button class="{{ low.cls }}" onClick="{{ low.go }}" aria-label="Turn blur off"></button></div><div class="row"><span>Low-resource mode<small>No blur, short animations, simple shadows</small></span><button class="sw" aria-label="Low-resource mode"></button></div></div>
+      </sc-if>
+
+      <sc-if value="{{ is.other }}" hint-placeholder-val="{{ false }}">
+        <div class="grp" style="padding: 40px 30px; display: grid; justify-items: center; gap: 12px; text-align: center"><i class="{{ otherIcon }}" style="font-size: 40px"></i><b class="b6" style="font-size: 17px">Already works in Mochi today</b><span class="dim" style="max-width: 420px">This page keeps everything it does now and gets the new glass look.</span></div>
+      </sc-if>
+    </div></sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"page":{"editor":"enum","default":"appearance","options":["home","appearance","glass","wallpaper","topbar","dock","icons","motion","access"]},"cfg":{"editor":null},"set":{"editor":null},"$preview":{"width":1140,"height":666}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { page: this.props.page || 'appearance', q: '', part: 'Everything', kind: 'All', keep: true, mode: 'Light', own: { look: 'pure', wall: 'first-light', icons: 'mono', dock: { size: 52, gap: 10, mag: 45, hide: false, pos: 'bottom', dots: true }, vars: {}, speed: 1, still: false, lowfx: false, hc: false, fit: 'cover', dimWall: 0, blurWall: 0, h24: false } };
+  }
+  componentDidUpdate(prev) { if (prev.page !== this.props.page && this.props.page) this.setState({ page: this.props.page }); }
+  renderVals() {
+    const M = window.MOCHI, s = this.state, alone = !this.props.cfg, c = this.props.cfg || s.own;
+    const set = this.props.set || ((p) => this.setState((x) => ({ own: { ...x.own, ...p } })));
+    const L = M.looks[c.look], dock = (p) => set({ dock: { ...c.dock, ...p } }), v = (p) => set({ vars: { ...c.vars, ...p } });
+    const P = [['home', 'Home', 'f-house'], ['appearance', 'Appearance', 'f-palette'], ['glass', 'Glass', 'f-drop-half'], ['wallpaper', 'Wallpaper', 'f-image'], ['icons', 'Icons', 'f-squares-four'], ['topbar', 'Top bar', 'f-app-window'], ['dock', 'Dock', 'f-tray'], ['motion', 'Motion', 'f-play'], ['access', 'Accessibility', 'f-person-arms-spread'],
+      ['network', 'Network', 'f-wifi-high'], ['bluetooth', 'Bluetooth', 'o'], ['sound', 'Sound', 'f-speaker-high'], ['display', 'Display', 'f-monitor'], ['notifications', 'Notifications', 'f-bell'], ['power', 'Power', 'f-battery-high'], ['keyboard', 'Keyboard', 'f-keyboard'], ['storage', 'Storage', 'f-hard-drives'], ['apps', 'Apps', 'f-package'], ['users', 'Users', 'f-users'], ['date', 'Date and time', 'f-clock'], ['mochiai', 'Mochi AI', 'f-sparkle'], ['boost', 'AI Boost', 'f-rocket-launch'], ['graphics', 'Graphics', 'f-graphics-card'], ['about', 'About', 'f-info']];
+    const ic = (i) => i === 'o' ? 'i o b-bluetooth' : 'i ' + i, cur = P.find((x) => x[0] === s.page) || P[1], own = P.slice(0, 9).map((x) => x[0]);
+    const is = {}; own.forEach((k) => { is[k] = k === s.page; }); is.other = !own.includes(s.page);
+    const go = (k) => () => this.setState({ page: k }), sw = (on, f) => ({ cls: 'sw' + (on ? ' on' : ''), go: f });
+    const seg = (arr, val, f) => arr.map(([n, k]) => ({ n, cls: k === val ? 'on' : '', go: () => f(k) }));
+    const sl = (n, val, min, max, t, f) => ({ n, v: val, min, max, t, st: { '--v': (val - min) / (max - min) * 100 + '%' }, go: (e) => f(+e.target.value) });
+    const base = { pure: [74, 28, 52, 62, 36, 24, 46], silver: [80, 30, 80, 90, 24, 24, 74], graphite: [70, 30, 15, 18, 50, 24, 56], colour: [60, 32, 28, 34, 38, 26, 48], custom: [62, 30, 15, 18, 50, 24, 56] }[c.look];
+    const n = (k, d, m) => c.vars[k] === undefined ? d : Math.round(c.vars[k] * m);
+    const dot = (bg, on) => ({ width: 28, height: 28, borderRadius: 99, background: bg, boxShadow: on ? '0 0 0 2px var(--wm,transparent), 0 0 0 3px var(--fg)' : 'inset 0 0 0 1px rgba(128,128,128,.5)' });
+    const AC = [['Graphite', '#1b1c1f', '#fff'], ['Silver', '#eceef0', '#111214'], ['Blue', '#8db8ff', '#0b1c3a'], ['Green', '#7fe3c0', '#06241c'], ['Violet', '#c6b0ff', '#1e1140'], ['Orange', '#ffb38a', '#2b0f1c'], ['Red', '#ff9a94', '#3a0a0a'], ['Yellow', '#ffd97a', '#2e2100']];
+    const TI = [['Clear silver', '216,218,222', 0], ['Graphite', '24,25,28', 1], ['Blue', '16,30,58', 1], ['Green', '12,40,36', 1], ['Purple', '44,26,84', 1], ['Orange', '66,34,18', 1], ['Red', '64,16,20', 1]];
+    const dark = { '--fg': '#f4f5f6', '--fg2': '#c6cad0', '--card': 'rgba(255,255,255,.10)', '--line': .16, '--hl': .2, '--trk': 'rgba(255,255,255,.26)', '--trk2': 'rgba(255,255,255,.10)', '--sheet': 'rgba(8,9,11,.62)', '--grp': 'rgba(255,255,255,.075)', '--hair': 'rgba(255,255,255,.11)', '--bfg': '#fff', '--dfg': '#fff', '--bhov': '255,255,255' };
+    const needAcc = (d) => d && ['#1b1c1f', '#2a2b2f', undefined].includes(c.vars['--acc']) && !['graphite', 'colour', 'custom'].includes(c.look) ? { '--acc': '#eceef0', '--onacc': '#111214', '--sel': '#eceef0', '--selfg': '#111214' } : {};
+    const tile = (k, a) => { const l = a.tone.endsWith('l'), si = a.tone.endsWith('s'); return k === 'mono' ? { '--bgi': l ? 'linear-gradient(180deg,#fdfdfe,#c6c9ce)' : si ? 'linear-gradient(180deg,#a5a8ae,#5f6268)' : 'linear-gradient(180deg,#3d3f44,#131416)', '--g': l ? '#1a1b1d' : '#fff' } : k === 'colour' ? { '--bgi': `linear-gradient(180deg,${a.vars['--c1']},${a.vars['--c2']})`, '--g': '#fff' } : { '--bgi': l ? 'linear-gradient(180deg,#fff,color-mix(in oklab,var(--acc) 30%,#fff))' : 'linear-gradient(180deg,color-mix(in oklab,var(--acc) 62%,#fff),color-mix(in oklab,var(--acc) 92%,#000))', '--g': l ? 'color-mix(in oklab,var(--acc) 62%,#000)' : 'var(--onacc)' }; };
+    const wsel = M.walls.find((w) => w.id === c.wall) || M.walls[0];
+    const zones = [['Left', ['Mochi menu', 'App name', 'Window', 'Go', 'Help'], 1], ['Middle', ['Workspaces'], 1], ['Right', ['Search', 'Mochi AI', 'Wi-Fi', 'Bluetooth', 'Sound', 'Battery', 'Notifications', 'Clock and date', 'You and power'], 2]];
+    return {
+      rootCls: (alone ? 'm glass win ' + L[1] + ' ic-' + c.icons : ''), rootStyle: alone ? { position: 'relative', width: 1140, height: 666, display: 'flex', flexDirection: 'row', ...c.vars } : { display: 'flex', height: '100%', minHeight: 0, overflow: 'hidden' },
+      q: s.q, type: (e) => this.setState({ q: e.target.value }), is, pageKey: [s.page], title: s.page === 'home' ? 'Settings' : cur[1], otherIcon: ic(cur[2]), canReset: own.slice(1).includes(s.page),
+      reset: () => set({ vars: {}, dock: { size: 52, gap: 10, mag: 45, hide: false, pos: 'bottom', dots: true }, icons: L[2], fit: 'cover', dimWall: 0, blurWall: 0, speed: 1, still: false, lowfx: false, hc: false }),
+      nav: P.filter((x) => x[1].toLowerCase().includes(s.q.toLowerCase())).map((x) => ({ name: x[1], icon: ic(x[2]), cls: 'cat' + (x[0] === s.page ? ' on' : ''), st: { height: 34, flex: 'none', marginTop: x[0] === 'network' && !s.q ? 12 : 0, fontSize: 13.5 }, go: go(x[0]) })),
+      homeCards: [['appearance', L[0]], ['wallpaper', wsel.name], ['glass', 'Opacity, blur and tint'], ['dock', c.dock.size + ' px icons'], ['motion', c.still ? 'Reduced' : 'On'], ['access', 'Text, contrast, motion']].map(([k, sub]) => { const p = P.find((x) => x[0] === k); return { name: p[1], sub, icon: ic(p[2]), go: go(k) }; }),
+      looks: Object.keys(M.looks).map((k) => { const l = M.looks[k]; return { name: l[0], on: c.look === k, th: M.img(s.keep ? c.wall : l[3], true), cls: l[1], st: { position: 'relative', display: 'block', height: 104, borderRadius: 14, overflow: 'hidden', boxShadow: c.look === k ? '0 0 0 3px var(--wring, currentColor)' : '0 0 0 1px rgba(128,128,128,.35)', ...(k === 'custom' ? M.custom : {}) }, go: () => set({ look: k, icons: l[2], vars: {}, ...(s.keep ? {} : { wall: l[3] }) }) }; }),
+      modes: ['Light', 'Dark', 'Automatic'].map((m) => ({ n: m, cls: (['graphite', 'colour', 'custom'].includes(c.look) ? 'Dark' : 'Light') === m ? 'on' : '', go: () => set({ look: m === 'Light' ? 'pure' : 'graphite', vars: {} }) })),
+      accents: AC.map(([nm, a, o]) => ({ n: nm, st: dot(a, c.vars['--acc'] === a), go: () => v({ '--acc': a, '--onacc': o, '--sel': a, '--selfg': o }) })),
+      tints: TI.map(([nm, t, d]) => ({ n: nm, st: dot(`rgb(${t})`, c.vars['--tint'] === t), go: () => v(d ? { ...dark, ...needAcc(true), '--tint': t, '--wtint': t, '--btint': t, '--dtint': t, '--pa': .64 } : { '--tint': t, '--wtint': t, '--fg': '#0f1012', '--fg2': '#34363a', '--card': 'rgba(255,255,255,.36)', '--sheet': 'rgba(250,250,251,.80)', '--grp': 'rgba(255,255,255,.72)', '--hair': 'rgba(15,16,18,.10)', '--trk': 'rgba(20,21,24,.34)', '--trk2': 'rgba(20,21,24,.12)', '--pa': .74, '--acc': '#1b1c1f', '--onacc': '#fff', '--sel': '#1b1c1f', '--selfg': '#fff' }) })),
+      iconSeg: seg([['Monochrome', 'mono'], ['Colour', 'colour'], ['Accent', 'tint']], c.icons, (k) => set({ icons: k })),
+      keep: sw(s.keep, () => this.setState({ keep: !s.keep })),
+      wallNow: wsel.src, wallSt: { objectFit: c.fit === 'fit' ? 'contain' : c.fit === 'stretch' ? 'fill' : 'cover', filter: c.blurWall ? `blur(${c.blurWall / 8}px)` : 'none' }, wallDim: { position: 'absolute', inset: 0, background: '#000', opacity: c.dimWall / 100 },
+      parts: ['Everything', 'Top bar', 'Dock', 'Launcher', 'Quick Settings', 'Notifications', 'Widgets'].map((k) => ({ n: k, cls: 'chip' + (s.part === k ? ' on' : ''), go: () => this.setState({ part: k }) })),
+      glass: s.part === 'Top bar' ? [sl('Opacity', n('--ba', base[6], 100), 30, 95, n('--ba', base[6], 100) + '%', (x) => v({ '--ba': x / 100 }))] : s.part === 'Dock' ? [sl('Opacity', n('--da', 38, 100), 15, 95, n('--da', 38, 100) + '%', (x) => v({ '--da': x / 100 }))] : [
+        sl('Opacity', n('--pa', base[0], 100), 55, 96, n('--pa', base[0], 100) + '%', (x) => v({ '--pa': x / 100, ...(s.part === 'Everything' ? { '--wa': Math.min(.98, x / 100 + .12) } : {}) })),
+        sl('Blur, whole desktop', n('--blur', base[1], 1), 0, 60, n('--blur', base[1], 1) + ' px', (x) => v({ '--blur': x })),
+        sl('Border', n('--line', base[2], 100), 0, 100, n('--line', base[2], 100) + '%', (x) => v({ '--line': x / 100 })),
+        sl('Highlight', n('--hl', base[3], 100), 0, 100, n('--hl', base[3], 100) + '%', (x) => v({ '--hl': x / 100 })),
+        sl('Reflection', n('--rf', base[3], 100), 0, 100, n('--rf', base[3], 100) + '%', (x) => v({ '--rf': x / 100 })),
+        sl('Shadow', n('--sh', base[4], 100), 0, 80, n('--sh', base[4], 100) + '%', (x) => v({ '--sh': x / 100 })),
+        sl('Corner radius', n('--r', base[5], 1), 8, 36, n('--r', base[5], 1) + ' px', (x) => v({ '--r': x }))],
+      hc: sw(c.hc, () => set({ hc: !c.hc })), low: sw(c.lowfx, () => set({ lowfx: !c.lowfx })), still: sw(c.still, () => set({ still: !c.still })),
+      fits: seg([['Fill', 'cover'], ['Fit', 'fit'], ['Stretch', 'stretch'], ['Crop', 'crop']], c.fit, (k) => set({ fit: k })),
+      wallSl: [{ ...sl('Dim', c.dimWall, 0, 70, c.dimWall + '%', (x) => set({ dimWall: x })) }, { ...sl('Blur', c.blurWall, 0, 100, c.blurWall + '%', (x) => set({ blurWall: x })) }],
+      kinds: [['All', 'All'], ['Monochrome', 'Monochrome'], ['Colour', 'Colour'], ['Mochi originals', 'Original']].map(([nm, k]) => ({ n: nm, cls: 'chip' + (s.kind === k ? ' on' : ''), go: () => this.setState({ kind: k }) })),
+      walls: M.walls.filter((w) => s.kind === 'All' || w.kind === s.kind).map((w) => ({ ...w, st: { width: '100%', height: 108, objectFit: 'cover', borderRadius: 12, display: 'block', boxShadow: w.id === c.wall ? '0 0 0 3px var(--acc)' : 'none' }, go: () => set({ wall: w.id }) })),
+      zones: zones.map(([nm, items, k]) => ({ n: nm, items, st: { display: 'grid', gap: 6, gridTemplateColumns: `repeat(${k},minmax(0,1fr))` } })), hidden: ['System monitor', 'Power profile', 'Weather', 'Quick Settings button', 'Keyboard layout'],
+      clocks: seg([['11:24 PM', false], ['23:24', true]], !!c.h24, (k) => set({ h24: k })), barSl: [sl('Bar opacity', n('--ba', base[6], 100), 30, 95, n('--ba', base[6], 100) + '%', (x) => v({ '--ba': x / 100 }))],
+      poss: seg([['Left', 'left'], ['Bottom', 'bottom'], ['Right', 'right']], c.dock.pos, (k) => dock({ pos: k })),
+      dockSl: [sl('Icon size', c.dock.size, 36, 72, c.dock.size + ' px', (x) => dock({ size: x })), sl('Space between icons', c.dock.gap, 4, 24, c.dock.gap + ' px', (x) => dock({ gap: x })), sl('Magnification', c.dock.mag, 0, 80, c.dock.mag ? c.dock.mag + '%' : 'Off', (x) => dock({ mag: x })), sl('Dock opacity', n('--da', { pure: 38, silver: 52, graphite: 52, colour: 26, custom: 52 }[c.look], 100), 15, 95, n('--da', { pure: 38, silver: 52, graphite: 52, colour: 26, custom: 52 }[c.look], 100) + '%', (x) => v({ '--da': x / 100 }))],
+      hide: sw(c.dock.hide, () => dock({ hide: !c.dock.hide })), dots: sw(c.dock.dots, () => dock({ dots: !c.dock.dots })),
+      iconSets: [['mono', 'Monochrome', 'Black, white and silver tiles'], ['colour', 'Colour', 'Each app keeps its own colour'], ['tint', 'Accent', 'Everything in your accent colour']].map(([k, nm, d]) => ({ n: nm, d, cls: 'grp ic-' + k, st: { padding: 16, textAlign: 'center', boxShadow: c.icons === k ? 'inset 0 0 0 2px var(--fg)' : 'none' }, apps: ['web', 'ai', 'files', 'music'].map((i) => ({ ...M.by[i], vars: { ...tile(k, M.by[i]), '--z': '50px' } })), go: () => set({ icons: k }) })),
+      motSl: [sl('Speed', Math.round(c.speed * 100), 25, 200, c.speed === 1 ? 'Normal' : c.speed.toFixed(2) + '×', (x) => set({ speed: Math.abs(x - 100) < 6 ? 1 : x / 100 })), sl('Strength', 60, 0, 100, 'Medium', () => {})],
+      motParts: [['Windows', 'Open, close, minimise, tile'], ['Workspaces', 'Slide between desktops'], ['Dock', 'Magnify, lift, hide'], ['Launcher and panels', 'Grow from their button'], ['Notifications', 'Slide in and stack'], ['Lock and unlock', 'Clock fades and rises']].map(([nm, d]) => ({ n: nm, d }))
+    };
+  }
+}
+</script>
+</body>
+</html>

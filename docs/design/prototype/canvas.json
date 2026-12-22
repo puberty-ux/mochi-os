@@ -1,0 +1,432 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "AllPanels.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Launcher and side panels",
+      "w": 1600,
+      "x": 1680,
+      "y": 0
+    },
+    "Calendar.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Calendar",
+      "w": 1600,
+      "x": 3360,
+      "y": 1020
+    },
+    "Desk.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "parts",
+      "title": "The whole desktop",
+      "w": 1600,
+      "x": 0,
+      "y": 0
+    },
+    "DesktopMenu.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Right-click menu",
+      "w": 1600,
+      "x": 3360,
+      "y": 2040
+    },
+    "FilesWindow.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "A window",
+      "w": 1600,
+      "x": 0,
+      "y": 3060
+    },
+    "Launcher.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Launcher",
+      "w": 1600,
+      "x": 3360,
+      "y": 0
+    },
+    "Lock.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Lock screen",
+      "w": 1600,
+      "x": 0,
+      "y": 4080
+    },
+    "Logo.dc.html": {
+      "h": 1240,
+      "page": "brand",
+      "title": "Mochi logo",
+      "w": 1600,
+      "x": 0,
+      "y": 0
+    },
+    "LookColour.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "looks",
+      "title": "B. Colourful Glass",
+      "w": 1600,
+      "x": 1680,
+      "y": 0
+    },
+    "LookCustom.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "looks",
+      "title": "C. Custom",
+      "w": 1600,
+      "x": 3360,
+      "y": 0
+    },
+    "LookGraphite.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "looks",
+      "title": "Dark Graphite",
+      "w": 1600,
+      "x": 1680,
+      "y": 1020
+    },
+    "LookPure.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "looks",
+      "title": "A. Monochrome Glass (default)",
+      "w": 1600,
+      "x": 0,
+      "y": 0
+    },
+    "LookSilver.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "looks",
+      "title": "Soft Silver",
+      "w": 1600,
+      "x": 0,
+      "y": 1020
+    },
+    "Main.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Desktop, try it",
+      "w": 1600,
+      "x": 0,
+      "y": 0
+    },
+    "MixOne.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "looks",
+      "title": "Monochrome desktop, colourful wallpaper",
+      "w": 1600,
+      "x": 3360,
+      "y": 1020
+    },
+    "MixTwo.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "looks",
+      "title": "Colourful desktop, monochrome wallpaper",
+      "w": 1600,
+      "x": 0,
+      "y": 2040
+    },
+    "MochiMenu.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Mochi menu",
+      "w": 1600,
+      "x": 0,
+      "y": 2040
+    },
+    "Motion.dc.html": {
+      "h": 1500,
+      "page": "motion",
+      "title": "How Mochi moves (loops at real speed)",
+      "w": 1600,
+      "x": 0,
+      "y": 0
+    },
+    "Notifications.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Notifications",
+      "w": 1600,
+      "x": 1680,
+      "y": 1020
+    },
+    "Overview.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Workspace overview",
+      "w": 1600,
+      "x": 3360,
+      "y": 3060
+    },
+    "QuickSettings.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Quick Settings",
+      "w": 1600,
+      "x": 0,
+      "y": 1020
+    },
+    "SetAccess.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "settings",
+      "title": "Accessibility",
+      "w": 1600,
+      "x": 3360,
+      "y": 2040
+    },
+    "SetAppearance.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "settings",
+      "title": "Appearance",
+      "w": 1600,
+      "x": 1680,
+      "y": 0
+    },
+    "SetDock.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "settings",
+      "title": "Dock",
+      "w": 1600,
+      "x": 1680,
+      "y": 1020
+    },
+    "SetGlass.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "settings",
+      "title": "Glass",
+      "w": 1600,
+      "x": 0,
+      "y": 1020
+    },
+    "SetHome.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "settings",
+      "title": "Settings home",
+      "w": 1600,
+      "x": 0,
+      "y": 0
+    },
+    "SetIcons.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "settings",
+      "title": "Icons",
+      "w": 1600,
+      "x": 0,
+      "y": 2040
+    },
+    "SetMotion.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "settings",
+      "title": "Motion",
+      "w": 1600,
+      "x": 1680,
+      "y": 2040
+    },
+    "SetTopBar.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "settings",
+      "title": "Top bar",
+      "w": 1600,
+      "x": 3360,
+      "y": 1020
+    },
+    "SetWallpaper.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "settings",
+      "title": "Wallpaper",
+      "w": 1600,
+      "x": 3360,
+      "y": 0
+    },
+    "SettingsApp.dc.html": {
+      "h": 666,
+      "is_interactive": true,
+      "page": "parts",
+      "title": "The Settings app",
+      "w": 1140,
+      "x": 1680,
+      "y": 0
+    },
+    "SpecGlass.dc.html": {
+      "h": 1510,
+      "page": "spec",
+      "title": "Glass, colours and type",
+      "w": 1600,
+      "x": 1680,
+      "y": 0
+    },
+    "SpecScreens.dc.html": {
+      "h": 1420,
+      "page": "spec",
+      "title": "Screens, limits and parts",
+      "w": 1600,
+      "x": 3360,
+      "y": 0
+    },
+    "SpecSizes.dc.html": {
+      "h": 1610,
+      "page": "spec",
+      "title": "Sizes",
+      "w": 1600,
+      "x": 0,
+      "y": 0
+    },
+    "Wallpapers.dc.html": {
+      "h": 1110,
+      "page": "brand",
+      "title": "Wallpaper collection",
+      "w": 1600,
+      "x": 1680,
+      "y": 0
+    },
+    "Welcome.dc.html": {
+      "h": 900,
+      "page": "desktop",
+      "title": "Welcome guide",
+      "w": 1600,
+      "x": 1680,
+      "y": 4080
+    },
+    "WindowMenu.dc.html": {
+      "h": 900,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Window menu",
+      "w": 1600,
+      "x": 1680,
+      "y": 2040
+    },
+    "Windows.dc.html": {
+      "h": 786,
+      "is_interactive": true,
+      "page": "desktop",
+      "title": "Two windows side by side",
+      "w": 2090,
+      "x": 1680,
+      "y": 3060
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-12-22T18:10:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "page": "desktop",
+    "view": "canvas"
+  },
+  "notes": {
+    "how": {
+      "fill": "gray",
+      "page": "desktop",
+      "size": 40,
+      "text": "Start with \"Desktop, try it\" and press Play. It is alive: open the launcher, the dock, Quick Settings, windows and Settings, change the look, lock the screen.\n\nThe other pages (top left) hold the looks, Settings, motion, logo, wallpapers and the technical details.",
+      "w": 420,
+      "x": -520,
+      "y": 0
+    }
+  },
+  "order": [
+    "LookPure.dc.html",
+    "LookColour.dc.html",
+    "LookCustom.dc.html",
+    "LookSilver.dc.html",
+    "LookGraphite.dc.html",
+    "MixOne.dc.html",
+    "MixTwo.dc.html",
+    "SetHome.dc.html",
+    "SetAppearance.dc.html",
+    "SetWallpaper.dc.html",
+    "SetGlass.dc.html",
+    "SetDock.dc.html",
+    "SetTopBar.dc.html",
+    "SetIcons.dc.html",
+    "SetMotion.dc.html",
+    "SetAccess.dc.html",
+    "Motion.dc.html",
+    "Logo.dc.html",
+    "Wallpapers.dc.html",
+    "SpecSizes.dc.html",
+    "SpecGlass.dc.html",
+    "SpecScreens.dc.html",
+    "Desk.dc.html",
+    "SettingsApp.dc.html",
+    "Main.dc.html",
+    "AllPanels.dc.html",
+    "Launcher.dc.html",
+    "QuickSettings.dc.html",
+    "Notifications.dc.html",
+    "Calendar.dc.html",
+    "MochiMenu.dc.html",
+    "WindowMenu.dc.html",
+    "DesktopMenu.dc.html",
+    "FilesWindow.dc.html",
+    "Windows.dc.html",
+    "Overview.dc.html",
+    "Lock.dc.html",
+    "Welcome.dc.html"
+  ],
+  "pages": [
+    {
+      "id": "desktop",
+      "name": "Desktop"
+    },
+    {
+      "id": "looks",
+      "name": "Looks"
+    },
+    {
+      "id": "settings",
+      "name": "Settings"
+    },
+    {
+      "id": "motion",
+      "name": "Motion"
+    },
+    {
+      "id": "brand",
+      "name": "Logo and wallpapers"
+    },
+    {
+      "id": "spec",
+      "name": "Specification"
+    },
+    {
+      "id": "parts",
+      "name": "Building blocks"
+    }
+  ],
+  "title": "Mochi Glass: Phase 4 design"
+}
