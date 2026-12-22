@@ -164,6 +164,8 @@ class Dock:
         return btn
 
     def activate(self, app, group, btn):
+        if LayerShell.get_keyboard_mode(self.win) != Keyboard.NONE:
+            self.release()  # came here with Super + D: give the keyboard back
         if group and group["windows"]:
             wins = group["windows"]
             target = wins[1] if group["focused"] and len(wins) > 1 else wins[0]

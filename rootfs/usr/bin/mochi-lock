@@ -13,4 +13,9 @@ if [ -e "$marker" ]; then
 fi
 # Already locked: do nothing (a second hyprlock would fight the first).
 pidof hyprlock > /dev/null 2>&1 && exit 0
+# Dark style: the same hills at night (Mochi Settings → Appearance).
+dark="${MOCHI_LOCK_DARK_CONF:-/usr/share/mochi/hyprlock-dark.conf}"
+if [ -r "$dark" ] && [ "$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)" = "'prefer-dark'" ]; then
+    exec hyprlock --config "$dark"
+fi
 exec hyprlock

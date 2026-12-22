@@ -756,6 +756,13 @@ state >/dev/null; say "on workspace 3, bar: $(q 'd["bars"][0]["workspaces"]')"
 hyprctl dispatch "hl.dsp.focus({ workspace = 1 })" >/dev/null; sleep 2
 state >/dev/null; say "back on 1, bar: $(q 'd["bars"][0]["workspaces"]')"
 
+say ""; say "== a second monitor (Hyprland's virtual output): bar, dock and wallpaper follow"
+hyprctl output create headless MOCHI-2 >> "$L" 2>&1; sleep 6
+state >/dev/null; say "with 2 monitors, shell: $(q 'd["monitors"]') monitors, $(q 'len(d["bars"])') bars, $(q 'len(d["docks"])') docks"
+hyprctl layers -j | python3 -c 'import json,sys; [print(n, sorted(l["namespace"] for lv in m["levels"].values() for l in lv)) for n, m in json.load(sys.stdin).items()]' >> "$L" 2>&1
+hyprctl output remove MOCHI-2 >> "$L" 2>&1; sleep 5
+state >/dev/null; say "after unplugging it: $(q 'd["monitors"]') monitor(s); shell still $(systemctl --user is-active mochi-shell.service)"
+
 say ""; say "== Quick Settings tiles: press, then compare with the service"
 for t in dnd profile night boost dark; do
     hook "click:$t"; sleep 6

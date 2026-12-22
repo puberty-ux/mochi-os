@@ -105,13 +105,17 @@ echo "notify-send" >> "$OUT"
 EOF2
 cat > "$work/bin/hyprlock" << 'EOF2'
 #!/bin/sh
-echo "hyprlock" >> "$OUT"
+echo "hyprlock $*" | sed 's/ $//' >> "$OUT"
+EOF2
+cat > "$work/bin/gsettings" << 'EOF2'
+#!/bin/sh
+echo "${SCHEME:-'default'}"
 EOF2
 cat > "$work/bin/pidof" << 'EOF2'
 #!/bin/sh
 exit 1
 EOF2
-chmod +x "$work/bin/notify-send" "$work/bin/hyprlock" "$work/bin/pidof"
+chmod +x "$work/bin/notify-send" "$work/bin/hyprlock" "$work/bin/pidof" "$work/bin/gsettings"
 for case_ in live installed; do
     : > "$work/out"
     marker="$work/no-marker"
@@ -126,6 +130,17 @@ for case_ in live installed; do
         fail=$((fail + 1)); echo "FAIL mochi-lock on $case_ system"; echo "     expected: $expect"; echo "     got:      $got"
     fi
 done
+
+# Dark style locks with the night lock screen.
+: > "$work/out"; : > "$work/dark.conf"
+PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$work/no-marker" SCHEME="'prefer-dark'" \
+    MOCHI_LOCK_DARK_CONF="$work/dark.conf" sh "$lock" > /dev/null 2>&1
+got=$(paste -sd'|' "$work/out"); expect="hyprlock --config $work/dark.conf"
+if [ "$got" = "$expect" ]; then
+    pass=$((pass + 1)); echo "ok   mochi-lock in dark style -> night lock screen"
+else
+    fail=$((fail + 1)); echo "FAIL mochi-lock in dark style"; echo "     expected: $expect"; echo "     got:      $got"
+fi
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

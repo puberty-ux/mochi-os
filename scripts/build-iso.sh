@@ -69,7 +69,7 @@ livemedia-creator \
     --logfile "$OUT/logs/livemedia-creator.log" \
     --tmp "$WORK" \
     --compression xz \
-    --compress-arg "-Xbcj x86" --compress-arg "-b 1M" --compress-arg "-Xdict-size 100%" \
+    --compress-arg="-Xbcj x86" --compress-arg="-b 1M" --compress-arg="-Xdict-size 100%" \
     "${proxy_args[@]}"
 
 mv "$WORK/result/$ISO_NAME" "$OUT/$ISO_NAME"
