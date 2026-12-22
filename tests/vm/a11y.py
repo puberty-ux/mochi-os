@@ -5,6 +5,7 @@
   a11y.py list APP                      everything with a name that is on screen
   a11y.py press APP WORDS               press the button, link or box called WORDS (or starting with them)
   a11y.py focus APP WORDS               put the text mark into the field called WORDS
+                                        ("password 2": the second password field)
   a11y.py state APP WORDS               its states (enabled, checked…)
 
 APP is a part of the program's name. Runs inside the virtual PC; the installer
@@ -54,6 +55,9 @@ def app(words):
 
 
 def find(words, name, roles):
+    if roles is FIELDS and name.startswith("password ") and name[9:].isdigit():      # password fields often have no name
+        fields = [n for a in app(words) for n in everything(a) if n.get_role_name() == "password text"]
+        return (fields[int(name[9:]) - 1:] or [None])[0]
     exact, start, inside = [], [], []
     for a in app(words):
         for node in everything(a):

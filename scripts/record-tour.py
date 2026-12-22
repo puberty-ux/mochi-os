@@ -297,6 +297,7 @@ class Tour:
         self.rec.quit = True
         self.vm.stop()
         self.server.shutdown()
+        self.server.server_close()              # the next tour uses the same port
         shutil.copy(os.path.join(self.vm.dir, "serial.log"), os.path.join(self.out, "serial-tour.log"))
         bad = [r for ok, r in self.results if not ok]
         with open(os.path.join(self.out, "tour-report.txt"), "w") as fh:
@@ -431,8 +432,10 @@ def launcher(t):
 
 
 def quick(t):
-    t.press("Sound:", 1.4)
-    t.check(t.state()["popups"]["quick"], "Quick Settings open")
+    t.press("Sound:", 1.4)                    # the speaker in the top bar goes straight to the sound page
+    t.shot("quick-sound")
+    t.press("Back", 1)
+    t.check(t.state()["popups"]["quick"], "Quick Settings open from the top bar")
     t.shot("quick-settings")
     t.press("Power mode", 1)
     t.key("esc", 0.6)
@@ -533,11 +536,11 @@ def wallpapers(t):
         t.check(t.state()["wallpapers"][0].endswith(wid + ".jpg"), f"wallpaper: {name}")
     t.shot("wallpaper-drift")
     t.slide("Blur", 40)
-    t.slide("Blur", 0)
     t.set("Colour", 1)
     t.shot("wallpaper-colour")
-    t.set("All", 0.8)
-    t.set("First Light", 1.5)
+    t.set("Restore defaults", 2)
+    t.check(t.state()["wallpapers"][0].endswith("first-light.jpg") and not t.state()["prefs"]["wallpaper_blur"],
+            "Restore defaults brings First Light back, without blur")
 
 
 def glass(t):

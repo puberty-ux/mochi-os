@@ -22,7 +22,7 @@ jobs:
         scene: ${{ fromJSON(github.ref_name == 'preview-install' && '["install"]' || '["tests/vm/scene.py", "film"]') }}
     timeout-minutes: 60
     env:
-      RUN_ID: "51105815145"
+      RUN_ID: "51175959603"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -48,7 +48,7 @@ jobs:
           ls -la rpms
       - name: Run the scene
         run: |
-          if [ "${{ matrix.scene }}" = install ]; then python3 scripts/install-test.py out/*.iso preview rehearse
+          if [ "${{ matrix.scene }}" = install ]; then python3 scripts/install-test.py out/*.iso preview
           else python3 scripts/preview-vm.py out/*.iso preview "${{ matrix.scene }}" rpms; fi
       - name: Upload
         if: always()

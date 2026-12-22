@@ -188,11 +188,16 @@ def layer_window(app, namespace, layer, anchors, monitor=None, exclusive=None,
     return win
 
 
-def input_area(win, rects):
+def input_area(win, rects, without=()):
     """Only these (x, y, w, h) react to the pointer; the rest lets clicks through."""
     surface = win.get_surface()
-    if surface is not None:
-        surface.set_input_region(cairo.Region([cairo.RectangleInt(*(int(v) for v in r)) for r in rects]))
+    if surface is None:
+        return
+    region = cairo.Region([cairo.RectangleInt(*(int(v) for v in r)) for r in rects])
+    for r in without:
+        region.subtract(cairo.RectangleInt(*(int(v) for v in r)))
+    surface.set_input_region(region)
+    surface.queue_render()            # GTK tells the compositor with the next picture; ask for one
 
 
 class Catcher:
@@ -217,12 +222,7 @@ class Catcher:
 
     def fit(self):
         area = self.monitor.get_geometry()
-        region = cairo.Region(cairo.RectangleInt(0, 0, area.width, area.height))
-        for hole in self.shell.free_spots(self.monitor):
-            region.subtract(cairo.RectangleInt(*(int(v) for v in hole)))
-        surface = self.win.get_surface()
-        if surface is not None:
-            surface.set_input_region(region)
+        input_area(self.win, [(0, 0, area.width, area.height)], self.shell.free_spots(self.monitor))
         return False
 
     def show(self, on):
@@ -274,7 +274,10 @@ class Popup:
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._key)
         self.win.add_controller(keys)
-        # Clicks on the shadow belong to whatever is under it.
+        # Clicks on the shadow belong to whatever is under it. The panel's own place
+        # changes with every new size of its contents.
+        self.win.connect("realize", lambda w: w.get_surface().connect(
+            "layout", lambda *_: GLib.idle_add(self._fit_input)))
         self.content.connect("map", lambda *_: GLib.idle_add(self._fit_input))
 
     def _fit_input(self):
@@ -296,7 +299,6 @@ class Popup:
         if self.win is not None and self.win.get_visible():
             self._wrap()
             self.win.queue_resize()
-            GLib.timeout_add(60, self._fit_input)
 
     def _key(self, _ctrl, keyval, _code, _state):
         if keyval == Gdk.KEY_Escape:

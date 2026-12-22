@@ -290,8 +290,15 @@ try:
     check(state()["popups"]["launcher"], "launcher: Escape in an app's menu closes only the menu")
     run("wtype", "cal", env=env)
     check(when(lambda s: s["launcher"]["query"] == "cal", 4)["launcher"]["query"] == "cal", "launcher: and typing goes on")
-    action("launcher")
-    when(lambda s: not s["popups"]["launcher"])
+    # A panel that grew after it opened: its new part takes clicks too.
+    action("assistant")
+    when(lambda s: s["assistant"]["state"] == "The engine is off")
+    time.sleep(.5)
+    action("test", "where:Start the engine")
+    click(*(state()["spot"] or (0, 0)))
+    s = when(lambda s: s["assistant"]["state"] != "The engine is off", 4)
+    check(s["popups"]["assistant"] and s["assistant"]["state"] != "The engine is off",
+          f"assistant: its button takes the click, the panel stays ({s['assistant']['state']!r})")
     action("launcher")
     when(lambda s: s["popups"]["launcher"])
     action("test", "where:Notifications")

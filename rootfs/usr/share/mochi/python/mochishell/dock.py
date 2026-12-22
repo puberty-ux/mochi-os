@@ -5,8 +5,9 @@ neighbours make room), lift once when an app starts, and can be dragged into
 another order or off the dock. The marks under them come from Hyprland's real
 window list: a dot for running, a bar for the app you are using.
 
-Click: start the app, go to it, go to its next window, or minimise its only
-one. Right-click: its windows, its own actions, keep or remove, quit.
+Click: start the app; go to it; bring its minimised window back; go to its next
+window; or minimise its only one. Right-click: its windows, its own actions, keep
+or remove, quit.
 """
 
 import math
@@ -677,8 +678,11 @@ class Dock:
         elif item.group:
             wins = item.group["windows"]
             if item.group["focused"]:
+                away = [w for w in wins if w["minimised"]]
                 ready = [w for w in wins[1:] if not w["minimised"]]
-                if ready:
+                if away:
+                    self.shell.show_window(away[0])
+                elif ready:
                     self.shell.show_window(ready[-1])
                 else:
                     self.shell.minimise(wins[0]["address"])
