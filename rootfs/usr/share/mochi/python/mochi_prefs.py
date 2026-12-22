@@ -19,7 +19,7 @@ import gi
 gi.require_version("Gio", "2.0")
 from gi.repository import Gio, GLib  # noqa: E402
 
-DEFAULT_PINNED = ["firefox", "org.gnome.Nautilus", "org.gnome.Software", "libreoffice-writer",
+DEFAULT_PINNED = ["org.mozilla.firefox", "org.gnome.Nautilus", "org.gnome.Software", "libreoffice-writer",
                   "libreoffice-calc", "libreoffice-impress", "org.gnome.Ptyxis", "org.mochi.Settings",
                   "org.mochi.AI"]
 

@@ -79,6 +79,8 @@ firefox
 -java-*-openjdk*-fastdebug
 # LibreOffice's offline help (51 MB): Help opens the online manual instead.
 -libreoffice-help-en
+# Mochi's Task Manager replaces GNOME System Monitor (owner's choice, Phase 3).
+-gnome-system-monitor
 
 # ---- Mochi desktop: Hyprland + helpers
 hyprland
@@ -120,7 +122,6 @@ fedora-flathub-remote
 gnome-control-center
 gnome-disk-utility
 baobab
-gnome-system-monitor
 showtime
 rhythmbox
 loupe

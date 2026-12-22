@@ -144,7 +144,7 @@ class PrefsTests(unittest.TestCase):
     def test_defaults_and_roundtrip(self):
         p = mochi_prefs.load()
         self.assertEqual(p["theme"], "light")
-        self.assertIn("firefox", p["pinned"])
+        self.assertIn("org.mozilla.firefox", p["pinned"])
         p = mochi_prefs.update(theme="dark", dock_size=56)
         self.assertEqual(mochi_prefs.load()["theme"], "dark")
         self.assertEqual(mochi_prefs.load()["dock_size"], 56)

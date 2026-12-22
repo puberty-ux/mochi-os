@@ -121,7 +121,7 @@ class TaskManager(Adw.Application):
         self.stack.add_titled_with_icon(self._processes_page(), "processes", "Processes",
                                         "view-list-symbolic")
         self.stack.add_titled_with_icon(self._performance_page(), "performance", "Performance",
-                                        "utilities-system-monitor-symbolic")
+                                        "power-profile-performance-symbolic")
         self.stack.add_titled_with_icon(self._startup_page(), "startup", "Startup apps",
                                         "system-run-symbolic")
         self.stack.add_titled_with_icon(self._specs_page(), "specs", "Specs", "computer-symbolic")

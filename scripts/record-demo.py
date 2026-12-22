@@ -579,7 +579,7 @@ try_open() {  # $1 = name for the report, then the command that opens a window
 echo "== Phase 2 apps, $(date -Is)"
 echo "USED at start: $(used) MiB"; df -h / /tmp | tail -2
 rpm -q libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3 gnome-software gnome-control-center \
-  gnome-disk-utility baobab gnome-system-monitor showtime rhythmbox loupe papers snapshot gnome-text-editor \
+  gnome-disk-utility baobab showtime rhythmbox loupe papers snapshot gnome-text-editor \
   gnome-calendar gnome-contacts gnome-weather gnome-clocks gnome-calculator gnome-boxes file-roller \
   fedora-third-party fedora-flathub-remote 2>&1
 echo "-- left out on purpose (should be 'not installed'):"; rpm -q java-25-openjdk-headless-slowdebug libreoffice-help-en kitty totem evince cheese 2>&1
@@ -704,7 +704,8 @@ sleep 2
 
 {
 echo "== Phase 3 shell, $(date -Is)"
-rpm -q gtk4-layer-shell python3-psutil hyprsunset fuzzel gnome-system-monitor 2>&1
+rpm -q gtk4-layer-shell python3-psutil hyprsunset fuzzel 2>&1
+echo "-- replaced by Task Manager (should be 'not installed'):"; rpm -q gnome-system-monitor 2>&1
 echo "-- mochi-shell.service: $(systemctl --user is-active mochi-shell.service), restarts $(systemctl --user show -p NRestarts --value mochi-shell.service)"
 systemctl --user status mochi-shell.service --no-pager 2>&1 | head -8
 echo "-- D-Bus name: $(busctl --user status org.mochi.Shell 2>/dev/null | grep -m1 '^PID=')"
@@ -734,6 +735,7 @@ say ""; say "== popups: open with the shortcut action, check the layer, close"
 for a in launcher quick-settings today session shortcuts; do
     act "$a"; sleep 2
     say "$a open -> layers: $(layers) | shell says: $(state >/dev/null; q 'd["popups"]')"
+    [ "$a" = session ] && say "   session buttons enabled: $(q 'd["session_buttons"]') (live USB: lock is off)"
     shot "popup-$a"
     act "$a"; sleep 1
     say "$a closed -> layers: $(layers)"
@@ -780,6 +782,9 @@ for t in dnd profile night boost dark; do
     state >/dev/null
     say "   pressed again -> tile: $(q "d['quick']['$t']")"
 done
+
+busctl set-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles \
+    org.freedesktop.UPower.PowerProfiles ActiveProfile s balanced 2>/dev/null
 
 say ""; say "== notifications"
 notify-send -a Mochi "First" "one"; notify-send -a Mochi "First" "two"; notify-send -u critical -a Mochi "Battery low" "5 %"
@@ -864,7 +869,7 @@ say ""; say "== Mochi Commands and the terminal tip"
 mochi-commands > "$R/commands.log" 2>&1 & sleep 6; shot commands
 mochi-commands --search ip >> "$R/commands.log" 2>&1; sleep 2; shot commands-ip
 pkill -f bin/mochi-commands
-say "terminal tip: $(script -qc 'bash -i -c exit' /dev/null 2>&1 | tr -d '\r' | grep -m1 'Tip')"
+say "terminal tip in a new shell: $(env -u MOCHI_TIP_SHOWN script -qc 'bash -i -c exit' /dev/null 2>&1 | tr -d '\r' | grep -m1 'Tip')"
 mochi-welcome --force > "$R/welcome.log" 2>&1 & sleep 6; shot welcome; pkill -f mochi-welcome
 
 say ""; say "== codecs: decode every test file with GStreamer (what Showtime and Rhythmbox use)"

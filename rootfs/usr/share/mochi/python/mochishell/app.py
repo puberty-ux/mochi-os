@@ -122,6 +122,7 @@ class Shell:
         # The quick panel subscribes to the hub when built; build it now so its
         # tiles are ready on first open.
         self.quick._ensure()
+        self.quick.refresh_extra()   # AI Boost and Night Light have no change signal
         self.today._ensure()
         self.sources.start()
         self.monitor = mochi_prefs.watch(self.on_prefs_file)
@@ -316,7 +317,11 @@ class Shell:
             t = getattr(self.quick, "t_" + name)
             quick[name] = {"on": t.button.has_css_class("on"), "subtitle": t.sub.get_label(),
                            "available": t.button.get_sensitive() or t.sub.get_label() == "Working…"}
+        session = {}
+        if self.session.win is not None and hasattr(self.session, "buttons"):
+            session = {k: b.get_sensitive() for k, b in self.session.buttons.items()}
         return {"monitors": len(self.per_monitor), "bars": bars, "docks": docks, "quick": quick,
+                "session_buttons": session,
                 "dark": self.dark, "prefs": self.prefs,
                 "popups": {p.namespace: p.visible for p in self.popups},
                 "apps": len(self.apps)}

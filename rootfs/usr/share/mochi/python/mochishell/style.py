@@ -59,7 +59,7 @@ window.mochi-layer, window.mochi-layer > * { background: transparent; }
 }
 .ws-dot.has-windows { background: @muted; }
 .ws-dot.active { min-width: 22px; background: @accent; }
-.ws-button { padding: 4px 2px; }
+.ws-button { padding: 4px 2px; min-height: 0; min-width: 0; }
 .badge {
   min-width: 15px; min-height: 15px; padding: 0 4px; border-radius: 99px;
   background: @accent; color: @on_accent; font-size: 8pt; font-weight: 800;
@@ -134,6 +134,8 @@ window.mochi-layer, window.mochi-layer > * { background: transparent; }
 .launcher .category:checked { background: @accent_soft; border-color: @accent; color: @accent; }
 .launcher-tile { border-radius: 16px; padding: 8px 4px; background: transparent; border: none; }
 .launcher-tile:hover { background: @hover; }
+.launcher-tile:selected, .launcher-tile:selected label { background: @accent_soft; color: @text; }
+.launcher-tile:selected label { background: none; }
 .launcher-tile label { font-size: 9.5pt; }
 .launcher .section { font-weight: 800; color: @muted; font-size: 9pt; margin-top: 6px; }
 

@@ -12,7 +12,7 @@ LibreOffice apps, not the GNOME desktop.
 | Office | LibreOffice Writer, Calc, Impress | `libreoffice-writer`, `-calc`, `-impress`, `-gtk3` | GTK 3 plug-in for the native look and file dialogs. The offline help (51 MB) is left out: Help opens the online manual. LibreOffice needs a Java runtime (`libjvm`); Phase 3 keeps the normal one and blocks the 750 MB debug build that the Phase 2 exclusion had pulled in instead |
 | Files | Files (Nautilus), Archive Manager | `nautilus`, `file-roller` | Phones over USB: `gvfs-mtp` (Android), `gvfs-afc` (iPhone) |
 | Software | Software | `gnome-software` | Fedora RPMs (through `dnf5daemon-server`) and Flatpak |
-| System | Disks, Disk Usage Analyzer, Task Manager | `gnome-disk-utility`, `baobab`, Mochi's own | Task Manager (Phase 3) replaces GNOME System Monitor (owner's choice, 2026-12-22) once it passes its booted-ISO test |
+| System | Disks, Disk Usage Analyzer, Task Manager | `gnome-disk-utility`, `baobab`, Mochi's own | Task Manager (Phase 3) replaces GNOME System Monitor (owner's choice, 2026-12-22), removed after Task Manager passed on the booted ISO (run 51044993377) |
 | Mochi | Mochi Settings, Task Manager, Mochi Commands | Mochi's own | See [SHELL.md](SHELL.md) |
 | Settings | 5 pages of GNOME Settings | `gnome-control-center` | See below |
 | Media | Showtime (videos), Rhythmbox (music), Image Viewer (Loupe), Papers (PDF), Camera (Snapshot) | `showtime`, `rhythmbox`, `loupe`, `papers`, `snapshot` | Approved swaps: Showtime for Totem, Papers for Evince, Snapshot for Cheese (Cheese is no longer in Fedora 45) |

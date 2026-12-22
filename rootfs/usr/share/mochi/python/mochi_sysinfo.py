@@ -50,6 +50,9 @@ def app_from_unit(unit):
     return m.group(1).replace("\\x2d", "-") if m else None
 
 
+INTERPRETER = re.compile(r"^(python[0-9.]*|perl|ruby|node|bash|sh|gjs)$")
+
+
 class ProcessTable:
     """CPU % is measured between two refreshes: psutil.process_iter() keeps
     the same Process objects from one call to the next, which is what makes
@@ -73,7 +76,11 @@ class ProcessTable:
             uids = info.get("uids")
             mine = bool(uids and uids.real == self.uid)
             cmd = info.get("cmdline") or []
-            out.append({"pid": pid, "ppid": info.get("ppid"), "name": info.get("name") or "?",
+            name = info.get("name") or "?"
+            # "python3 /usr/bin/mochi-shell" reads better as "mochi-shell".
+            if INTERPRETER.match(name) and len(cmd) > 1 and cmd[1].startswith("/"):
+                name = os.path.basename(cmd[1])
+            out.append({"pid": pid, "ppid": info.get("ppid"), "name": name,
                         "cmdline": cmd, "exe": info.get("exe") or "", "cpu": cpu, "memory": mem,
                         "user": info.get("username") or "", "mine": mine,
                         "unit": cgroup_unit(pid) if mine else "", "status": info.get("status") or "",
@@ -259,8 +266,8 @@ def disks():
         return []
     out = []
     for d in devs:
-        if d.get("type") != "disk" or d["name"].startswith(("zram", "loop")):
-            continue
+        if d.get("type") != "disk" or d["name"].startswith(("zram", "loop")) or int(d.get("size") or 0) < 64 * 2**20:
+            continue  # memory swap, images, empty card-reader slots
         kind = "HDD" if d.get("rota") in (True, "1", 1) else ("NVMe SSD" if d["name"].startswith("nvme") else "SSD")
         if d.get("rm") in (True, "1", 1) or d.get("tran") == "usb":
             kind = "USB / removable"
