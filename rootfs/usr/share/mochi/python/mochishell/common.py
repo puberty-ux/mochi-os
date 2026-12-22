@@ -286,7 +286,12 @@ class Popup:
         return False
 
     def input_rects(self):
-        return [(SHADOW[3], SHADOW[0], max(1, self.content.get_width()), max(1, self.content.get_height()))]
+        # The whole panel. (get_width() and get_height() leave out its padding: with those,
+        # a click near its lower or right edge went through it and closed it.)
+        ok, box = self.content.compute_bounds(self.win)
+        if not ok:
+            return [(0, 0, 1, 1)]
+        return [(box.get_x(), box.get_y(), max(1, box.get_width()), max(1, box.get_height()))]
 
     def _wrap(self):
         """The window as big as its contents want: GTK windows never shrink by themselves."""
@@ -344,8 +349,9 @@ class Popup:
         """Where the panel sits on its screen (x, y, w, h)."""
         sw, sh = self.screen()
         w, h = self.size()
-        x = {"right": sw - self.side - w, "left": self.side}.get(self.across, (sw - w) / 2)
-        y = {"top": self.top, "bottom": sh - self.top - h}.get(self.down, (sh - h) / 2)
+        t, r, b, le = SHADOW              # in the middle: the window is, with a shadow longer below than above
+        x = {"right": sw - self.side - w, "left": self.side}.get(self.across, (sw - w + le - r) / 2)
+        y = {"top": self.top, "bottom": sh - self.top - h}.get(self.down, (sh - h + t - b) / 2)
         return x, y, w, h
 
     def origin_px(self):

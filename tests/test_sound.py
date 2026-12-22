@@ -9,12 +9,14 @@ change volume, mute and the default device for real. They are skipped when
 PipeWire isn't installed.
 """
 
+import json
 import os
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -68,6 +70,27 @@ class FakeToolTests(unittest.TestCase):
 
     def test_hint(self):
         self.assertEqual(self.sound.hint(self.sound.status()), "Sound out: Speakers, muted.")
+
+    def test_only_real_changes_count(self):
+        def batch(*objs):
+            return "".join(["[\n"] + [json.dumps(o, indent=2) + ",\n" for o in objs[:-1]] + [json.dumps(objs[-1], indent=2) + "\n", "]\n"])
+
+        def node(i, cls):
+            return {"id": i, "type": "PipeWire:Interface:Node", "info": {"props": {"media.class": cls}}}
+        changes = self.sound.Changes()
+
+        def said(text):
+            return [changes.feed(line) for line in text.splitlines(True)].count(True)
+        client = {"id": 47, "type": "PipeWire:Interface:Client", "info": {"props": {}}}
+        self.assertEqual(said(batch(client, node(48, "Audio/Sink"), node(60, "Stream/Output/Audio"))), 1, "the first list")
+        self.assertEqual(said(batch(client)), 0, "a program that looks")
+        self.assertEqual(said(batch({"id": 47, "info": None})), 0, "and goes")
+        self.assertEqual(said(batch(node(60, "Stream/Output/Audio"))), 0, "an app that plays")
+        self.assertEqual(said(batch({"id": 60, "info": None})), 0)
+        self.assertEqual(said(batch(node(48, "Audio/Sink"))), 1, "volume of a speaker")
+        self.assertEqual(said(batch({"id": 48, "info": None})), 1, "a speaker unplugged")
+        self.assertEqual(said(batch({"id": 32, "type": "PipeWire:Interface:Metadata", "props": {}, "metadata": []})), 1, "another default")
+        self.assertEqual(said("[\nnot json\n]\n"), 1, "when in doubt, look")
 
     def test_changes_go_through_wpctl(self):
         self.assertEqual(self.sound.set_volume("Headphones", 55), ("Headphones", 55))
@@ -188,6 +211,31 @@ class RealPipeWireTests(unittest.TestCase):
         self.assertTrue(self.wait_for(lambda: not self.by_label("Speakers")["muted"]))
         self.sound.set_default("Headphones")
         self.assertTrue(self.wait_for(lambda: self.by_label("Headphones")["default"]))
+
+    def test_looking_is_not_a_change(self):
+        """The desktop once asked PipeWire six times a second, all day: each look seemed to be news."""
+        proc = subprocess.Popen(["pw-dump", "--monitor", "--no-colors"], env=self.env, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, text=True)
+        news, changes = [], self.sound.Changes()
+
+        def listen():
+            for line in proc.stdout:
+                if changes.feed(line):
+                    news.append(time.time())
+        threading.Thread(target=listen, daemon=True).start()
+        try:
+            self.assertTrue(self.wait_for(lambda: news), "the first list")
+            time.sleep(1.5)
+            before = len(news)
+            for _ in range(4):
+                self.sound.devices()
+                time.sleep(0.2)
+            time.sleep(0.5)
+            self.assertEqual(len(news), before, "four looks, no news")
+            self.sound.set_volume("Speakers", 61)
+            self.assertTrue(self.wait_for(lambda: len(news) > before), "a volume change is news")
+        finally:
+            proc.terminate()
 
 
 if __name__ == "__main__":

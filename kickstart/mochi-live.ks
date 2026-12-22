@@ -221,16 +221,27 @@ ollama-vulkan
 # Copy the Mochi files (rootfs/ in the repo) into the image.
 # scripts/build-iso.sh stages them at /mochi-overlay before the build starts.
 %post --nochroot --erroronfail
-set -e
+set -eo pipefail
 if [ ! -d /mochi-overlay ]; then
     echo "ERROR: /mochi-overlay is missing; run scripts/build-iso.sh" >&2
     exit 1
 fi
-cp -a /mochi-overlay/. "$ANA_INSTALL_PATH"/
+# As root, whoever checked the repository out: with the builder's user id on / and
+# /etc, systemd refuses to work there and a user with that id would own the system.
+# Folders that packages made keep their own owner and rights.
+tar -C /mochi-overlay --owner=root:0 --group=root:0 -cf - . | tar -C "$ANA_INSTALL_PATH" -xpf - --no-overwrite-dir --keep-directory-symlink
 %end
 
 %post --erroronfail
 set -e
+
+# --- the system belongs to root, and every file to somebody
+strays=$({ find / -xdev \( -nouser -o -nogroup \); find / -maxdepth 0 ! -uid 0; find /etc /usr -xdev ! -uid 0; } | sort -u)
+if [ -n "$strays" ]; then
+    echo "ERROR: system files with a wrong owner:" >&2
+    echo "$strays" | head -20 >&2
+    exit 1
+fi
 
 # --- Mochi scripts must be executable
 chmod 0755 /usr/bin/mochi-* /usr/libexec/mochi/mochi-* /etc/grub.d/01_mochi_gfx

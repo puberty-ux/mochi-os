@@ -713,6 +713,7 @@ echo "== Mochi shell, $(date -Is)"
 rpm -q gtk4-layer-shell python3-psutil hyprsunset fuzzel vercel-geist-vf-fonts swaylock wf-recorder python3-pywayland orca \
     generic-logos plymouth-plugin-two-step 2>&1
 echo "-- Fedora's own logos (should be 'not installed'):"; rpm -q fedora-logos 2>&1
+echo "-- owner of /: $(stat -c %U /); files in /etc and /usr that aren't root's (should be 0): $(find /etc /usr -xdev ! -uid 0 2>/dev/null | wc -l)"
 echo "-- name: $(. /etc/os-release; echo "$PRETTY_NAME | ID=$ID | VARIANT_ID=$VARIANT_ID"); $(cat /etc/system-release); boot splash $(plymouth-set-default-theme)"
 echo "-- font: $(fc-match Geist); icon theme $(gsettings get org.gnome.desktop.interface icon-theme)"
 echo "-- replaced by Task Manager (should be 'not installed'):"; rpm -q gnome-system-monitor 2>&1
@@ -837,8 +838,8 @@ pkill -f bin/mochi-settings; sleep 1
 grep -c Traceback "$R/settings.log" | sed 's/^/settings tracebacks: /' >> "$L"
 
 say ""; say "== new in Phase 4: kept settings, recording, weather, screen reader"
-prefs() { python3 -c 'import sys; sys.path.insert(0, "/usr/share/mochi/python"); import mochi_prefs as P; P.update(**eval("dict(" + sys.argv[1] + ")"))' "$1"; }
-prefs 'look="graphite", wallpaper="eclipse", dock_size=60'; sleep 3
+python3 -c 'import sys; sys.path.insert(0, "/usr/share/mochi/python"); import mochi_prefs as P
+P.update(**{**P.choose_look(P.load(), "graphite"), "wallpaper": "eclipse", "dock_size": 60})' >> "$L" 2>&1; sleep 3
 systemctl --user restart mochi-shell.service; sleep 7; state >/dev/null
 say "after the desktop restarted: look $(q 'd["look"]'), wallpaper $(q 'd["wallpapers"][0]'), dock size $(q 'd["prefs"]["dock_size"]')"
 shot kept-settings
@@ -905,7 +906,7 @@ say ""; say "== Mochi Commands and the terminal tip"
 mochi-commands > "$R/commands.log" 2>&1 & sleep 6; shot commands
 mochi-commands --search ip >> "$R/commands.log" 2>&1; sleep 2; shot commands-ip
 pkill -f bin/mochi-commands
-say "terminal tip in a new shell: $(env -u MOCHI_TIP_SHOWN script -qc 'bash -i -c exit' /dev/null 2>&1 | tr -d '\r' | grep -m1 'Tip')"
+say "terminal tip in a new shell: $(env -u MOCHI_TIP_SHOWN python3 -c 'import pty; pty.spawn(["bash", "-i", "-c", "exit"])' < /dev/null 2>&1 | tr -d '\r' | grep -m1 'Tip')"
 mochi-welcome --force > "$R/welcome.log" 2>&1 & sleep 6; shot welcome; pkill -f mochi-welcome
 
 say ""; say "== codecs: decode every test file with GStreamer (what Showtime and Rhythmbox use)"

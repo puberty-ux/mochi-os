@@ -237,10 +237,14 @@ class Tour:
         self.move(*self.control(f"{name}={now}"))
         self.drag(*self.control(f"{name}={percent}"), seconds, wait)
 
-    def prefs(self, changes):
-        """Settings changed the way Mochi Settings saves them (not filmed)."""
-        self.guest("python3 -c 'import sys; sys.path.insert(0, \"/usr/share/mochi/python\"); import mochi_prefs as P; "
-                   f"P.update({changes})'")
+    def prefs(self, changes, look=None):
+        """Settings (and a look) chosen the way Mochi Settings saves them (not filmed)."""
+        if look:
+            changes = f"**{{**P.choose_look(P.load(), \"{look}\"), **dict({changes})}}"
+        said = self.guest("python3 -c 'import sys; sys.path.insert(0, \"/usr/share/mochi/python\"); import mochi_prefs as P; "
+                          f"P.update({changes})' 2>&1")
+        if said:
+            raise RuntimeError(f"settings not saved: {said[-300:]}")
 
     def guest(self, script, timeout=100):
         self.n += 1
@@ -264,9 +268,16 @@ class Tour:
                    f"org.gtk.Actions.Activate test \"[<'{what}'>]\" '{{}}'")
 
     def state(self):
-        self.hook("state")
-        time.sleep(0.3)
-        return json.loads(self.guest("cat ~/.cache/mochi/shell-state.json"))
+        """What the desktop says about itself; asked again while it is still starting."""
+        path = "$HOME/.cache/mochi/shell-state.json"
+        for _ in range(20):
+            text = self.guest(f"rm -f {path}; gdbus call --session --dest org.mochi.Shell --object-path /org/mochi/Shell --method "
+                              "org.gtk.Actions.Activate test \"[<'state'>]\" '{}' >/dev/null 2>&1; "
+                              f"for i in $(seq 30); do [ -s {path} ] && break; sleep .1; done; cat {path} 2>/dev/null")
+            if text:
+                return json.loads(text)
+            time.sleep(1)
+        raise RuntimeError("the desktop doesn't answer")
 
     def clients(self):
         try:
@@ -460,12 +471,14 @@ def quick_works(t):
 
 
 def notifications(t):
+    before = int(t.state()["bars"][0]["badge"] or 0)            # AI Boost has said something already
     for n, (who, title, body) in enumerate((("Calendar", "Lunch with Sara", "In 15 minutes"), ("Software", "Updates are ready", "4 apps, 32 MB"),
                                             ("Calendar", "Dentist", "Tomorrow at 9:30"))):
         t.guest(f"notify-send -a {who} '{title}' '{body}'")
         t.pause(0.7)
     t.shot("notifications-arrive")
-    t.check(t.state()["bars"][0]["badge"] == "3", "the bell counts three new ones", t.state()["bars"][0]["badge"])
+    badge = t.state()["bars"][0]["badge"]
+    t.check(badge == str(before + 3), "the bell counts three new ones", (before, badge))
     t.pause(0.5)
     t.key("meta_l-n", 1.6)
     t.shot("notifications")
@@ -637,12 +650,14 @@ def assistant(t):
         time.sleep(1)
     t.check("smollm2" in t.state()["assistant"]["state"], "the quick panel starts the engine and finds the model", t.state()["assistant"]["state"])
     time.sleep(1)
-    t.type("Why is the sky blue?", 0.4)
+    t.type("Why is the sky blue?", 1.5)
     t.key("ret", 2)
-    for _ in range(80):
-        if not t.state()["assistant"]["busy"]:
+    for _ in range(100):                          # typing on a busy PC arrives late
+        s = t.state()["assistant"]
+        if s["last"] and not s["busy"]:
             break
         time.sleep(1)
+    time.sleep(1)
     t.shot("assistant-answer")
     said = t.state()["assistant"]["last"]
     t.check(len(said) > 20, "Mochi AI answers in the quick panel, on this PC", said)

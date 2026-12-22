@@ -76,6 +76,7 @@ docs/        roadmap, design tokens, hardware test checklist
 
 Mochi OS is GPL-3.0-or-later. It stands on Fedora, Hyprland (via the
 [sdegler/hyprland](https://copr.fedorainfracloud.org/coprs/sdegler/hyprland/)
-COPR), labwc, greetd and many other free projects. The project was inspired by
+COPR), labwc, greetd and many other free projects. Hyprland lives from
+[donations](https://hypr.land/support/); Mochi only hides its reminder window. The project was inspired by
 [Bruteon](https://github.com/Darkkal44/Bruteon) by Darkkal (GPL-3.0); any code
 borrowed from it keeps its copyright notice.

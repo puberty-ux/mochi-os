@@ -20,7 +20,7 @@ log() { printf '\n==> %s\n' "$*"; }
 
 log "Installing build tools"
 # policycoreutils: Anaconda calls load_policy on the build host when it exits.
-dnf -y -q install lorax-lmc-novirt pykickstart dbus-daemon policycoreutils
+dnf -y -q install lorax-lmc-novirt pykickstart dbus-daemon policycoreutils tar
 
 # Anaconda's helper services talk over the system D-Bus, which a plain
 # container doesn't run. Start one for the build.

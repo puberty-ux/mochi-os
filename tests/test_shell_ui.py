@@ -544,7 +544,9 @@ try:
         nm, nm_obj = fakes.spawn_server_template("networkmanager", {}, stdout=nm_log)
         up, up_obj = fakes.spawn_server_template("upower", {"OnBattery": True}, stdout=subprocess.DEVNULL)
         pp, _pp_obj = fakes.spawn_server_template("power_profiles_daemon", {}, stdout=subprocess.DEVNULL)
-        procs += [nm, up, pp]
+        login_log = open(os.path.join(OUT, "logind.log"), "w")
+        login, _login_obj = fakes.spawn_server_template("logind", {}, stdout=login_log)
+        procs += [nm, up, pp, login]
         fake_nm = dbus.Interface(nm_obj, dbusmock.MOCK_IFACE)
         wifi = fake_nm.AddWiFiDevice("wifi0", "wlan0", DeviceState.DISCONNECTED)
         for ap, ssid, strength, sec in (("ap1", "HomeNet", 82, "NM_802_11_AP_SEC_KEY_MGMT_PSK"),
@@ -585,6 +587,31 @@ try:
               "Wi-Fi: a good password is sent to NetworkManager")
         time.sleep(1)
         shot("wifi-connecting")
+        run("wtype", "-k", "Escape", env=env)
+        run("wtype", "-k", "Escape", env=env)
+        when(lambda s: not s["popups"]["quick"])
+        action("session")
+        when(lambda s: s["popups"]["session"])
+        time.sleep(.6)
+        for words in ("Shut down", "Cancel", "Shut down", "Shut down"):      # look, change your mind, then do it
+            action("test", "where:" + words)
+            x, y = state()["spot"] or (0, 0)
+            if words == "Cancel":            # just under the button, still on the glass: nothing happens
+                click(x, y + 28)
+                time.sleep(.5)
+                check(state()["popups"]["session"], "a click near the lower edge of a panel stays in the panel")
+            click(x, y)
+            time.sleep(.8)
+            if words == "Cancel":
+                with open(os.path.join(OUT, "logind.log")) as fh:
+                    check("PowerOff True" not in fh.read() and state()["popups"]["session"], "Shut down: Cancel goes back, nothing happened")
+                shot("session")
+
+        def powered_off():
+            login_log.flush()
+            with open(os.path.join(OUT, "logind.log")) as fh:
+                return "PowerOff True" in fh.read()
+        check(wait_for(powered_off, 5), "Shut down, confirmed with the mouse: logind is asked to power off")
         check(shell.poll() is None, "the shell is still running")
         shell.terminate()
         wait_for(lambda: shell.poll() is not None)

@@ -138,6 +138,7 @@ class Welcome(Adw.Application):
         top = Gtk.WindowHandle(child=ui.box(close, css=("top",)))
         self.toasts = Adw.ToastOverlay(child=ui.box(top, self.stack, ui.box(self.back, self.dots, self.next, css=("nav",)), vertical=True))
         window.set_content(self.toasts)
+        window.connect("close-request", self.on_close)
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self.on_key)
         window.add_controller(keys)
@@ -152,9 +153,15 @@ class Welcome(Adw.Application):
             return True
         return False
 
+    def on_close(self, *_):
+        """Finished or closed half-way: it doesn't open by itself again (Help > Welcome guide does)."""
+        if not self.live:
+            mochi_prefs.update(welcome_done=True)
+        return False
+
     def go(self, delta):
         if self.index + delta >= len(STEPS):
-            self.finish()
+            self.window.close()
             return
         self.index = max(0, self.index + delta)
         self.show_step(delta)
@@ -184,11 +191,6 @@ class Welcome(Adw.Application):
             picture.theme = mochi_theme.resolve(prefs, look=key)
             picture.queue_draw()
 
-    def finish(self):
-        if not self.live:
-            mochi_prefs.update(welcome_done=True)
-        self.window.close()
-
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(str(text)), timeout=4))
 
@@ -213,7 +215,7 @@ class Welcome(Adw.Application):
         else:
             page.append(tell("sliders-horizontal", "You can change all of this later", "Everything here is in Settings too (Super + I)."))
         if self.safe_reason:
-            page.append(tell("monitor", "Safe graphics", f"{self.safe_reason}. The screen stays at a fixed, readable size until drivers are set up."))
+            page.append(tell("monitor", "Safe graphics", f"{self.safe_reason[0].upper()}{self.safe_reason[1:]}. The screen stays at a fixed, readable size until drivers are set up."))
         self.access_card(page)
         memory = memory_line()
         if memory:
