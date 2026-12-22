@@ -239,7 +239,7 @@ class Launcher(Popup):
         shell = self.shell
         picture = tile(56, app=app, custom=shell.prefs["icon_custom"], own=shell.theme.icons == "theme")
         name = text(app["short"], xalign=.5, chars=16)
-        btn = Gtk.Button(child=column(picture, name, spacing=8))
+        btn = Gtk.Button(child=column(picture, name, spacing=8), focus_on_click=False)
         btn.add_css_class("app")
         btn.said = app["name"]
         label_for(btn, app["name"] + (f": {app['comment']}" if app["comment"] else ""),
@@ -253,7 +253,7 @@ class Launcher(Popup):
     def _row(self, picture, title, more, run, mono=False):
         names = column(text(title, ("strong",)), text(more, ("dim", "mono" if mono else "small")), hexpand=True)
         picture.set_size_request(26, 26)
-        btn = Gtk.Button(child=row(picture, names, spacing=12))
+        btn = Gtk.Button(child=row(picture, names, spacing=12), focus_on_click=False)
         btn.add_css_class("result")
         btn.said = title
         label_for(btn, f"{title}, {more}", tip=False)
@@ -335,7 +335,7 @@ class Launcher(Popup):
         shell, aid = self.shell, app["id"]
         fav, pinned = aid in shell.prefs["favourites"], aid in shell.prefs["pinned"]
         info = app["info"]
-        context_menu(btn, [
+        pop = context_menu(btn, [
             [("Open", lambda: self.start(app))]
             + [(info.get_action_name(a), lambda a=a: (self.close(), shell.launch_action(app, a)))
                for a in (info.list_actions() or [])[:5]],
@@ -345,3 +345,4 @@ class Launcher(Popup):
             [("Change icon…", lambda: (self.close(), shell.open_settings("icons", app=aid))),
              ("App details", lambda: (self.close(), shell.app_details(app)))],
         ], side=Gtk.PositionType.BOTTOM)
+        pop.connect("closed", lambda *_: GLib.idle_add(lambda: self.visible and self.entry.grab_focus() and False))

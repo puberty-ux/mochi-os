@@ -354,11 +354,9 @@ class Sources:
                                         stderr=subprocess.DEVNULL, text=True, preexec_fn=die_with_parent)
             except OSError:
                 return
-            last = 0.0
-            for _line in proc.stdout:
-                now = time.monotonic()
-                if now - last > 0.1:
-                    last = now
+            changes = mochi_sound.Changes()
+            for line in proc.stdout:
+                if changes.feed(line):
                     GLib.idle_add(lambda: self.sound() and False)
             proc.wait()
             GLib.idle_add(lambda: self.sound() and False)

@@ -11,6 +11,10 @@ unit=mochi-screen-reader.service
 
 running() { systemctl --user is-active --quiet "$unit"; }
 say() { notify-send -a "Mochi" "$1" "${2:-}" 2>/dev/null || :; echo "$1${2:+: $2}" >&2; }
+describe() {     # Firefox and LibreOffice ask the bus, not the setting
+    gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set \
+        org.a11y.Status IsEnabled "<$1>" > /dev/null 2>&1
+}
 remember() {
     python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import mochi_prefs; mochi_prefs.update(screen_reader=sys.argv[2] == "on")' \
         "${MOCHI_PYDIR:-/usr/share/mochi/python}" "$1"
@@ -20,6 +24,7 @@ on() {
     if ! command -v orca > /dev/null; then say "The screen reader isn't installed" "Install it with: sudo dnf install orca"; exit 1; fi
     running && return 0
     # Apps only describe themselves to a screen reader while this is on.
+    describe true
     gsettings set org.gnome.desktop.interface toolkit-accessibility true 2>/dev/null
     gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true 2>/dev/null
     systemctl --user reset-failed "$unit" 2>/dev/null
@@ -30,6 +35,7 @@ off() {
     systemctl --user stop "$unit" 2>/dev/null
     gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled false 2>/dev/null
     gsettings set org.gnome.desktop.interface toolkit-accessibility false 2>/dev/null
+    describe false
 }
 
 case "${1:-toggle}" in

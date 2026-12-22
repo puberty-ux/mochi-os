@@ -61,6 +61,9 @@ hl.config({
         background_color = 0xff17181a,
         animate_manual_resizes = true,
     },
+    -- Hyprland opens windows of its own after updates and twice a year (to ask for
+    -- donations; Mochi's README has that link). Updates are Mochi's to announce.
+    ecosystem = { no_update_news = true, no_donation_nag = true },
 })
 settings_file("look.lua")
 

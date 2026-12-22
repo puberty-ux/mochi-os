@@ -29,6 +29,24 @@ kickstart_repo_names_unique() {
     [ -z "$clash" ] || { echo "kickstart repo name(s) clash with system repos:$clash"; return 1; }
 }
 
+system_files_belong_to_root() {
+    # The kickstart's own copy command, on a checkout that belongs to somebody else: in
+    # the image everything is root's, and folders from packages keep their rights.
+    # (Until 0.4, user 1001 of the build PC owned / and /etc of the finished system.)
+    local t cmd bad
+    t=$(mktemp -d) || return 1
+    cp -a rootfs "$t/from" && chown -R 1001:1001 "$t/from"
+    mkdir -p "$t/to/etc/polkit-1/rules.d" "$t/to/usr/bin"
+    chmod 0750 "$t/to/etc/polkit-1/rules.d"
+    cmd=$(sed -n '/^tar -C \/mochi-overlay /p' kickstart/mochi-live.ks)
+    ANA_INSTALL_PATH="$t/to" bash -euc "${cmd//\/mochi-overlay/$t/from}"
+    bad=$(find "$t/to" \( ! -uid 0 -o ! -gid 0 \) -print; diff -r "$t/from" "$t/to" 2>&1
+          [ "$(stat -c %a "$t/to/etc/polkit-1/rules.d")" = 750 ] || echo "a package's folder lost its rights"
+          [ -x "$t/to/usr/bin/mochi-shell" ] || echo "mochi-shell can't be started")
+    rm -rf "$t"
+    [ -n "$cmd" ] && [ -z "$bad" ] || { printf '%s\n' "no command, or: $bad" | head -10; return 1; }
+}
+
 kickstart_packages_exist() {
     local missing="" p
     while read -r p; do
@@ -376,6 +394,7 @@ dnf -y -q install --setopt=install_weak_deps=False hyprland >/dev/null
 echo "==> kickstart"
 check "ksvalidator mochi-live.ks" ksvalidator kickstart/mochi-live.ks
 check "kickstart repo names don't clash with the build machine's repos" kickstart_repo_names_unique
+check "the finished system's files belong to root, whoever built it" system_files_belong_to_root
 check "every package/group in the kickstart exists (Fedora 45 + Hyprland COPR)" kickstart_packages_exist
 check "the whole package list installs together (no dependency clashes)" kickstart_packages_resolve
 

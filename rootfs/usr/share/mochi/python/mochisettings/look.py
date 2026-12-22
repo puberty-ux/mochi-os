@@ -227,7 +227,9 @@ def page_home(app, page):
         wifi.set_sensitive(bool(net.get("available") and devices and net.get("wifi_hardware", True)))
         ui.set_switch(wifi, bool(devices and net.get("wifi_enabled")))
         there = next((d for d in devices if d["connected"]), None)
+        other = any(d["connected"] for d in net.get("devices", []) if d["kind"] != "wifi")
         wifi_text.set_label(f"Connected to {there['ssid']}" if there else
+                            "No Wi-Fi adapter. This PC is online another way." if other and not devices else
                             net.get("hint") or net.get("error") or "Not available" if not devices else
                             "On, not connected" if net.get("wifi_enabled") else "Off")
         adapters = blue.get("adapters") or []

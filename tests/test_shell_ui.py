@@ -263,10 +263,10 @@ try:
 
     # A real mouse. A click anywhere else closes a panel, also when a window is there;
     # the top bar needs only one click while a panel is open.
-    def click(x, y):
+    def click(x, y, which="left"):
         run("wlrctl", "pointer", "move", "-4000", "-4000", env=env)      # it only knows steps: start in the corner
         run("wlrctl", "pointer", "move", str(x), str(y), env=env)
-        run("wlrctl", "pointer", "click", "left", env=env)
+        run("wlrctl", "pointer", "click", which, env=env)
     run("wlrctl", "pointer", "move", "1", "1", env=env)                  # plug the mouse in; programs need a moment to see it
     below = start(["foot", "-F", "-T", "Below", "sleep", "60"], "foot0.log")
     time.sleep(1.5)
@@ -277,6 +277,28 @@ try:
         click(*spot)
         check(not when(lambda s: not s["popups"][key], 4)["popups"][key], f"{name}: a click elsewhere closes it, also over a window")
     below.terminate()
+    action("launcher")
+    when(lambda s: s["popups"]["launcher"])
+    time.sleep(.5)
+    action("test", "where:Calculator")
+    spot = state()["spot"]
+    click(*(spot or (0, 0)), "right")
+    time.sleep(.8)
+    shot("launcher-menu")
+    run("wtype", "-k", "Escape", env=env)
+    time.sleep(.4)
+    check(state()["popups"]["launcher"], "launcher: Escape in an app's menu closes only the menu")
+    run("wtype", "cal", env=env)
+    check(when(lambda s: s["launcher"]["query"] == "cal", 4)["launcher"]["query"] == "cal", "launcher: and typing goes on")
+    # A panel that grew after it opened: its new part takes clicks too.
+    action("assistant")
+    when(lambda s: s["assistant"]["state"] == "The engine is off")
+    time.sleep(.5)
+    action("test", "where:Start the engine")
+    click(*(state()["spot"] or (0, 0)))
+    s = when(lambda s: s["assistant"]["state"] != "The engine is off", 4)
+    check(s["popups"]["assistant"] and s["assistant"]["state"] != "The engine is off",
+          f"assistant: its button takes the click, the panel stays ({s['assistant']['state']!r})")
     action("launcher")
     when(lambda s: s["popups"]["launcher"])
     action("test", "where:Notifications")
@@ -522,7 +544,9 @@ try:
         nm, nm_obj = fakes.spawn_server_template("networkmanager", {}, stdout=nm_log)
         up, up_obj = fakes.spawn_server_template("upower", {"OnBattery": True}, stdout=subprocess.DEVNULL)
         pp, _pp_obj = fakes.spawn_server_template("power_profiles_daemon", {}, stdout=subprocess.DEVNULL)
-        procs += [nm, up, pp]
+        login_log = open(os.path.join(OUT, "logind.log"), "w")
+        login, _login_obj = fakes.spawn_server_template("logind", {}, stdout=login_log)
+        procs += [nm, up, pp, login]
         fake_nm = dbus.Interface(nm_obj, dbusmock.MOCK_IFACE)
         wifi = fake_nm.AddWiFiDevice("wifi0", "wlan0", DeviceState.DISCONNECTED)
         for ap, ssid, strength, sec in (("ap1", "HomeNet", 82, "NM_802_11_AP_SEC_KEY_MGMT_PSK"),
@@ -563,6 +587,31 @@ try:
               "Wi-Fi: a good password is sent to NetworkManager")
         time.sleep(1)
         shot("wifi-connecting")
+        run("wtype", "-k", "Escape", env=env)
+        run("wtype", "-k", "Escape", env=env)
+        when(lambda s: not s["popups"]["quick"])
+        action("session")
+        when(lambda s: s["popups"]["session"])
+        time.sleep(.6)
+        for words in ("Shut down", "Cancel", "Shut down", "Shut down"):      # look, change your mind, then do it
+            action("test", "where:" + words)
+            x, y = state()["spot"] or (0, 0)
+            if words == "Cancel":            # just under the button, still on the glass: nothing happens
+                click(x, y + 28)
+                time.sleep(.5)
+                check(state()["popups"]["session"], "a click near the lower edge of a panel stays in the panel")
+            click(x, y)
+            time.sleep(.8)
+            if words == "Cancel":
+                with open(os.path.join(OUT, "logind.log")) as fh:
+                    check("PowerOff True" not in fh.read() and state()["popups"]["session"], "Shut down: Cancel goes back, nothing happened")
+                shot("session")
+
+        def powered_off():
+            login_log.flush()
+            with open(os.path.join(OUT, "logind.log")) as fh:
+                return "PowerOff True" in fh.read()
+        check(wait_for(powered_off, 5), "Shut down, confirmed with the mouse: logind is asked to power off")
         check(shell.poll() is None, "the shell is still running")
         shell.terminate()
         wait_for(lambda: shell.poll() is not None)

@@ -34,7 +34,8 @@ def install(t):
     """Through the installer, page by page. True when it says it is done."""
     shutil.copy(os.path.join(HERE, "../tests/vm/a11y.py"), t.serve)
     t.guest(f"curl -s -o /tmp/a11y.py {SHARE}/a11y.py; gsettings set org.gnome.desktop.interface toolkit-accessibility true; "
-            "gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true")
+            "gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set "
+            "org.a11y.Status IsEnabled '<true>'")
     before = {c["address"] for c in t.clients()}
     t.guest("systemd-run --user liveinst")
     w = t.wait_window(before, 120)
@@ -54,9 +55,10 @@ def install(t):
         print(f"--- page {page}\n{text[:6000]}", flush=True)
         low = text.casefold()
         if "full name" in low:
-            for field, value in (("Full name", NAME), ("User name", LOGIN), ("Passphrase", WORD), ("Password", WORD),
-                                 ("Confirm passphrase", WORD), ("Confirm password", WORD)):
-                print(use("fill", "firefox", field, value), flush=True)
+            for field, value in (("Full name", NAME), ("User name", LOGIN), ("password 1", WORD), ("password 2", WORD)):
+                print(use("focus", "firefox", field), flush=True)
+                t.key("ctrl-a", .2)
+                t.type(value, .5)
             time.sleep(1.5)
             t.shot(f"install-{page:02d}-filled")
         done = [b for b in ("Exit to live desktop", "Reboot", "Restart now") if f"button | {b}".casefold() in low]
@@ -84,26 +86,124 @@ def install(t):
     return False
 
 
+def log_in(t):
+    """From the login screen to the desktop, typed like a person would."""
+    time.sleep(12)
+    t.vm.wait_stable(5, 150)
+    t.shot(f"{t.stage}-login")
+    if t.stage == "first":
+        t.type(LOGIN + "\n", 2.5)             # the login screen remembers the name for the next time
+    t.type(WORD + "\n", 1)
+    ok = t.vm.wait_for(rd.desktop_visible, 180, "desktop after login")
+    t.vm.wait_stable(3, 60)
+    t.shot(f"{t.stage}-desktop")
+    return ok
+
+
+def helper(t):
+    """Start the guest helper of a fresh session; it counts from one, so old questions and answers must go."""
+    t.n = 0
+    for folder, first in ((t.serve, "c"), (t.guest_dir, "o")):
+        for f in os.listdir(folder):
+            if f[0] == first and f[1:].split(".")[0].isdigit():
+                os.unlink(os.path.join(folder, f))
+    t.key("meta_l-ret", 6)
+    t.type(f"curl -s 10.0.2.2:{rd.SHARE_PORT}/a >/tmp/a;systemd-run --user sh /tmp/a\n", 3)
+    for c in t.clients():
+        if c["class"] == "org.gnome.Ptyxis":
+            t.guest(f"hyprctl dispatch 'hl.dsp.window.close({{ window = \"address:{c['address']}\" }})'")
+
+
+def installed(t):
+    """The system on the disk: first start, first login, and what was set after another restart."""
+    say = lambda what, cmd: print(f"--- {what}\n{t.guest(cmd)}", flush=True)
+    sudo = f"echo {WORD} | sudo -S -p ''"
+    for i in range(24):                                       # the start in pictures: boot menu, splash, login
+        time.sleep(1.5)
+        t.shot(f"start-{i:02d}")
+    t.stage = "first"
+    t.check(log_in(t), "the installed system starts from its disk, and the new account logs in")
+    helper(t)
+    name = t.guest(". /etc/os-release; echo $PRETTY_NAME; hostname; id -Gn")
+    t.check(name.startswith("Mochi OS"), "the installed system is called Mochi OS", name)
+    say("system", "cat /proc/cmdline; lsblk -f; free -m; systemctl --failed --no-legend; systemd-analyze; ls /boot/loader/entries; "
+        f"{sudo} grep -h ^title /boot/loader/entries/*.conf; plymouth-set-default-theme; cat /etc/greetd/config.toml | tail -4")
+    failed = t.guest("systemctl --failed --no-legend --plain | awk '{print $1}'").split()
+    t.check(not failed, "no service failed to start", failed)
+    for unit in failed:
+        say(unit, f"{sudo} journalctl -b -u {unit} --no-pager -n 12")
+    failed = t.guest("systemctl --user --failed --no-legend --plain | awk '{print $1}'").split()
+    t.check(not failed, "no service of the user failed to start", failed)
+    for unit in failed:
+        say(unit, f"journalctl --user -b -u {unit} --no-pager -n 12")
+    say("security labels", "getenforce; ls -Zd / /etc /etc/mochi /usr/bin/mochi-shell ~/.config/mochi")
+    strays = t.guest(f"{sudo} sh -c 'find / -xdev \\( -nouser -o -nogroup \\); find / -maxdepth 0 ! -uid 0; find /etc /usr -xdev ! -uid 0' | head -8")
+    t.check(not strays, "every system file belongs to root", strays)
+    t.check([c for c in t.clients() if c["class"] == "org.mochi.Welcome"], "the welcome guide opens at the first login")
+    t.shot("first-welcome")
+    t.close_all()
+    s = t.state()
+    t.check(s["look"] == "pure" and s["wallpapers"][0].endswith("first-light.jpg"), "a new account starts in Pure Monochrome on First Light")
+    t.prefs('wallpaper="eclipse", dock_size=64', look="graphite")
+    time.sleep(3)
+    t.shot("first-changed")
+    t.key("meta_l-l", 3)
+    t.shot("locked")
+    t.type("wrong", .4)
+    t.key("ret", 3)
+    t.check(t.guest("pidof hyprlock || echo none") != "none", "lock screen: a wrong password is refused")
+    t.type(WORD, .4)
+    t.key("ret", 3)
+    t.check(t.guest("pidof hyprlock || echo none") == "none", "lock screen: the account's password unlocks")
+    t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
+    time.sleep(20)
+    t.stage = "second"
+    t.check(log_in(t), "it starts and logs in again after a restart")
+    helper(t)
+    s = t.state()
+    kept = (s["look"], os.path.basename(s["wallpapers"][0]), s["prefs"]["dock_size"])
+    t.check(kept == ("graphite", "eclipse.jpg", 64), "look, wallpaper and dock size are still there after the restart", kept)
+    t.check(not [c for c in t.clients() if c["class"] == "org.mochi.Welcome"], "the welcome guide doesn't come back")
+    t.shot("second-kept")
+    say("journal", "journalctl -b -p err --no-pager | tail -25")
+
+
 def main():
     iso, out = sys.argv[1:3]
-    prepare = lambda t: None
-    if len(sys.argv) > 3:                                     # rehearsal: lay this checkout over an older ISO
-        prepare = load("preview_vm", os.path.join(HERE, "preview-vm.py")).overlay
+    rehearse = len(sys.argv) > 3                              # lay this checkout over the live system first
     os.makedirs(out, exist_ok=True)
     disk = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "mochi-disk.qcow2")
     t = tour.Tour(iso, out, disk=disk)
+    results = t.results
+    ok = False
     try:
         tour.boot(t)
-        prepare(t, None) if len(sys.argv) > 3 else None
+        if rehearse:
+            load("preview_vm", os.path.join(HERE, "preview-vm.py")).overlay(t, None)
         ok = install(t)
         t.check(ok, "the installer finishes")
         if ok:
-            print(t.guest("printf '\\n' | sudo -S sh -c 'ls /mnt/sysroot /mnt/sysimage; cat /mnt/sysroot/etc/os-release | head -4; "
-                          "ls /mnt/sysroot/boot/loader/entries; cat /mnt/sysroot/boot/loader/entries/*.conf; efibootmgr 2>&1 | head -3'"), flush=True)
-        print(t.guest("printf '\\n' | sudo -S tail -60 /tmp/anaconda.log"), flush=True)
+            # A virtual PC has no graphics card: ask for the full desktop at every start.
+            print(t.guest("printf '\\n' | sudo -S sh -c \"sed -i 's/^options .*/& mochi.session=hyprland/' /mnt/sysroot/boot/loader/entries/*.conf; "
+                          "grep -h -E '^(title|options)' /mnt/sysroot/boot/loader/entries/*.conf; sync\""), flush=True)
+        print(t.guest("printf '\\n' | sudo -S tail -15 /tmp/anaconda.log"), flush=True)
+        if ok:
+            t.guest("(sleep 1; systemctl poweroff) > /dev/null 2>&1 &")
+            for _ in range(60):
+                if t.vm.proc.poll() is not None:
+                    break
+                time.sleep(1)
     finally:
         t.finish()
-        shutil.copy(os.path.join(out, "tour-report.txt"), os.path.join(out, "install-report.txt"))
+    if ok:
+        t = tour.Tour(None, out, disk=disk)
+        t.results = results
+        t.stage = ""
+        try:
+            installed(t)
+        finally:
+            t.finish()
+    shutil.move(os.path.join(out, "tour-report.txt"), os.path.join(out, "install-report.txt"))
 
 
 if __name__ == "__main__":

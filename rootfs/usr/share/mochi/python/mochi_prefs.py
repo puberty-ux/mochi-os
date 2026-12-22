@@ -368,6 +368,23 @@ def apply_icon_theme(style):
         Gio.Settings.sync()
 
 
+# Hyprland can't minimise for an app, and ignores an app's maximise button so that apps
+# don't open over the tiling. There these buttons would do nothing: only Close is shown.
+BUTTONS = {"hyprland": "appmenu:close", "safe": "appmenu:minimize,maximize,close"}
+
+
+def apply_buttons(session):
+    """The title bar buttons of other apps, unless a person chose their own order."""
+    source = Gio.SettingsSchemaSource.get_default()
+    if source is None or source.lookup("org.gnome.desktop.wm.preferences", True) is None:
+        return
+    s = Gio.Settings.new("org.gnome.desktop.wm.preferences")
+    now = s.get_string("button-layout")
+    if now in BUTTONS.values() and now != BUTTONS[session]:
+        s.set_string("button-layout", BUTTONS[session])
+        Gio.Settings.sync()
+
+
 def pointer_size():
     s = _interface()
     size = s.get_int("cursor-size") if s is not None else POINTER

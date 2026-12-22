@@ -237,10 +237,14 @@ class Tour:
         self.move(*self.control(f"{name}={now}"))
         self.drag(*self.control(f"{name}={percent}"), seconds, wait)
 
-    def prefs(self, changes):
-        """Settings changed the way Mochi Settings saves them (not filmed)."""
-        self.guest("python3 -c 'import sys; sys.path.insert(0, \"/usr/share/mochi/python\"); import mochi_prefs as P; "
-                   f"P.update({changes})'")
+    def prefs(self, changes, look=None):
+        """Settings (and a look) chosen the way Mochi Settings saves them (not filmed)."""
+        if look:
+            changes = f"**{{**P.choose_look(P.load(), \"{look}\"), **dict({changes})}}"
+        said = self.guest("python3 -c 'import sys; sys.path.insert(0, \"/usr/share/mochi/python\"); import mochi_prefs as P; "
+                          f"P.update({changes})' 2>&1")
+        if said:
+            raise RuntimeError(f"settings not saved: {said[-300:]}")
 
     def guest(self, script, timeout=100):
         self.n += 1
@@ -264,9 +268,16 @@ class Tour:
                    f"org.gtk.Actions.Activate test \"[<'{what}'>]\" '{{}}'")
 
     def state(self):
-        self.hook("state")
-        time.sleep(0.3)
-        return json.loads(self.guest("cat ~/.cache/mochi/shell-state.json"))
+        """What the desktop says about itself; asked again while it is still starting."""
+        path = "$HOME/.cache/mochi/shell-state.json"
+        for _ in range(20):
+            text = self.guest(f"rm -f {path}; gdbus call --session --dest org.mochi.Shell --object-path /org/mochi/Shell --method "
+                              "org.gtk.Actions.Activate test \"[<'state'>]\" '{}' >/dev/null 2>&1; "
+                              f"for i in $(seq 30); do [ -s {path} ] && break; sleep .1; done; cat {path} 2>/dev/null")
+            if text:
+                return json.loads(text)
+            time.sleep(1)
+        raise RuntimeError("the desktop doesn't answer")
 
     def clients(self):
         try:
@@ -297,6 +308,7 @@ class Tour:
         self.rec.quit = True
         self.vm.stop()
         self.server.shutdown()
+        self.server.server_close()              # the next tour uses the same port
         shutil.copy(os.path.join(self.vm.dir, "serial.log"), os.path.join(self.out, "serial-tour.log"))
         bad = [r for ok, r in self.results if not ok]
         with open(os.path.join(self.out, "tour-report.txt"), "w") as fh:
@@ -431,8 +443,10 @@ def launcher(t):
 
 
 def quick(t):
-    t.press("Sound:", 1.4)
-    t.check(t.state()["popups"]["quick"], "Quick Settings open")
+    t.press("Sound:", 1.4)                    # the speaker in the top bar goes straight to the sound page
+    t.shot("quick-sound")
+    t.press("Back", 1)
+    t.check(t.state()["popups"]["quick"], "Quick Settings open from the top bar")
     t.shot("quick-settings")
     t.press("Power mode", 1)
     t.key("esc", 0.6)
@@ -457,12 +471,14 @@ def quick_works(t):
 
 
 def notifications(t):
+    before = int(t.state()["bars"][0]["badge"] or 0)            # AI Boost has said something already
     for n, (who, title, body) in enumerate((("Calendar", "Lunch with Sara", "In 15 minutes"), ("Software", "Updates are ready", "4 apps, 32 MB"),
                                             ("Calendar", "Dentist", "Tomorrow at 9:30"))):
         t.guest(f"notify-send -a {who} '{title}' '{body}'")
         t.pause(0.7)
     t.shot("notifications-arrive")
-    t.check(t.state()["bars"][0]["badge"] == "3", "the bell counts three new ones", t.state()["bars"][0]["badge"])
+    badge = t.state()["bars"][0]["badge"]
+    t.check(badge == str(before + 3), "the bell counts three new ones", (before, badge))
     t.pause(0.5)
     t.key("meta_l-n", 1.6)
     t.shot("notifications")
@@ -504,6 +520,7 @@ def workspaces(t):
 
 def open_settings(t, page):
     """The normal Settings window, with a remote control that says where things are."""
+    t.close_all()
     shutil.copy(os.path.join(HERE, "../tests/drive_settings.py"), os.path.join(t.serve, "drive_settings.py"))
     t.guest(f"curl -s -o /tmp/drive_settings.py http://10.0.2.2:{rd.SHARE_PORT}/drive_settings.py; rm -f /tmp/settings-answer.json; "
             f"systemd-run --user python3 /tmp/drive_settings.py /tmp/settings-answer.json {page}")
@@ -533,11 +550,11 @@ def wallpapers(t):
         t.check(t.state()["wallpapers"][0].endswith(wid + ".jpg"), f"wallpaper: {name}")
     t.shot("wallpaper-drift")
     t.slide("Blur", 40)
-    t.slide("Blur", 0)
     t.set("Colour", 1)
     t.shot("wallpaper-colour")
-    t.set("All", 0.8)
-    t.set("First Light", 1.5)
+    t.set("Restore defaults", 2)
+    t.check(t.state()["wallpapers"][0].endswith("first-light.jpg") and not t.state()["prefs"]["wallpaper_blur"],
+            "Restore defaults brings First Light back, without blur")
 
 
 def glass(t):
@@ -633,12 +650,14 @@ def assistant(t):
         time.sleep(1)
     t.check("smollm2" in t.state()["assistant"]["state"], "the quick panel starts the engine and finds the model", t.state()["assistant"]["state"])
     time.sleep(1)
-    t.type("Why is the sky blue?", 0.4)
+    t.type("Why is the sky blue?", 1.5)
     t.key("ret", 2)
-    for _ in range(80):
-        if not t.state()["assistant"]["busy"]:
+    for _ in range(100):                          # typing on a busy PC arrives late
+        s = t.state()["assistant"]
+        if s["last"] and not s["busy"]:
             break
         time.sleep(1)
+    time.sleep(1)
     t.shot("assistant-answer")
     said = t.state()["assistant"]["last"]
     t.check(len(said) > 20, "Mochi AI answers in the quick panel, on this PC", said)

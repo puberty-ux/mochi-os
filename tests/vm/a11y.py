@@ -1,14 +1,16 @@
 #!/usr/bin/python3
 """Use a program the way a screen reader does: by what its buttons and fields say.
 
+  a11y.py apps                          the programs that can be used this way
   a11y.py list APP                      everything with a name that is on screen
   a11y.py press APP WORDS               press the button, link or box called WORDS (or starting with them)
-  a11y.py fill APP WORDS TEXT           write into the field called WORDS
+  a11y.py focus APP WORDS               put the text mark into the field called WORDS
+                                        ("password 2": the second password field)
   a11y.py state APP WORDS               its states (enabled, checked…)
 
 APP is a part of the program's name. Runs inside the virtual PC; the installer
-test uses it, because the installer is a web page in Firefox. Needs the setting
-org.gnome.desktop.interface toolkit-accessibility switched on before APP starts.
+test uses it, because the installer is a web page in Firefox. APP must be started
+after accessibility was switched on (what `mochi-screen-reader on` does).
 """
 import sys
 import time
@@ -53,6 +55,9 @@ def app(words):
 
 
 def find(words, name, roles):
+    if roles is FIELDS and name.startswith("password ") and name[9:].isdigit():      # password fields often have no name
+        fields = [n for a in app(words) for n in everything(a) if n.get_role_name() == "password text"]
+        return (fields[int(name[9:]) - 1:] or [None])[0]
     exact, start, inside = [], [], []
     for a in app(words):
         for node in everything(a):
@@ -64,6 +69,12 @@ def find(words, name, roles):
 
 
 def main():
+    if sys.argv[1] == "apps":
+        desktop = Atspi.get_desktop(0)
+        for i in range(desktop.get_child_count()):
+            a = desktop.get_child_at_index(i)
+            print(repr(a.get_name()) if a is not None else None, a and a.get_process_id(), a and a.get_child_count())
+        return 0
     what, words = sys.argv[1:3]
     if what == "list":
         for a in app(words):
@@ -79,18 +90,17 @@ def main():
                     print(f"{role} | {name[:90]} | {' '.join(marks)} | {box.x},{box.y} {box.width}x{box.height}")
         return 0
     name = sys.argv[3]
-    node = find(words, name, FIELDS if what == "fill" else PRESS)
+    node = find(words, name, FIELDS if what == "focus" else PRESS)
     if node is None:
         print(f"nothing called {name!r}")
         return 1
     if what == "press":
         node.do_action(0)
         print("pressed", called(node))
-    elif what == "fill":
+    elif what == "focus":
         node.grab_focus()
         time.sleep(.2)
-        node.set_text_contents(sys.argv[4])
-        print("filled", called(node))
+        print("focus on", called(node))
     else:
         print(called(node), [s.value_nick for s in node.get_state_set().get_states()])
     return 0

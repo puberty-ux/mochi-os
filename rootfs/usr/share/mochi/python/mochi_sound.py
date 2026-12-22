@@ -103,6 +103,42 @@ def status():
     return {"available": True, "error": None, **devs}
 
 
+class Changes:
+    """Reads `pw-dump --monitor` line by line and says when devices() could be different.
+
+    Every program that asks PipeWire something is itself a "client" that comes and goes
+    in that list, also this module when it reads the state. Taking those for changes
+    means asking again and again, all day. Apps that play sound don't count either."""
+
+    def __init__(self):
+        self.lines, self.kinds = [], {}
+
+    def feed(self, line):
+        """True when this line ends a batch with a change to a device or the defaults."""
+        self.lines.append(line)
+        if not line.startswith("]"):
+            return False
+        text, self.lines = "".join(self.lines), []
+        try:
+            batch = json.loads(text)
+        except ValueError:
+            return True                      # unreadable: better look
+        return any([self._matters(o) for o in batch])      # every one: each is remembered
+
+    def _matters(self, obj):
+        known = self.kinds.get(obj.get("id"), "")
+        kind = obj.get("type", "").rsplit(":", 1)[-1]
+        if not kind:                         # it is gone
+            self.kinds.pop(obj.get("id"), None)
+            return known in ("Node", "Device", "Metadata")
+        if kind == "Node":
+            cls = (obj.get("info") or {}).get("props", {}).get("media.class", "")
+            if not cls.startswith("Audio/"):
+                kind = "Stream"
+        self.kinds[obj.get("id")] = kind
+        return kind in ("Node", "Device", "Metadata")
+
+
 def _find(dev_id):
     devs = devices()
     for d in devs["outputs"] + devs["inputs"]:

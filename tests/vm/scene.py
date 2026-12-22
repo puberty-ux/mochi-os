@@ -78,6 +78,50 @@ def panels(t):
     t.check(len(first) == len(t.state()["dock_spots"][0]), "the dock is as before")
 
 
+def at_rest(t):
+    """Nobody touches anything for a while: the PC may sleep. (Sound was once looked up six times a second, all day.)"""
+    ticks = ("for n in mochi-shell Hyprland pipewire wireplumber mako; do p=$(pgrep -f \"(^|/)$n( |$)\" | head -1); "
+             "echo $n $(awk '{print $14 + $15}' /proc/$p/stat); done")
+    time.sleep(8)
+    a = dict(line.split() for line in t.guest(ticks).splitlines() if len(line.split()) == 2)
+    time.sleep(30)
+    b = dict(line.split() for line in t.guest(ticks).splitlines() if len(line.split()) == 2)
+    used = {n: round((int(b[n]) - int(a[n])) / 30, 2) for n in a if n in b}       # 100 ticks a second: percent of a core
+    t.check("mochi-shell" in used and all(v <= 1.5 for v in used.values()), "at rest the desktop needs next to nothing (percent of one core)", used)
+
+
+def session_menu(t):
+    """Shut down by mouse: the question, its Cancel, and the glass around the buttons."""
+    act(t, "session")
+    time.sleep(1.5)
+    t.press("Shut down", 1.5)
+    look(t, "session-question", .3)
+    x, y = t.where("Cancel")
+    t.click(x, y + 26, 1)
+    t.check(popup(t, "session"), "a click on a panel's lower edge stays in the panel")
+    t.click(x, y + 8, 1.5)
+    t.check(popup(t, "session") and t.has("Lock"), "Shut down: Cancel, clicked on its lower half, goes back")
+    escape_closes(t, "session", "session")
+
+
+def recording(t):
+    """Started in a terminal: the red light has to show it all the same."""
+    light = lambda: t.state()["bars"][0]["recording"]
+    t.guest("mochi-record start")
+    end = time.time() + 8
+    while not light() and time.time() < end:
+        time.sleep(.5)
+    t.check(light(), "recording: the red light in the top bar comes on")
+    look(t, "recording", .5)
+    t.press("Recording the screen", 4)                    # it is also the stop button
+    end = time.time() + 15
+    while light() and time.time() < end:
+        time.sleep(.5)
+    t.check(not light() and t.guest("mochi-record status") == "idle", "a click on the red light stops the recording")
+    film = t.guest("ls -t ~/Videos/Recordings/*.mp4 | head -1; gst-discoverer-1.0 \"$(ls -t ~/Videos/Recordings/*.mp4 | head -1)\" | grep -E 'Duration|Width|Height|video'")
+    t.check(".mp4" in film and "Width: 1280" in film, "the recording is a video of the whole screen", film)
+
+
 def installer(t):
     before = {c["address"] for c in t.clients()}
     t.guest("systemd-run --user liveinst")
@@ -148,6 +192,9 @@ def scene(t):
         escape_closes(t, name, key)
 
     panels(t)
+    session_menu(t)
+    at_rest(t)
+    recording(t)
 
     # windows
     for _ in range(3):
