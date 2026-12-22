@@ -493,3 +493,15 @@ clicks and found bugs the Phase 3 checks had missed; the gate build has them:
 * Apps started through D-Bus sometimes didn't open (short-lived `gio launch`).
 * Buttons and switches in apps were blue, not Mochi's purple (the log above
   had claimed purple); the Today clock ignored the 12-hour setting.
+
+Second film (build 51084944980, run 51095117813, virtual PC): 71 of 71 checks
+passed, and the five bugs above are gone in the booted system. Looking at the
+frames still showed two bugs the checks missed:
+
+* Persian text was empty boxes: the ISO had no fonts for non-Latin scripts and
+  no emoji. Added Fedora's default font set (about 9 MB; no Chinese, Japanese or
+  Korean, which is 31 MB more). The tour now checks the fonts, not just the layout.
+* Mochi AI, Connections and the GNOME Settings pages slid under the top bar on an
+  800-pixel-high screen. They now use 80% of the height; the tour checks this.
+
+Known and left: the lock screen clock is always 24-hour.

@@ -259,12 +259,12 @@ hl.layer_rule({
 })
 
 -- Mochi AI: a settings-style window, floating in the middle at a readable size
--- (88% of the screen's height, so it fits 1366x768 laptops too).
+-- (80% of the screen's height: fits between the bar and dock on 1366x768 too).
 hl.window_rule({
     name   = "mochi-ai",
     match  = { class = "^(org.mochi.AI|org.mochi.Connections)$" },
     float  = true,
-    size   = "760 monitor_h*0.88",
+    size   = "760 monitor_h*0.8",
     center = true,
 })
 
@@ -274,7 +274,7 @@ hl.window_rule({
     name   = "mochi-settings-pages",
     match  = { class = "^(org.gnome.Settings)$" },
     float  = true,
-    size   = "520 monitor_h*0.85",   -- under 550: GNOME Settings hides its sidebar
+    size   = "520 monitor_h*0.8",   -- under 550: GNOME Settings hides its sidebar
     center = true,
 })
 hl.window_rule({

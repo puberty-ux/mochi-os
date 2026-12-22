@@ -152,6 +152,11 @@ bluez
 NetworkManager-bluetooth
 pipewire-utils
 google-noto-sans-fonts
+# Letters for the languages the keyboard page offers (Persian, Arabic, Hebrew,
+# Hindi, Thai...) and colour emoji: about 9 MB. Without them text is empty boxes.
+# Chinese/Japanese/Korean (31 MB more) is left out: google-noto-sans-cjk-vf-fonts.
+default-fonts-other-sans
+default-fonts-core-emoji
 adwaita-icon-theme
 
 # ---- Codecs: every common video and audio format (docs/APPS.md)

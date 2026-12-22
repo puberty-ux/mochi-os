@@ -374,6 +374,9 @@ def app(t, aid, name, hold):
     t.hook("launch:" + aid)
     w = t.wait_window(before)
     t.check(w, f"app opens: {name}", w and w["class"])
+    under = [f"{c['class']} at y={c['at'][1]}" for c in t.clients() if c["address"] not in before and c["at"][1] < 42]
+    if under:
+        t.check(False, f"{name} stays below the top bar", under)
     time.sleep(hold)
     t.shot("app-" + aid)
     t.key("meta_l-q", 1)
@@ -543,6 +546,8 @@ def a11y_layout(t):
     t.type("sghl", 2)
     maps = [k["active_keymap"] for k in json.loads(t.guest("hyprctl devices -j"))["keyboards"]]
     t.check(any("Persian" in m for m in maps), "Alt + Shift switches to the Persian layout", maps)
+    fonts = t.guest("for l in fa ps ar ur he hi th und-zsye; do fc-list -q :lang=$l || echo $l; done").split()
+    t.check(not fonts, "Persian, Pashto, Arabic, Urdu, Hebrew, Hindi, Thai and emoji have real letters, not boxes", fonts)
     t.shot("a11y-persian")
     t.guest("python3 -c 'import sys; sys.path.insert(0, \"/usr/share/mochi/python\"); import mochi_keyboard; "
             "mochi_keyboard.apply([\"us\"])'")
