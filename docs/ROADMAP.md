@@ -504,4 +504,8 @@ frames still showed two bugs the checks missed:
 * Mochi AI, Connections and the GNOME Settings pages slid under the top bar on an
   800-pixel-high screen. They now use 80% of the height; the tour checks this.
 
+Third film (build 51105815145, run 51116093078, virtual PC): 72 of 72 checks
+passed, and the frames show both fixes working. ISO 2,475,968,914 bytes (5 MB
+more, for the fonts). Real hardware is still untested.
+
 Known and left: the lock screen clock is always 24-hour.
