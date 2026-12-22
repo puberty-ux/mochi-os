@@ -344,7 +344,7 @@ done
 
 echo "==> python tools"
 for f in rootfs/usr/bin/mochi-lowram rootfs/usr/bin/mochi-welcome rootfs/usr/libexec/mochi/mochi-lowram-helper \
-         rootfs/usr/bin/mochi-drivers scripts/ppm2png.py scripts/record-demo.py tests/test_lowram.py \
+         rootfs/usr/bin/mochi-drivers scripts/ppm2png.py scripts/record-demo.py scripts/record-tour.py tests/test_lowram.py \
          tests/test_drivers.py rootfs/usr/bin/mochi-ai rootfs/usr/share/mochi/python/mochi_ai.py tests/test_ai.py \
          rootfs/usr/bin/mochi-ai-panel scripts/screenshot-gtk.py \
          rootfs/usr/bin/mochi-net rootfs/usr/share/mochi/python/mochi_net.py tests/test_net.py \
