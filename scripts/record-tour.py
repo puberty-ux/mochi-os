@@ -48,11 +48,11 @@ done
 """
 
 SLOW = 4                # how much slower movement is filmed (and faster it is shown)
-OVERLAY = None          # set by preview-vm.py: files to lay over the running system first
 
 
 class Tour:
-    def __init__(self, iso, out, session="hyprland"):
+    def __init__(self, iso, out, session="hyprland", disk=None):
+        """iso: None starts the system that was installed on `disk`."""
         self.out, self.session = out, session
         self.steps = os.path.join(out, "steps")
         self.work = tempfile.mkdtemp(prefix="mochi-tour-", dir=os.environ.get("RUNNER_TEMP"))
@@ -72,9 +72,9 @@ class Tour:
         with open(os.path.join(self.serve, "a"), "w") as fh:
             fh.write(AGENT)
         self.server = rd.start_share_server(self.serve, self.guest_dir)
-        self.iso = self.film_iso(iso) if session else iso
-        sticks = rd.make_usb_sticks(self.work, media=rd.make_media(self.work))
-        self.vm = rd.VM(self.work, self.iso, "vm-tour", mem=6144, usb_image=sticks)
+        self.iso = self.film_iso(iso) if session and iso else iso
+        sticks = rd.make_usb_sticks(self.work, media=rd.make_media(self.work)) if iso and not disk else None
+        self.vm = rd.VM(self.work, self.iso, "vm-tour", mem=6144, usb_image=sticks, disk=disk)
         self.rec = rd.Recorder(self.vm.rec_sock, 12)
         self.rec.start()
 

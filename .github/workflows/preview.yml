@@ -5,7 +5,7 @@ name: Desktop preview
 # keeps the pictures. Push to the branch `preview`, or run by hand.
 on:
   push:
-    branches: [preview]
+    branches: [preview, preview-install]
   workflow_dispatch:
 
 permissions:
@@ -18,7 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [tests/vm/scene.py, film]
+        # branch preview-install: only the installer, on an empty disk
+        scene: ${{ fromJSON(github.ref_name == 'preview-install' && '["install"]' || '["tests/vm/scene.py", "film"]') }}
     timeout-minutes: 60
     env:
       RUN_ID: "51105815145"
@@ -46,12 +47,14 @@ jobs:
           fi
           ls -la rpms
       - name: Run the scene
-        run: python3 scripts/preview-vm.py out/*.iso preview ${{ matrix.scene }} rpms
+        run: |
+          if [ "${{ matrix.scene }}" = install ]; then python3 scripts/install-test.py out/*.iso preview rehearse
+          else python3 scripts/preview-vm.py out/*.iso preview "${{ matrix.scene }}" rpms; fi
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.scene == 'film' && 'mochi-preview-film' || 'mochi-preview' }}
+          name: ${{ matrix.scene == 'tests/vm/scene.py' && 'mochi-preview' || format('mochi-preview-{0}', matrix.scene) }}
           path: |
             preview/
             !preview/clips

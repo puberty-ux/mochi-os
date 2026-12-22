@@ -169,21 +169,25 @@ class Recorder(threading.Thread):
 
 class VM:
     def __init__(self, workdir, iso, name, kernel=None, initrd=None, append=None, smp=4, mem=4096,
-                 usb_image=None):
+                 usb_image=None, disk=None):
+        """iso: None starts the PC from `disk` (a file; made, 30 GB, when it isn't there yet)."""
         self.dir = os.path.join(workdir, name)
         os.makedirs(self.dir, exist_ok=True)
         self.ctl_sock = os.path.join(self.dir, "ctl.sock")
         self.rec_sock = os.path.join(self.dir, "rec.sock")
         accel = ["-accel", "kvm", "-cpu", "host"] if os.access("/dev/kvm", os.W_OK) else ["-accel", "tcg"]
         self.kvm = accel[1] == "kvm"
-        boot = ["-kernel", kernel, "-initrd", initrd, "-append", append] if kernel else ["-boot", "d"]
+        boot = ["-kernel", kernel, "-initrd", initrd, "-append", append] if kernel else ["-boot", "d" if iso else "c"]
+        if disk and not os.path.exists(disk):
+            subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", disk, "30G"], check=True)
         # A sound card (no host audio needed) and, when given, a USB stick: Phase 1 checks
         # that Mochi sees both.
         usb = ["-device", "qemu-xhci,id=xhci"] if usb_image else []
         for n, img in enumerate(usb_image or []):
             usb += ["-drive", f"if=none,id=stick{n},format=raw,file={img}",
                     "-device", f"usb-storage,bus=xhci.0,drive=stick{n}"]
-        cmd = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(smp), "-cdrom", iso, *boot,
+        drives = (["-cdrom", iso] if iso else []) + (["-drive", f"file={disk},if=virtio,format=qcow2"] if disk else [])
+        cmd = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(smp), *drives, *boot,
                "-vga", "std", "-display", "none", "-nic", "user,model=virtio-net-pci",
                "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci",
                "-audiodev", "none,id=snd0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=snd0",
