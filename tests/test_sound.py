@@ -135,7 +135,16 @@ class RealPipeWireTests(unittest.TestCase):
         for args in (["sink_name=speakers", "sink_properties=device.description=Speakers"],
                      ["sink_name=headphones", "sink_properties=device.description=Headphones"],
                      ["media.class=Audio/Source/Virtual", "sink_name=mic", "sink_properties=device.description=Microphone"]):
-            subprocess.run(["pactl", "load-module", "module-null-sink", *args], env=env, capture_output=True, check=True)
+            # pipewire-pulse can answer "info" a moment before it accepts modules
+            # (seen once on a busy CI runner): retry briefly, then fail loudly.
+            for attempt in range(10):
+                res = subprocess.run(["pactl", "load-module", "module-null-sink", *args], env=env,
+                                     capture_output=True, text=True)
+                if res.returncode == 0:
+                    break
+                time.sleep(0.5)
+            else:
+                raise RuntimeError(f"pactl load-module {args[0]} failed: {res.stderr.strip()}")
         time.sleep(1.5)
         os.environ.update({"XDG_RUNTIME_DIR": cls.rt, "DBUS_SESSION_BUS_ADDRESS": bus[0]})
         cls.sound = load_module({"MOCHI_PW_DUMP": "pw-dump", "MOCHI_WPCTL": "wpctl"})
