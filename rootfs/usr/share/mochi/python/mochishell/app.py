@@ -391,6 +391,7 @@ class Shell:
         bigger pointer and the screen reader."""
         mochi_prefs.apply_colour_scheme(self.dark)
         mochi_prefs.apply_motion(self.prefs["reduced_motion"])
+        mochi_prefs.apply_icon_theme(self.theme.icons)
         self.apply_look()
         if startup and self.prefs["night_light"]:
             def night():
@@ -586,6 +587,11 @@ class Shell:
         return spot
 
     def minimise_active(self):
+        """Put the window in front away. Hyprland is asked which one that is: the
+        shell's own list can be a moment behind right after a change."""
+        if self.full:
+            services.run_bg(mochi_hypr.active_window, done=lambda win, _error: win and self.minimise(win["address"]))
+            return
         win = (self.hub.get("windows") or {}).get("active")
         if win:
             self.minimise(win["address"])

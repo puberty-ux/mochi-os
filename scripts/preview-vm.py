@@ -44,7 +44,8 @@ def overlay(t, rpms):
         names.append(os.path.basename(path))
     if names:
         print(t.guest("mkdir -p /tmp/rpms; cd /tmp/rpms; for f in " + " ".join(names) +
-                      f"; do curl -s -O {SHARE}/$f; done; {SUDO} rpm -U --nodeps --replacepkgs *.rpm; "
+                      f"; do curl -s -O {SHARE}/$f; done; {SUDO} rpm --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary; "
+                      f"{SUDO} rpm -U --nodeps --replacepkgs *.rpm; "
                       "cd /tmp; rm -rf /tmp/rpms", timeout=300))
     t.guest(f"curl -s -o /tmp/rootfs.tgz {SHARE}/rootfs.tgz; {SUDO} tar xzf /tmp/rootfs.tgz -C / --no-same-owner; "
             f"{SUDO} sh -c 'glib-compile-schemas /usr/share/glib-2.0/schemas; dconf update; systemctl daemon-reload; "

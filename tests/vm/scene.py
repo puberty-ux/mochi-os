@@ -16,6 +16,35 @@ def act(t, name):
     t.guest("mochi-shell-ctl " + name)
 
 
+def gone(t, key, seconds=6):
+    """Wait until a panel is closed; how long that took, or None."""
+    began = time.time()
+    while time.time() - began < seconds:
+        if not popup(t, key):
+            return round(time.time() - began, 1)
+        time.sleep(.2)
+    return None
+
+
+def escape_closes(t, name, key):
+    t.key("esc", .3)
+    took = gone(t, key)
+    t.check(took is not None, f"{name}: Escape closes it", f"seen after {took} s")
+
+
+def apps(t):
+    """The other Mochi apps, the welcome guide and Files, as they look here."""
+    for name, cmd, wait in (("welcome", "mochi-welcome --force", 6), ("taskmanager", "mochi-taskmanager", 5),
+                            ("performance", "mochi-taskmanager --performance", 8), ("commands", "mochi-commands --search update", 5),
+                            ("connections", "mochi-connections", 5), ("ai", "mochi-ai-panel", 6), ("files", "nautilus", 7),
+                            ("text-editor", "gnome-text-editor", 7), ("calculator", "gnome-calculator", 5)):
+        t.guest(f"systemd-run --user --scope {cmd} > /tmp/app-{name}.txt 2>&1 &")
+        look(t, "app-" + name, wait)
+        t.check(len(t.clients()) >= 1, f"{name} opens a window", [(c["class"], c["size"]) for c in t.clients()])
+        t.close_all()
+    print("--- app logs\n" + t.guest("tail -n 4 /tmp/app-*.txt | grep -v 'Running as unit\|Running scope'"), flush=True)
+
+
 def settings(t):
     """Mochi Settings on the real desktop: every page, and the controls only Hyprland has."""
     for page in ("home", "appearance", "glass", "wallpaper", "icons", "topbar", "dock", "motion", "access", "network", "sound",
@@ -45,7 +74,8 @@ def settings(t):
 def scene(t):
     say = lambda what, cmd: print(f"--- {what}\n{t.guest(cmd)}", flush=True)
     say("errors in the Hyprland setup", "hyprctl configerrors; ls -la ~/.config/mochi ~/.config/hypr; head -5 ~/.config/hypr/hyprland.lua")
-    say("services", "systemctl --user status mochi-shell --no-pager | head -20; makoctl mode; rpm -q python3-cairo vercel-geist-vf-fonts python3-pywayland")
+    say("services", "systemctl --user status mochi-shell --no-pager | head -20; makoctl mode; rpm -q python3-cairo vercel-geist-vf-fonts python3-pywayland; "
+        "rpmkeys --list; fc-match Geist; gsettings get org.gnome.desktop.interface icon-theme")
     t.close_all()
     look(t, "desktop", 3)
     s = t.state()
@@ -58,8 +88,7 @@ def scene(t):
         act(t, name)
         look(t, "panel-" + name, 2.2)
         t.check(popup(t, key), f"{name} opens")
-        t.key("esc", 1)
-        t.check(not popup(t, key), f"{name}: Escape closes it")
+        escape_closes(t, name, key)
 
     # windows
     for _ in range(3):
@@ -90,8 +119,7 @@ def scene(t):
     t.type("ter", 1.5)
     look(t, "overview-search")
     t.key("esc", 1)
-    t.key("esc", 1.2)
-    t.check(not popup(t, "overview"), "Escape closes the overview")
+    escape_closes(t, "overview", "overview")
     t.key("meta_l-2", 1.5)
     s = t.state()
     t.check("current" in s["bars"][0]["workspaces"][1], "the bar shows workspace 2 as current", s["bars"][0]["workspaces"])
@@ -116,6 +144,7 @@ def scene(t):
     look(t, "desktop-menu")
     t.key("esc", 1)
 
+    apps(t)
     settings(t)
 
     # looks

@@ -273,8 +273,10 @@ cat >> /etc/fstab << EOF
 vartmp   /var/tmp    tmpfs   defaults   0  0
 EOF
 rm -f /var/lib/rpm/__db*
+# Fedora 45 keeps its signing keys under /usr/share/pki. Trusting them here means
+# the first update doesn't have to ask.
 releasever=$(rpm -q --qf '%{version}\n' --whatprovides system-release)
-rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-x86_64 || :
+rpmkeys --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary
 echo "Packages within this live image (largest first)"
 rpm -qa --qf '%{size}\t%{name}-%{version}-%{release}.%{arch}\n' | sort -rn | head -40
 rm -f /var/lib/rpm/__db*

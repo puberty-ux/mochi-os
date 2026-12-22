@@ -297,6 +297,10 @@ class IconTests(unittest.TestCase):
             if not name.endswith("-symbolic"):         # GNOME's own icon names, used by apps
                 self.exists(name)
 
+    def test_icon_files_are_fresh(self):
+        res = subprocess.run([sys.executable, os.path.join(ROOT, "artwork/icons/build-tiles.py"), "--check"], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr + "Run artwork/icons/build-tiles.py")
+
     def test_symbols_that_are_worked_out(self):
         try:
             import gi

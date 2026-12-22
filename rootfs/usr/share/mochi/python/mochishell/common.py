@@ -1,6 +1,7 @@
 """Small building blocks shared by the shell's surfaces."""
 
 import datetime
+import os
 
 import gi
 
@@ -146,9 +147,11 @@ def context_menu(widget, sections, x=None, y=None, side=Gtk.PositionType.TOP):
         rect.x, rect.y, rect.width, rect.height = int(x), int(y), 1, 1
         pop.set_pointing_to(rect)
     # The bar, dock and desktop don't take the keyboard: lend it while the menu is
-    # open, so arrows, Enter and Escape work in it.
+    # open, so arrows, Enter and Escape work in it. Hyprland gives menus the keyboard
+    # by itself, and closes them when their panel asks for it.
     root = widget.get_root()
-    lent = LayerShell.is_layer_window(root) and LayerShell.get_keyboard_mode(root) == Keyboard.NONE
+    lent = (not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE") and LayerShell.is_layer_window(root)
+            and LayerShell.get_keyboard_mode(root) == Keyboard.NONE)
     if lent:
         LayerShell.set_keyboard_mode(root, Keyboard.ON_DEMAND if LayerShell.get_layer(root) == Layer.BACKGROUND
                                      else Keyboard.EXCLUSIVE)

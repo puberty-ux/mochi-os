@@ -358,6 +358,16 @@ def apply_motion(reduced):
 POINTER = 24          # the normal size, in px
 
 
+def apply_icon_theme(style):
+    """Folders in Files and other apps follow Mochi's icon style (not when a person
+    chose another icon theme: then style is "theme")."""
+    s = _interface()
+    name = {"mono": "Mochi", "accent": "Mochi", "colour": "Mochi-Colour"}.get(style)
+    if s is not None and name and s.get_string("icon-theme") != name:
+        s.set_string("icon-theme", name)
+        Gio.Settings.sync()
+
+
 def pointer_size():
     s = _interface()
     size = s.get_int("cursor-size") if s is not None else POINTER

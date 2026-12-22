@@ -9,7 +9,7 @@ import concurrent.futures
 import shutil
 import subprocess
 
-from gi.repository import Gdk, GLib, GObject, Gtk
+from gi.repository import Gdk, GLib, GObject, Graphene, Gtk
 
 from mochi_tiles import tile
 
@@ -29,6 +29,36 @@ def still(window_id, scale):
     except (OSError, subprocess.SubprocessError):
         return None
     return res.stdout if res.returncode == 0 and res.stdout else None
+
+
+class Still(Gtk.Widget):
+    """A picture in a frame of a fixed size. What doesn't fit is cut at the right and
+    the bottom, so the start of a window's text stays visible (centred: on all sides)."""
+
+    __gtype_name__ = "MochiStill"
+
+    def __init__(self, wide, high, centred=False):
+        super().__init__(overflow=Gtk.Overflow.HIDDEN)
+        self.wide, self.high, self.centred = wide, high, centred
+        self.picture = None
+
+    def do_measure(self, orientation, _for_size):
+        n = self.wide if orientation == Gtk.Orientation.HORIZONTAL else self.high
+        return n, n, -1, -1
+
+    def set_paintable(self, picture):
+        self.picture = picture
+        self.queue_draw()
+
+    def do_snapshot(self, s):
+        p, w, h = self.picture, self.get_width(), self.get_height()
+        if p is None or not p.get_intrinsic_width() or not p.get_intrinsic_height():
+            return
+        f = max(w / p.get_intrinsic_width(), h / p.get_intrinsic_height())
+        pw, ph = p.get_intrinsic_width() * f, p.get_intrinsic_height() * f
+        if self.centred:
+            s.translate(Graphene.Point().init((w - pw) / 2, (h - ph) / 2))
+        p.snapshot(s, pw, ph)
 
 
 class Overview(Popup):
@@ -142,10 +172,10 @@ class Overview(Popup):
         title = text(c["title"] or self._name(c), ("strong",), hexpand=True)
         cross = icon_button("x", f"Close {c['title'] or self._name(c)}",
                             lambda: self.shut(c["address"]), ("bare",), line=True)
-        head = row(small, title, cross, spacing=9, margin_start=14, margin_end=8)
+        away = text("Minimised", ("small", "dim")) if c["minimised"] else None
+        head = row(*(x for x in (small, title, away, cross) if x), spacing=9, margin_start=14, margin_end=8)
         head.set_size_request(-1, 38)
-        picture = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
-        picture.set_size_request(w, h - 38)
+        picture = Still(w, h - 38)
         stack = Gtk.Overlay(child=picture)
         big = tile(64, app=app or {"id": "", "icon": None}, custom=custom, own=self.shell.theme.icons == "theme")
         stack.add_overlay(big)
@@ -167,8 +197,6 @@ class Overview(Popup):
         drag.connect("prepare", lambda *_: Gdk.ContentProvider.new_for_value(c["address"]))
         drag.connect("drag-begin", lambda d, _drag: d.set_icon(Gtk.WidgetPaintable.new(big), 32, 32))
         box.add_controller(drag)
-        if c["minimised"]:
-            box.set_opacity(.72)
         self.cards.append({"box": box, "client": c, "picture": picture, "big": big})
         return box
 
@@ -179,8 +207,7 @@ class Overview(Popup):
         area = self.monitor.get_geometry()
         scale = THUMB[0] / area.width
         desk = self.shell.desk_on(self.monitor)
-        back = Gtk.Picture(content_fit=Gtk.ContentFit.COVER)
-        back.set_size_request(*THUMB)
+        back = Still(*THUMB, centred=True)
         if desk and desk.picture.now:
             back.set_paintable(desk.picture.now)
         fixed = Gtk.Fixed(overflow=Gtk.Overflow.HIDDEN)
@@ -190,10 +217,8 @@ class Overview(Popup):
         spots = {}
         for c in sorted(clients, key=lambda c: -c["focus"]):
             x, y, w, h = c["rect"]
-            mini = Gtk.Picture(content_fit=Gtk.ContentFit.FILL, can_shrink=True)
-            mini.set_size_request(max(8, round(w * scale)), max(8, round(h * scale)))
+            mini = Still(max(8, round(w * scale)), max(8, round(h * scale)))
             mini.add_css_class("mini-window")
-            mini.set_overflow(Gtk.Overflow.HIDDEN)
             fixed.put(mini, (x - origin["x"]) * scale, (y - origin["y"]) * scale)
             spots[c["address"]] = mini
         self.pictures.setdefault("mini", {}).update(spots)

@@ -11,7 +11,9 @@ presses the controls of the real Settings window and watches the desktop follow,
 opens real windows, and screenshots everything with grim.
 Part 2, pretend services (python-dbusmock): Wi-Fi with a password, battery and
 power modes, seen and used through the panels.
-Part 3: every page of Mochi Settings, every tab of Task Manager, every
+Part 3, a pretend Hyprland (tests/fake_hyprland.py): overview, minimise, window
+menu and display settings, checked by what they ask Hyprland to do.
+Part 4: every page of Mochi Settings, every tab of Task Manager, every
 Commands topic and every welcome step builds. Fails on any Python traceback,
 stylesheet error or GTK complaint.
 """
@@ -538,13 +540,83 @@ try:
         wait_for(lambda: shell.poll() is not None)
         log_is_clean("shell2.log", "shell with services")
         env.pop("DBUS_SYSTEM_BUS_ADDRESS")
+
+    print("== 3. pretend Hyprland: the parts of the desktop only it has")
+    asked_log = os.path.join(OUT, "hyprland-asked.txt")
+    open(asked_log, "w").close()
+    start([sys.executable, os.path.join(HERE, "fake_hyprland.py"), rt, "fake", "1600", "900", "HEADLESS-1", asked_log], "hyprland.log")
+    wait_for(lambda: os.path.exists(os.path.join(rt, "hypr/fake/.socket.sock")))
+    env["HYPRLAND_INSTANCE_SIGNATURE"] = "fake"
+
+    def hypr_asked(*words):
+        """A request with all these words reached (the pretend) Hyprland."""
+        def there():
+            with open(asked_log) as fh:
+                return any(all(w in line for w in words) for line in fh)
+        return wait_for(there, 6)
+    shell = start([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-shell")], "shell3.log")
+    wait_for(lambda: action("test", "state"), 25)
+    s = when(lambda s: s["bars"] and s["bars"][0]["app_name"] == "Terminal", 12)
+    check([w.split(" (")[0] for w in s["bars"][0]["workspaces"][:2]] == ["Workspace 1, current, 2 windows", "Workspace 2, 1 window"],
+          f"top bar: Hyprland's workspaces ({s['bars'][0]['workspaces'][:2]})")
+    check(any(d.startswith("Files — running") for d in s["docks"][0]), "dock: marks the apps that run")
+    settings("{'motion_speed': 1.5}")
+    check(hypr_asked("eval dofile", "look.lua"), "a change of the look is handed to Hyprland without a restart")
+    action("overview")
+    s = when(lambda s: s["popups"]["overview"])
+    time.sleep(.8)
+    shot("overview")
+    check(s["popups"]["overview"], "overview: opens")
+    run("wtype", "holi", env=env)
+    time.sleep(.6)
+    shot("overview-search")
+    run("wtype", "-k", "Return", env=env)
+    check(hypr_asked("dispatch", "hl.dsp.focus", "0x200"), "overview: typing finds a window, Enter goes to it")
+    check(not when(lambda s: not s["popups"]["overview"])["popups"]["overview"], "overview: closes after a choice")
+    action("minimise")
+    check(hypr_asked("window.move", "special:mochi-minimised"), "minimise: the window goes to the hidden workspace")
+    s = when(lambda s: any("1 minimised" in d for d in s["docks"][0]))
+    check(any("Writer" in d and "1 minimised" in d for d in s["docks"][0]), f"dock: shows it as minimised ({s['docks'][0]})")
+    action("test", "dock:libreoffice-writer")
+    check(not any("minimised" in d for d in when(lambda s: not any("minimised" in d for d in s["docks"][0]))["docks"][0]),
+          "dock: a click brings it back")
+    for name, words in (("Full screen", ("window.fullscreen",)), ("Float", ("window.float",)), ("Tile left", ("window.move",))):
+        action("test", "menu:window")
+        when(lambda s: s["popups"]["menu"])
+        action("test", "press:" + name)
+        check(hypr_asked(*words), f"Window menu: {name}")
+    said["count"] = 0
+    os.remove(answer)
+    window = start([sys.executable, os.path.join(HERE, "drive_settings.py"), answer, "display"], "settings2.log")
+    wait_for(lambda: run("gdbus", "call", "--session", "--dest", "org.mochi.Settings", "--object-path", "/org/mochi/Settings",
+                         "--method", "org.gtk.Actions.Activate", "test", "[<'look:'>]", "{}", env=env).returncode == 0, 20)
+    time.sleep(1.5)
+    got = do("look:")
+    check("Test screen" in got["says"], "Settings: Display names the screen")
+    do("pick:Resolution and refresh rate=1280 × 720 at 60 Hz")
+    do("press:Apply", 1)
+    check(hypr_asked("eval hl.monitor", "1280x720@60"), "Settings: Display: a new resolution is tried at once")
+    shot("settings-display")
+    do("press:Keep", .6)
+    check("1280x720@60" in text_of(".config/mochi/monitors.lua"), "Settings: Display: and kept after a yes")
+    do("page:access", .8)
+    do("flip:Magnifier")
+    check(hypr_asked("eval") and when(lambda s: s["prefs"]["magnifier"])["prefs"]["magnifier"], "Settings: Accessibility: magnifier")
+    do("done:")
+    wait_for(lambda: window.poll() is not None)
+    log_is_clean("settings2.log", "Settings on Hyprland")
+    check(shell.poll() is None, "the shell is still running")
+    shell.terminate()
+    wait_for(lambda: shell.poll() is not None)
+    log_is_clean("shell3.log", "shell on Hyprland")
 finally:
     for p in procs:
         if p.poll() is None:
             p.terminate()
     time.sleep(0.5)
 
-print("== 3. every page of every Mochi app")
+print("== 4. every page of every Mochi app")
+env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
 APP_CHECK = r'''
 import importlib.machinery, importlib.util, os, sys, traceback
 path, kind = sys.argv[1], sys.argv[2]
