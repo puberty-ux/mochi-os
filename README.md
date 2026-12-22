@@ -6,9 +6,8 @@ A soft, squishy desktop OS: Fedora 45 underneath, Hyprland on top, and a pastel
 > Status: **Phase 3 of the UI master plan** (Phases 0–5). Done and tested in
 > virtual machines: the OS core (live USB, installer, low-RAM tuning, safe
 > graphics, drivers, local AI, AI Boost), networking and devices (Phase 1),
-> apps (Phase 2). Phase 3 (the Mochi desktop: bar, dock, launcher, Quick
-> Settings, Settings, Task Manager) is being built. Real-PC checks are still
-> to come. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> apps (Phase 2) and the Mochi desktop (Phase 3: bar, dock, launcher, Quick
+> Settings, Settings, Task Manager). Real-PC checks are still to come. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Try it
 

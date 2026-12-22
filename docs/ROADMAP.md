@@ -16,7 +16,7 @@ Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
 | 0 | Audit and baseline: checkpoint, docs, safe cleanups, fresh build | Owner's OK on plan and cleanups; all checks green; BIOS + UEFI boot | Done (2026-12-20, see log below) |
 | 1 | Core plumbing: Wi-Fi/LAN, USB Wi-Fi adapters, Android/iPhone tethering, Bluetooth, sound, portals and screen sharing, clipboard, screenshots, USB drives, Quick Share research | Works in VM tests where possible; radios checked on a real PC | **Gate reached** (2026-12-20): VM-verified, waiting for the owner's OK and real-PC checks (log below) |
 | 2 | Applications: Part C apps, Software with Flatpak/Flathub, default apps, launcher categories | Every app opens from the launcher and from a file; ISO size accepted | **Gate reached** (2026-12-21): VM-verified, waiting for the owner's OK, the ISO size decision and the video-codec decision (log below) |
-| 3 | Mochi desktop shell: top bar, dock, launcher, Quick Settings, notification centre, session menu, workspaces, welcome guide, Mochi Settings, light/dark, reduced motion. Owner's additions (2026-12-22): Task Manager (replaces System Monitor), command tips, smaller ISO, codecs for every format | Every control does something real; keyboard works; idle RAM measured | **In progress** (started 2026-12-22, [SHELL.md](SHELL.md)) |
+| 3 | Mochi desktop shell: top bar, dock, launcher, Quick Settings, notification centre, session menu, workspaces, welcome guide, Mochi Settings, light/dark, reduced motion. Owner's additions (2026-12-22): Task Manager (replaces System Monitor), command tips, smaller ISO, codecs for every format | Every control does something real; keyboard works; idle RAM measured | **Gate reached** (2026-12-22): VM-verified, waiting for the owner's OK and real-PC checks (log below, [SHELL.md](SHELL.md)) |
 | 4 | OS essentials: firewall, updates, firmware, disks, backups, accessibility, languages, printers, virtual machines, help, branding | Settings sections show real state; installer and boot say Mochi | |
 | 5 | Validation and release: installer, Secure Boot, real hardware, sleep/resume, monitors, memory and security review | Mochi 0.1 release | |
 
@@ -413,3 +413,71 @@ installed system (more room than the live USB), Online Accounts sign-ins.
   Mochi branding of the OS name is a later phase.
 - Installing Flatpaks on the live USB fails for big runtimes (1.2 GB writable
   layer); fine on an installed system.
+
+## Phase 3 verification log (2026-12-22)
+
+Gate build: commit `12b0116`, CI run 51058955014. All jobs
+green: static checks (133), ISO build, BIOS boot, UEFI boot, booted-ISO demo
+(24/24 scenes + shell check + app check). Earlier Phase 3 runs: 51038922822
+(PipeWire test race, fixed), 51041017632 (compression argument, fixed),
+51044993377 (first full booted test).
+
+**What Phase 3 added**
+
+| Area | How |
+|---|---|
+| Desktop shell | `mochi-shell` (GTK 4 + gtk4-layer-shell, one process, user service with restart): wallpaper + right-click menu, top bar, dock, launcher, Quick Settings, Today (calendar + notification centre), session menu (C5), shortcuts sheet |
+| Apps | Mochi Settings (17 sections, real state), Task Manager (replaces GNOME System Monitor), Mochi Commands (command tips + terminal tip), 8-step welcome guide |
+| Look | Light / dark / automatic for the shell, GTK apps, notifications and the lock screen; reduced motion for the shell, Hyprland and GTK; purple accent for libadwaita apps |
+| Input | Keyboard layouts (Alt + Shift), display resolution/refresh/scale with automatic revert |
+| Codecs | RPM Fusion (signed): libavcodec-freeworld, GStreamer libav/ugly/bad-freeworld, AMD and Intel VA drivers |
+| Size | Normal Java runtime instead of the 750 MB debug build; squashfs xz with 1 MiB blocks (7.8% smaller on a test /usr) |
+| Startup apps | XDG autostart now runs in Mochi sessions (only the Geoclue agent at idle) |
+
+**Verified in virtual machines** (QEMU/KVM in CI; headless labwc locally)
+
+| Check | Result |
+|---|---|
+| Unit tests (`test_shell.py`) | 36/36 |
+| Shell on headless labwc (`test_shell_ui.py`) | 38/38, every Settings page, Task Manager tab, Commands topic and welcome step builds |
+| Booted ISO: shell running, layers, reserved space | bar 42 px + dock 84 px reserved; D-Bus name owned |
+| Booted ISO: every popup | launcher, Quick Settings, Today, session, shortcuts open and close; one at a time |
+| Booted ISO: dock | Calculator started from the shell runs in `app-mochi-org.gnome.Calculator-….scope`, dock shows it running and focused, then stopped after closing |
+| Booted ISO: workspaces, second monitor | bar follows workspace 3 and back; a second (virtual) monitor gets its own wallpaper, bar and dock; unplugging it leaves one |
+| Booted ISO: Quick Settings vs services | Do Not Disturb ↔ mako mode; power mode ↔ power-profiles API; Night Light ↔ hyprsunset running; AI Boost ↔ mochi-lowram; dark ↔ color-scheme, gtk-theme, mako dark; Wi-Fi/Bluetooth/airplane disabled with "No adapter"/"No radios" (VM has none) |
+| Booted ISO: notifications | badge counted 3, cleared after opening the centre; grouping and critical card shown |
+| Booted ISO: reduced motion, keyboard | Hyprland animations off/on, GTK enable-animations off; layouts us,de applied live and saved |
+| Booted ISO: crash and fallback | SIGSEGV → systemd restarted the shell (restarts 1, bar back); shell stopped → Super + Space opened fuzzel |
+| Booted ISO: session menu | lock disabled on the live USB (no password); sleep/log out/restart/shut down enabled (logind says yes) |
+| Booted ISO: Settings | 17 pages, 0 tracebacks, PSS 45 MiB |
+| Booted ISO: Task Manager | 4 tabs, 0 tracebacks, PSS 44–47 MiB; End task closed Calculator in < 5 s; started again; ending PID 1 refused |
+| Booted ISO: codecs | GStreamer decoded H.264, HEVC, AV1, MPEG-2, MPEG-4, AAC, MP3, FLAC, Ogg, Opus/WebM, WAV: 11/11; Showtime played H.264, HEVC and AV1 (screenshots) |
+| Booted ISO: app check (Phase 2 test again) | 50/50 launcher apps and files open; System Monitor gone, Java debug build gone |
+| Terminal tip | shown in the first terminal (screenshot); the scripted fresh-shell check didn't capture it (test method, not the feature) |
+
+**Memory and size**
+
+| | Phase 2 | Phase 3 |
+|---|---|---|
+| ISO | 2,719,916,434 bytes | 2,470,996,370 bytes (−249 MB, with codecs and the shell added) |
+| Hyprland idle, ~100 s after login (welcome open) | 844 MiB | 945 MiB |
+| Hyprland idle, 4 GB VM, welcome closed | – | 923 MiB |
+| Safe graphics idle | 705 MiB | 747 MiB |
+| mochi-shell PSS | – | 57–63 MiB at start, 88 MiB after every popup was opened once |
+
+**Not tested on a real PC yet**
+
+Wi-Fi/Bluetooth tiles and lists with real adapters, battery and brightness
+(tested with dbusmock only), Night Light's visible colour change, hardware
+video decoding (`vainfo` has no driver in the VM), display changes on real
+monitors, keyboard layouts on a real keyboard, sleep from the session menu.
+
+**Known limits**
+
+* The safe-graphics session keeps its minimal desktop (no Mochi shell).
+* Notification times are known only for notifications the shell saw arrive;
+  "Clear all" hides earlier ones in the centre (mako has no delete).
+  Per-app notification settings: Phase 4.
+* The dock is bottom-only; pin with right-click (no drag and drop).
+* System language: the installer sets it; changing it later is Phase 4.
+* Updates, privacy, accessibility, printers, firewall pages: Phase 4.
