@@ -7,8 +7,14 @@
 #
 # The history lives in ~/.cache/cliphist/db and survives restarts. Copies that
 # password managers mark as sensitive are not kept (cliphist follows the
-# CLIPBOARD_STATE that wl-paste reports). Picker: fuzzel, the current launcher.
+# CLIPBOARD_STATE that wl-paste reports). Picker: fuzzel, in Mochi's look
+# unless the person has a fuzzel setup of their own.
 set -u
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+look=()
+if [ ! -e "$config/fuzzel/fuzzel.ini" ] && [ -r "$config/mochi/fuzzel.ini" ]; then
+    look=(--config "$config/mochi/fuzzel.ini")
+fi
 
 need() {
     command -v "$1" > /dev/null && return 0
@@ -34,12 +40,12 @@ case "${1:-pick}" in
             exit 0
         fi
         # Esc in the picker: fuzzel exits non-zero and nothing changes.
-        choice=$(printf '%s\n' "$list" | fuzzel --dmenu --prompt "Clipboard  " --placeholder "Search earlier copies" 2>/dev/null) || exit 0
+        choice=$(printf '%s\n' "$list" | fuzzel "${look[@]}" --dmenu --prompt "Clipboard  " --placeholder "Search earlier copies" 2>/dev/null) || exit 0
         [ -n "$choice" ] || exit 0
         printf '%s\n' "$choice" | cliphist decode | wl-copy > /dev/null 2>&1
         exit 0 ;;
     -h|--help|help)
-        sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *)
         echo "mochi-clipboard: don't understand '$1' (try --help)" >&2; exit 2 ;;
 esac

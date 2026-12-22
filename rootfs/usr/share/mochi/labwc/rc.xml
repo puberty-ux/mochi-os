@@ -1,45 +1,66 @@
 <?xml version="1.0"?>
 <!--
   Mochi OS safe-graphics session (labwc, software rendering).
-  Used before GPU drivers are ready, so it stays simple and fast.
+  Used before GPU drivers are ready, so it stays simple and fast. The Mochi
+  shell draws the same bar, dock and panels as on the full desktop, but solid
+  and without movement. The keys are the same too, where labwc can do it.
 -->
 <labwc_config>
   <core>
-    <gap>8</gap>
+    <gap>14</gap>
   </core>
   <theme>
-    <cornerRadius>12</cornerRadius>
+    <cornerRadius>14</cornerRadius>
     <font place="">
-      <name>Noto Sans</name>
-      <size>11</size>
+      <name>Geist</name>
+      <size>10</size>
+      <weight>Medium</weight>
     </font>
   </theme>
   <placement>
     <policy>center</policy>
   </placement>
+  <desktops number="4" />
   <keyboard>
     <default />
-    <keybind key="W-Return">
-      <action name="Execute" command="foot" />
-    </keybind>
-    <keybind key="W-space">
-      <action name="Execute" command="fuzzel" />
-    </keybind>
-    <keybind key="W-q">
-      <action name="Close" />
-    </keybind>
+    <keybind key="W-Return"><action name="Execute" command="foot" /></keybind>
+    <keybind key="W-space"><action name="Execute" command="mochi-shell-ctl launcher" /></keybind>
+    <keybind key="W-s"><action name="Execute" command="mochi-shell-ctl quick-settings" /></keybind>
+    <keybind key="W-n"><action name="Execute" command="mochi-shell-ctl notifications" /></keybind>
+    <keybind key="W-a"><action name="Execute" command="mochi-shell-ctl assistant" /></keybind>
+    <keybind key="W-d"><action name="Execute" command="mochi-shell-ctl dock-focus" /></keybind>
+    <keybind key="W-slash"><action name="Execute" command="mochi-shell-ctl shortcuts" /></keybind>
+    <keybind key="W-S-e"><action name="Execute" command="mochi-shell-ctl session" /></keybind>
+    <keybind key="W-S-p"><action name="Execute" command="mochi-shell-ctl record" /></keybind>
+    <keybind key="W-i"><action name="Execute" command="mochi-settings" /></keybind>
+    <keybind key="W-l"><action name="Execute" command="mochi-lock" /></keybind>
+    <keybind key="W-S-a"><action name="Execute" command="mochi-ai-panel" /></keybind>
+    <keybind key="W-S-r"><action name="Execute" command="mochi-lowram toggle" /></keybind>
+    <keybind key="C-S-Escape"><action name="Execute" command="mochi-taskmanager" /></keybind>
     <!-- Clipboard history and screenshots, same keys as in Hyprland. -->
-    <keybind key="W-S-v">
-      <action name="Execute" command="mochi-clipboard" />
-    </keybind>
-    <keybind key="Print">
-      <action name="Execute" command="mochi-screenshot region" />
-    </keybind>
-    <keybind key="S-Print">
-      <action name="Execute" command="mochi-screenshot full" />
-    </keybind>
-    <keybind key="W-S-s">
-      <action name="Execute" command="mochi-screenshot region" />
-    </keybind>
+    <keybind key="W-S-v"><action name="Execute" command="mochi-clipboard" /></keybind>
+    <keybind key="Print"><action name="Execute" command="mochi-screenshot region" /></keybind>
+    <keybind key="S-Print"><action name="Execute" command="mochi-screenshot full" /></keybind>
+    <keybind key="W-S-s"><action name="Execute" command="mochi-screenshot region" /></keybind>
+    <!-- Windows and workspaces. Super + arrows snap to the edges (labwc's own). -->
+    <keybind key="W-q"><action name="Close" /></keybind>
+    <keybind key="W-m"><action name="Iconify" /></keybind>
+    <keybind key="W-f"><action name="ToggleFullscreen" /></keybind>
+    <keybind key="W-v"><action name="ToggleMaximize" /></keybind>
+    <keybind key="W-Tab"><action name="NextWindow" /></keybind>
+    <keybind key="W-1"><action name="GoToDesktop" to="1" /></keybind>
+    <keybind key="W-2"><action name="GoToDesktop" to="2" /></keybind>
+    <keybind key="W-3"><action name="GoToDesktop" to="3" /></keybind>
+    <keybind key="W-4"><action name="GoToDesktop" to="4" /></keybind>
+    <keybind key="W-S-1"><action name="SendToDesktop" to="1" follow="no" /></keybind>
+    <keybind key="W-S-2"><action name="SendToDesktop" to="2" follow="no" /></keybind>
+    <keybind key="W-S-3"><action name="SendToDesktop" to="3" follow="no" /></keybind>
+    <keybind key="W-S-4"><action name="SendToDesktop" to="4" follow="no" /></keybind>
+    <!-- Media keys -->
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+" /></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-" /></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle" /></keybind>
+    <keybind key="XF86MonBrightnessUp"><action name="Execute" command="brightnessctl -e4 -n2 set 5%+" /></keybind>
+    <keybind key="XF86MonBrightnessDown"><action name="Execute" command="brightnessctl -e4 -n2 set 5%-" /></keybind>
   </keyboard>
 </labwc_config>

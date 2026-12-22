@@ -1,8 +1,12 @@
 #!/bin/sh
 # mochi-lock: lock the screen (Super + L).
 #
-# On the live USB the user has no password. hyprlock then waits for a password
-# check that never succeeds, which would lock you out of your own session, so
+# hyprlock on the full desktop; swaylock in the safe session, because hyprlock
+# needs a graphics driver. Both use the picture and colours from Mochi Settings
+# (Wallpaper → Lock screen). A ~/.config/hypr/hyprlock.conf of your own wins.
+#
+# On the live USB the user has no password. A lock screen would then wait for a
+# password check that never succeeds and lock you out of your own session, so
 # there we explain instead of locking. livesys-mochi creates the marker file at
 # boot; installed systems never have it.
 marker="${MOCHI_LIVE_MARKER:-/run/mochi/live-no-password}"
@@ -11,11 +15,17 @@ if [ -e "$marker" ]; then
         "The live user has no password, so locking would lock you out. Install Mochi OS to use it."
     exit 0
 fi
-# Already locked: do nothing (a second hyprlock would fight the first).
-pidof hyprlock > /dev/null 2>&1 && exit 0
-# Dark style: the same hills at night (Mochi Settings → Appearance).
-dark="${MOCHI_LOCK_DARK_CONF:-/usr/share/mochi/hyprlock-dark.conf}"
-if [ -r "$dark" ] && [ "$(gsettings get org.gnome.desktop.interface color-scheme 2>/dev/null)" = "'prefer-dark'" ]; then
-    exec hyprlock --config "$dark"
+# Already locked: do nothing (a second one would fight the first).
+pidof hyprlock swaylock > /dev/null 2>&1 && exit 0
+
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v swaylock > /dev/null; then
+    for conf in "$config/swaylock/config" "$config/mochi/swaylock.conf" /etc/skel/.config/mochi/swaylock.conf; do
+        [ -r "$conf" ] && exec swaylock --daemonize --config "$conf"
+    done
+    exec swaylock --daemonize
 fi
+for conf in "$config/hypr/hyprlock.conf" "$config/mochi/hyprlock.conf" /etc/skel/.config/mochi/hyprlock.conf; do
+    [ -r "$conf" ] && exec hyprlock --config "$conf"
+done
 exec hyprlock

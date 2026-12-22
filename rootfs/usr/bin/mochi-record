@@ -1,0 +1,79 @@
+#!/usr/bin/bash
+# mochi-record: record the screen to a video.
+#
+#   mochi-record start [full|region] [--sound]   start (region: pick an area first)
+#   mochi-record stop                            stop and save
+#   mochi-record toggle                          start the whole screen, or stop
+#   mochi-record status                          prints "recording" or "idle"
+#
+# Saved as ~/Videos/Recordings/Recording_YYYY-MM-DD_HH-MM-SS.mp4. Uses
+# wf-recorder, which works in Hyprland and in the labwc safe session. It runs as
+# a small user service, so it can be stopped from anywhere and never outlives
+# the session.
+set -u
+unit=mochi-recording.service
+
+say() { notify-send -a "Screen recorder" ${3:+-i "$3"} "$1" "$2" 2>/dev/null || :; printf '%s: %s\n' "$1" "$2" >&2; }
+running() { systemctl --user is-active --quiet "$unit"; }
+
+folder() {
+    local videos
+    videos=$(xdg-user-dir VIDEOS 2>/dev/null)
+    if [ -z "$videos" ] || [ "$videos" = "$HOME" ]; then videos="$HOME/Videos"; fi
+    printf '%s/Recordings' "$videos"
+}
+
+begin() {
+    local mode=full sound="" dir file area=() audio=() pick
+    for arg in "$@"; do
+        case "$arg" in
+            full|region) mode=$arg ;;
+            --sound) sound=1 ;;
+            *) echo "mochi-record: don't understand '$arg'" >&2; exit 2 ;;
+        esac
+    done
+    if running; then say "Already recording" "Stop it first (Super + Shift + P)."; exit 1; fi
+    if ! command -v wf-recorder > /dev/null; then say "Can't record" "wf-recorder is not installed."; exit 1; fi
+    if [ "$mode" = region ]; then
+        pick=$(slurp -d 2>/dev/null) || exit 0     # Esc: cancelled
+        [ -n "$pick" ] || exit 0
+        area=(-g "$pick")
+    fi
+    [ -n "$sound" ] && audio=(--audio)
+    dir=$(folder)
+    if ! mkdir -p "$dir" 2>/dev/null || [ ! -w "$dir" ]; then say "Can't record" "Can't write to $dir."; exit 1; fi
+    file="$dir/Recording_$(date +%Y-%m-%d_%H-%M-%S).mp4"
+    printf '%s\n' "$file" > "${XDG_RUNTIME_DIR:-/tmp}/mochi-recording"
+    systemctl --user reset-failed "$unit" 2>/dev/null
+    systemd-run --user --quiet --collect --unit="$unit" --property=KillSignal=SIGINT --property=TimeoutStopSec=20 \
+        wf-recorder -f "$file" "${area[@]}" "${audio[@]}" -c libx264 -x yuv420p -p preset=veryfast -p crf=22 -r 30 \
+        || { say "Can't record" "The recorder didn't start."; exit 1; }
+    sleep 1
+    if ! running; then
+        say "Can't record" "$(journalctl --user -u "$unit" -n 3 -o cat 2>/dev/null | tail -1)"
+        exit 1
+    fi
+}
+
+finish() {
+    local file
+    if ! running; then echo idle; exit 0; fi
+    file=$(cat "${XDG_RUNTIME_DIR:-/tmp}/mochi-recording" 2>/dev/null)
+    systemctl --user stop "$unit"
+    if [ -s "$file" ]; then
+        say "Recording saved" "${file/#"$HOME"/\~}"
+        printf '%s\n' "$file"
+    else
+        say "Nothing was recorded" "The video file is empty."
+        exit 1
+    fi
+}
+
+case "${1:-toggle}" in
+    start) shift; begin "$@" ;;
+    stop) finish ;;
+    toggle) if running; then finish; else begin full; fi ;;
+    status) if running; then echo recording; else echo idle; fi ;;
+    -h|--help|help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) echo "mochi-record: don't understand '$1' (try --help)" >&2; exit 2 ;;
+esac

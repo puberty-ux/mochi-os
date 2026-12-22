@@ -1,0 +1,73 @@
+#!/usr/bin/python3
+"""mochi-weather — today's weather as one line of JSON, for the bar and the widget.
+
+  {"icon": "cloud-sun", "temperature": "12°", "text": "Partly cloudy in Kabul"}
+
+The city is the first one in the Weather app; nothing guesses where you are.
+Data: MET Norway and airport reports, through GNOME's weather library. This is
+its own short-lived process, so that library is only in memory while it asks.
+"""
+
+import json
+import sys
+
+import gi
+
+gi.require_version("GWeather", "4.0")
+from gi.repository import Gio, GLib, GWeather  # noqa: E402
+
+# Beginning of the library's icon name -> (Mochi symbol by day, by night, in words)
+SKIES = (("weather-clear", "sun", "moon", "Clear"), ("weather-few-clouds", "cloud-sun", "cloud-moon", "Partly cloudy"),
+         ("weather-overcast", "cloud", "cloud", "Cloudy"), ("weather-showers", "cloud-rain", "cloud-rain", "Rain"),
+         ("weather-snow", "cloud-snow", "cloud-snow", "Snow"), ("weather-storm", "cloud-lightning", "cloud-lightning", "Storm"),
+         ("weather-fog", "cloud-fog", "cloud-fog", "Fog"), ("weather-windy", "wind", "wind", "Windy"),
+         ("weather-severe", "warning", "warning", "Severe weather"))
+
+
+def sky(icon_name):
+    """(Mochi symbol, words) for the library's icon name."""
+    for start, day, night, words in SKIES:
+        if (icon_name or "").startswith(start):
+            return (night if "night" in icon_name else day), words
+    return "cloud", "Weather"
+
+
+def saved_city():
+    """The first city of the Weather app, or None."""
+    source = Gio.SettingsSchemaSource.get_default()
+    if source is None or source.lookup("org.gnome.Weather", True) is None:
+        return None
+    cities = Gio.Settings.new("org.gnome.Weather").get_value("locations")
+    if not cities.n_children():
+        return None
+    return GWeather.Location.get_world().deserialize(cities.get_child_value(0).get_variant())
+
+
+def answer(**words):
+    print(json.dumps(words))
+    return 0
+
+
+def main():
+    city = saved_city()
+    if city is None:
+        return answer(icon="map-pin", temperature="", text="Choose your city in Weather")
+    info = GWeather.Info.new(city)
+    info.set_application_id("org.mochi.Shell")
+    info.set_contact_info("https://github.com/puberty-ux/mochi-os")
+    info.set_enabled_providers(GWeather.Provider.METAR | GWeather.Provider.MET_NO)
+    loop = GLib.MainLoop()
+    info.connect("updated", lambda *_: loop.quit())
+    GLib.timeout_add_seconds(40, loop.quit)
+    info.update()
+    loop.run()
+    name = city.get_name()
+    ok, value = info.get_value_temp(GWeather.TemperatureUnit.DEFAULT)
+    if not info.is_valid() or not ok:
+        return answer(icon="cloud", temperature="", text=f"No weather for {name} right now")
+    symbol, words = sky(info.get_symbolic_icon_name())
+    return answer(icon=symbol, temperature=f"{round(value)}°", text=f"{words} in {name}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

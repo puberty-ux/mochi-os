@@ -1,22 +1,118 @@
-"""Scene: is there any blur at all, and which way of asking for it works?"""
-import os
-import shutil
+"""Scene: the new desktop on real Hyprland, part by part, with pictures and checks."""
+import json
 import time
 
-OVERLAY = False
+
+def look(t, name, wait=1.0):
+    time.sleep(wait)
+    t.shot(name)
+
+
+def popup(t, key):
+    return t.state()["popups"][key]
+
+
+def act(t, name):
+    t.guest("mochi-shell-ctl " + name)
 
 
 def scene(t):
-    here = os.path.dirname(os.path.abspath(__file__))
-    shutil.copy(os.path.join(here, "blurtest.py"), t.serve)
-    t.guest(f"curl -s -o /tmp/blurtest.py {t.share}/blurtest.py; ls -la /tmp/blurtest.py")
+    say = lambda what, cmd: print(f"--- {what}\n{t.guest(cmd)}", flush=True)
+    say("errors in the Hyprland setup", "hyprctl configerrors; ls -la ~/.config/mochi ~/.config/hypr; head -5 ~/.config/hypr/hyprland.lua")
+    say("services", "systemctl --user status mochi-shell --no-pager | head -20; makoctl mode; rpm -q python3-cairo vercel-geist-vf-fonts python3-pywayland")
     t.close_all()
-    t.shot("desktop-now")
-    t.guest("hyprctl eval 'hl.layer_rule({ name = \"bt\", match = { namespace = \"^blurtest\" }, blur = true, ignore_alpha = 0.2 })'")
-    for r in ("cairo", "gl"):
-        t.guest(f"GSK_RENDERER={r} setsid python3 /tmp/blurtest.py {r} 9 > /tmp/bt-{r}.txt 2>&1 &")
-        time.sleep(5)
-        t.shot("blur-" + r)
-        time.sleep(6)
-        print(t.guest(f"cat /tmp/bt-{r}.txt"))
-    print(t.guest("hyprctl layers | head -40; rpm -q gtk4 hyprland"))
+    look(t, "desktop", 3)
+    s = t.state()
+    t.check(s["look"] == "pure" and s["wallpapers"][0].endswith("first-light.jpg"), "starts in Pure Monochrome on First Light")
+    print(json.dumps({k: s[k] for k in ("alpha", "blur", "motion", "docks", "bars", "dock_bounds")}, indent=1)[:3000])
+    say("layers", "hyprctl layers | head -40")
+
+    for name, key in (("launcher", "launcher"), ("quick-settings", "quick"), ("notifications", "notifications"),
+                      ("calendar", "calendar"), ("assistant", "assistant"), ("session", "session"), ("shortcuts", "shortcuts")):
+        act(t, name)
+        look(t, "panel-" + name, 2.2)
+        t.check(popup(t, key), f"{name} opens")
+        t.key("esc", 1)
+        t.check(not popup(t, key), f"{name}: Escape closes it")
+
+    # windows
+    for _ in range(3):
+        t.key("meta_l-ret", 2.5)
+    look(t, "windows-tiled", 2)
+    t.check(len(t.clients()) == 3, "three terminals tile", [c["class"] for c in t.clients()])
+    act(t, "quick-settings")
+    look(t, "quick-over-windows", 2)
+    t.key("esc", 1)
+    act(t, "launcher")
+    look(t, "launcher-over-windows", 2)
+    t.key("esc", 1)
+    t.hook("menu:window")
+    look(t, "menu-window", 1.5)
+    t.key("esc", 1)
+
+    t.key("meta_l-m", 2)
+    s = t.state()
+    look(t, "minimised")
+    t.check(any("1 minimised" in d for d in s["docks"][0]), "Super + M puts a window into the dock", s["docks"][0])
+    t.hook("dock:org.gnome.Ptyxis")
+    time.sleep(2)
+    say("clients after the dock click", "hyprctl clients -j | grep -E '\"(address|name|focusHistoryID|stableId)\"'")
+    t.key("meta_l-shift-2", 1.5)
+    t.key("meta_l-tab", 4)
+    look(t, "overview", 1)
+    t.check(popup(t, "overview"), "Super + Tab opens the overview")
+    t.type("ter", 1.5)
+    look(t, "overview-search")
+    t.key("esc", 1)
+    t.key("esc", 1.2)
+    t.check(not popup(t, "overview"), "Escape closes the overview")
+    t.key("meta_l-2", 1.5)
+    s = t.state()
+    t.check("current" in s["bars"][0]["workspaces"][1], "the bar shows workspace 2 as current", s["bars"][0]["workspaces"])
+    look(t, "workspace-2")
+    t.key("meta_l-1", 1)
+    t.key("meta_l-f", 1.5)
+    look(t, "fullscreen")
+    t.key("meta_l-f", 1)
+    t.close_all()
+
+    # the dock under the pointer
+    s = t.state()
+    spot = next(k for k in s["dock_spots"][0] if k["key"] == "libreoffice-writer")
+    t.move(spot["at"], 745)
+    look(t, "dock-hover", 1.5)
+    s = t.state()
+    t.check(max(k["scale"] for k in s["dock_spots"][0]) > 1.3, "icons grow under the pointer", s["dock_spots"][0][:6])
+    t.click(spot["at"], 745, 1.5, "right")
+    look(t, "dock-menu")
+    t.key("esc", 1)
+    t.click(640, 300, 1.5, "right")
+    look(t, "desktop-menu")
+    t.key("esc", 1)
+
+    # looks
+    for name in ("silver", "graphite", "colour", "custom"):
+        t.guest("python3 -c \"import sys; sys.path.insert(0, '/usr/share/mochi/python'); import mochi_prefs as P; p = P.load(); "
+                f"P.update(**P.choose_look(dict(p, keep_wallpaper=False), '{name}'))\"")
+        time.sleep(3)
+        act(t, "quick-settings")
+        look(t, "look-" + name, 2)
+        t.key("esc", 1)
+        t.check(t.state()["look"] == name, f"look {name}")
+    say("look.lua", "head -30 ~/.config/mochi/look.lua; hyprctl configerrors")
+    t.guest("rm ~/.config/mochi/shell.json; mochi-shell-ctl reload")
+    time.sleep(3)
+
+    # lock screen (the live user has no password: give it one, just here)
+    t.guest("echo 'liveuser:mochi' | sudo -S -p '' chpasswd < /dev/null; printf '\\n' | sudo -S sh -c 'echo liveuser:mochi | chpasswd; rm -f /run/mochi/live-no-password'")
+    t.guest("setsid mochi-lock > /tmp/lock.txt 2>&1 &")
+    look(t, "lock", 5)
+    t.type("wrong", .5)
+    look(t, "lock-typing", .5)
+    t.key("ret", 4)
+    look(t, "lock-wrong")
+    t.type("mochi", .5)
+    t.key("ret", 4)
+    look(t, "unlocked")
+    say("lock", "cat /tmp/lock.txt | tail -20; pidof hyprlock || echo not locked any more")
+    say("memory", "ps -eo rss,comm --sort=-rss | head -14; systemctl --user show mochi-shell -p MemoryCurrent; free -m")

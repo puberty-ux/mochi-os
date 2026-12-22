@@ -1,8 +1,10 @@
-"""mochi-shell: Mochi's desktop shell for Hyprland (GTK 4 + gtk4-layer-shell).
+"""mochi-shell: Mochi's desktop (GTK 4 + gtk4-layer-shell).
 
-One process draws, on every monitor, the wallpaper, the top bar and the
-dock, plus the popups (launcher, Quick Settings, Today, session menu,
-shortcuts). Keyboard shortcuts reach it as GTK application actions over
+One process draws, on every monitor, the wallpaper, the top bar and the dock,
+plus the panels (launcher, Quick Settings, notifications, calendar, menus,
+overview, session sheet, Mochi AI). All colours and movement come from one
+Theme (mochi_theme), made from the person's settings and the wallpaper behind
+the panels. Keyboard shortcuts reach the shell as GTK application actions over
 D-Bus (mochi-shell-ctl), so a key press costs no Python start-up.
 """
 
@@ -16,52 +18,31 @@ from gi.repository import Gdk, Gio, GLib, Gtk
 
 import mochi_apps
 import mochi_hypr
+import mochi_icons
+import mochi_look
+import mochi_notify
+import mochi_pages
 import mochi_prefs
+import mochi_theme
+import mochi_wallpaper
 
 from . import services, style
-from .bar import Bar
-from .common import Popup
+from .assistant import Assistant
+from .bar import Bar, user_picture
+from .calendar import CalendarPanel
+from .common import Catcher, children
 from .desktop import Desktop
 from .dock import Dock, empty_trash
+from .ghost import Ghost
 from .launcher import Launcher
+from .menus import Menus
+from .notes import Notes, Toasts, toast_css
+from .overview import Overview, still
 from .quick import QuickSettings
-from .session import SessionMenu, Shortcuts
-from .today import Today
+from .record import RecordSheet
+from .session import Confirm, SessionMenu, Shortcuts
 
 APP_ID = "org.mochi.Shell"
-
-
-class Confirm(Popup):
-    namespace = "mochi-confirm"
-    halign = Gtk.Align.CENTER
-    valign = Gtk.Align.CENTER
-    dim = True
-
-    def build(self):
-        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-        panel.add_css_class("panel")
-        self.text = Gtk.Label(wrap=True, max_width_chars=44, justify=Gtk.Justification.CENTER)
-        self.text.add_css_class("heading")
-        panel.append(self.text)
-        row = Gtk.Box(spacing=10, halign=Gtk.Align.CENTER)
-        cancel = Gtk.Button(label="Cancel")
-        cancel.connect("clicked", lambda *_: self.close())
-        self.ok = Gtk.Button()
-        self.ok.add_css_class("danger")
-        self.ok.connect("clicked", lambda *_: (self.close(), self.action()))
-        row.append(cancel)
-        row.append(self.ok)
-        panel.append(row)
-        self.cancel = cancel
-        return panel
-
-    def ask(self, text, button, action):
-        self._ensure()
-        self.text.set_label(text)
-        self.ok.set_label(button)
-        self.action = action
-        self.open()
-        self.cancel.grab_focus()
 
 
 class Shell:
@@ -69,9 +50,18 @@ class Shell:
         self.app = Gtk.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
         self.app.connect("startup", self.on_startup)
         self.app.connect("activate", lambda *_: None)
+        self.app.connect("shutdown", self.on_shutdown)
         self.per_monitor = []
+        self.catchers = []
+        self.popups = []
         self.notes_seen_upto = 0
         self.class_cache = {}
+        self.last_look = None
+        self.css_text = ""
+        self.swapping = 0
+        self.looking = False
+        self.look_again = False
+        self.wall_timer = 0
 
     def run(self, argv):
         return self.app.run(argv)
@@ -79,60 +69,154 @@ class Shell:
     # ---- start-up
     def on_startup(self, app):
         app.hold()
+        self.safe = bool(os.environ.get("MOCHI_SAFE_GRAPHICS"))
+        self.has_gpu = os.environ.get("GSK_RENDERER") != "cairo"
+        if mochi_look.update_old_configs() and mochi_hypr.available():
+            services.run_bg(mochi_hypr.request, "reload")
         self.prefs = mochi_prefs.load()
-        self.dark = mochi_prefs.dark_now(self.prefs["theme"])
+        display = Gdk.Display.get_default()
+        Gtk.IconTheme.get_for_display(display).add_search_path(os.environ.get("MOCHI_ICONS", mochi_icons.FOLDER))
+        self.theme = self.new_theme()
+        self.dark = self.theme.dark
         self.css = Gtk.CssProvider()
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), self.css,
-                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.css.connect("parsing-error", lambda _p, section, err: print(
+            f"mochi-shell: style: {section.to_string()}: {err.message}", file=sys.stderr))
+        # Above the person's gtk.css (which is for apps), so the shell always looks right.
+        Gtk.StyleContext.add_provider_for_display(display, self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 10)
         self.load_css()
         self.load_apps()
         Gio.AppInfoMonitor.get().connect("changed", lambda *_: self.reload_apps())
 
         self.hub = services.Hub()
-        self.sources = services.Sources(self.hub)
-        self.launcher = Launcher(self)
-        self.quick = QuickSettings(self)
-        self.today = Today(self)
-        self.session = SessionMenu(self)
-        self.shortcuts = Shortcuts(self)
-        self.confirm = Confirm(self)
-        self.popups = [self.launcher, self.quick, self.today, self.session, self.shortcuts, self.confirm]
+        self.wm = self.find_windows()
+        self.sources = services.Sources(self.hub, self.wm)
+        self.menus, self.launcher, self.quick = Menus(self), Launcher(self), QuickSettings(self)
+        self.notes, self.calendar, self.assistant = Notes(self), CalendarPanel(self), Assistant(self)
+        self.overview, self.session = Overview(self), SessionMenu(self)
+        self.shortcuts, self.confirm, self.recorder = Shortcuts(self), Confirm(self), RecordSheet(self)
+        self.popups = [self.menus, self.launcher, self.quick, self.notes, self.calendar, self.assistant,
+                       self.overview, self.session, self.shortcuts, self.confirm, self.recorder]
+        self.toasts = Toasts(self)
+        self.ghost = Ghost(self)
+        self.hub.on("windows", self.overview.on_windows)
 
-        for name, fn in (("launcher", lambda: self.launcher.toggle()),
-                         ("quick-settings", lambda: self.quick.toggle()),
-                         ("today", lambda: self.today.toggle()),
-                         ("session", lambda: self.session.toggle()),
-                         ("shortcuts", lambda: self.shortcuts.toggle()),
-                         ("dock-focus", self.focus_dock),
+        for name, fn in (("launcher", lambda: self.launcher.toggle()), ("quick-settings", lambda: self.quick.toggle()),
+                         ("notifications", lambda: self.notes.toggle()), ("today", lambda: self.notes.toggle()),
+                         ("calendar", self.toggle_calendar), ("assistant", lambda: self.assistant.toggle()),
+                         ("overview", lambda: self.overview.toggle()), ("session", lambda: self.session.toggle()),
+                         ("shortcuts", lambda: self.shortcuts.toggle()), ("dock-focus", self.focus_dock),
+                         ("minimise", self.minimise_active), ("record", self.toggle_recording),
                          ("reload", self.reload)):
             act = Gio.SimpleAction.new(name, None)
             act.connect("activate", lambda *_a, f=fn: f())
             app.add_action(act)
+        for name, fn in (("minimise-window", self.minimise), ("restore-window", self.restore_address),
+                         # Test hook (used by the booted-ISO checks): "state" writes what the desktop
+                         # shows to ~/.cache/mochi/shell-state.json; "click:<tile>" presses a tile.
+                         ("test", self.test_hook)):
+            act = Gio.SimpleAction.new(name, GLib.VariantType.new("s"))
+            act.connect("activate", lambda _a, param, f=fn: f(param.get_string()))
+            app.add_action(act)
 
-        # Test hook (used by the booted-ISO checks): "state" writes what the
-        # bar, dock and Quick Settings show to ~/.cache/mochi/shell-state.json;
-        # "click:<tile>" presses a Quick Settings tile like a person would.
-        test = Gio.SimpleAction.new("test", GLib.VariantType.new("s"))
-        test.connect("activate", lambda _a, param: self.test_hook(param.get_string()))
-        app.add_action(test)
-
-        monitors = Gdk.Display.get_default().get_monitors()
+        monitors = display.get_monitors()
         monitors.connect("items-changed", lambda *_: GLib.timeout_add(300, self.build_monitors))
         self.build_monitors()
-        # The quick panel subscribes to the hub when built; build it now so its
+        # Quick Settings subscribes to the hub when built; build it now so its
         # tiles are ready on first open.
         self.quick._ensure()
         self.quick.refresh_extra()   # AI Boost and Night Light have no change signal
-        self.today._ensure()
+        self.notes._ensure()
+        services.run_bg(self._own_notifications, True)
         self.sources.start()
         self.monitor = mochi_prefs.watch(self.on_prefs_file)
         self.apply_system_prefs(startup=True)
-        GLib.timeout_add_seconds(60, self.auto_theme_tick)
+        self._extras()
+        GLib.timeout_add_seconds(30, self.clock_tick)
 
-    def load_css(self):
-        reduced = self.prefs["reduced_motion"]
-        self.css.load_from_string(style.css(self.dark, reduced) + ("" if reduced else EXTRA_CSS))
+    def find_windows(self):
+        """Who manages the windows: Hyprland, or labwc in the safe session."""
+        if mochi_hypr.available():
+            return mochi_hypr
+        try:
+            import mochi_labwc
+            return mochi_labwc.Windows(lambda: self.sources.windows())
+        except Exception as err:  # noqa: BLE001 - the desktop works without a window list
+            print(f"mochi-shell: no window list: {err}", file=sys.stderr)
+            return None
 
+    @property
+    def full(self):
+        """The full desktop (Hyprland), not the safe session."""
+        return self.wm is mochi_hypr
+
+    def can(self, what):
+        return hasattr(self.wm, what)
+
+    def window(self, what, *args):
+        """Ask for a window or workspace change: focus_window, close_window, minimise…"""
+        if not self.can(what):
+            return
+        if self.full:
+            self.safely(getattr(self.wm, what), *args)
+            return
+        try:                                  # labwc's connection belongs to this thread
+            getattr(self.wm, what)(*args)
+        except Exception as err:  # noqa: BLE001 - e.g. the window closed meanwhile
+            print(f"mochi-shell: {what}: {err}", file=sys.stderr)
+
+    def on_shutdown(self, _app):
+        self._own_notifications(False)       # mako shows its own popups again
+
+    @staticmethod
+    def _own_notifications(on):
+        if shutil.which("makoctl"):
+            for _ in range(20 if on else 1):  # mako may still be starting at login
+                res = subprocess.run(["makoctl", "mode", "-a" if on else "-r", mochi_look.SHELL_MODE],
+                                     capture_output=True, check=False)
+                if res.returncode == 0:
+                    return
+                import time
+                time.sleep(.5)
+
+    # ---- the look
+    def new_theme(self):
+        grids = [m["desktop"].grid for m in self.per_monitor if m["desktop"].grid]
+        return mochi_theme.resolve(self.prefs, wall=mochi_wallpaper.backdrop(grids, self.prefs["wallpaper_dim"])
+                                   if grids else None, safe=self.safe)
+
+    def load_css(self, animate=False):
+        t = self.theme
+        text = style.points(style.sheet(t, self.prefs["dock_size"], self.prefs["bar_height"],
+                                        extra_sizes=range(36, 73)) + toast_css(t))
+        if text == self.css_text:
+            return
+        self.css_text = text
+        if self.swapping:
+            GLib.source_remove(self.swapping)
+            self.swapping = 0
+        glide = style.swap(t) if animate else ""
+        self.css.load_from_string(text + glide)
+        if glide:
+            def settled():
+                self.swapping = 0
+                self.css.load_from_string(self.css_text)
+                return False
+            self.swapping = GLib.timeout_add(mochi_theme.ms(t, 500) + 120, settled)
+
+    def time(self, base, part=None):
+        """Milliseconds after the person's speed setting (0: no movement)."""
+        return mochi_theme.ms(self.theme, base, part)
+
+    def moves(self, part=None):
+        """Does this part of the desktop move at all? (Never in safe graphics.)"""
+        return self.time(100, part) > 0 and not self.safe
+
+    def clock_text(self, now):
+        for m in self.per_monitor:
+            return m["bar"].clock.time(now, seconds=False)
+        return now.format("%H:%M")
+
+    # ---- apps
     def load_apps(self):
         self.apps = mochi_apps.installed()
         self.apps_by_id = {a["id"]: a for a in self.apps}
@@ -151,26 +235,112 @@ class Shell:
             self.class_cache[wm_class] = mochi_apps.match_window(self.apps, wm_class)
         return self.class_cache[wm_class]
 
+    def app_for_note(self, note):
+        """The app a notification came from, by its desktop entry or its name."""
+        app = self.apps_by_id.get(note.get("desktop") or "")
+        if app:
+            return app
+        name = (note.get("app") or "").casefold()
+        return next((a for a in self.apps if a["name"].casefold() == name), None) if name else None
+
+    @staticmethod
+    def app_from_file(path):
+        try:
+            info = mochi_apps.DesktopAppInfo.new_from_filename(path)
+        except TypeError:
+            info = None
+        return mochi_apps.describe(info) if info else None
+
+    # ---- monitors
     def build_monitors(self):
         for m in self.per_monitor:
             for part in m.values():
                 part.destroy()
-        self.per_monitor = []
+        for c in self.catchers:
+            c.destroy()
+        self.per_monitor, self.catchers = [], []
         monitors = Gdk.Display.get_default().get_monitors()
         for i in range(monitors.get_n_items()):
             mon = monitors.get_item(i)
-            self.per_monitor.append({"desktop": Desktop(self, mon), "bar": Bar(self, mon), "dock": Dock(self, mon)})
+            self.per_monitor.append({"bar": Bar(self, mon), "dock": Dock(self, mon)})
+            self.per_monitor[-1]["desktop"] = Desktop(self, mon)
+            self.catchers.append(Catcher(self, mon))
         return False
 
+    def _parts(self, monitor):
+        return next((m for m in self.per_monitor if m["bar"].monitor is monitor), None) or \
+            (self.per_monitor[0] if self.per_monitor else None)
+
+    def is_main(self, monitor):
+        first = Gdk.Display.get_default().get_monitors().get_item(0)
+        return monitor is first
+
+    def monitor_now(self):
+        """The screen the pointer (Hyprland's focus) is on."""
+        screens = Gdk.Display.get_default().get_monitors()
+        focused = next((m["name"] for m in (self.hub.get("windows") or {}).get("monitors") or [] if m["focused"]), None)
+        found = [screens.get_item(i) for i in range(screens.get_n_items())]
+        return next((m for m in found if m.get_connector() == focused), found[0] if found else None)
+
+    def dock_on(self, monitor):
+        m = self._parts(monitor)
+        dock = m["dock"] if m and "dock" in m else None
+        return dock if dock is not None and dock.shown_here else None
+
+    def desk_on(self, monitor):
+        m = self._parts(monitor)
+        return m["desktop"] if m else None
+
+    # ---- panels
     def close_popups(self, except_=None):
         for p in self.popups:
             if p is not except_:
                 p.close()
 
+    def right_side_busy(self):
+        """Is a panel open where new notifications slide in?"""
+        return any(p.visible and p.across == "right" for p in self.popups)
+
+    def catch(self, on):
+        """Notice clicks outside the open panel."""
+        for c in self.catchers:
+            c.show(on)
+
+    def free_spots(self, monitor):
+        """Places that keep working while a panel is open: the bar and the dock."""
+        area = monitor.get_geometry()
+        spots = [(0, 0, area.width, self.prefs["bar_height"])]
+        dock = self.dock_on(monitor)
+        if dock and dock.spot():
+            spots.append(dock.spot())
+        return spots
+
+    def over_windows(self, monitor, rect):
+        """Is there a window under this place? (Then panels get a little more solid.)"""
+        st = self.hub.get("windows") or {}
+        name = monitor.get_connector() if monitor else ""
+        screen = next((m for m in st.get("monitors") or [] if m["name"] == name), None)
+        if screen is None:
+            return True
+        x, y, w, h = rect
+        for c in st.get("clients", []):
+            if c["workspace"] != screen["workspace"]:
+                continue
+            cx, cy, cw, ch = c["rect"]
+            cx, cy = cx - screen["x"], cy - screen["y"]
+            if cx < x + w and x < cx + cw and cy < y + h and y < cy + ch:
+                return True
+        return False
+
+    def toggle_calendar(self):
+        m = self._parts(self.monitor_now())
+        if m:
+            self.calendar.toggle_at(m["bar"])
+
     # ---- preferences
     def set_prefs(self, **changes):
-        self.prefs.update(changes)
-        mochi_prefs.save(self.prefs)
+        """Change settings and show them at once."""
+        self.prefs = mochi_prefs.update(**changes)
         self.apply_prefs()
 
     def on_prefs_file(self, prefs):
@@ -179,76 +349,259 @@ class Shell:
             self.apply_prefs()
 
     def apply_prefs(self):
-        self.dark = mochi_prefs.dark_now(self.prefs["theme"])
-        self.load_css()
+        before = (self.theme.look, self.theme.icons, self.theme["tint"], self.theme["acc"])
+        self.theme = self.new_theme()
+        self.dark = self.theme.dark
+        after = (self.theme.look, self.theme.icons, self.theme["tint"], self.theme["acc"])
+        self.load_css(animate=before != after)
         for m in self.per_monitor:
-            m["desktop"].show_wallpaper()
+            m["bar"].apply_prefs()
             m["dock"].apply_prefs()
+            m["desktop"].apply_prefs()
         self.apply_system_prefs()
         self.quick.render_tiles()
+        self._extras()
+
+    def wallpaper_changed(self):
+        """Another picture behind the glass: check that text is still readable on it."""
+        self.theme = self.new_theme()
+        self.load_css()
+        self.apply_look()
+
+    def apply_look(self):
+        """Hyprland, mako, lock screen, other apps (files + live), one run at a time."""
+        if self.looking:
+            self.look_again = True
+            return
+        self.looking = True
+
+        def done(_changed, error):
+            self.looking = False
+            if error:
+                print(f"mochi-shell: look: {error}", file=sys.stderr)
+            if self.look_again:
+                self.look_again = False
+                self.apply_look()
+        services.run_bg(mochi_look.apply, self.theme, self.prefs, user_picture() or "", done=done)
 
     def apply_system_prefs(self, startup=False):
-        """Make the rest of the system follow: apps' colour scheme, animations,
-        mako's colours, Hyprland's animations, Night Light after login."""
+        """Make the rest of the system follow: apps' colour scheme and animations,
+        Hyprland, notifications, lock screen, Night Light after login."""
         mochi_prefs.apply_colour_scheme(self.dark)
         mochi_prefs.apply_motion(self.prefs["reduced_motion"])
-        dark, reduced, night = self.dark, self.prefs["reduced_motion"], self.prefs["night_light"]
-
-        def work():
-            if shutil.which("makoctl"):
-                subprocess.run(["makoctl", "mode", "-a" if dark else "-r", "dark"], capture_output=True, check=False)
-            if mochi_hypr.available():
-                try:
-                    mochi_hypr.set_animations(not reduced)
-                except mochi_hypr.HyprError as err:
-                    print(f"mochi-shell: animations: {err}", file=sys.stderr)
-            if startup and night and services.night_light_available():
-                try:
+        self.apply_look()
+        if startup and self.prefs["night_light"]:
+            def night():
+                if services.night_light_available():
                     services.set_night_light(True)
-                except RuntimeError as err:
-                    print(f"mochi-shell: night light: {err}", file=sys.stderr)
-        services.run_bg(work)
+            services.run_bg(night, done=lambda _r, err: err and print(f"mochi-shell: night light: {err}", file=sys.stderr))
+        if self.wall_timer:
+            GLib.source_remove(self.wall_timer)
+            self.wall_timer = 0
+        left = mochi_wallpaper.next_change(self.prefs)
+        if left is not None:
+            self.wall_timer = GLib.timeout_add_seconds(max(1, int(left) + 1), self._next_wallpaper)
 
-    def auto_theme_tick(self):
-        if self.prefs["theme"] == "auto" and mochi_prefs.dark_now("auto") != self.dark:
+    def _next_wallpaper(self):
+        self.wall_timer = 0
+        for m in self.per_monitor:
+            m["desktop"].show_wallpaper()
+        self.apply_system_prefs()
+        return False
+
+    def _extras(self):
+        """Run the small samplers only while something on the desktop shows them."""
+        shown = self.prefs["bar_left"] + self.prefs["bar_middle"] + self.prefs["bar_right"]
+        self.sources.watch_usage(self.prefs["widgets"].get("monitor", False) or "monitor" in shown)
+        self.sources.watch_weather(self.prefs["widgets"].get("weather", False) or "weather" in shown)
+
+    def clock_tick(self):
+        if self.prefs["mode"] == "auto" and mochi_prefs.dark_now("auto") != self.dark:
             self.apply_prefs()
         return True
 
     def set_pinned(self, aid, pinned):
         lst = [a for a in self.prefs["pinned"] if a != aid]
-        if pinned:
-            lst.append(aid)
-        self.set_prefs(pinned=lst)
+        self.set_prefs(pinned=lst + [aid] if pinned else lst)
 
     def set_favourite(self, aid, fav):
         lst = [a for a in self.prefs["favourites"] if a != aid]
-        if fav:
-            lst.append(aid)
-        self.set_prefs(favourites=lst)
+        self.set_prefs(favourites=lst + [aid] if fav else lst)
 
     # ---- starting things
     def spawn(self, argv, name=None):
         try:
             mochi_apps.start_scoped(argv, name)
         except OSError as err:
-            print(f"mochi-shell: can't start {argv[0]}: {err}", file=sys.stderr)
+            self.say(f"Couldn't start {argv[0]}", str(err))
 
     def launch(self, app):
-        mochi_prefs.add_recent(self.prefs, app["id"])
-        mochi_prefs.save(self.prefs)
+        self.prefs = mochi_prefs.update(recent=mochi_prefs.add_recent(dict(self.prefs), app["id"])["recent"])
         try:
             mochi_apps.start(app)
         except (OSError, GLib.Error) as err:
             print(f"mochi-shell: can't start {app['id']}: {err}", file=sys.stderr)
+            self.say(f"Couldn't start {app['name']}", getattr(err, "message", str(err)))
+
+    def launch_id(self, aid):
+        app = self.app_by_id(aid)
+        if app:
+            self.launch(app)
+
+    def new_window(self, app):
+        """The app's own "New window" action, or simply starting it again."""
+        info = app["info"]
+        action = next((a for a in info.list_actions() or [] if a.replace("_", "-").lower() == "new-window"), None)
+        if action:
+            self.launch_action(app, action)
+        else:
+            self.launch(app)
 
     def launch_action(self, app, action):
         app["info"].launch_action(action, None)
+
+    def app_details(self, app):
+        self.spawn(["gnome-software", f"--details={app['id']}.desktop"])
 
     def open_uri(self, uri):
         try:
             Gio.AppInfo.launch_default_for_uri(uri, None)
         except GLib.Error as err:
             print(f"mochi-shell: can't open {uri}: {err.message}", file=sys.stderr)
+            self.say("Couldn't open that", err.message)
+
+    def open_folder(self, path):
+        self.open_uri(GLib.filename_to_uri(path, None))
+
+    def show_in_files(self, path):
+        def call():
+            Gio.bus_get_sync(Gio.BusType.SESSION, None).call_sync(
+                "org.freedesktop.FileManager1", "/org/freedesktop/FileManager1", "org.freedesktop.FileManager1",
+                "ShowItems", GLib.Variant("(ass)", ([GLib.filename_to_uri(path, None)], "")), None,
+                Gio.DBusCallFlags.NONE, 15000, None)
+        services.run_bg(call, done=lambda _r, err: err and self.open_folder(os.path.dirname(path)))
+
+    def open_terminal(self, folder):
+        self.spawn(["ptyxis", "--new-window", "-d", folder] if shutil.which("ptyxis") else
+                   ["foot", "--working-directory", folder])
+
+    def open_settings(self, page=None, app=None):
+        argv = ["mochi-settings"]
+        if page:
+            page = mochi_pages.RENAMED.get(page, page)
+            argv += ["--page", page if page in mochi_pages.KEYS else "home"]
+        if app:
+            argv += ["--app", app]
+        self.spawn(argv)
+
+    def open_weather(self):
+        self.launch_id("org.gnome.Weather")
+
+    def screenshot(self, kind):
+        GLib.timeout_add(self.time(170, "panels") + 80, lambda: self.spawn(["mochi-screenshot", kind]) and False)
+
+    def next_layout(self):
+        device = (self.hub.get("keymap") or {}).get("device") or "main"
+        self.safely(mochi_hypr.request, f"switchxkblayout {device} next")
+
+    def say(self, title, body=""):
+        """A notification from the desktop itself."""
+        subprocess.Popen(["notify-send", "-a", "Mochi", title, body], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL) if shutil.which("notify-send") else None
+
+    # ---- recording the screen
+    def start_recording(self):
+        self.recorder.open()
+
+    def stop_recording(self):
+        services.run_bg(lambda: subprocess.run(["mochi-record", "stop"], capture_output=True, check=False, timeout=60),
+                        done=lambda *_: self.check_recording())
+
+    def toggle_recording(self):
+        if self.hub.get("recording"):
+            self.stop_recording()
+        else:
+            self.recorder.toggle()
+
+    def record(self, mode, sound):
+        argv = ["mochi-record", "start", mode, *(["--sound"] if sound else [])]
+        GLib.timeout_add(self.time(170, "panels") + 120, lambda: services.run_bg(
+            lambda: subprocess.run(argv, capture_output=True, check=False, timeout=600),
+            done=lambda *_: self.check_recording()) and False)
+
+    def check_recording(self):
+        """Keep the red light honest: ask the service, and look again while it runs."""
+        def done(result, _error):
+            on = bool(result)
+            if on != bool(self.hub.get("recording")):
+                self.hub.set("recording", on)
+            if on:
+                GLib.timeout_add_seconds(3, lambda: self.check_recording() and False)
+        services.run_bg(lambda: subprocess.run(["systemctl", "--user", "is-active", "--quiet", "mochi-recording"],
+                                               check=False).returncode == 0, done=done)
+
+    # ---- windows
+    def go_workspace(self, n):
+        self.window("focus_workspace", n)
+
+    def show_window(self, client):
+        """Go to a window; a minimised one comes back to this workspace first."""
+        if not client["minimised"]:
+            self.window("focus_window", client["address"])
+            return
+        st = self.hub.get("windows") or {}
+        workspace = st.get("active_ws", 1)
+
+        def back():
+            self.window("restore", client["address"], workspace)
+        kept = self.ghost.stills.get(client["address"])
+        spot = self._icon_spot(client)
+        if kept and spot and self.ghost.possible:
+            texture, rect = kept
+            self.ghost.fly(texture, self.ghost.icon_box(spot, rect), rect, self.monitor_now(), False, back)
+        else:
+            back()
+
+    def restore_address(self, address):
+        client = next((c for c in (self.hub.get("windows") or {}).get("clients", []) if c["address"] == address), None)
+        if client:
+            self.show_window(client)
+
+    def _icon_spot(self, client):
+        dock = self.dock_on(self.monitor_now())
+        app = self.app_for_class(client["class"])
+        if dock is None:
+            return None
+        spot = dock.icon_spot(app["id"] if app else "class:" + client["class"])
+        if spot is None and dock.spot() is None:
+            area = self.monitor_now().get_geometry()
+            return area.width / 2, area.height
+        return spot
+
+    def minimise_active(self):
+        win = (self.hub.get("windows") or {}).get("active")
+        if win:
+            self.minimise(win["address"])
+
+    def minimise(self, address):
+        """Put a window away: a picture of it shrinks into its dock icon."""
+        client = next((c for c in (self.hub.get("windows") or {}).get("clients", []) if c["address"] == address), None)
+        if client is None:
+            return
+        if not self.ghost.possible or not self.full:
+            self.window("minimise", address)
+            return
+        screen = next((m for m in self.hub.get("windows")["monitors"] if m["focused"]), {"x": 0, "y": 0})
+        x, y, w, h = client["rect"]
+        rect = (x - screen["x"], y - screen["y"], w, h)
+        spot = self._icon_spot(client)
+
+        def done(data, _error):
+            texture = self.ghost.keep(address, data, rect) if data else None
+            if texture and spot:
+                self.ghost.fly(texture, rect, self.ghost.icon_box(spot, rect), self.monitor_now(), True)
+            self.window("minimise", address)
+        services.run_bg(still, client["id"], min(1.0, 900 / max(1, w)), done=done)
 
     def safely(self, fn, *args):
         def done(_r, error):
@@ -256,40 +609,69 @@ class Shell:
                 print(f"mochi-shell: {fn.__name__}: {error}", file=sys.stderr)
         services.run_bg(fn, *args, done=done)
 
+    # ---- notifications
+    def dismiss_notes(self, ids, live):
+        def work():
+            if live:
+                for i in ids:
+                    try:
+                        mochi_notify.dismiss(i)
+                    except mochi_notify.NotifyError:
+                        pass
+        services.run_bg(work, done=lambda *_: self.sources.hide_notifications(ids))
+
+    # ---- small jobs
     def confirm_empty_trash(self, count):
-        self.confirm.ask(f"Delete the {count} item{'s' if count != 1 else ''} in the Trash for good? "
+        self.confirm.ask("Empty the Trash?", f"{count} item{'s are' if count != 1 else ' is'} deleted for good. "
                          "This can't be undone.", "Empty Trash", lambda: self.safely(empty_trash))
 
     def desktop_action(self, name):
         if name == "terminal":
-            self.spawn(["ptyxis", "--new-window"])
+            self.open_terminal(GLib.get_home_dir())
         elif name == "files":
-            self.spawn(["nautilus", "--new-window", os.path.expanduser("~")])
-        elif name == "wallpaper":
-            self.spawn(["mochi-settings", "--page", "appearance"])
-        elif name == "display":
-            self.spawn(["mochi-settings", "--page", "display"])
-        elif name == "shortcuts":
-            self.shortcuts.open()
-        elif name == "reload":
-            self.reload()
+            self.open_folder(GLib.get_home_dir())
 
     def focus_dock(self):
-        if self.per_monitor:
-            self.per_monitor[0]["dock"].focus()
+        dock = self.dock_on(self.monitor_now())
+        if dock:
+            self.close_popups()
+            dock.focus()
 
+    def reload(self):
+        """Start over with the same settings (e.g. after changing apps by hand)."""
+        self.prefs = mochi_prefs.load()
+        self.load_apps()
+        self.apply_prefs()
+        self.build_monitors()
+
+    # ---- what the tests read
     def test_hook(self, command):
-        if command.startswith("launch:"):
-            app = self.app_by_id(command[7:])
-            if app:
-                self.launch(app)
-            return
-        if command.startswith("click:"):
-            tile = getattr(self.quick, "t_" + command[6:], None)
+        kind, _, value = command.partition(":")
+        if kind == "launch":
+            self.launch_id(value)
+        elif kind == "click":
+            tile = getattr(self.quick, "t_" + value, None)
             if tile is not None:
                 tile.button.emit("clicked")
-            return
-        if command == "state":
+        elif kind == "menu":
+            bar = self.per_monitor[0]["bar"]
+            if value in bar.menu_buttons:
+                self.menus.toggle_for(value, bar)
+        elif kind == "page":
+            self.quick.open_page(value)
+        elif kind == "search":
+            self.launcher.entry.set_text(value)
+        elif kind == "dock":               # click an icon of the first dock, by its key
+            dock = self.per_monitor[0]["dock"]
+            for item in dock.items:
+                if item.key == value:
+                    dock.activate(item)
+                    break
+        elif kind == "press":              # a button in the open panel, by what it says
+            for panel in self.popups:
+                if panel.visible and press(panel.win, value):
+                    break
+        elif kind == "state":
             path = os.path.join(GLib.get_user_cache_dir(), "mochi", "shell-state.json")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + ".tmp", "w", encoding="utf-8") as f:
@@ -297,56 +679,64 @@ class Shell:
             os.replace(path + ".tmp", path)
 
     def describe(self):
-        def tip(w):
+        def tip(b, name):
+            w = b.parts.get(name)
+            if w is None:
+                return {"visible": False, "text": ""}
+            if name == "sound":
+                w = b.vol
             return {"visible": w.get_visible(), "text": w.get_tooltip_text() or ""}
-
-        def children(box):
-            child = box.get_first_child()
-            while child is not None:
-                yield child
-                child = child.get_next_sibling()
-        bars, docks = [], []
+        bars, docks, spots = [], [], []
         for m in self.per_monitor:
-            b = m["bar"]
-            bars.append({"app_name": b.app_name.get_label(), "clock": b.clock_label.get_label(),
-                         "workspaces": [w.get_tooltip_text() for w in children(b.ws_box)],
-                         "network": tip(b.net), "bluetooth": tip(b.bt), "sound": tip(b.vol), "mic": tip(b.mic),
-                         "battery": tip(b.bat_button), "bell": tip(b.bell),
-                         "badge": b.badge.get_label() if b.badge.get_visible() else ""})
-            docks.append([w.get_tooltip_text() for w in children(m["dock"].box)
-                          if isinstance(w, Gtk.Button)])
+            b, d = m["bar"], m["dock"]
+            bars.append({"app_name": b.app_name.get_label() if "app" in b.parts else "",
+                         "clock": b.clock_label.get_label() if "clock" in b.parts else "",
+                         "modules": list(b.parts),
+                         "workspaces": [w.get_tooltip_text() for w in children(b.ws_box)] if "workspaces" in b.parts else [],
+                         "network": tip(b, "network"), "bluetooth": tip(b, "bluetooth"), "sound": tip(b, "sound"),
+                         "battery": tip(b, "battery"), "bell": tip(b, "notifications"),
+                         "badge": b.badge.get_label() if "notifications" in b.parts and b.badge.get_visible() else "",
+                         "recording": b.rec.get_visible()})
+            docks.append([i.title + d.state(i) for i in d.items])
+            spots.append([{"key": i.key, "at": round(getattr(i, "now", 0)), "scale": round(i.scale, 3)} for i in d.items])
         quick = {}
-        for name in ("wifi", "bt", "dnd", "night", "dark", "air", "profile", "boost"):
+        for name in ("wifi", "bt", "dnd", "night", "dark", "air", "profile", "boost", "vpn"):
             t = getattr(self.quick, "t_" + name)
             quick[name] = {"on": t.button.has_css_class("on"), "subtitle": t.sub.get_label(),
-                           "available": t.button.get_sensitive() or t.sub.get_label() == "Working…"}
-        session = {}
-        if self.session.win is not None and hasattr(self.session, "buttons"):
-            session = {k: b.get_sensitive() for k, b in self.session.buttons.items()}
-        return {"monitors": len(self.per_monitor), "bars": bars, "docks": docks, "quick": quick,
-                "session_buttons": session,
-                "dock_size": [[m["dock"].win.get_width(), m["dock"].win.get_height()] for m in self.per_monitor],
-                "dark": self.dark, "prefs": self.prefs,
-                "popups": {p.namespace: p.visible for p in self.popups},
+                           "available": t.button.get_sensitive() or t.sub.get_label() == "Working…",
+                           "shown": t.box.get_visible()}
+        t = self.theme
+        return {"monitors": len(self.per_monitor), "bars": bars, "docks": docks, "dock_spots": spots, "quick": quick,
+                "session_buttons": {k: b.get_sensitive() for k, b in getattr(self.session, "buttons", {}).items()},
+                "dock_bounds": [[round(v) for v in m["dock"].bounds] for m in self.per_monitor],
+                "dock_hidden": [m["dock"].hidden.end for m in self.per_monitor],
+                "dark": self.dark, "look": t.look, "icons": t.icons, "accent": t["acc"], "blur": t.blur_on,
+                "alpha": {k: p["alpha"] for k, p in t.parts.items()}, "motion": t.motion, "prefs": self.prefs,
+                "wallpapers": [m["desktop"].shown[0] if m["desktop"].shown else "" for m in self.per_monitor],
+                "popups": {p.name: p.visible for p in self.popups}, "toasts": len(self.toasts.cards),
+                "launcher": self.launcher.describe(),
                 "apps": len(self.apps)}
 
-    def reload(self):
-        """Start over with the same windows (e.g. after changing apps by hand)."""
-        self.prefs = mochi_prefs.load()
-        self.load_apps()
-        self.apply_prefs()
-        self.build_monitors()
+
+def words_on(widget):
+    """What a person reads on a widget: its tooltip and the labels inside it."""
+    found = [widget.get_tooltip_text() or ""]
+    if isinstance(widget, Gtk.Label):
+        found.append(widget.get_label())
+    for child in children(widget):
+        found += words_on(child)
+    return [w for w in found if w]
 
 
-EXTRA_CSS = """
-.panel.pop { animation: mochi-pop 190ms cubic-bezier(0.22, 1, 0.36, 1); }
-@keyframes mochi-pop { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: none; } }
-.dock button.launching image { animation: mochi-bounce 600ms ease-in-out 2; }
-@keyframes mochi-bounce { 0% { transform: none; } 40% { transform: translateY(-10px); } 100% { transform: none; } }
-"""
+def press(widget, text):
+    """Click the first button under `widget` that says `text` (for the tests)."""
+    if isinstance(widget, Gtk.Button) and widget.get_mapped() and widget.get_sensitive() and any(
+            text in w for w in words_on(widget)):
+        widget.emit("clicked")
+        return True
+    return any(press(child, text) for child in list(children(widget)))
 
 
 def main(argv):
     shell = Shell()
     return shell.run(argv[:1])
-

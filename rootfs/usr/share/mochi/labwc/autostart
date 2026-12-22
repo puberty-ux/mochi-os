@@ -1,9 +1,16 @@
 # Mochi OS safe-graphics session autostart (run by labwc).
-# Announce the desktop to background services first (portals need it).
+# Announce the desktop to background services first (portals need it). This also
+# starts mochi-shell: wallpaper, bar, dock and panels, solid and without movement.
 /usr/libexec/mochi/mochi-session-ready >/dev/null 2>&1 &
-swaybg -m fill -i /usr/share/mochi/wallpapers/mochi-light.png >/dev/null 2>&1 &
 mako >/dev/null 2>&1 &
 # Password prompts (polkit): the same small agent as Hyprland.
 /usr/libexec/mochi/mochi-polkit-agent >/dev/null 2>&1 &
 mochi-clipboard watch >/dev/null 2>&1 &
 mochi-welcome >/dev/null 2>&1 &
+# If the shell doesn't come up, at least show the wallpaper. Super + Space
+# still opens the app list then (mochi-shell-ctl falls back to fuzzel).
+(
+    sleep 25
+    gdbus introspect --session --dest org.mochi.Shell --object-path /org/mochi/Shell >/dev/null 2>&1 ||
+        exec swaybg -m fill -i /usr/share/mochi/wallpapers/first-light.jpg
+) >/dev/null 2>&1 &

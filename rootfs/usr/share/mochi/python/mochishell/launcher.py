@@ -1,237 +1,344 @@
-"""The launcher (Super + Space): search, categories, favourites, recent apps.
+"""The launcher (Super + Space): search, favourites, categories, recent apps.
 
-Typing filters installed apps at once; Enter starts the first match, the
-arrow keys walk the grid, Escape closes. Searches also show matching
-command tips (e.g. "update", "ip"), and an empty result offers Software.
+Typing searches apps, Settings pages, files by name and command tips at once.
+The text field always keeps the keyboard: arrows move the highlight, Enter
+opens it, Escape closes. An empty result offers Software.
 """
 
-from gi.repository import Gdk, Gio, GLib, Gtk
+import os
+
+from gi.repository import Gdk, GLib, Gtk
 
 import mochi_apps
+import mochi_files
+import mochi_pages
+import mochi_power
 import mochi_tips
 
-from .common import Popup, clear, label_for
+from .bar import avatar, user_name
+from .common import Popup, clear, column, context_menu, icon, icon_button, label_for, row, text, tile
 
-ALL = "All"
+FAVOURITES, ALL = "Favourites", "All apps"
+SYMBOLS = {FAVOURITES: "star", ALL: "squares-four", "Internet": "globe", "Graphics": "image",
+           "Multimedia": "play-circle", "Productivity": "file-text", "Utilities": "wrench",
+           "System": "gear-fine", "Development": "code", "AI": "sparkle"}
+COLUMNS = 5
 
 
 class Launcher(Popup):
+    name = "launcher"
     namespace = "mochi-launcher"
-    halign = Gtk.Align.CENTER
-    valign = Gtk.Align.CENTER
-    dim = True
+    across, side = "left", 126
+    down, top = "bottom", 104
+    origin = (0.1, 1.0)
+    grow, rise = 0.94, 18
+    motion = "launcher"
+
+    def __init__(self, shell):
+        super().__init__(shell)
+        self.files = mochi_files.Index()
+        self.category = FAVOURITES
+        self.hits = []          # what can be chosen now: (widget, function), in order
+        self.chosen = -1
+        self.stale = True
 
     def build(self):
-        self.category = ALL
-        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        panel.add_css_class("panel")
-        panel.add_css_class("launcher")
-        panel.set_size_request(640, -1)
-
-        self.entry = Gtk.SearchEntry(placeholder_text="Search apps and commands")
+        self.entry = Gtk.Entry(hexpand=True, placeholder_text="Search apps, files and settings")
         self.entry.add_css_class("search")
-        self.entry.update_property([Gtk.AccessibleProperty.LABEL], ["Search apps"])
-        self.entry.connect("search-changed", lambda *_: self.render())
-        self.entry.connect("activate", lambda *_: self.launch_first())
-        # The search entry keeps Esc for itself and reports it as stop-search.
-        self.entry.connect("stop-search", lambda *_: self.close())
+        self.entry.update_property([Gtk.AccessibleProperty.LABEL], ["Search apps, files and settings"])
+        self.entry.connect("changed", lambda *_: self.render())
+        self.entry.connect("activate", lambda *_: self.open_chosen())
         keys = Gtk.EventControllerKey()
+        keys.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         keys.connect("key-pressed", self._entry_key)
         self.entry.add_controller(keys)
-        panel.append(self.entry)
+        hint = Gtk.Label(label="Super + Space", valign=Gtk.Align.CENTER)
+        hint.add_css_class("key")
+        head = row(icon("magnifying-glass", 18, True), self.entry, hint, spacing=12, css=("card", "search-box"))
 
-        self.chips = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=9,
-                                 column_spacing=6, row_spacing=6, homogeneous=False)
-        panel.append(self.chips)
+        self.cats = column(spacing=2, hexpand=False)
+        self.cats.set_size_request(164, -1)
+        self.cat_buttons = {}
+        for name in (FAVOURITES, ALL, *mochi_apps.CATEGORIES):
+            inner = row(icon(SYMBOLS[name], 18), text(name, hexpand=True), spacing=11)
+            btn = Gtk.Button(child=inner)
+            btn.add_css_class("cat")
+            btn.connect("clicked", lambda _b, n=name: self.pick_category(n))
+            self.cat_buttons[name] = btn
+            self.cats.append(btn)
 
-        self.scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
-        self.scroller.set_max_content_height(420)
-        self.scroller.set_min_content_height(260)
-        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.body = column(spacing=6)
+        self.scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True, hexpand=True)
         self.scroller.set_child(self.body)
-        panel.append(self.scroller)
+        middle = row(self.cats, self.scroller, spacing=12, margin_top=12, vexpand=True)
 
-        foot = Gtk.Box(spacing=8)
-        hint = Gtk.Label(label="Enter starts · arrows move · right-click for favourites and the dock",
-                         xalign=0, hexpand=True, wrap=True)
-        hint.add_css_class("caption")
-        foot.append(hint)
-        more = Gtk.Button(label="Find more apps in Software")
-        more.connect("clicked", lambda *_: self.open_software(""))
-        foot.append(more)
-        panel.append(foot)
-        self.grids = []
+        foot = row(avatar(34, 18), text(user_name(), ("strong",), hexpand=True, margin_start=12), spacing=8,
+                   margin_top=8, margin_start=6)
+        self.power = {}
+        for key, symbol, tip in (("settings", "gear-fine", "Mochi Settings"), ("lock", "lock", "Lock (Super + L)"),
+                                 ("reboot", "arrow-clockwise", "Restart…"), ("poweroff", "power", "Shut down…")):
+            btn = icon_button(symbol, tip, lambda k=key: self._foot(k), ("round",))
+            self.power[key] = btn
+            foot.append(btn)
+        panel = column(head, middle, foot, css=("glass", "launcher"))
+        self.panel = panel
         return panel
 
+    def _foot(self, key):
+        self.close()
+        if key == "settings":
+            self.shell.open_settings()
+        else:
+            self.shell.session.ask(key)
+
+    # ---- place: beside the desktop icons, above the dock, smaller on small screens
+    def fit(self):
+        wide, high = self.screen()
+        prefs = self.shell.prefs
+        dock = self.shell.dock_on(self.monitor)
+        side = prefs["dock_position"]
+        room = round(dock.depth()) + 12 if dock else 0
+        self.across = "right" if side == "right" else "left"
+        self.top = room + 12 if side == "bottom" and room else 24
+        self.side = room + 14 if side != "bottom" and room else min(126, max(14, (wide - 720) // 2))
+        self.origin = {"bottom": (0.1, 1.0), "left": (0.0, 0.5), "right": (1.0, 0.5)}[side]
+        width = min(720, wide - 28)
+        height = min(636 if high > 800 else 560, high - self.top - prefs["bar_height"] - 14)
+        self.panel.set_size_request(width, height)
+
     def before_open(self):
-        self.apps = self.shell.apps
-        self.entry.set_text("")
-        self.category = ALL
-        self._chips()
-        self.render()
+        self.fit()
+        self.files.refresh(lambda: GLib.idle_add(lambda: self.visible and self.query and self.render() and False))
+        self.category = FAVOURITES
+        self.stale = True
+        if self.query:
+            self.entry.set_text("")       # renders
+        else:
+            self.render()
+        live = mochi_power.is_live()
+        for key in ("lock", "reboot", "poweroff"):
+            ok, why = self.shell.session.allowed(key, live)
+            self.power[key].set_sensitive(ok)
+            if not ok:
+                label_for(self.power[key], f"{key.capitalize()}: {why}")
 
     def after_open(self):
         self.entry.grab_focus()
 
-    # ---- categories
-    def _chips(self):
-        clear(self.chips)
-        present = {a["category"] for a in self.apps}
-        group = None
-        for name in [ALL] + [c for c in mochi_apps.CATEGORIES if c in present]:
-            chip = Gtk.ToggleButton(label=name, active=name == self.category)
-            chip.add_css_class("category")
-            if group is not None:
-                chip.set_group(group)
-            group = group or chip
-            chip.connect("toggled", self._chip_toggled, name)
-            self.chips.append(chip)
+    @property
+    def query(self):
+        return self.entry.get_text().strip()
 
-    def _chip_toggled(self, chip, name):
-        if chip.get_active():
-            self.category = name
+    def pick_category(self, name):
+        self.category = name
+        if self.query:
+            self.entry.set_text("")
+        else:
             self.render()
+        self.entry.grab_focus()
 
-    # ---- results
-    def _grid(self):
-        grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE, max_children_per_line=6,
-                           min_children_per_line=4, homogeneous=True, column_spacing=4, row_spacing=4,
-                           activate_on_single_click=True)
-        grid.connect("child-activated", lambda _g, child: self.start(child.app))
-        self.grids.append(grid)
-        return grid
-
-    def _tile(self, app):
-        child = Gtk.FlowBoxChild()
-        child.app = app
-        child.add_css_class("launcher-tile")
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        img = Gtk.Image.new_from_gicon(app["icon"]) if app["icon"] else \
-            Gtk.Image.new_from_icon_name("application-x-executable")
-        img.set_pixel_size(48)
-        box.append(img)
-        name = Gtk.Label(label=app["name"], ellipsize=3, max_width_chars=14, lines=2, wrap=True,
-                         justify=Gtk.Justification.CENTER)
-        box.append(name)
-        child.set_child(box)
-        label_for(child, app["name"] + (f" — {app['comment']}" if app["comment"] else ""))
-        click = Gtk.GestureClick(button=3)
-        click.connect("pressed", lambda *_: self.menu(child, app))
-        child.add_controller(click)
-        return child
-
-    def _section(self, title, apps):
-        if not apps:
+    # ---- contents
+    def render(self):
+        if self.win is None:
             return
-        label = Gtk.Label(label=title, xalign=0)
-        label.add_css_class("section")
-        self.body.append(label)
-        grid = self._grid()
-        for a in apps:
-            grid.append(self._tile(a))
+        query = self.query
+        for name, btn in self.cat_buttons.items():
+            (btn.add_css_class if name == self.category and not query else btn.remove_css_class)("on")
+        clear(self.body)
+        self.hits, self.chosen, self.grids = [], -1, []
+        if query:
+            self._results(query)
+        else:
+            self._browse()
+        self.scroller.get_vadjustment().set_value(0)
+        if query and self.hits:
+            self.choose(0)
+
+    def _browse(self):
+        apps, by_id = self.shell.apps, self.shell.apps_by_id
+        prefs = self.shell.prefs
+        if self.category == FAVOURITES:
+            favourites = [by_id[i] for i in prefs["favourites"] if i in by_id]
+            recent = [by_id[i] for i in prefs["recent"] if i in by_id and i not in prefs["favourites"]][:COLUMNS]
+            if favourites:
+                self._grid(favourites)
+            else:
+                self._message("No favourites yet", "Right-click any app and choose Add to favourites.")
+            if recent:
+                self._heading("Recent")
+                self._grid(recent)
+        elif self.category == ALL:
+            self._grid(apps)
+        else:
+            some = [a for a in apps if a["category"] == self.category]
+            if some:
+                self._grid(some)
+            else:
+                self._message(f"No {self.category} apps", "Software has thousands more.")
+
+    def _results(self, query):
+        apps = mochi_apps.search(self.shell.apps, query)
+        pages = mochi_pages.find(query)[:3]
+        files = self.files.search(query)
+        tips = mochi_tips.search(query, limit=3) if len(query) >= 2 else []
+        if apps:
+            self._heading(f"{len(apps)} app{'s' if len(apps) != 1 else ''}")
+            self._grid(apps[:15])
+        if pages:
+            self._heading("Settings")
+            for key, title, symbol, _w in pages:
+                self._row(icon(symbol, 18), title, "Mochi Settings",
+                          lambda k=key: (self.close(), self.shell.open_settings(k)))
+        if files:
+            self._heading("Files")
+            home = os.path.expanduser("~")
+            for path, is_dir in files:
+                where = os.path.dirname(path).replace(home, "Home", 1)
+                self._row(tile(26, key="folder" if is_dir else "file"), os.path.basename(path), where,
+                          lambda p=path: (self.close(), self.shell.open_folder(p)))
+        if tips:
+            self._heading("Command tips")
+            for t in tips:
+                self._row(icon("terminal", 18), t["title"], t["command"],
+                          lambda q=t["title"]: (self.close(), self.shell.spawn(["mochi-commands", "--search", q])),
+                          mono=True)
+        if not (apps or pages or files):
+            self._message(f"Nothing here matches “{query}”", "Software can find and install new apps.")
+            btn = Gtk.Button(child=Gtk.Label(label=f"Search Software for “{query}”"), halign=Gtk.Align.CENTER)
+            btn.add_css_class("chip")
+            run = self._software(query)
+            btn.connect("clicked", lambda *_: run())
+            self.body.append(btn)
+            self.hits.append((btn, run))
+
+    def _software(self, query):
+        return lambda: (self.close(), self.shell.spawn(["gnome-software", f"--search={query}"]))
+
+    def _heading(self, title):
+        self.body.append(text(title, ("section",), margin_start=8, margin_top=6, margin_bottom=2))
+
+    def _message(self, title, more):
+        self.body.append(column(text(title, ("title",), xalign=.5), text(more, ("dim",), xalign=.5, lines=2),
+                                spacing=6, margin_top=70, margin_bottom=12))
+
+    def _grid(self, apps):
+        grid = Gtk.Grid(column_homogeneous=True, column_spacing=0, row_spacing=6)
+        first = len(self.hits)
+        for n, app in enumerate(apps):
+            btn = self._app(app)
+            grid.attach(btn, n % COLUMNS, n // COLUMNS, 1, 1)
+            self.hits.append((btn, lambda a=app: self.start(a)))
+        for n in range(len(apps), COLUMNS):          # keep the columns narrow with few apps
+            grid.attach(Gtk.Box(), n, 0, 1, 1)
+        self.grids.append((first, len(self.hits)))
         self.body.append(grid)
 
-    def results(self):
-        query = self.entry.get_text().strip()
-        apps = self.apps if self.category == ALL else [a for a in self.apps if a["category"] == self.category]
-        return mochi_apps.search(apps, query) if query else apps
+    def _app(self, app):
+        shell = self.shell
+        picture = tile(56, app=app, custom=shell.prefs["icon_custom"], own=shell.theme.icons == "theme")
+        name = text(app["short"], xalign=.5, chars=16)
+        btn = Gtk.Button(child=column(picture, name, spacing=8))
+        btn.add_css_class("app")
+        btn.said = app["name"]
+        label_for(btn, app["name"] + (f": {app['comment']}" if app["comment"] else ""))
+        btn.connect("clicked", lambda *_: self.start(app))
+        click = Gtk.GestureClick(button=3)
+        click.connect("pressed", lambda *_: self.menu(btn, app))
+        btn.add_controller(click)
+        return btn
 
-    def render(self):
-        clear(self.body)
-        self.grids = []
-        query = self.entry.get_text().strip()
-        found = self.results()
-        if not query and self.category == ALL:
-            by_id = {a["id"]: a for a in self.apps}
-            self._section("Favourites", [by_id[i] for i in self.shell.prefs["favourites"] if i in by_id])
-            self._section("Recently used", [by_id[i] for i in self.shell.prefs["recent"] if i in by_id][:6])
-            self._section("All apps", found)
+    def _row(self, picture, title, more, run, mono=False):
+        names = column(text(title, ("strong",)), text(more, ("dim", "mono" if mono else "small")), hexpand=True)
+        picture.set_size_request(26, 26)
+        btn = Gtk.Button(child=row(picture, names, spacing=12))
+        btn.add_css_class("result")
+        btn.said = title
+        label_for(btn, f"{title}, {more}", tip=False)
+        btn.connect("clicked", lambda *_: run())
+        self.body.append(btn)
+        self.hits.append((btn, run))
+
+    # ---- the highlight
+    def choose(self, index):
+        if 0 <= self.chosen < len(self.hits):
+            self._mark(self.hits[self.chosen][0], False)
+        self.chosen = index
+        if 0 <= index < len(self.hits):
+            widget = self.hits[index][0]
+            self._mark(widget, True)
+            self.entry.update_relation([Gtk.AccessibleRelation.ACTIVE_DESCENDANT], [widget])
+            ok, box = widget.compute_bounds(self.body)
+            if ok:
+                view = self.scroller.get_vadjustment()
+                top, bottom = box.get_y(), box.get_y() + box.get_height()
+                if top < view.get_value():
+                    view.set_value(max(0, top - 30))
+                elif bottom > view.get_value() + view.get_page_size():
+                    view.set_value(bottom - view.get_page_size() + 6)
+
+    @staticmethod
+    def _mark(widget, on):
+        if on:
+            widget.set_state_flags(Gtk.StateFlags.SELECTED, False)
+            widget.add_css_class("on")
         else:
-            self._section(f"{len(found)} app{'s' if len(found) != 1 else ''}" if query else self.category, found)
-        tips = mochi_tips.search(query, limit=3) if len(query) >= 2 else []
-        if tips:
-            label = Gtk.Label(label="Command tips", xalign=0)
-            label.add_css_class("section")
-            self.body.append(label)
-            for t in tips:
-                row = Gtk.Button()
-                row.add_css_class("flat")
-                box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-                box.append(Gtk.Label(label=t["title"], xalign=0, css_classes=["heading"]))
-                cmd = Gtk.Label(label=t["command"], xalign=0, selectable=False, ellipsize=3)
-                cmd.add_css_class("monospace")
-                box.append(cmd)
-                row.set_child(box)
-                label_for(row, f"Command tip: {t['title']}. Opens Mochi Commands.")
-                row.connect("clicked", lambda *_, q=t["title"]: self.open_commands(q))
-                self.body.append(row)
-        if query and not found:
-            empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=16)
-            msg = Gtk.Label(label=f"No installed app matches “{query}”.", wrap=True)
-            msg.add_css_class("heading")
-            empty.append(msg)
-            sub = Gtk.Label(label="Software can find and install new apps (Fedora and, if you turn it on, Flathub).",
-                            wrap=True, justify=Gtk.Justification.CENTER)
-            sub.add_css_class("dim")
-            empty.append(sub)
-            btn = Gtk.Button(label=f"Search Software for “{query}”", halign=Gtk.Align.CENTER)
-            btn.add_css_class("primary")
-            btn.connect("clicked", lambda *_: self.open_software(query))
-            empty.append(btn)
-            self.body.append(empty)
-        if query and self.grids:
-            first = self.grids[0].get_child_at_index(0)
-            if first:
-                self.grids[0].select_child(first)  # Enter starts this one
+            widget.unset_state_flags(Gtk.StateFlags.SELECTED)
+            widget.remove_css_class("on")
 
-    # ---- keyboard
-    def _entry_key(self, _ctrl, keyval, _code, _state):
-        if keyval in (Gdk.KEY_Down, Gdk.KEY_Tab) and self.grids:
-            first = self.grids[0].get_child_at_index(0)
-            if first:
-                first.grab_focus()
-                return True
+    def _entry_key(self, _ctrl, keyval, _code, state):
+        if keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
+        grid = next((g for g in self.grids if g[0] <= self.chosen < g[1]), None)
+        if keyval in (Gdk.KEY_Down, Gdk.KEY_Tab) and not state & Gdk.ModifierType.SHIFT_MASK:
+            if self.chosen < 0:
+                self.choose(0)
+            elif grid and keyval == Gdk.KEY_Down:
+                self.choose(min(self.chosen + COLUMNS, max(grid[1] - 1, self.chosen)) if self.chosen + COLUMNS < grid[1]
+                            else min(grid[1], len(self.hits) - 1))
+            else:
+                self.choose(min(self.chosen + 1, len(self.hits) - 1))
+            return True
+        if keyval in (Gdk.KEY_Up, Gdk.KEY_ISO_Left_Tab):
+            self.choose(max(self.chosen - (COLUMNS if grid and keyval == Gdk.KEY_Up and
+                                           self.chosen - COLUMNS >= grid[0] else 1), 0))
+            return True
+        if keyval in (Gdk.KEY_Left, Gdk.KEY_Right) and grid and not self.query:
+            self.choose(max(0, min(len(self.hits) - 1, self.chosen + (1 if keyval == Gdk.KEY_Right else -1))))
+            return True
+        if keyval in (Gdk.KEY_Page_Down, Gdk.KEY_Page_Up) and not self.query:
+            names = list(self.cat_buttons)
+            step = 1 if keyval == Gdk.KEY_Page_Down else -1
+            self.pick_category(names[(names.index(self.category) + step) % len(names)])
+            return True
         return False
 
-    def launch_first(self):
-        if not self.grids:
-            return
-        selected = self.grids[0].get_selected_children()
-        child = selected[0] if selected else self.grids[0].get_child_at_index(0)
-        if child is not None:
-            self.start(child.app)
+    def open_chosen(self):
+        if 0 <= self.chosen < len(self.hits):
+            self.hits[self.chosen][1]()
 
     def start(self, app):
         self.close()
         self.shell.launch(app)
 
-    def open_software(self, query):
-        self.close()
-        args = ["gnome-software"] + ([f"--search={query}"] if query else [])
-        self.shell.spawn(args)
+    def describe(self):
+        """What the tests read: the query and the titles found, in order."""
+        titles = [btn.said for btn, _run in self.hits if hasattr(btn, "said")]
+        return {"category": self.category, "query": self.query if self.win else "", "hits": len(self.hits),
+                "titles": titles, "first": titles[0] if titles else ""}
 
-    def open_commands(self, query):
-        self.close()
-        self.shell.spawn(["mochi-commands", "--search", query])
-
-    # ---- right-click: favourites and dock
-    def menu(self, child, app):
-        menu = Gio.Menu()
-        actions = Gio.SimpleActionGroup()
-        fav = app["id"] in self.shell.prefs["favourites"]
-        pinned = app["id"] in self.shell.prefs["pinned"]
-        items = [("open", "Open", lambda: self.start(app)),
-                 ("fav", "Remove from Favourites" if fav else "Add to Favourites",
-                  lambda: (self.shell.set_favourite(app["id"], not fav), self.render())),
-                 ("pin", "Unpin from Dock" if pinned else "Pin to Dock",
-                  lambda: self.shell.set_pinned(app["id"], not pinned))]
-        for name, label, fn in items:
-            act = Gio.SimpleAction.new(name, None)
-            act.connect("activate", lambda *_a, f=fn: f())
-            actions.add_action(act)
-            menu.append(label, "tile." + name)
-        child.insert_action_group("tile", actions)
-        pop = Gtk.PopoverMenu.new_from_model(menu)
-        pop.set_parent(child)
-        pop.connect("closed", lambda p: GLib.idle_add(lambda: p.unparent() and False))
-        pop.popup()
+    # ---- right-click
+    def menu(self, btn, app):
+        shell, aid = self.shell, app["id"]
+        fav, pinned = aid in shell.prefs["favourites"], aid in shell.prefs["pinned"]
+        info = app["info"]
+        context_menu(btn, [
+            [("Open", lambda: self.start(app))]
+            + [(info.get_action_name(a), lambda a=a: (self.close(), shell.launch_action(app, a)))
+               for a in (info.list_actions() or [])[:5]],
+            [("Remove from favourites" if fav else "Add to favourites",
+              lambda: (shell.set_favourite(aid, not fav), self.render())),
+             ("Remove from dock" if pinned else "Keep in dock", lambda: shell.set_pinned(aid, not pinned))],
+            [("Change icon…", lambda: (self.close(), shell.open_settings("icons", app=aid))),
+             ("App details", lambda: (self.close(), shell.app_details(app)))],
+        ], side=Gtk.PositionType.BOTTOM)

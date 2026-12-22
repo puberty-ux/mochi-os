@@ -1,22 +1,44 @@
 #!/bin/sh
 # mochi-shell-ctl: open a part of the Mochi shell from a keyboard shortcut.
-#   mochi-shell-ctl launcher | quick-settings | today | session | shortcuts | dock-focus | reload
+#   mochi-shell-ctl launcher | quick-settings | notifications | calendar | assistant | overview |
+#                   session | shortcuts | dock-focus | record | minimise | reload
+#   mochi-shell-ctl minimise WINDOW | restore WINDOW      (a window's address)
 # Talks to the running shell over D-Bus (fast: no Python start-up). If the
-# shell isn't running, the launcher falls back to fuzzel and the session
-# menu to a plain confirmation, so the keys never do nothing.
+# shell isn't running, the important keys still do something useful.
 action="${1:-}"
+value=""
 case "$action" in
-    launcher|quick-settings|today|session|shortcuts|dock-focus|reload) ;;
-    *) echo "usage: mochi-shell-ctl launcher|quick-settings|today|session|shortcuts|dock-focus|reload" >&2; exit 2 ;;
+    launcher|quick-settings|notifications|calendar|assistant|overview|session|shortcuts|dock-focus|record|reload) ;;
+    today) action=notifications ;;       # its name before Mochi Glass
+    minimise|restore)
+        if [ -n "${2:-}" ]; then
+            case "$2" in *[!0-9a-zA-Z]*) echo "mochi-shell-ctl: not a window address: $2" >&2; exit 2 ;; esac
+            action="$action-window" value="<'$2'>"
+        elif [ "$action" = restore ]; then
+            echo "usage: mochi-shell-ctl restore WINDOW" >&2; exit 2
+        fi ;;
+    *) sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac
 if gdbus call --session --dest org.mochi.Shell --object-path /org/mochi/Shell \
-        --method org.gtk.Actions.Activate "$action" "[]" "{}" > /dev/null 2>&1; then
+        --method org.gtk.Actions.Activate "$action" "[$value]" "{}" > /dev/null 2>&1; then
     exit 0
 fi
+
+# fuzzel in Mochi's look, unless the person set fuzzel up themselves.
+config="${XDG_CONFIG_HOME:-$HOME/.config}"
+pick() {
+    if [ ! -e "$config/fuzzel/fuzzel.ini" ] && [ -r "$config/mochi/fuzzel.ini" ]; then
+        fuzzel --config "$config/mochi/fuzzel.ini" "$@"
+    else
+        fuzzel "$@"
+    fi
+}
 case "$action" in
-    launcher) exec fuzzel ;;
+    launcher) pick ;;
+    assistant) exec mochi-ai-panel ;;
+    record) exec mochi-record toggle ;;
     session)
-        choice=$(printf 'Cancel\nLog out\nRestart\nShut down\n' | fuzzel --dmenu --prompt "Session: ") || exit 0
+        choice=$(printf 'Cancel\nLog out\nRestart\nShut down\n' | pick --dmenu --prompt "Session: ") || exit 0
         case "$choice" in
             "Log out") exec loginctl terminate-session "${XDG_SESSION_ID:-}" ;;
             "Restart") exec systemctl reboot ;;

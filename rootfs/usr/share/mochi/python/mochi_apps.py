@@ -24,23 +24,27 @@ try:  # GLib 2.86+ moved it to GioUnix (the Gio name still works, with a warning
 except (ImportError, ValueError):
     DesktopAppInfo = Gio.DesktopAppInfo
 
-CATEGORIES = ["Internet", "Productivity", "Files", "Media", "Utilities", "System", "Development", "Mochi"]
+CATEGORIES = ["Internet", "Graphics", "Multimedia", "Productivity", "Utilities", "System", "Development", "AI"]
 
 # Desktop-file categories -> Mochi category, checked in this order.
 RULES = [
+    ("AI", {"ArtificialIntelligence"}),
     ("Development", {"Development", "IDE", "Debugger", "RevisionControl"}),
     ("Internet", {"Network", "WebBrowser", "Email", "Chat", "InstantMessaging", "FileTransfer"}),
-    ("Files", {"FileManager", "Archiving", "Compression", "FileTools", "Filesystem"}),
     ("Productivity", {"Office", "Calendar", "ContactManagement", "WordProcessor", "Spreadsheet",
-                      "Presentation", "Viewer"}),
-    ("Media", {"AudioVideo", "Audio", "Video", "Graphics", "Photography", "Player", "Recorder"}),
-    ("System", {"System", "Settings", "PackageManager", "Monitor", "Emulator", "HardwareSettings"}),
-    ("Utilities", {"Utility", "Accessories", "Calculator", "Clock", "TerminalEmulator", "TextEditor"}),
+                      "Presentation"}),
+    ("Graphics", {"Graphics", "Photography", "2DGraphics", "3DGraphics", "RasterGraphics", "VectorGraphics"}),
+    ("Multimedia", {"AudioVideo", "Audio", "Video", "Player", "Recorder"}),
+    ("System", {"System", "Settings", "PackageManager", "Monitor", "Emulator", "HardwareSettings", "FileManager",
+                "Filesystem"}),
+    ("Utilities", {"Utility", "Accessories", "Calculator", "Clock", "TerminalEmulator", "TextEditor", "Archiving",
+                   "Compression", "FileTools"}),
 ]
 # A few apps whose desktop categories put them somewhere surprising.
-OVERRIDES = {"org.gnome.DiskUtility": "System", "org.gnome.Ptyxis": "Utilities",
-             "org.gnome.TextEditor": "Utilities", "org.gnome.Weather": "Utilities",
-             "org.gnome.Papers": "Productivity", "org.gnome.Loupe": "Media"}
+OVERRIDES = {"org.mochi.AI": "AI", "org.mochi.Commands": "Utilities", "org.mochi.Connections": "System",
+             "org.gnome.DiskUtility": "System", "org.gnome.Ptyxis": "Utilities", "org.gnome.TextEditor": "Utilities",
+             "org.gnome.Weather": "Internet", "org.gnome.Papers": "Productivity", "org.gnome.Loupe": "Graphics",
+             "org.gnome.Snapshot": "Graphics", "org.gnome.FileRoller": "Utilities", "org.gnome.Calculator": "Utilities"}
 
 
 def fold(text):
@@ -56,8 +60,6 @@ def app_id(info):
 
 def category(info):
     aid = app_id(info)
-    if aid.startswith("org.mochi."):
-        return "Mochi"
     if aid in OVERRIDES:
         return OVERRIDES[aid]
     cats = set(filter(None, (info.get_categories() or "").split(";")))
@@ -67,8 +69,18 @@ def category(info):
     return "Utilities"
 
 
+def short_name(name):
+    """For the small labels in the launcher: "LibreOffice Writer" -> "Writer"."""
+    for suite in ("LibreOffice ", "Mochi "):
+        rest = name.removeprefix(suite)
+        if rest != name and len(rest) > 2:        # "Mochi AI" keeps its name
+            return rest
+    return name
+
+
 def describe(info):
-    return {"id": app_id(info), "name": info.get_display_name() or info.get_name() or app_id(info),
+    name = info.get_display_name() or info.get_name() or app_id(info)
+    return {"id": app_id(info), "name": name, "short": short_name(name),
             "generic": info.get_generic_name() or "", "comment": info.get_description() or "",
             "keywords": list(info.get_keywords() or []), "category": category(info),
             "icon": info.get_icon(), "wmclass": info.get_startup_wm_class() or "",

@@ -16,6 +16,7 @@ Results land in `Hub` on the main loop; widgets subscribe with hub.on().
 
 import ctypes
 import datetime
+import json
 import os
 import signal
 import shutil
@@ -144,9 +145,62 @@ def _notify_state(hidden):
 
 def _windows_state():
     if not mochi_hypr.available():
-        return {"available": False, "clients": [], "workspaces": [], "active": None, "active_ws": 1}
+        return {"available": False, "clients": [], "workspaces": [], "active": None, "active_ws": 1, "monitors": []}
+    screens = mochi_hypr.monitors()
     return {"available": True, "clients": mochi_hypr.clients(), "workspaces": mochi_hypr.workspaces(),
-            "active": mochi_hypr.active_window(), "active_ws": mochi_hypr.active_workspace()}
+            "active": mochi_hypr.active_window(), "monitors": screens,
+            "active_ws": next((m["workspace"] for m in screens if m["focused"]), 1)}
+
+
+def _keymap_state():
+    """The layout in use now, short enough for the top bar."""
+    boards = mochi_hypr.query("devices").get("keyboards", [])
+    main = next((k for k in boards if k.get("main")), boards[0] if boards else None)
+    if main is None:
+        return {}
+    codes = [c for c in (main.get("layout") or "us").split(",") if c]
+    index = main.get("active_layout_index", 0)
+    code = codes[index] if isinstance(index, int) and 0 <= index < len(codes) else codes[0]
+    return {"count": len(codes), "name": main.get("active_keymap") or code, "short": code[:3].upper(),
+            "device": main.get("name", "")}
+
+
+class Usage:
+    """Processor and memory use since the last look (from /proc, no extra process)."""
+
+    def __init__(self):
+        self.last = None
+
+    @staticmethod
+    def _cpu():
+        with open("/proc/stat", encoding="ascii") as fh:
+            v = [int(x) for x in fh.readline().split()[1:]]
+        return sum(v[:8]), v[3] + v[4]
+
+    def read(self):
+        total, idle = self._cpu()
+        cpu = 0.0
+        if self.last and total > self.last[0]:
+            cpu = 100 * (1 - (idle - self.last[1]) / (total - self.last[0]))
+        self.last = (total, idle)
+        mem = {}
+        with open("/proc/meminfo", encoding="ascii") as fh:
+            for line in fh:
+                key, value = line.split(":", 1)
+                if key in ("MemTotal", "MemAvailable"):
+                    mem[key] = int(value.split()[0])
+        used = mem["MemTotal"] - mem["MemAvailable"]
+        return {"cpu": max(0.0, min(100.0, cpu)), "ram": 100 * used / mem["MemTotal"], "ram_used": used * 1024,
+                "ram_total": mem["MemTotal"] * 1024}
+
+
+def weather():
+    """Today's weather from the helper (its own process: it loads a big library and leaves)."""
+    try:
+        res = subprocess.run(["/usr/libexec/mochi/mochi-weather"], capture_output=True, text=True, timeout=90)
+        return json.loads(res.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        raise RuntimeError("No weather right now") from None
 
 
 def night_light_on():
@@ -183,8 +237,10 @@ def set_night_light(on):
 class Sources:
     """Wires change signals to hub refreshes."""
 
-    def __init__(self, hub):
+    def __init__(self, hub, wm=None):
+        """wm: who knows the windows (mochi_hypr, or mochi_labwc.Windows, or None)."""
         self.hub = hub
+        self.wm = wm
         self.hidden = set()          # notification ids cleared in the centre
         self.first_seen = {}         # id -> datetime (mako keeps no times)
         self.subs = []
@@ -193,7 +249,11 @@ class Sources:
         self.power = Debounce(300, lambda: hub.refresh("power", _power_state))
         self.sound = Debounce(150, lambda: hub.refresh("sound", _sound_state))
         self.notes = Debounce(250, self.refresh_notifications)
-        self.windows = Debounce(60, lambda: hub.refresh("windows", _windows_state))
+        self.windows = Debounce(40, self._read_windows)
+        self.keymap = Debounce(100, lambda: hub.refresh("keymap", _keymap_state))
+        self.usage = Usage()
+        self.usage_source = 0
+        self.weather_source = 0
 
     def start(self):
         try:
@@ -220,6 +280,14 @@ class Sources:
         GLib.timeout_add_seconds(30, self._slow_poll)
         for d in (self.net, self.bt, self.power, self.sound, self.notes, self.windows):
             d()
+        if mochi_hypr.available():
+            self.keymap()
+
+    def _read_windows(self):
+        if self.wm is None or self.wm is mochi_hypr:
+            self.hub.refresh("windows", _windows_state)
+        else:                                 # labwc: the list is already here, and lives on this loop
+            self.hub.set("windows", self.wm.state())
 
     def _owner_changed(self, _conn, _sender, _path, _iface, _signal, params):
         name = params.unpack()[0]
@@ -233,8 +301,39 @@ class Sources:
     def _hypr_event(self, name, _payload):
         if name in ("openwindow", "closewindow", "activewindowv2", "workspacev2", "createworkspacev2",
                     "destroyworkspacev2", "movewindowv2", "windowtitlev2", "focusedmonv2",
-                    "monitoraddedv2", "monitorremoved", "changefloatingmode"):
+                    "monitoraddedv2", "monitorremoved", "changefloatingmode", "fullscreen", "activespecialv2"):
             self.windows()
+        elif name == "activelayout":
+            self.keymap()
+
+    def watch_usage(self, on):
+        """Sample processor and memory every 2 s, only while something shows it."""
+        def sample():
+            try:
+                self.hub.set("usage", self.usage.read())
+            except (OSError, ValueError, KeyError):
+                self.usage_source = 0
+                return False
+            return True
+        if on and not self.usage_source:
+            sample()
+            self.usage_source = GLib.timeout_add_seconds(2, sample)
+        elif not on and self.usage_source:
+            GLib.source_remove(self.usage_source)
+            self.usage_source = 0
+
+    def watch_weather(self, on):
+        """Ask the weather helper now and every half hour, only while it is shown."""
+        def ask():
+            run_bg(weather, done=lambda st, err: self.hub.set("weather", st if not err else {
+                "text": str(err), "icon": "cloud", "temperature": ""}))
+            return True
+        if on and not self.weather_source:
+            ask()
+            self.weather_source = GLib.timeout_add_seconds(1800, ask)
+        elif not on and self.weather_source:
+            GLib.source_remove(self.weather_source)
+            self.weather_source = 0
 
     def _slow_poll(self):
         self.power()
