@@ -9,9 +9,9 @@ import os
 
 from gi.repository import Gdk, GLib, Gtk
 
+import mochi_person
 import mochi_power
 
-from .bar import user_name
 from .common import Popup, clear, column, icon, label_for, line, text
 
 ORDER = ("mochi", "app", "window", "go", "help")
@@ -191,7 +191,7 @@ class Menus(Popup):
                 SEPARATOR, *self._power()]
 
     def items_user(self):
-        return [user_name(), Item("Account", "user", lambda: self.shell.spawn(["mochi-gnome-settings", "users"])),
+        return [mochi_person.name(), Item("Account", "user", lambda: self.shell.spawn(["mochi-gnome-settings", "users"])),
                 Item("Settings", "gear-fine", self._settings, "Super + I"), SEPARATOR, *self._power(True)]
 
     def _active(self):

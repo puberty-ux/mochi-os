@@ -16,6 +16,32 @@ def act(t, name):
     t.guest("mochi-shell-ctl " + name)
 
 
+def settings(t):
+    """Mochi Settings on the real desktop: every page, and the controls only Hyprland has."""
+    for page in ("home", "appearance", "glass", "wallpaper", "icons", "topbar", "dock", "motion", "access", "network", "sound",
+                 "display", "notifications", "power", "keyboard", "users", "graphics", "about"):
+        t.guest(f"setsid mochi-settings --page {page} > /tmp/settings.txt 2>&1 &")
+        look(t, "settings-" + page, 5 if page == "home" else 2.2)
+    print("--- settings log\n" + t.guest("cat /tmp/settings.txt | tail -30; systemctl --user status mochi-shell --no-pager | tail -5"), flush=True)
+    t.check([c["class"] for c in t.clients()] == ["org.mochi.Settings"], "Settings is one window, whatever page is asked for",
+            [c["class"] for c in t.clients()])
+    win = t.clients()[0]
+    print("settings window", win["at"], win["size"])
+    x, y, w = win["at"][0], win["at"][1], win["size"][0]
+    t.click(x + w - 30 - 68, y + 23, 2.5)                 # minimise, maximise, close: 28 px each, 6 apart
+    s = t.state()
+    t.check(any("minimised" in d for d in s["docks"][0]), "Settings' own minimise button puts it into the dock", s["docks"][0])
+    look(t, "settings-minimised", .5)
+    t.hook("dock:org.mochi.Settings")
+    look(t, "settings-back", 2)
+    t.click(x + w - 30 - 34, y + 23, 2.5)
+    look(t, "settings-maximised", .5)
+    win = t.clients()[0]
+    print("maximised", win["at"], win["size"])
+    t.click(win["at"][0] + win["size"][0] - 30, win["at"][1] + 23, 2)
+    t.check(not t.clients(), "Settings' close button closes it")
+
+
 def scene(t):
     say = lambda what, cmd: print(f"--- {what}\n{t.guest(cmd)}", flush=True)
     say("errors in the Hyprland setup", "hyprctl configerrors; ls -la ~/.config/mochi ~/.config/hypr; head -5 ~/.config/hypr/hyprland.lua")
@@ -89,6 +115,8 @@ def scene(t):
     t.click(640, 300, 1.5, "right")
     look(t, "desktop-menu")
     t.key("esc", 1)
+
+    settings(t)
 
     # looks
     for name in ("silver", "graphite", "colour", "custom"):

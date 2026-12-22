@@ -178,6 +178,7 @@ SCHEMA = {
     "high_contrast": (False, _bool, "access"),
     "low_resource": (False, _bool, "access"),
     "magnifier": (False, _bool, "access"),
+    "screen_reader": (False, _bool, "access"),
     # desktop
     "desktop_icons": (True, _bool, "desktop"),
     "desktop_mark": (True, _bool, "desktop"),
@@ -352,6 +353,31 @@ def apply_motion(reduced):
         s.set_boolean("enable-animations", not reduced)
         Gio.Settings.sync()
     return True
+
+
+POINTER = 24          # the normal size, in px
+
+
+def pointer_size():
+    s = _interface()
+    size = s.get_int("cursor-size") if s is not None else POINTER
+    return size if size > 0 else POINTER
+
+
+def set_pointer_size(px):
+    s = _interface()
+    if s is not None and s.get_int("cursor-size") != px:
+        s.set_int("cursor-size", px)
+        Gio.Settings.sync()
+    apply_pointer()
+
+
+def apply_pointer():
+    """Hyprland draws the pointer itself and doesn't read that setting: tell it."""
+    import mochi_hypr
+    s = _interface()
+    if s is not None and mochi_hypr.available():
+        mochi_hypr.request(f"setcursor {s.get_string('cursor-theme') or 'Adwaita'} {pointer_size()}")
 
 
 def watch(callback):

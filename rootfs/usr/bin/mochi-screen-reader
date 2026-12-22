@@ -1,0 +1,42 @@
+#!/usr/bin/bash
+# mochi-screen-reader — read the screen aloud (Orca).
+#
+#   mochi-screen-reader on | off | toggle | status
+#
+# Runs Orca as a small user service while the setting is on; the desktop starts
+# it again at the next login. Orca reads what you move to: buttons, menus, text.
+# Its own keyboard commands need GNOME's keyboard service and don't work here.
+set -u
+unit=mochi-screen-reader.service
+
+running() { systemctl --user is-active --quiet "$unit"; }
+say() { notify-send -a "Mochi" "$1" "${2:-}" 2>/dev/null || :; echo "$1${2:+: $2}" >&2; }
+remember() {
+    python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import mochi_prefs; mochi_prefs.update(screen_reader=sys.argv[2] == "on")' \
+        "${MOCHI_PYDIR:-/usr/share/mochi/python}" "$1"
+}
+
+on() {
+    if ! command -v orca > /dev/null; then say "The screen reader isn't installed" "Install it with: sudo dnf install orca"; exit 1; fi
+    running && return 0
+    # Apps only describe themselves to a screen reader while this is on.
+    gsettings set org.gnome.desktop.interface toolkit-accessibility true 2>/dev/null
+    gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled true 2>/dev/null
+    systemctl --user reset-failed "$unit" 2>/dev/null
+    systemd-run --user --quiet --collect --unit="$unit" --property=Slice=session.slice orca --replace || exit 1
+}
+
+off() {
+    systemctl --user stop "$unit" 2>/dev/null
+    gsettings set org.gnome.desktop.a11y.applications screen-reader-enabled false 2>/dev/null
+    gsettings set org.gnome.desktop.interface toolkit-accessibility false 2>/dev/null
+}
+
+case "${1:-toggle}" in
+    on) on && remember on ;;
+    off) off; remember off ;;
+    toggle) if running; then off; remember off; else on && remember on; fi ;;
+    status) if running; then echo on; else echo off; fi ;;
+    -h|--help|help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//' ;;
+    *) echo "mochi-screen-reader: don't understand '$1' (try --help)" >&2; exit 2 ;;
+esac

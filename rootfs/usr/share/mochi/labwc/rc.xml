@@ -21,6 +21,11 @@
     <policy>center</policy>
   </placement>
   <desktops number="4" />
+  <magnifier>
+    <width>-1</width>
+    <height>-1</height>
+    <increment>0.5</increment>
+  </magnifier>
   <keyboard>
     <default />
     <keybind key="W-Return"><action name="Execute" command="foot" /></keybind>
@@ -57,6 +62,11 @@
     <keybind key="W-S-3"><action name="SendToDesktop" to="3" follow="no" /></keybind>
     <keybind key="W-S-4"><action name="SendToDesktop" to="4" follow="no" /></keybind>
     <!-- Media keys -->
+    <keybind key="W-equal"><action name="ZoomIn" /></keybind>
+    <keybind key="W-KP_Add"><action name="ZoomIn" /></keybind>
+    <keybind key="W-minus"><action name="ZoomOut" /></keybind>
+    <keybind key="W-KP_Subtract"><action name="ZoomOut" /></keybind>
+    <keybind key="W-A-s"><action name="Execute" command="mochi-screen-reader toggle" /></keybind>
     <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+" /></keybind>
     <keybind key="XF86AudioLowerVolume"><action name="Execute" command="wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-" /></keybind>
     <keybind key="XF86AudioMute"><action name="Execute" command="wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle" /></keybind>

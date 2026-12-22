@@ -8,9 +8,9 @@ number here only has to be at least 10 px for GTK to pass the request on.
 
 import re
 
-import mochi_icons
 from mochi_theme import css as rgba
 from mochi_theme import ms
+from mochi_tiles import tiles
 
 BACKDROP = "backdrop-filter: blur(12px);"
 FONT = '"Geist", "Vazirmatn", "Noto Sans", sans-serif'
@@ -49,34 +49,6 @@ def material(p, alpha, stop=38, radius=None):
             f"background-image: linear-gradient(180deg, {white(p['rf'])}, {white(0)} {stop}%); "
             f"border: 1px solid {edge(p)}; border-radius: {r}px; box-shadow: {', '.join(shadows)}; "
             + (BACKDROP if p["blur"] else ""))
-
-
-def tiles(t, sizes):
-    """App tiles in the current icon style, at every size in use."""
-    style = t.icons if t.icons != "theme" else "mono"
-    out = []
-    for size in sorted(set(sizes)):
-        out.append(f".z{size} {{ min-width: {size}px; min-height: {size}px; border-radius: {round(size * .27)}px; "
-                   f"-gtk-icon-size: {round(size * .54)}px; }}"
-                   f".own-icon.z{size} {{ -gtk-icon-size: {size}px; }}")
-
-    def rule(selector, tone, c1, c2):
-        top, bottom, symbol, shine = mochi_icons.tile_colours(style, tone, c1, c2, t["acc"], t["onacc"])
-        out.append(f"{selector} {{ color: {symbol}; background-image: linear-gradient(180deg, {top}, {bottom}); "
-                   f"box-shadow: inset 0 1px 0 {white(shine)}, inset 0 -1px 0 {black(.20)}"
-                   + ("" if t.low else f", 0 3px 8px {black(.24)}") + "; }")
-    if style == "colour":
-        seen = set()
-        for symbol, tone, c1, c2 in (*mochi_icons.APPS.values(), *mochi_icons.EXTRA.values(),
-                                     ("", "d", "#8f9bff", "#4b55d0")):
-            if (c1, c2) not in seen:
-                seen.add((c1, c2))
-                rule(f".icon-tile.c{c1[1:]}{c2[1:]}", tone, c1, c2)
-    else:
-        for tone in "dls":
-            rule(f".icon-tile.tone-{tone}", tone, "#000000", "#000000")
-    out.append(".own-icon { " + ("-gtk-icon-filter: grayscale(1);" if t.icons == "mono" else "") + " }")
-    return "\n".join(out)
 
 
 def sheet(t, dock_size=52, bar_height=40, extra_sizes=()):

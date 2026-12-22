@@ -11,8 +11,10 @@ import subprocess
 
 from gi.repository import Gdk, GLib, GObject, Gtk
 
+from mochi_tiles import tile
+
 from .common import (Edge, Keyboard, Layer, LayerShell, Popup, clear, column, icon_button, label_for, layer_window,
-                     row, text, tile)
+                     row, text)
 
 THUMB = (200, 124)
 

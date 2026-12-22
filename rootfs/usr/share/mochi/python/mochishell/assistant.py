@@ -8,9 +8,10 @@ button that fixes it. The desktop works the same without any of this.
 from gi.repository import GLib, Gtk, Pango
 
 import mochi_ai
+from mochi_tiles import tile
 
 from . import services
-from .common import Popup, clear, column, icon_button, label_for, row, text, tile
+from .common import Popup, clear, column, icon_button, label_for, row, text
 from .quick import lowram_state, set_lowram
 
 WIDE = 380

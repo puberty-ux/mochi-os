@@ -27,8 +27,8 @@ jobs:
           github-token: ${{ github.token }}
       - name: Install QEMU and video tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq qemu-system-x86 xorriso ffmpeg fonts-dejavu-core dosfstools mtools exfatprogs ntfs-3g
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y -qq qemu-system-x86 xorriso ffmpeg fonts-dejavu-core dosfstools mtools exfatprogs ntfs-3g
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
       - name: Film the tour

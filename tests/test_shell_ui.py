@@ -7,6 +7,7 @@ Part 1, no system services at all: labwc headless (it speaks layer-shell like
 Hyprland), mako, then mochi-shell. Opens every panel through the same D-Bus
 actions the keyboard shortcuts use, reads back what the shell shows (its test
 hook), presses tiles, changes looks and settings the way Mochi Settings does,
+presses the controls of the real Settings window and watches the desktop follow,
 opens real windows, and screenshots everything with grim.
 Part 2, pretend services (python-dbusmock): Wi-Fi with a password, battery and
 power modes, seen and used through the panels.
@@ -23,7 +24,8 @@ import sys
 import tempfile
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
 PYDIR = os.path.join(ROOT, "rootfs/usr/share/mochi/python")
 OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="mochi-ui-")
 os.makedirs(OUT, exist_ok=True)
@@ -166,6 +168,11 @@ def screen_up():
 wait_for(screen_up)
 env["WAYLAND_DISPLAY"] = socks[0]
 run("wlr-randr", "--output", "HEADLESS-1", "--custom-mode", "1600x900", env=env)
+# Services the bus starts (dconf, for the settings) must use this home folder too.
+run("dbus-update-activation-environment", *(f"{k}={env[k]}" for k in ("HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+                                                                      "XDG_DATA_HOME", "WAYLAND_DISPLAY")), env=env)
+# A PC always has a keyboard; without one the first key typed would be lost.
+start(["wtype", "-s", "900000"], "keyboard.log")
 mako = start(["mako", "-c", os.path.join(home, ".config/mako/config")], "mako.log")
 # Ask the bus, not makoctl: makoctl would make D-Bus start a second mako.
 wait_for(lambda: "true" in run("gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path",
@@ -315,6 +322,124 @@ try:
     when(lambda s: s["alpha"]["quick"] < .9)
     time.sleep(2.5)
     shot("widgets")
+
+    print("== 1b. Mochi Settings changes the running desktop")
+    answer = os.path.join(OUT, "settings-answer.json")
+    said = {"count": 0}
+    window = start([sys.executable, os.path.join(HERE, "drive_settings.py"), answer], "settings.log")
+
+    def do(command, wait=.25):
+        """Press something in Settings; returns what the window shows afterwards."""
+        run("gdbus", "call", "--session", "--dest", "org.mochi.Settings", "--object-path", "/org/mochi/Settings",
+            "--method", "org.gtk.Actions.Activate", "test", f"[<{json.dumps(command)}>]", "{}", env=env)
+
+        def answered():
+            try:
+                with open(answer) as fh:
+                    new = json.load(fh)
+            except (OSError, ValueError):
+                return False
+            if new["count"] <= said["count"]:
+                return False
+            said.update(new)
+            return True
+        wait_for(answered, 6)
+        if not said.get("ok") or said.get("error"):
+            check(False, f"Settings: {command} ({said.get('error') or 'no such control'})")
+        time.sleep(wait)
+        return dict(said)
+
+    def works(command, cond, what):
+        """A control does what it says, on the desktop that is running."""
+        do(command)
+        check(cond(when(cond)), f"Settings: {what}")
+
+    wait_for(lambda: run("gdbus", "call", "--session", "--dest", "org.mochi.Settings", "--object-path", "/org/mochi/Settings",
+                         "--method", "org.gtk.Actions.Activate", "test", "[<'look:'>]", "{}", env=env).returncode == 0, 20)
+    time.sleep(1)
+    do("page:appearance", 1)
+    works("press:Dark Graphite", lambda s: s["look"] == "graphite", "Appearance: a look")
+    works("press:Mode: Light", lambda s: not s["dark"], "Appearance: light and dark")
+    black = state()["accent"]
+    works("press:Accent colour: Green", lambda s: s["look"] == "custom" and s["prefs"]["custom"]["accent"] == "green" and s["accent"] != black,
+          "Appearance: accent colour")
+    works("press:Glass tint: Purple", lambda s: s["prefs"]["custom"]["tint"] == "purple", "Appearance: glass tint")
+    works("press:Icons: Colour", lambda s: s["icons"] == "colour", "Appearance: icon style")
+    shot("settings-appearance")
+    works("press:Restore defaults", lambda s: s["look"] == "pure", "Appearance: Restore defaults")
+    works("press:Undo", lambda s: s["look"] == "custom", "Undo brings one's own choice back")
+    works("press:Restore defaults", lambda s: s["look"] == "pure", "and away again")
+    do("page:glass", 1)
+    before = state()
+    works("slide:Opacity=90", lambda s: s["alpha"]["quick"] > before["alpha"]["quick"] + .1, "Glass: opacity of everything")
+    do("press:Dock")
+    works("slide:Opacity=20", lambda s: s["alpha"]["dock"] < before["alpha"]["dock"] and s["alpha"]["quick"] > before["alpha"]["quick"] + .1,
+          "Glass: opacity of one part")
+    works("flip:Reduce transparency", lambda s: s["alpha"]["quick"] >= .95, "Glass: reduce transparency")
+    shot("settings-glass")
+    works("press:Restore defaults", lambda s: s["alpha"] == before["alpha"], "Glass: Restore defaults")
+    do("page:wallpaper", 1.5)
+    works("press:Eclipse", lambda s: s["wallpapers"][0].endswith("eclipse.jpg"), "Wallpaper: choosing a picture")
+    works("press:Fit: Crop", lambda s: s["prefs"]["wallpaper_fit"] == "crop", "Wallpaper: fit")
+    works("slide:Zoom=200", lambda s: s["prefs"]["wallpaper_zoom"] == 200, "Wallpaper: zoom of the crop")
+    works("slide:Dim=30", lambda s: s["prefs"]["wallpaper_dim"] == 30, "Wallpaper: dim")
+    works("press:Lock screen: Its own", lambda s: s["prefs"]["lock_wallpaper"] == "eclipse", "Wallpaper: the lock screen gets its own")
+    works("press:Silver Forms", lambda s: s["prefs"]["lock_wallpaper"] == "silver-forms" and s["prefs"]["wallpaper"] == "eclipse",
+          "Wallpaper: and then a picture for it")
+    check(wait_for(lambda: "silver-forms" in text_of(".config/mochi/hyprlock.conf")), "the lock screen's file has that picture")
+    shot("settings-wallpaper")
+    works("press:Restore defaults", lambda s: s["wallpapers"][0].endswith("first-light.jpg") and s["prefs"]["lock_wallpaper"] == "",
+          "Wallpaper: Restore defaults")
+    do("page:topbar", 1)
+    works("press:Show Weather", lambda s: "weather" in s["bars"][0]["modules"], "Top bar: a hidden module comes out")
+    works("flip:Show seconds", lambda s: s["bars"][0]["clock"].count(":") == 2, "Top bar: seconds")
+    works("press:Date: Hidden", lambda s: s["bars"][0]["clock"][:1].isdigit() and " Dec" not in s["bars"][0]["clock"], "Top bar: no date")
+    works("press:Workspaces: Dots", lambda s: s["prefs"]["bar_workspaces"] == "dots", "Top bar: workspaces as dots")
+    works("slide:Bar height=52", lambda s: s["prefs"]["bar_height"] == 52, "Top bar: height")
+    shot("settings-topbar")
+    works("press:Restore defaults", lambda s: "weather" not in s["bars"][0]["modules"], "Top bar: Restore defaults")
+    do("page:dock", 1)
+    size = state()["dock_bounds"][0]
+    works("slide:Icon size=64", lambda s: s["dock_bounds"][0][3] > size[3] + 8, "Dock: icon size")
+    works("press:Position: Right", lambda s: s["prefs"]["dock_position"] == "right" and s["dock_bounds"][0][3] > s["dock_bounds"][0][2],
+          "Dock: position")
+    works("press:Remove Files from the dock", lambda s: "org.gnome.Nautilus" not in [k["key"] for k in s["dock_spots"][0]],
+          "Dock: taking an app out")
+    shot("settings-dock")
+    works("press:Mochi's apps", lambda s: "org.gnome.Nautilus" in [k["key"] for k in s["dock_spots"][0]], "Dock: Mochi's own apps again")
+    works("press:Restore defaults", lambda s: s["dock_bounds"][0] == size, "Dock: Restore defaults")
+    do("page:motion", 1)
+    works("flip:Reduce motion", lambda s: not s["motion"]["on"], "Motion: reduce motion")
+    works("flip:Reduce motion", lambda s: s["motion"]["on"], "Motion: and back")
+    works("slide:Speed=2", lambda s: s["motion"]["speed"] == 2, "Motion: speed")
+    works("flip:Dock", lambda s: s["motion"]["parts"]["dock"] is False, "Motion: one kind of movement off")
+    do("press:Restore defaults")
+    do("page:access", 1)
+    works("flip:High contrast", lambda s: s["alpha"]["quick"] >= .97, "Accessibility: high contrast")
+    do("press:Text size: 125%")
+    check(wait_for(lambda: "1.25" in run("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor", env=env).stdout),
+          "Settings: Accessibility: bigger text, for every GTK app")
+    do("press:Bigger pointer: Large")
+    check(wait_for(lambda: "32" in run("gsettings", "get", "org.gnome.desktop.interface", "cursor-size", env=env).stdout
+                   or "36" in run("gsettings", "get", "org.gnome.desktop.interface", "cursor-size", env=env).stdout),
+          "Settings: Accessibility: bigger pointer")
+    works("flip:Low-resource mode", lambda s: s["prefs"]["low_resource"], "Accessibility: low-resource mode")
+    shot("settings-access")
+    works("press:Restore defaults", lambda s: s["alpha"]["quick"] < .9 and not s["prefs"]["low_resource"], "Accessibility: Restore defaults")
+    check(wait_for(lambda: "1.0" in run("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor", env=env).stdout),
+          "Settings: Accessibility: normal text again")
+    found = do("find:wifi")
+    check(found["pages"] == ["network"], f"Settings: typing 'wifi' leaves the Network page ({found['pages']})")
+    do("find:")
+    for page in ("home", "icons", "network", "bluetooth", "sound", "display", "notifications", "power", "keyboard", "storage", "apps",
+                 "users", "datetime", "ai", "aiboost", "graphics", "about"):
+        got = do("page:" + page, .4)
+        check(got["page"] == page and len(got["says"]) > 1, f"Settings: the {page} page opens and says something")
+        if page in ("home", "about", "keyboard"):
+            shot("settings-" + page)
+    do("done:")
+    check(wait_for(lambda: window.poll() is not None), "Settings: closes")
+    log_is_clean("settings.log", "Settings")
 
     # Real windows: the dock and the bar show what labwc says.
     a = start(["foot", "-T", "First", "-a", "org.gnome.Ptyxis", "sleep", "90"], "foot1.log")

@@ -14,9 +14,9 @@ import math
 from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk
 
 from mochi_theme import ms
+from mochi_tiles import tile
 
-from .common import (Edge, Keyboard, Layer, LayerShell, context_menu, input_area, label_for, layer_window,
-                     tile)
+from .common import Edge, Keyboard, Layer, LayerShell, context_menu, input_area, label_for, layer_window
 from .ease import GLIDE, LEAVE, SETTLE, Tween
 
 TRASH = "trash:///"

@@ -6,12 +6,9 @@ hardware behind them (no battery, no Bluetooth adapter) are left out, and
 errors show as an icon with the reason in its tooltip.
 """
 
-import getpass
-import os
-import pwd
-
 from gi.repository import Gio, GLib, Gtk
 
+import mochi_person
 import mochi_power
 
 from .common import (Edge, Layer, LayerShell, button, children, clear, icon, label_for, layer_window, row,
@@ -70,30 +67,13 @@ def default_device(devs):
     return next((d for d in devs if d["default"]), devs[0] if devs else None)
 
 
-def user_name():
-    """The person's full name, or the login name."""
-    try:
-        entry = pwd.getpwuid(os.getuid())
-        return entry.pw_gecos.split(",")[0].strip() or entry.pw_name
-    except KeyError:
-        return getpass.getuser()
-
-
-def user_picture():
-    """The account picture (AccountsService or ~/.face), or None."""
-    for path in (f"/var/lib/AccountsService/icons/{getpass.getuser()}", os.path.expanduser("~/.face")):
-        if os.path.isfile(path) and os.access(path, os.R_OK) and os.path.getsize(path) > 0:
-            return path
-    return None
-
-
 def avatar(size, symbol_size):
     """The person's picture in a circle, or a plain figure."""
     box = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, overflow=Gtk.Overflow.HIDDEN,
                   hexpand=False)      # said outright, or the figure inside would stretch the whole bar
     box.add_css_class("avatar")
     box.set_size_request(size, size)
-    path = user_picture()
+    path = mochi_person.picture()
     if path:
         pic = Gtk.Picture.new_for_filename(path)
         pic.set_content_fit(Gtk.ContentFit.COVER)
@@ -371,7 +351,7 @@ class Bar:
         win = st.get("active") if st.get("available") else None
         if "app" in self.parts:
             app = self.shell.app_for_class(win["class"]) if win else None
-            self.app_name.set_label(app["name"] if app else ((win["class"] or win["title"]) if win else "") or "Mochi")
+            self.app_name.set_label(app["short"] if app else ((win["class"] or win["title"]) if win else "") or "Mochi")
         if "workspaces" in self.parts:
             self._workspaces(st)
 

@@ -408,7 +408,7 @@ def app_css(t):
   --accent-bg-color: {mochi_theme.hexa(k['acc'])}; --accent-fg-color: {mochi_theme.hexa(k['onacc'])};
   --accent-color: {mochi_theme.hexa(k['acc'])}; --window-radius: {w['r']}px;
   --mochi-track: {css(k['trk'])}; --mochi-soft: {css(k['trk2'])}; --mochi-hair: {hair}; --mochi-dim: {mochi_theme.hexa(k['fg2'])};
-  --mochi-group: {group}; --mochi-sheet: {sheet};
+  --mochi-group: {group}; --mochi-sheet: {sheet}; --mochi-card: {css(k['card'])};
 }}
 window.mochi-app {{ font-family: "Geist", "Vazirmatn", "Noto Sans", sans-serif; {'backdrop-filter: blur(12px);' if w['blur'] else ''} }}
 window.mochi-app .dim-label, window.mochi-app .subtitle, window.mochi-app .caption {{ color: var(--mochi-dim); opacity: 1; }}

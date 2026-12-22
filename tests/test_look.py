@@ -550,6 +550,61 @@ class OtherTests(unittest.TestCase):
         self.assertTrue(index.search("documents")[0][1])
         self.assertEqual(index.search("h"), [])
 
+    def test_moving_top_bar_modules(self):
+        from mochisettings import desk
+        p = prefs()
+        self.assertEqual(p["bar_right"], ["search", "ai", "network", "bluetooth", "sound", "battery", "notifications", "clock", "user"])
+        self.assertEqual(desk.move_module(p, "clock", "bar_middle"),
+                         {"bar_middle": ["workspaces", "clock"], "bar_right": [m for m in p["bar_right"] if m != "clock"]})
+        self.assertEqual(desk.move_module(p, "clock", "bar_right", 0), {"bar_right": ["clock", *[m for m in p["bar_right"] if m != "clock"]]})
+        # "Later" = before the module after the next one.
+        self.assertEqual(desk.move_module(p, "app", "bar_left", 3), {"bar_left": ["menu", "window", "app", "go", "help"]})
+        self.assertEqual(desk.move_module(p, "app", "bar_left", 0), {"bar_left": ["app", "menu", "window", "go", "help"]})
+        gone = desk.move_module(p, "go", None)
+        self.assertEqual(gone, {"bar_left": ["menu", "app", "window", "help"]})
+        p.update(gone)
+        self.assertEqual(desk.come_back(p, "go"), {"bar_left": ["menu", "app", "window", "go", "help"]}, "back in its usual place")
+        self.assertEqual(desk.come_back(p, "weather")["bar_right"][0], "weather", "new ones start the right side, before the clock")
+
+    def test_restore_defaults_covers_what_the_page_shows(self):
+        from mochisettings import app
+        p = prefs(icons="colour", dock_size=70, glass={"dock": {"opacity": .3, "border": .2}, "all": {"opacity": .1}})
+        self.assertEqual(app.own_values("appearance", p)["icons"], "auto")
+        own = app.own_values("dock", p)
+        self.assertEqual((own["dock_size"], own["glass"]), (52, {"dock": {"border": .2}, "all": {"opacity": .1}}))
+        self.assertNotIn("pinned", own, "the apps a person pinned are theirs")
+        for page in app.RESTORES:
+            self.assertFalse(any(prefs()[k] != v for k, v in app.own_values(page, prefs()).items()), page)
+
+    def test_glass_values_of_one_part(self):
+        from mochisettings import look
+        glass = look.with_glass({}, "dock", "opacity", .4)
+        self.assertEqual(glass, {"dock": {"opacity": .4}})
+        glass = look.with_glass(glass, "all", "opacity", .2)
+        self.assertEqual((look.glass_amount(glass, "dock", "opacity"), look.glass_amount(glass, "bar", "opacity")), (.4, .2))
+        self.assertEqual(look.with_glass(glass, "dock", "opacity", .2), {"all": {"opacity": .2}}, "the shared value isn't kept twice")
+
+    def test_settings_command_line(self):
+        from mochisettings import app
+        self.assertEqual(app.arguments(["--page", "glass"]), ("glass", None))
+        self.assertEqual(app.arguments(["--page", "icons", "--app", "org.mozilla.firefox"]), ("icons", "org.mozilla.firefox"))
+        self.assertEqual(app.arguments(["--page"]), (None, None))
+        for old, new in mochi_pages.RENAMED.items():
+            self.assertEqual(app.arguments(["--page", old]), (new, None))
+            self.assertIn(new, mochi_pages.KEYS)
+
+    def test_saved_displays(self):
+        from mochisettings import system
+        path = os.path.join(TMP, "config", "mochi", "monitors.lua")
+        screen = {"name": "DP-1", "width": 1920, "height": 1080, "refreshRate": 60, "scale": 1}
+        system.save_monitor("DP-1", system.lua_monitor(screen, "1920x1080@60.00", 1.0))
+        system.save_monitor("HDMI-A-1", system.lua_monitor(dict(screen, name="HDMI-A-1"), "1280x720@60.00", 1.25))
+        system.save_monitor("DP-1", system.lua_monitor(screen, "2560x1440@144.00", 1.5))
+        with open(path, encoding="utf-8") as fh:
+            lines = [ln for ln in fh.read().splitlines() if not ln.startswith("--")]
+        self.assertEqual(len(lines), 2, "one line per screen, the newest wins")
+        self.assertIn('hl.monitor({ output = "DP-1", mode = "2560x1440@144.00", position = "auto", scale = 1.5 })', lines)
+
     def test_settings_pages(self):
         self.assertEqual(len(set(mochi_pages.KEYS)), len(mochi_pages.KEYS))
         for query, want in (("wallp", "wallpaper"), ("dark", "appearance"), ("blur", "glass"), ("wifi", "network"),

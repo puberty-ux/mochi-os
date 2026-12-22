@@ -208,7 +208,8 @@ SHORTCUTS = [
     ("Switch workspace", "Super + 1 … 0"), ("Move window to workspace", "Super + Shift + 1 … 0"),
     ("Clipboard history", "Super + Shift + V"), ("Screenshot of an area", "Print"),
     ("Screenshot of the screen", "Shift + Print"), ("Record the screen", "Super + Shift + P"),
-    ("Magnifier", "Super + plus / minus"), ("AI Boost on/off", "Super + Shift + R"),
+    ("Magnifier", "Super + plus / minus"), ("Screen reader", "Super + Alt + S"),
+    ("AI Boost on/off", "Super + Shift + R"),
     ("Task Manager", "Ctrl + Shift + Esc"), ("This list", "Super + /"),
 ]
 

@@ -10,9 +10,10 @@ import os
 from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk
 
 import mochi_wallpaper
+from mochi_tiles import tile
 
 from . import services
-from .common import (Edge, Layer, clear, column, context_menu, icon, label_for, layer_window, row, text, tile)
+from .common import Edge, Layer, clear, column, context_menu, icon, label_for, layer_window, row, text
 from .ease import GLIDE, Tween
 
 ICON = 54

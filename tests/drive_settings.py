@@ -1,0 +1,124 @@
+#!/usr/bin/python3
+"""Mochi Settings with a remote control, for the tests: python3 drive_settings.py ANSWER.json [page]
+
+Runs the real window and adds one D-Bus action, `test`, that presses its
+controls by the names a screen reader reads out:
+
+  page:glass          open a page              press:Soft Silver   click a button
+  flip:Turn blur off  move a switch            slide:Opacity=20    set a slider
+  pick:Fit=Crop       choose from a drop-down  find:wifi           type in the search
+  done:               close the window
+
+After every command it writes what it found to ANSWER.json.
+"""
+
+import json
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+from mochisettings.app import Settings  # noqa: E402  (sets the GTK versions)
+from gi.repository import Gio, GLib, Gtk  # noqa: E402
+
+ANSWER = sys.argv[1]
+
+
+def everything(widget):
+    yield widget
+    child = widget.get_first_child()
+    while child is not None:
+        yield from everything(child)
+        child = child.get_next_sibling()
+
+
+def says(widget, name):
+    return getattr(widget, "called", None) == name or isinstance(widget, Gtk.Button) and widget.get_label() == name
+
+
+def named(app, name, kind):
+    """The control with that name: on the open page first, then anywhere (sidebar, messages)."""
+    for root in (app.stack.get_visible_child(), app.win):
+        for w in everything(root):
+            if isinstance(w, kind) and w.get_mapped() and says(w, name):
+                return w
+    return None
+
+
+class Driven(Settings):
+    def __init__(self, page=None):
+        super().__init__(page)
+        act = Gio.SimpleAction.new("test", GLib.VariantType.new("s"))
+        act.connect("activate", lambda _a, v: self.obey(v.get_string()))
+        self.add_action(act)
+        self.count = 0
+
+    def obey(self, command):
+        what, _, rest = command.partition(":")
+        name, _, value = rest.partition("=")
+        ok, error = False, ""
+        try:
+            ok = getattr(self, "do_the_" + what)(name, value)
+        except Exception as err:  # noqa: BLE001 - reported to the test
+            error = f"{type(err).__name__}: {err}"
+        self.count += 1
+        if what == "done":
+            return
+        page = self.stack.get_visible_child() if getattr(self, "stack", None) else None
+        with open(ANSWER + ".new", "w") as fh:
+            json.dump({"count": self.count, "command": command, "ok": bool(ok), "error": error, "page": self.current,
+                       "pages": [k for k, b in self.nav.items() if b.get_visible()],
+                       "names": sorted({w.called for w in everything(page) if getattr(w, "called", None) and w.get_mapped()}) if page else [],
+                       "says": [w.get_label() for w in everything(page) if isinstance(w, Gtk.Label) and w.get_mapped()] if page else []}, fh)
+        os.replace(ANSWER + ".new", ANSWER)
+
+    def do_the_page(self, key, _value):
+        self.show_page(key)
+        return True
+
+    def do_the_press(self, name, _value):
+        w = named(self, name, Gtk.Button)
+        if w is None or not w.get_sensitive():
+            return False
+        w.emit("clicked")
+        return True
+
+    def do_the_flip(self, name, _value):
+        w = named(self, name, Gtk.Switch)
+        if w is None or not w.get_sensitive():
+            return False
+        w.set_active(not w.get_active())
+        return True
+
+    def do_the_slide(self, name, value):
+        w = named(self, name, Gtk.Scale)
+        if w is None or not w.get_sensitive():
+            return False
+        w.set_value(float(value))
+        return True
+
+    def do_the_pick(self, name, value):
+        w = named(self, name, Gtk.DropDown)
+        if w is None:
+            return False
+        model = w.get_model()
+        for i in range(model.get_n_items()):
+            if model.get_item(i).get_string() == value:
+                w.set_selected(i)
+                return True
+        return False
+
+    def do_the_find(self, text, _value):
+        self.find.set_text(text)
+        return True
+
+    def do_the_look(self, _name, _value):
+        return True
+
+    def do_the_done(self, _name, _value):
+        self.win.close()
+        return True
+
+
+if __name__ == "__main__":
+    app = Driven(sys.argv[2] if len(sys.argv) > 2 else None)
+    app.run([sys.argv[0]])

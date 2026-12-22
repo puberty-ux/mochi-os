@@ -13,10 +13,11 @@ from gi.repository import Gio, GLib, Gtk, Pango
 
 import mochi_notify
 from mochi_theme import ms
+from mochi_tiles import tile
 
 from . import services
-from .common import (SHADOW, Edge, Layer, LayerShell, Popup, ago, clear, column, context_menu, icon_button, input_area,
-                     label_for, layer_window, row, text, tile)
+from .common import (SHADOW, Edge, Layer, LayerShell, Popup, ago, clear, column, context_menu, icon_button,
+                     input_area, label_for, layer_window, row, text)
 
 WIDE = 336
 SHOWN = 4               # cards on screen at once

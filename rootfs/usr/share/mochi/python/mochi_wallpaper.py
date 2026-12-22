@@ -112,7 +112,8 @@ def _soften(pix, radius):
 
 
 def render(path, width, height, fit="fill", x=50, y=50, zoom=130, blur=0):
-    """The picture at exactly width x height, as the settings ask for."""
+    """The picture at exactly width x height, as the settings ask for. x, y and
+    zoom choose the part that shows with "crop"; the other fits are centred."""
     _fmt, iw, ih = GdkPixbuf.Pixbuf.get_file_info(path)
     if not iw or not ih:
         iw, ih = width, height
@@ -131,8 +132,10 @@ def render(path, width, height, fit="fill", x=50, y=50, zoom=130, blur=0):
     pw, ph = pix.get_width(), pix.get_height()
     if fit == "fit":
         left, top = (width - pw) // 2, (height - ph) // 2
-    else:
+    elif fit == "crop":
         left, top = round((width - pw) * x / 100), round((height - ph) * y / 100)
+    else:
+        left, top = round((width - pw) / 2), round((height - ph) / 2)
     x0, y0 = max(0, left), max(0, top)
     x1, y1 = min(width, left + pw), min(height, top + ph)
     if x1 > x0 and y1 > y0:

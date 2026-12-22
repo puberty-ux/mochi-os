@@ -98,8 +98,10 @@ def symbol(name, line=False):
 
 def tile_for(aid, custom=None):
     """How to draw app `aid`: ("symbol", name, tone, c1, c2), ("picture", path) or None (its own icon)."""
-    own = (custom or {}).get(aid, "")
+    own = (custom or {}).get(aid, "")       # "symbol:NAME", "own" (the app's icon) or a picture's path
     base = APPS.get(aid) or EXTRA.get(aid)
+    if own == "own":
+        return None
     if own.startswith("symbol:"):
         name = own[7:]
         if name in CHOICES:

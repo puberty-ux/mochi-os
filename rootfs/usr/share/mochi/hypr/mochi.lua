@@ -135,6 +135,7 @@ hl.bind(super .. " + equal", zoom(0.5), { repeating = true })
 hl.bind(super .. " + KP_Add", zoom(0.5), { repeating = true })
 hl.bind(super .. " + minus", zoom(-0.5), { repeating = true })
 hl.bind(super .. " + KP_Subtract", zoom(-0.5), { repeating = true })
+run(super .. " + ALT + S", "mochi-screen-reader toggle")
 
 -- media keys
 local locked, held = { locked = true }, { locked = true, repeating = true }

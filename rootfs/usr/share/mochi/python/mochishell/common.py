@@ -97,35 +97,6 @@ def line():
     return w
 
 
-def tile(size, app=None, key=None, custom=None, own=False):
-    """An app's icon at `size` px: Mochi's tile, a person's picture, or its own icon.
-
-    app: an entry of mochi_apps, key: an id from mochi_icons.EXTRA,
-    own: always the app's own icon (an icon theme was chosen)."""
-    aid = key or (app["id"] if app else "")
-    spec = mochi_icons.tile_for(aid, custom)
-    if own and not key and (spec is None or spec[0] == "symbol"):
-        spec = None
-    if spec and spec[0] == "symbol":
-        _, name, tone, c1, c2 = spec
-        img = icon(name)
-        for c in ("icon-tile", f"tone-{tone}", f"z{size}", f"c{c1[1:]}{c2[1:]}"):
-            img.add_css_class(c)
-        img.set_halign(Gtk.Align.CENTER)
-        img.set_valign(Gtk.Align.CENTER)
-        return img
-    if spec:
-        gicon = Gio.FileIcon.new(Gio.File.new_for_path(spec[1]))
-    else:
-        gicon = app["icon"] if app and app.get("icon") else Gio.ThemedIcon.new("application-x-executable")
-    img = Gtk.Image.new_from_gicon(gicon)
-    img.set_pixel_size(size)
-    img.add_css_class("own-icon")
-    img.set_halign(Gtk.Align.CENTER)
-    img.set_valign(Gtk.Align.CENTER)
-    return img
-
-
 def children(box):
     child = box.get_first_child()
     while child is not None:

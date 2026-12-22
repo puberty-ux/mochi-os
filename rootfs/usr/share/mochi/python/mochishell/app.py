@@ -22,13 +22,14 @@ import mochi_icons
 import mochi_look
 import mochi_notify
 import mochi_pages
+import mochi_person
 import mochi_prefs
 import mochi_theme
 import mochi_wallpaper
 
 from . import services, style
 from .assistant import Assistant
-from .bar import Bar, user_picture
+from .bar import Bar
 from .calendar import CalendarPanel
 from .common import Catcher, children
 from .desktop import Desktop
@@ -382,11 +383,12 @@ class Shell:
             if self.look_again:
                 self.look_again = False
                 self.apply_look()
-        services.run_bg(mochi_look.apply, self.theme, self.prefs, user_picture() or "", done=done)
+        services.run_bg(mochi_look.apply, self.theme, self.prefs, mochi_person.picture() or "", done=done)
 
     def apply_system_prefs(self, startup=False):
         """Make the rest of the system follow: apps' colour scheme and animations,
-        Hyprland, notifications, lock screen, Night Light after login."""
+        Hyprland, notifications, lock screen; after login also Night Light, a
+        bigger pointer and the screen reader."""
         mochi_prefs.apply_colour_scheme(self.dark)
         mochi_prefs.apply_motion(self.prefs["reduced_motion"])
         self.apply_look()
@@ -395,6 +397,11 @@ class Shell:
                 if services.night_light_available():
                     services.set_night_light(True)
             services.run_bg(night, done=lambda _r, err: err and print(f"mochi-shell: night light: {err}", file=sys.stderr))
+        if startup and mochi_prefs.pointer_size() != mochi_prefs.POINTER:
+            mochi_prefs.apply_pointer()
+        if startup and self.prefs["screen_reader"]:
+            services.run_bg(lambda: subprocess.run(["mochi-screen-reader", "on"], stdout=subprocess.DEVNULL,
+                                                   stderr=subprocess.DEVNULL, timeout=60))
         if self.wall_timer:
             GLib.source_remove(self.wall_timer)
             self.wall_timer = 0

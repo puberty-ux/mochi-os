@@ -12,11 +12,13 @@ from gi.repository import Gdk, GLib, Gtk
 import mochi_apps
 import mochi_files
 import mochi_pages
+import mochi_person
 import mochi_power
 import mochi_tips
+from mochi_tiles import tile
 
-from .bar import avatar, user_name
-from .common import Popup, clear, column, context_menu, icon, icon_button, label_for, row, text, tile
+from .bar import avatar
+from .common import Popup, clear, column, context_menu, icon, icon_button, label_for, row, text
 
 FAVOURITES, ALL = "Favourites", "All apps"
 SYMBOLS = {FAVOURITES: "star", ALL: "squares-four", "Internet": "globe", "Graphics": "image",
@@ -72,7 +74,7 @@ class Launcher(Popup):
         self.scroller.set_child(self.body)
         middle = row(self.cats, self.scroller, spacing=12, margin_top=12, vexpand=True)
 
-        foot = row(avatar(34, 18), text(user_name(), ("strong",), hexpand=True, margin_start=12), spacing=8,
+        foot = row(avatar(34, 18), text(mochi_person.name(), ("strong",), hexpand=True, margin_start=12), spacing=8,
                    margin_top=8, margin_start=6)
         self.power = {}
         for key, symbol, tip in (("settings", "gear-fine", "Mochi Settings"), ("lock", "lock", "Lock (Super + L)"),
