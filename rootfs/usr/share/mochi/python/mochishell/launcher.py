@@ -242,7 +242,8 @@ class Launcher(Popup):
         btn = Gtk.Button(child=column(picture, name, spacing=8))
         btn.add_css_class("app")
         btn.said = app["name"]
-        label_for(btn, app["name"] + (f": {app['comment']}" if app["comment"] else ""))
+        label_for(btn, app["name"] + (f": {app['comment']}" if app["comment"] else ""),
+                  tip=bool(app["comment"]) or app["short"] != app["name"])       # the name alone is under the icon already
         btn.connect("clicked", lambda *_: self.start(app))
         click = Gtk.GestureClick(button=3)
         click.connect("pressed", lambda *_: self.menu(btn, app))

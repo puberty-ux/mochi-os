@@ -198,14 +198,17 @@ def input_area(win, rects):
 class Catcher:
     """While a panel is open: an invisible sheet that notices a click anywhere else.
 
-    The top bar and the dock stay outside it, so they work with one click."""
+    It lies over everything, full-screen windows too, right under the panel (which
+    appears after it). The top bar, the dock and notification cards are holes in it,
+    so they work with one click."""
 
     def __init__(self, shell, monitor):
         self.shell = shell
         self.monitor = monitor
-        self.win = layer_window(shell.app, "mochi-catcher", Layer.TOP,
+        self.win = layer_window(shell.app, "mochi-catcher", Layer.OVERLAY,
                                 [Edge.TOP, Edge.BOTTOM, Edge.LEFT, Edge.RIGHT], monitor=monitor, exclusive=-1)
         sheet = Gtk.Box(hexpand=True, vexpand=True)
+        sheet.add_css_class("catcher")
         click = Gtk.GestureClick(button=0)
         click.connect("pressed", lambda *_: shell.close_popups())
         sheet.add_controller(click)

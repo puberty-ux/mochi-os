@@ -157,11 +157,16 @@ hl.window_rule({
     match = { class = "^$", title = "^$", xwayland = true, float = true, fullscreen = false, pin = false },
     no_focus = true,
 })
--- Small Mochi windows (welcome screen, installer) float in the middle.
+-- The welcome guide and password prompts float in the middle.
 hl.window_rule({
     name = "mochi-float",
-    match = { class = "^(org.mochi.Welcome|anaconda|liveinst|polkit-mate-authentication-agent-1)$" },
+    match = { class = "^(org.mochi.Welcome|polkit-mate-authentication-agent-1)$" },
     float = true, center = true,
+})
+-- The installer: as big as fits between bar and dock (it would open tiny otherwise).
+hl.window_rule({
+    name = "mochi-installer", match = { class = "^(anaconda|liveinst)$" },
+    float = true, center = true, size = "min(1400,monitor_w*0.94) monitor_h*0.8",
 })
 -- Mochi Settings: 1140 x 712 as designed, or 90% of a smaller screen.
 hl.window_rule({

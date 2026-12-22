@@ -682,8 +682,9 @@ echo finished > "$R/apps-done.txt"; up "$R/apps-done.txt"
 
 
 SHELL_SCRIPT = r"""#!/bin/sh
-# Phase 3 inside the VM (Hyprland): the Mochi shell, its panels and what they
-# show against the real services; Settings, Task Manager, Commands; codecs.
+# Phases 3 and 4 inside the VM (Hyprland): the Mochi shell, its panels and what they
+# show against the real services; Settings, Task Manager, Commands; recording, weather,
+# screen reader, settings kept after a restart; codecs.
 H=http://10.0.2.2:__PORT__
 up() { curl -s -T "$1" "$H/up/" >/dev/null; }
 used() { awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END {printf "%.0f", (t-a)/1024}' /proc/meminfo; }
@@ -704,8 +705,12 @@ pkill -f mochi-welcome
 sleep 2
 
 {
-echo "== Phase 3 shell, $(date -Is)"
-rpm -q gtk4-layer-shell python3-psutil hyprsunset fuzzel 2>&1
+echo "== Mochi shell, $(date -Is)"
+rpm -q gtk4-layer-shell python3-psutil hyprsunset fuzzel vercel-geist-vf-fonts swaylock wf-recorder python3-pywayland orca \
+    generic-logos plymouth-plugin-two-step 2>&1
+echo "-- Fedora's own logos (should be 'not installed'):"; rpm -q fedora-logos 2>&1
+echo "-- name: $(. /etc/os-release; echo "$PRETTY_NAME | ID=$ID | VARIANT_ID=$VARIANT_ID"); $(cat /etc/system-release); boot splash $(plymouth-set-default-theme)"
+echo "-- font: $(fc-match Geist); icon theme $(gsettings get org.gnome.desktop.interface icon-theme)"
 echo "-- replaced by Task Manager (should be 'not installed'):"; rpm -q gnome-system-monitor 2>&1
 echo "-- mochi-shell.service: $(systemctl --user is-active mochi-shell.service), restarts $(systemctl --user show -p NRestarts --value mochi-shell.service)"
 systemctl --user status mochi-shell.service --no-pager 2>&1 | head -8
@@ -733,7 +738,7 @@ pid=$(shellpid); say "mochi-shell PSS: $(pss "$pid") MiB (pid $pid)"
 for n in mako Hyprland Xwayland; do p=$(pgrep -xo "$n"); [ -n "$p" ] && say "$n PSS: $(pss "$p") MiB"; done
 
 say ""; say "== popups: open with the shortcut action, check the layer, close"
-for a in launcher quick-settings today session shortcuts; do
+for a in launcher quick-settings notifications calendar assistant overview session shortcuts; do
     act "$a"; sleep 2
     say "$a open -> layers: $(layers) | shell says: $(state >/dev/null; q 'd["popups"]')"
     [ "$a" = session ] && say "   session buttons enabled: $(q 'd["session_buttons"]') (live USB: lock is off)"
@@ -777,7 +782,7 @@ for t in dnd profile night boost dark; do
         night) say "   mochi-night-light: $(systemctl --user is-active mochi-night-light.service); $(journalctl --user -b -u mochi-night-light --no-pager -n 3 2>&1 | tail -2 | tr '\n' ' ')" ;;
         boost) say "   AI Boost: $(mochi-lowram status | head -1)" ;;
         dark) say "   color-scheme $(gsettings get org.gnome.desktop.interface color-scheme), gtk-theme $(gsettings get org.gnome.desktop.interface gtk-theme), mako $(makoctl mode | tr '\n' ' ')"
-              shot desktop-dark; act quick-settings; sleep 2; shot quick-dark; act quick-settings; act today; sleep 2; shot today-dark; act today ;;
+              shot desktop-dark; act quick-settings; sleep 2; shot quick-dark; act quick-settings; act notifications; sleep 2; shot notifications-dark; act notifications ;;
     esac
     hook "click:$t"; sleep 6
     state >/dev/null
@@ -790,7 +795,7 @@ busctl set-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower
 say ""; say "== notifications"
 notify-send -a Mochi "First" "one"; notify-send -a Mochi "First" "two"; notify-send -u critical -a Mochi "Battery low" "5 %"
 sleep 2; state >/dev/null; say "badge: $(q 'd["bars"][0]["badge"]') | bell: $(q 'd["bars"][0]["bell"]')"
-act today; sleep 2; shot today-notifications; act today
+act notifications; sleep 2; shot notifications; act notifications
 state >/dev/null; say "after opening the centre, badge: '$(q 'd["bars"][0]["badge"]')'"
 makoctl dismiss --all
 
@@ -820,12 +825,38 @@ up "$L"
 
 say ""; say "== Mochi Settings: every page"
 mochi-settings > "$R/settings.log" 2>&1 & sleep 6
-for p in appearance desktop display keyboard network bluetooth sound notifications power apps storage users datetime ai aiboost graphics about; do
+for p in $(python3 -c 'import sys; sys.path.insert(0, "/usr/share/mochi/python"); import mochi_pages; print(*mochi_pages.KEYS)'); do
     mochi-settings --page "$p" >> "$R/settings.log" 2>&1; sleep 3; shot "settings-$p"
 done
 sp=$(pgrep -f 'bin/mochi-settings' | head -1); say "Settings PSS: $(pss "$sp") MiB"
 pkill -f bin/mochi-settings; sleep 1
 grep -c Traceback "$R/settings.log" | sed 's/^/settings tracebacks: /' >> "$L"
+
+say ""; say "== new in Phase 4: kept settings, recording, weather, screen reader"
+prefs() { python3 -c 'import sys; sys.path.insert(0, "/usr/share/mochi/python"); import mochi_prefs as P; P.update(**eval("dict(" + sys.argv[1] + ")"))' "$1"; }
+prefs 'look="graphite", wallpaper="eclipse", dock_size=60'; sleep 3
+systemctl --user restart mochi-shell.service; sleep 7; state >/dev/null
+say "after the desktop restarted: look $(q 'd["look"]'), wallpaper $(q 'd["wallpapers"][0]'), dock size $(q 'd["prefs"]["dock_size"]')"
+shot kept-settings
+rm -f "$HOME/.config/mochi/shell.json"; systemctl --user restart mochi-shell.service; sleep 7; state >/dev/null
+say "with the settings file gone: look $(q 'd["look"]'), wallpaper $(q 'd["wallpapers"][0]')"
+mochi-record start 2>> "$L"; sleep 2; state >/dev/null; say "recording: $(mochi-record status), the bar shows it: $(q 'd["bars"][0]["recording"]')"
+act launcher; sleep 3; act launcher; sleep 3
+f=$(mochi-record stop 2>> "$L"); say "saved: $f $(stat -c %s "$f" 2>/dev/null) bytes; $(gst-discoverer-1.0 "$f" 2>/dev/null | grep -iE 'duration|video|width|height' | tr -s ' \n' ' ')"
+python3 - >> "$L" 2>&1 <<'PY'
+import gi
+gi.require_version("GWeather", "4.0")
+from gi.repository import Gio, GLib, GWeather
+city = GWeather.Location.get_world().find_nearest_city(34.53, 69.17)
+Gio.Settings.new("org.gnome.Weather").set_value("locations", GLib.Variant("av", [city.serialize()]))
+Gio.Settings.sync()
+print("weather city:", city.get_name())
+PY
+say "weather: $(/usr/libexec/mochi/mochi-weather 2>&1 | tail -1)"
+gsettings reset org.gnome.Weather locations
+mochi-screen-reader on >> "$L" 2>&1; sleep 12
+say "screen reader: $(mochi-screen-reader status), Orca $(pgrep -xc orca) running, PSS $(pss "$(pgrep -xo orca)") MiB; $(journalctl --user -b -u mochi-screen-reader --no-pager 2>/dev/null | grep -ciE 'traceback|error') errors logged"
+mochi-screen-reader off; sleep 2; say "screen reader switched off: $(mochi-screen-reader status), Orca $(pgrep -xc orca) running"
 
 say ""; say "== Task Manager"
 for tab in processes performance startup specs; do
@@ -969,7 +1000,7 @@ def scene_list(slow):
          [("key", "meta_l-ret"), ("wait", 10)], True),
         ("third-window", "A third window", "Super + Enter: the layout splits again",
          [("key", "meta_l-ret"), ("wait", 10)], True),
-        ("focus", "Move focus", "Super + Left: the gradient border follows focus",
+        ("focus", "Move focus", "Super + Left: the bright edge follows",
          [("key", "meta_l-left"), ("wait", 8)], True),
         ("float", "Float a window", "Super + V: the window lifts off the grid",
          [("key", "meta_l-v"), ("wait", 9)], True),
@@ -986,14 +1017,14 @@ def scene_list(slow):
           ("key", "meta_l-q"), ("wait", 6)], True),
         ("quick-settings", "Quick Settings", "Super + S: real switches for network, sound, Do Not Disturb, dark style",
          [("key", "meta_l-s"), ("wait", 10), ("key", "esc"), ("wait", 5)], True),
-        ("today", "Calendar and notifications", "Super + N: the clock's calendar and the notification centre",
+        ("notification-list", "Notifications", "Super + N: what came in, by app; clear one or all",
          [("key", "meta_l-n"), ("wait", 10), ("key", "esc"), ("wait", 5)], True),
         ("session-menu", "Session menu", "Super + Shift + E: lock, sleep, log out, restart, shut down; Esc cancels",
          [("key", "meta_l-shift-e"), ("wait", 10), ("key", "esc"), ("wait", 5)], True),
         ("shortcuts", "Keyboard shortcuts", "Super + /: every shortcut on one sheet",
          [("key", "meta_l-slash"), ("wait", 10), ("key", "esc"), ("wait", 5)], True),
         # -t 60000: notifications hide after 5 s; 60 s in 12x slow motion looks like 5 s.
-        ("notification", "Notification", "A message fades in, then hides by itself after 5 s",
+        ("notification", "Notification", "A message slides in, then hides by itself after 5 s",
          [("type", "notify-send -t 60000 'Mochi' 'Hi! Your notifications look like this.'\n"), ("wait", 72)], True),
         ("welcome", "Welcome guide", "Eight short steps; Alt + Right moves on",
          [("type", "mochi-welcome --force 2>/dev/null &\n"), ("wait", 12)]
@@ -1002,8 +1033,8 @@ def scene_list(slow):
          [("type", "mochi-settings >/dev/null 2>&1 &\n"), ("wait", 24), ("key", "meta_l-q"), ("wait", 6)], True),
         ("task-manager", "Task Manager", "Ctrl + Shift + Esc: apps, usage graphs, startup apps, PC specs",
          [("key", "ctrl-shift-esc"), ("wait", 24), ("key", "meta_l-q"), ("wait", 6)], True),
-        ("ai-panel", "Mochi AI", "Super + A: drivers, memory pool, models and chat in one window",
-         [("key", "meta_l-a"), ("wait", 30), ("key", "meta_l-q"), ("wait", 8)], True),
+        ("ai-panel", "Mochi AI", "Super + Shift + A: drivers, memory pool, models and chat in one window",
+         [("key", "meta_l-shift-a"), ("wait", 30), ("key", "meta_l-q"), ("wait", 8)], True),
         ("connections", "Mochi Connections", "Network, Bluetooth and sound in one window, showing the real state",
          [("type", "mochi-connections >/dev/null 2>&1 &\n"), ("wait", 36), ("key", "meta_l-q"), ("wait", 8)], True),
         ("polkit", "Password prompt", "An app asks for admin rights: the same small prompt as in safe graphics; Esc cancels",
@@ -1247,8 +1278,8 @@ def check_apps(iso, out, work):
 
 
 def check_shell(iso, out, work):
-    """Phase 3: boot Hyprland with 4 GB, run SHELL_SCRIPT, collect its report and screenshots."""
-    log("shell checks: Hyprland, the Mochi shell, Settings, Task Manager, codecs")
+    """Phases 3 and 4: boot Hyprland with 4 GB, run SHELL_SCRIPT, collect its report and screenshots."""
+    log("shell checks: Hyprland, the Mochi shell, Settings, new tools, Task Manager, codecs")
     kernel, initrd, args = iso_extract(iso, work)
     append = f"{args} quiet mochi.session=hyprland console=tty0 console=ttyS0,115200"
     serve = os.path.join(work, "serve-shell")

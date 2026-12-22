@@ -269,7 +269,10 @@ class Tour:
         return json.loads(self.guest("cat ~/.cache/mochi/shell-state.json"))
 
     def clients(self):
-        return json.loads(self.guest("hyprctl clients -j") or "[]")
+        try:
+            return json.loads(self.guest("hyprctl clients -j") or "[]")
+        except ValueError:                       # not Hyprland: the safe session
+            return []
 
     def close_all(self):
         for c in self.clients():
@@ -803,12 +806,13 @@ def film(t):
         t.step(title, note, lambda s=scene: s(t), slow)
 
 
-def main():
-    iso, out = sys.argv[1:3]
+def run(iso, out, prepare=lambda t: None):
+    """Both boots and the finished film. prepare(t) runs after each start-up, not filmed
+    (scripts/preview-vm.py uses it to lay an unreleased desktop over an older ISO)."""
     t = Tour(iso, out)
-    clips, results = [], []
     try:
         boot(t)
+        prepare(t)
         film(t)
     finally:
         t.finish()
@@ -818,12 +822,17 @@ def main():
     safe.clips, safe.results, safe.chapters, safe.seconds = clips, results, chapters, seconds
     try:
         boot_safe(safe)
+        prepare(safe)
         safe.step("Safe graphics", "Without a graphics card Mochi uses this lighter session: same bar and dock, no blur", lambda: safe_session(safe))
     finally:
         safe.finish()
     safe.build = t.build
     rd.join_clips(clips, os.path.join(out, "mochi-tour.mp4"))
     film_info(safe, iso, safe.seconds)
+
+
+def main():
+    run(*sys.argv[1:3])
     return 0
 
 

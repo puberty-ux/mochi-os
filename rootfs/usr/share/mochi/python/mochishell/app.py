@@ -17,6 +17,7 @@ import sys
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 import mochi_apps
+import mochi_hover
 import mochi_hypr
 import mochi_icons
 import mochi_look
@@ -76,6 +77,7 @@ class Shell:
         if mochi_look.update_old_configs() and mochi_hypr.available():
             services.run_bg(mochi_hypr.request, "reload")
         self.prefs = mochi_prefs.load()
+        mochi_hover.tooltips_ignore_pointer()
         display = Gdk.Display.get_default()
         Gtk.IconTheme.get_for_display(display).add_search_path(os.environ.get("MOCHI_ICONS", mochi_icons.FOLDER))
         self.theme = self.new_theme()
@@ -310,13 +312,13 @@ class Shell:
             c.show(on)
 
     def free_spots(self, monitor):
-        """Places that keep working while a panel is open: the bar and the dock."""
+        """Places that keep working while a panel is open: the bar, the dock, notification cards."""
         area = monitor.get_geometry()
         spots = [(0, 0, area.width, self.prefs["bar_height"])]
         dock = self.dock_on(monitor)
         if dock and dock.spot():
             spots.append(dock.spot())
-        return spots
+        return spots + self.toasts.spots(monitor)
 
     def over_windows(self, monitor, rect):
         """Is there a window under this place? (Then panels get a little more solid.)"""

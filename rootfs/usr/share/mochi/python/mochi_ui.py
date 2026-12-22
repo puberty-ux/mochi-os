@@ -14,6 +14,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 from gi.repository import Gdk, GLib, Gtk, Pango  # noqa: E402
 
+import mochi_hover  # noqa: E402
 import mochi_hypr  # noqa: E402
 import mochi_icons  # noqa: E402
 import mochi_look  # noqa: E402
@@ -159,6 +160,7 @@ class Dress:
     def __init__(self, win, extra=None, changed=None):
         """extra(theme) -> more CSS; changed(prefs, theme): called after every change."""
         self.win, self.extra, self.changed = win, extra, changed
+        mochi_hover.tooltips_ignore_pointer()
         display = Gdk.Display.get_default()
         import os
         Gtk.IconTheme.get_for_display(display).add_search_path(os.environ.get("MOCHI_ICONS", ICONS))

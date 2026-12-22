@@ -327,14 +327,26 @@ class Toasts:
         services.run_bg(mochi_notify.invoke, nid, key, done=lambda *_: self.shell.sources.notes())
         self.leave(nid)
 
-    def _input(self):
-        """Only the cards take clicks; the space around them doesn't."""
+    def _rects(self):
         rects = []
         for c in self.cards.values():
             ok, box = c["box"].compute_bounds(self.win)
             if ok:
                 rects.append((box.get_x(), box.get_y(), box.get_width(), box.get_height()))
-        if self.win is not None and rects:
+        return rects
+
+    def spots(self, monitor):
+        """Where the cards are on this screen (x, y, w, h)."""
+        if self.win is None or not self.win.get_visible() or LayerShell.get_monitor(self.win) not in (None, monitor):
+            return []
+        left = monitor.get_geometry().width - self.win.get_width() - (14 - SHADOW[1])
+        top = self.shell.prefs["bar_height"] + 10 - SHADOW[0]
+        return [(left + x, top + y, w, h) for x, y, w, h in self._rects()]
+
+    def _input(self):
+        """Only the cards take clicks; the space around them doesn't."""
+        rects = self._rects() if self.win is not None else []
+        if rects:
             input_area(self.win, rects)
         return False
 

@@ -80,6 +80,9 @@ def sheet(t, dock_size=52, bar_height=40, extra_sizes=()):
     body = f"""
 * {{ font-family: {FONT}; }}
 window.mochi-layer {{ background: none; }}
+/* Not quite see-through: GTK sends no picture at all for a window with nothing in it,
+   and a surface without a picture never appears (Hyprland then asks for it forever). */
+.catcher {{ background-color: rgba(0,0,0,.005); }}
 window.mochi-layer {{ font-size: 14px; color: {k['fg']}; -gtk-icon-style: symbolic; font-feature-settings: "tnum"; }}
 button {{ all: unset; -gtk-icon-size: 16px; {hover} }}
 button:focus-visible, entry:focus-visible, .focus-ring:focus-visible, switch:focus-visible {{ {ring} }}
@@ -162,7 +165,7 @@ popover modelbutton:hover, popover modelbutton:focus, popover modelbutton:select
 popover separator {{ background-color: {line2}; margin: 5px 10px; min-height: 1px; }}
 popover label.title {{ font-size: 12px; font-weight: 600; opacity: .8; padding: 6px 11px 4px; }}
 tooltip, tooltip.background {{ background-color: rgba(18,19,21,.92); color: #ffffff; border-radius: 10px; border: none; box-shadow: none; }}
-tooltip > box {{ padding: 5px 11px; }}
+tooltip > box {{ padding: 5px 11px; border-spacing: 0; }}
 tooltip label {{ font-size: 12.5px; color: #ffffff; }}
 
 /* ---- launcher */

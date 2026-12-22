@@ -261,6 +261,33 @@ try:
     check("Wallpaper" in s["launcher"]["titles"], "launcher: finds Settings pages")
     action("launcher")
 
+    # A real mouse. A click anywhere else closes a panel, also when a window is there;
+    # the top bar needs only one click while a panel is open.
+    def click(x, y):
+        run("wlrctl", "pointer", "move", "-4000", "-4000", env=env)      # it only knows steps: start in the corner
+        run("wlrctl", "pointer", "move", str(x), str(y), env=env)
+        run("wlrctl", "pointer", "click", "left", env=env)
+    run("wlrctl", "pointer", "move", "1", "1", env=env)                  # plug the mouse in; programs need a moment to see it
+    below = start(["foot", "-F", "-T", "Below", "sleep", "60"], "foot0.log")
+    time.sleep(1.5)
+    for name, key, spot in (("launcher", "launcher", (1300, 500)), ("quick-settings", "quick", (300, 500))):
+        action(name)
+        when(lambda s: s["popups"][key])
+        time.sleep(.5)
+        click(*spot)
+        check(not when(lambda s: not s["popups"][key], 4)["popups"][key], f"{name}: a click elsewhere closes it, also over a window")
+    below.terminate()
+    action("launcher")
+    when(lambda s: s["popups"]["launcher"])
+    action("test", "where:Notifications")
+    spot = state()["spot"]
+    check(bool(spot), "the bell can be found in the top bar")
+    click(*(spot or (0, 0)))
+    s = when(lambda s: s["popups"]["notifications"])
+    check(s["popups"]["notifications"] and not s["popups"]["launcher"], "one click on the bell: the launcher goes, the notifications come")
+    click(300, 500)
+    check(not when(lambda s: not s["popups"]["notifications"], 4)["popups"]["notifications"], "and a click on the desktop closes them")
+
     action("test", "click:dnd")
     s = when(lambda s: s["quick"]["dnd"]["on"])
     check("do-not-disturb" in modes(), "Do Not Disturb tile switches mako's do-not-disturb mode on")

@@ -15,6 +15,10 @@ permissions:
 jobs:
   preview:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [tests/vm/scene.py, film]
     timeout-minutes: 60
     env:
       RUN_ID: "51105815145"
@@ -42,12 +46,12 @@ jobs:
           fi
           ls -la rpms
       - name: Run the scene
-        run: python3 scripts/preview-vm.py out/*.iso preview tests/vm/scene.py rpms
+        run: python3 scripts/preview-vm.py out/*.iso preview ${{ matrix.scene }} rpms
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: mochi-preview
+          name: ${{ matrix.scene == 'film' && 'mochi-preview-film' || 'mochi-preview' }}
           path: |
             preview/
             !preview/clips

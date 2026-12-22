@@ -32,6 +32,61 @@ def escape_closes(t, name, key):
     t.check(took is not None, f"{name}: Escape closes it", f"seen after {took} s")
 
 
+APP_VIEW = """python3 - <<'PY' 2>/dev/null
+import gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, Gtk
+Gtk.init()
+theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+print(theme.get_theme_name(), theme.lookup_icon("user-desktop", None, 64, 1, Gtk.TextDirection.LTR, 0).get_file().get_path())
+PY"""
+
+
+def panels(t):
+    """What went wrong on Hyprland before: tooltips took the keyboard, clicks elsewhere did nothing."""
+    first = t.state()["dock_spots"][0]
+    t.move(500, 420)                                      # over an app in the launcher: its tooltip appears
+    act(t, "launcher")
+    look(t, "launcher-tooltip", 2.5)
+    t.type("calc", .8)
+    t.check(t.state()["launcher"]["query"] == "calc", "launcher: typing works with the pointer on an app", t.state()["launcher"])
+    escape_closes(t, "launcher with the pointer on an app", "launcher")
+    act(t, "launcher")
+    time.sleep(1.5)
+    t.click(500, 420, 1.5, "right")
+    look(t, "launcher-menu", .3)
+    t.key("esc", 1)
+    t.check(popup(t, "launcher"), "launcher: Escape in an app's menu closes only the menu")
+    t.type("cal", .8)
+    t.check(t.state()["launcher"]["query"] == "cal", "launcher: and typing goes on", t.state()["launcher"])
+    escape_closes(t, "launcher after a menu", "launcher")
+    t.key("meta_l-ret", 2.5)
+    for name, key, x, y in (("launcher", "launcher", 1100, 500), ("quick-settings", "quick", 300, 500)):
+        act(t, name)
+        time.sleep(1.5)
+        t.click(x, y, .5)
+        t.check(gone(t, key) is not None, f"{name}: a click elsewhere closes it, also over a window")
+    t.close_all()
+    act(t, "launcher")
+    time.sleep(2.5)
+    ticks = "awk '{print $14 + $15}' /proc/$(systemctl --user show -p MainPID --value mochi-shell)/stat"
+    a = int(t.guest(ticks))
+    time.sleep(5)
+    b = int(t.guest(ticks))
+    t.check(b - a < 40, "an open panel costs almost nothing", f"{(b - a) / 5:.0f}% of one processor core")
+    t.key("esc", 1)
+    t.check(len(first) == len(t.state()["dock_spots"][0]), "the dock is as before")
+
+
+def installer(t):
+    before = {c["address"] for c in t.clients()}
+    t.guest("systemd-run --user liveinst")
+    w = t.wait_window(before, 90)
+    t.check(w and w["size"][0] > 1000 and w["size"][1] > 600, "the installer opens in a window you can work in", w and (w["class"], w["size"]))
+    look(t, "installer", 25)
+    t.close_all()
+
+
 def apps(t):
     """The other Mochi apps, the welcome guide and Files, as they look here."""
     for name, cmd, wait in (("welcome", "mochi-welcome --force", 6), ("taskmanager", "mochi-taskmanager", 5),
@@ -82,6 +137,8 @@ def scene(t):
     t.check(s["look"] == "pure" and s["wallpapers"][0].endswith("first-light.jpg"), "starts in Pure Monochrome on First Light")
     print(json.dumps({k: s[k] for k in ("alpha", "blur", "motion", "docks", "bars", "dock_bounds")}, indent=1)[:3000])
     say("layers", "hyprctl layers | head -40")
+    seen = t.guest(APP_VIEW)
+    t.check(seen.startswith("Mochi ") and "/icons/Mochi/" in seen, "other apps see Mochi's folder pictures", seen)
 
     for name, key in (("launcher", "launcher"), ("quick-settings", "quick"), ("notifications", "notifications"),
                       ("calendar", "calendar"), ("assistant", "assistant"), ("session", "session"), ("shortcuts", "shortcuts")):
@@ -89,6 +146,8 @@ def scene(t):
         look(t, "panel-" + name, 2.2)
         t.check(popup(t, key), f"{name} opens")
         escape_closes(t, name, key)
+
+    panels(t)
 
     # windows
     for _ in range(3):
@@ -146,6 +205,7 @@ def scene(t):
 
     apps(t)
     settings(t)
+    installer(t)
 
     # looks
     for name in ("silver", "graphite", "colour", "custom"):
