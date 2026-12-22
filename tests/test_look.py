@@ -1,0 +1,675 @@
+#!/usr/bin/python3
+"""Mochi Glass tests: everything the desktop's look is made of, without a screen.
+
+  theme       every look, palette and wallpaper keeps small text readable; every
+              glass setting changes what it says it changes
+  prefs       old settings files are translated, bad ones survive, two programs
+              writing at once lose nothing
+  icons       every symbol used anywhere exists as a file
+  wallpaper   gallery, drawing to size, screens, workspaces, daily and timed
+  files       what Mochi writes for Hyprland, mako, the lock screens, fuzzel, GTK
+  calendar    Evolution's files, with repeating events
+  the rest    file search, Settings pages, the weather helper's words
+"""
+
+import datetime
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SHARE = os.path.join(ROOT, "rootfs/usr/share/mochi")
+PY = os.path.join(SHARE, "python")
+sys.path.insert(0, PY)
+os.environ["MOCHI_WALLPAPERS"] = os.path.join(SHARE, "wallpapers")
+TMP = tempfile.mkdtemp(prefix="mochi-look-")
+for key in ("CONFIG", "DATA", "CACHE"):
+    os.environ[f"XDG_{key}_HOME"] = os.path.join(TMP, key.lower())
+
+import mochi_calendar  # noqa: E402
+import mochi_files  # noqa: E402
+import mochi_icons  # noqa: E402
+import mochi_look  # noqa: E402
+import mochi_pages  # noqa: E402
+import mochi_prefs  # noqa: E402
+import mochi_theme as T  # noqa: E402
+import mochi_wallpaper as W  # noqa: E402
+
+SYMBOLS = os.path.join(SHARE, "icons/hicolor/scalable/actions")
+
+
+def prefs(**changes):
+    p = mochi_prefs.clean({})
+    p.update(changes)
+    return p
+
+
+def with_look(look, **changes):
+    p = prefs(**changes)
+    p.update(mochi_prefs.choose_look(p, look))
+    return p
+
+
+def every_look():
+    """(name, preferences) for the four looks and all ready palettes."""
+    for look in T.LOOKS:
+        yield look, with_look(look)
+    for key, (_name, custom) in T.PALETTES.items():
+        yield key, with_look("custom", custom=custom)
+
+
+def write(path, text, mode="w"):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, mode) as fh:
+        fh.write(text)
+
+
+def read(path):
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+class ThemeTests(unittest.TestCase):
+    def worst(self, part, alpha, backs):
+        """Contrast of small text on a panel over the worst place behind it."""
+        shines = (0, part["rf"]) if T.luminance(part["fg"]) > .5 else (0,)
+        return min(T.contrast(part["fg2"], T.mix(T.over(part["tint"], alpha, b), T.WHITE, s)) for b in backs for s in shines)
+
+    def test_small_text_is_readable_over_anything(self):
+        for name, p in every_look():
+            t = T.resolve(p)
+            for part in ("launcher", "quick", "notifications", "widgets", "menu", "bar", "window"):
+                got = self.worst(t.parts[part], t.parts[part]["open_alpha"], (T.BLACK, T.WHITE))
+                self.assertGreaterEqual(round(got, 2), T.MIN_TEXT, f"{name}: {part} over any window")
+
+    def test_small_text_is_readable_on_every_wallpaper(self):
+        grids = {w["id"]: W.cells(W.render(w["path"], 640, 360)) for w in W.gallery()}
+        for name, p in every_look():
+            for wid, grid in grids.items():
+                wall = W.backdrop([grid])
+                t = T.resolve(p, wall=wall)
+                for part in ("launcher", "quick", "notifications", "widgets", "bar"):
+                    got = self.worst(t.parts[part], t.parts[part]["alpha"], wall(part))
+                    self.assertGreaterEqual(round(got, 2), T.MIN_TEXT, f"{name} on {wid}: {part}")
+
+    def test_wallpaper_stays_visible(self):
+        """Glass is glass: with the default wallpaper, panels let some of it through."""
+        grid = W.cells(W.render(W.file_for("first-light"), 640, 360))
+        t = T.resolve(prefs(), wall=W.backdrop([grid]))
+        for part in ("bar", "dock", "launcher", "quick", "notifications"):
+            self.assertLess(t.parts[part]["alpha"], .85, part)
+            self.assertTrue(t.parts[part]["blur"], part)
+
+    def test_accents_are_visible_and_readable(self):
+        for name, p in every_look():
+            t = T.resolve(p)
+            self.assertGreaterEqual(round(T.contrast(t["acc"], t["tint"]), 2), T.MIN_SHAPE, f"{name}: switches on glass")
+            self.assertGreaterEqual(round(T.contrast(t["onacc"], t["acc"]), 2), T.MIN_TEXT, f"{name}: text on the accent")
+        for accent in [*T.ACCENTS, "#123456", "#fefefe", "#00ff00"]:
+            t = T.resolve(with_look("custom", custom={"base": "graphite", "tint": "", "accent": accent}))
+            self.assertGreaterEqual(round(T.contrast(t["onacc"], t["acc"]), 2), T.MIN_TEXT, accent)
+
+    def test_shift_and_back(self):
+        for base in (.2, .5, .74, .9):
+            for amount in (-100, -40, 0, 30, 100):
+                self.assertAlmostEqual(T.shift(base, amount), T.shift(base, T.unshift(base, T.shift(base, amount))), 2)
+        self.assertEqual(T.shift(.5, 100), 1)
+        self.assertEqual(T.shift(.5, -100), 0)
+
+    def test_every_glass_setting_does_something(self):
+        plain = T.resolve(prefs())
+        names = {"opacity": "wanted", "border": "line", "highlight": "hl", "reflection": "rf", "shadow": "sh"}
+        for key, seen in names.items():
+            t = T.resolve(prefs(glass={"all": {key: 40}}))
+            for part in ("dock", "launcher", "quick", "notifications", "widgets"):
+                self.assertGreater(t.parts[part][seen], plain.parts[part][seen], f"{key} on {part}")
+        t = T.resolve(prefs(glass={"all": {"radius": 8}}))
+        self.assertLess(t.parts["quick"]["r"], plain.parts["quick"]["r"])
+        self.assertLess(t.parts["window"]["r"], plain.parts["window"]["r"])
+
+    def test_one_part_alone(self):
+        plain = T.resolve(prefs())
+        t = T.resolve(prefs(glass={"dock": {"opacity": 50, "blur": False}}))
+        self.assertGreater(t.parts["dock"]["alpha"], plain.parts["dock"]["alpha"])
+        self.assertFalse(t.parts["dock"]["blur"])
+        self.assertEqual(t.parts["quick"], plain.parts["quick"], "the other parts keep theirs")
+
+    def test_blur_and_transparency_switches(self):
+        self.assertFalse(T.resolve(prefs(blur_off=True)).blur_on)
+        self.assertFalse(T.resolve(prefs(blur=0)).blur_on)
+        self.assertGreater(T.resolve(prefs(blur_off=True)).parts["quick"]["alpha"],
+                           T.resolve(prefs()).parts["quick"]["alpha"] - .001, "without blur panels are more solid")
+        for changes in ({"reduce_transparency": True}, {"high_contrast": True}):
+            t = T.resolve(prefs(**changes))
+            self.assertTrue(all(p["alpha"] >= .92 for p in t.parts.values()), changes)
+        self.assertTrue(T.resolve(prefs(high_contrast=True)).parts["quick"]["hard"])
+
+    def test_safe_session_is_solid_and_still(self):
+        t = T.resolve(prefs(), safe=True)
+        self.assertFalse(t.blur_on)
+        self.assertTrue(all(p["alpha"] == 1 and p["sh"] == 0 for p in t.parts.values()))
+        self.assertEqual(t.magnify, 0)
+
+    def test_low_resource_mode(self):
+        t = T.resolve(prefs(low_resource=True))
+        self.assertFalse(t.blur_on)
+        self.assertEqual(t.magnify, 0)
+        self.assertTrue(all(p["sh"] == 0 for p in t.parts.values()))
+        self.assertLess(T.ms(t, 300), 300, "what still moves is quicker")
+
+    def test_time_and_movement(self):
+        t = T.resolve(prefs(motion_speed=2.0, motion_parts={"dock": False}))
+        self.assertEqual(T.ms(t, 300), 150)
+        self.assertEqual(T.ms(t, 300, "dock"), 0)
+        self.assertEqual(t.magnify, 0, "a still dock doesn't magnify")
+        self.assertEqual(T.ms(T.resolve(prefs(reduced_motion=True)), 300, "windows"), 0)
+
+    def test_automatic_follows_the_clock(self):
+        p = prefs(mode="auto")
+        self.assertEqual(T.look_now(p, datetime.datetime(2026, 12, 22, 12)), "pure")
+        self.assertEqual(T.look_now(p, datetime.datetime(2026, 12, 22, 22)), "graphite")
+
+    def test_custom_mixes(self):
+        t = T.resolve(with_look("custom", custom={"base": "pure", "tint": "green", "accent": "green"}))
+        self.assertTrue(t.dark, "a dark glass colour turns the whole look dark")
+        self.assertEqual(t["tint"], (12, 40, 36))
+        self.assertEqual(t.icons, "accent")
+        t = T.resolve(with_look("custom", custom={"base": "graphite", "tint": "#e4dcfb", "accent": ""}))
+        self.assertFalse(t.dark)
+
+
+class PrefsTests(unittest.TestCase):
+    def setUp(self):
+        if os.path.exists(mochi_prefs.path()):
+            os.remove(mochi_prefs.path())
+
+    def test_phase_3_file_is_translated(self):
+        old = {"theme": "dark", "dock_size": 56, "dock_autohide": True, "reduced_motion": True, "favourites": [],
+               "pinned": ["org.gnome.Nautilus", "org.mochi.AI"], "recent": ["foot"], "night_light": True,
+               "wallpaper": "/home/me/cat.jpg", "terminal_tips": False, "welcome_done": True}
+        write(mochi_prefs.path(), json.dumps(old))
+        p = mochi_prefs.load()
+        self.assertEqual((p["mode"], p["dock_size"], p["dock_autohide"], p["reduced_motion"]), ("dark", 60, True, True))
+        self.assertEqual(p["pinned"], old["pinned"])
+        self.assertEqual(p["favourites"], mochi_prefs.DEFAULT_FAVOURITES)
+        self.assertEqual((p["wallpaper"], p["pictures"]), ("/home/me/cat.jpg", ["/home/me/cat.jpg"]))
+        self.assertTrue(p["night_light"] and p["welcome_done"] and not p["terminal_tips"])
+
+    def test_untouched_phase_3_dock_gets_the_new_apps(self):
+        write(mochi_prefs.path(), json.dumps({"theme": "light", "pinned": mochi_prefs.OLD_PINNED, "dock_size": 48}))
+        p = mochi_prefs.load()
+        self.assertEqual(p["pinned"], mochi_prefs.DEFAULT_PINNED)
+        self.assertEqual(p["dock_size"], 52)
+
+    def test_wrong_values_fall_back_one_by_one(self):
+        bad = {"version": 2, "mode": "neon", "dock_size": 999, "pinned": "nope", "glass": {"dock": {"opacity": "x"}},
+               "bar_left": ["menu", "nonsense"], "wallpaper_times": [["25:00", "x"]], "motion_speed": True,
+               "dock_gap": 14, "unknown": 1}
+        write(mochi_prefs.path(), json.dumps(bad))
+        p = mochi_prefs.load()
+        for key in ("mode", "dock_size", "pinned", "glass", "bar_left", "wallpaper_times", "motion_speed"):
+            self.assertEqual(p[key], mochi_prefs.DEFAULTS[key], key)
+        self.assertEqual(p["dock_gap"], 14, "the good value next to them is kept")
+        write(mochi_prefs.path(), "{ broken")
+        self.assertEqual(mochi_prefs.load()["mode"], "light")
+
+    def test_a_module_sits_in_one_place(self):
+        p = mochi_prefs.clean({"version": 2, "bar_middle": ["clock", "workspaces"]})
+        self.assertIn("clock", p["bar_middle"])
+        self.assertNotIn("clock", p["bar_right"])
+
+    def test_restore_defaults_of_one_page(self):
+        mochi_prefs.update(dock_size=70, dock_position="left", mode="dark")
+        self.assertTrue(mochi_prefs.changed(mochi_prefs.load(), "dock"))
+        p = mochi_prefs.restore("dock")
+        self.assertEqual((p["dock_size"], p["dock_position"]), (52, "bottom"))
+        self.assertEqual(p["mode"], "dark", "other pages stay as they are")
+        self.assertFalse(mochi_prefs.changed(p, "dock"))
+        for page in mochi_prefs.PAGES:
+            self.assertTrue(any(s[2] == page for s in mochi_prefs.SCHEMA.values()), page)
+
+    def test_defaults_are_valid_and_unknown_keys_are_refused(self):
+        for key, (default, check, _page) in mochi_prefs.SCHEMA.items():
+            self.assertTrue(check(default), key)
+        with self.assertRaises(KeyError):
+            mochi_prefs.update(theme="dark")
+
+    def test_two_programs_at_once(self):
+        """The shell and Settings write the same file: nothing gets lost."""
+        code = ("import sys; sys.path.insert(0, %r); import mochi_prefs\n"
+                "for i in range(25): mochi_prefs.update(**{sys.argv[1]: i + 30 if sys.argv[1] != 'dock_gap' else 2 + i %% 20})" % PY)
+        jobs = [subprocess.Popen([sys.executable, "-c", code, key]) for key in ("wallpaper_dim", "wallpaper_blur", "dock_gap")]
+        self.assertEqual([j.wait(60) for j in jobs], [0, 0, 0])
+        p = mochi_prefs.load()
+        self.assertEqual((p["wallpaper_dim"], p["wallpaper_blur"], p["dock_gap"]), (54, 54, 6))
+
+    def test_choosing_looks(self):
+        p = prefs()
+        self.assertEqual(mochi_prefs.choose_look(p, "graphite"), {"look_dark": "graphite", "mode": "dark"})
+        self.assertEqual(mochi_prefs.choose_look(p, "silver"), {"look_light": "silver"})
+        p["keep_wallpaper"] = False
+        self.assertEqual(mochi_prefs.choose_look(p, "colour")["wallpaper"], "first-light-dusk")
+
+    def test_customising_starts_from_today(self):
+        c = mochi_prefs.customise(prefs(), accent="blue")
+        self.assertEqual(c["custom"], {"base": "pure", "tint": "", "accent": "blue"})
+        self.assertEqual(c["look_light"], "custom")
+        self.assertNotIn("wallpaper", c, "the wallpaper stays")
+        p = prefs()
+        p.update(c)
+        again = mochi_prefs.customise(p, tint="green")
+        self.assertEqual(again["custom"], {"base": "pure", "tint": "green", "accent": "blue"}, "choices add up")
+
+
+class IconTests(unittest.TestCase):
+    def exists(self, name, line=False):
+        path = os.path.join(SYMBOLS, mochi_icons.symbol(name, line) + ".svg")
+        self.assertTrue(os.path.isfile(path), f"missing symbol: {os.path.basename(path)}")
+
+    def test_tables(self):
+        for symbol, *_rest in (*mochi_icons.APPS.values(), *mochi_icons.EXTRA.values()):
+            self.exists(symbol)
+        for symbol in mochi_icons.CHOICES:
+            self.exists(symbol)
+        for page in mochi_pages.PAGES:
+            self.exists(page[2])
+
+    def test_every_symbol_in_the_code(self):
+        """Names written in the shell's code, whatever helper they go to."""
+        calls = re.compile(r'\b(?:icon|icon_button|set_icon|_status|_show)\(\s*(?:[\w.\[\]"]+\.get_child\(\), |[\w.]+, )?"([a-z][a-z0-9-]+)"')
+        named = re.compile(r'\b(?:Item|Tile|act)\(\s*(?:f?"[^"]*"(?: if [^,]+ else f?"[^"]*")?),\s*"([a-z][a-z0-9-]+)"')
+        found = set()
+        for folder in (PY, os.path.join(PY, "mochishell"), os.path.join(ROOT, "rootfs/usr/bin")):
+            for name in os.listdir(folder):
+                path = os.path.join(folder, name)
+                if os.path.isfile(path) and (name.endswith(".py") or name in ("mochi-settings",)):
+                    text = read(path)
+                    found |= set(calls.findall(text)) | set(named.findall(text))
+        self.assertGreater(len(found), 40)
+        for name in sorted(found):
+            if not name.endswith("-symbolic"):         # GNOME's own icon names, used by apps
+                self.exists(name)
+
+    def test_icon_files_are_fresh(self):
+        res = subprocess.run([sys.executable, os.path.join(ROOT, "artwork/icons/build-tiles.py"), "--check"], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr + "Run artwork/icons/build-tiles.py")
+
+    def test_symbols_that_are_worked_out(self):
+        try:
+            import gi
+            gi.require_version("Gtk4LayerShell", "1.0")
+            from mochishell import bar, launcher
+        except (ImportError, ValueError):
+            self.skipTest("GTK layer shell not installed")
+        for strength in (None, 0, 5, 20, 50, 90):
+            self.exists(bar.wifi_icon(strength))
+        for dev in (None, {"muted": True, "volume": 50}, {"muted": False, "volume": 0}, {"muted": False, "volume": 20},
+                    {"muted": False, "volume": 90}):
+            self.exists(bar.volume_icon(dev))
+        for state in ("charging", "full", "discharging"):
+            for percent in (2, 20, 40, 70, 95):
+                self.exists(bar.battery_icon({"state": state, "percent": percent}))
+        for mode in ("power-saver", "balanced", "performance", None):
+            self.exists(bar.profile_icon(mode))
+        for name in launcher.SYMBOLS.values():
+            self.exists(name)
+
+    def test_own_icons(self):
+        self.assertEqual(mochi_icons.tile_for("org.gnome.Nautilus")[1], "folder")
+        self.assertEqual(mochi_icons.tile_for("org.gnome.Nautilus", {"org.gnome.Nautilus": "symbol:heart"})[1], "heart")
+        self.assertEqual(mochi_icons.tile_for("x.y", {"x.y": "symbol:rocket-launch"})[1], "rocket-launch")
+        self.assertIsNone(mochi_icons.tile_for("x.y"), "apps Mochi doesn't know keep their own icon")
+        self.assertEqual(mochi_icons.tile_for("x.y", {"x.y": __file__}), ("picture", __file__))
+        self.assertIsNone(mochi_icons.tile_for("x.y", {"x.y": "/gone.png"}))
+        self.assertIsNone(mochi_icons.tile_for("x.y", {"x.y": "symbol:../../etc"}))
+
+    def test_accent_tiles_keep_their_symbol_visible(self):
+        for _n, acc, onacc in T.ACCENTS.values():
+            for tone in "dls":
+                top, bottom, ink, _shine = mochi_icons.tile_colours("accent", tone, "#000000", "#000000", acc, onacc)
+                self.assertGreaterEqual(T.contrast(ink, T.mix(top, bottom, .5)), 2.6, (acc, tone))
+
+
+class WallpaperTests(unittest.TestCase):
+    def test_gallery(self):
+        items = W.gallery()
+        self.assertEqual(len(items), 10)
+        self.assertEqual({w["kind"] for w in items}, set(W.KINDS))
+        self.assertEqual(items[0]["id"], W.DEFAULT)
+        self.assertIn("mochi-light", [w["id"] for w in items], "the first Mochi wallpaper stays")
+        for look in T.LOOKS.values():
+            self.assertIn(look["wallpaper"], [w["id"] for w in items])
+
+    def test_a_missing_picture_falls_back(self):
+        self.assertEqual(W.file_for("/gone/cat.jpg"), W.file_for(W.DEFAULT))
+        self.assertEqual(W.file_for("nonsense"), W.file_for(W.DEFAULT))
+
+    def test_drawn_to_the_exact_size(self):
+        path = W.file_for("eclipse")
+        for fit in ("fill", "fit", "stretch", "crop"):
+            for size in ((640, 360), (300, 500), (1000, 200)):
+                pix = W.render(path, *size, fit=fit, x=20, y=80, zoom=180, blur=6 if fit == "fill" else 0)
+                self.assertEqual((pix.get_width(), pix.get_height()), size, fit)
+
+    def test_fit_leaves_bars_and_fill_does_not(self):
+        path = W.file_for("mochi-light")          # a bright one
+        fit, fill = (W.cells(W.render(path, 300, 500, fit=f), 3, 9) for f in ("fit", "fill"))
+        self.assertLess(T.luminance(fit[0][1]), .02)
+        self.assertGreater(T.luminance(fill[0][1]), .1)
+
+    def test_who_shows_what(self):
+        p = prefs(wallpaper="drift", wallpaper_screens={"DP-1": "eclipse"}, wallpaper_spaces={"2": "descent"})
+        self.assertEqual(W.for_screen(p, "HDMI-1", 1), "drift")
+        self.assertEqual(W.for_screen(p, "DP-1", 1), "eclipse")
+        self.assertEqual(W.for_screen(p, "DP-1", 2), "descent")
+        self.assertEqual(W.for_lock(p), "drift")
+        self.assertEqual(W.for_lock(dict(p, lock_wallpaper="eclipse")), "eclipse")
+
+    def test_a_new_one_every_day(self):
+        day = datetime.datetime(2026, 12, 22, 9)
+        p = prefs(wallpaper="first-light", wallpaper_change="daily", wallpaper_since=day.date().toordinal())
+        week = [W.chosen(p, day + datetime.timedelta(days=i)) for i in range(6)]
+        self.assertEqual(week[0], "first-light")
+        self.assertEqual(len(set(week[:5])), 5, "the five monochrome ones, one a day")
+        self.assertEqual(week[5], week[0])
+        self.assertAlmostEqual(W.next_change(p, day), 15 * 3600, delta=3)
+
+    def test_at_set_times(self):
+        p = prefs(wallpaper_change="times")
+        for hour, want in ((8, "first-light"), (19, "first-light-dusk"), (23, "eclipse"), (3, "eclipse")):
+            self.assertEqual(W.chosen(p, datetime.datetime(2026, 12, 22, hour)), want, hour)
+        self.assertAlmostEqual(W.next_change(p, datetime.datetime(2026, 12, 22, 17)), 3600, delta=3)
+        self.assertIsNone(W.next_change(prefs()))
+
+    def test_own_pictures_are_copied(self):
+        source = os.path.join(TMP, "usb", "cat.jpg")
+        write(source, b"picture", "wb")
+        first = W.import_picture(source)
+        self.assertTrue(first.startswith(os.environ["XDG_DATA_HOME"]))
+        self.assertEqual(W.import_picture(source), first, "the same file isn't copied twice")
+        write(source, b"another picture", "wb")
+        self.assertNotEqual(W.import_picture(source), first)
+
+    def test_dimming_counts_for_readability(self):
+        grid = [[(255, 255, 255)] * 32] * 18
+        self.assertEqual(W.backdrop([grid], 50)("bar")[1], (127.5, 127.5, 127.5))
+        self.assertIsNone(W.backdrop([]))
+
+
+class LookFileTests(unittest.TestCase):
+    def test_everything_is_written_once(self):
+        t = T.resolve(prefs())
+        first = mochi_look.apply(t, prefs(), live=False)
+        self.assertEqual(sorted(first), ["fuzzel", "gtk", "hyprland", "lock", "mako"])
+        self.assertEqual(mochi_look.apply(t, prefs(), live=False), [], "nothing changed, nothing written")
+        self.assertEqual(mochi_look.apply(T.resolve(prefs(motion_speed=2.0)), prefs(), live=False), ["hyprland", "lock"])
+
+    def test_hyprland(self):
+        lua = mochi_look.hypr_lua(T.resolve(prefs()), prefs())
+        self.assertIn("rounding = 18", lua)
+        self.assertIn("gaps_in = 7, gaps_out = 14", lua)
+        self.assertIn('leaf = "windowsIn", enabled = true, speed = 3.20', lua)
+        self.assertIn("animations = { enabled = true }", lua)
+        still = mochi_look.hypr_lua(T.resolve(prefs(reduced_motion=True)), prefs())
+        self.assertIn("animations = { enabled = false }", still)
+        flat = mochi_look.hypr_lua(T.resolve(prefs(blur_off=True)), prefs())
+        self.assertIn("blur = { enabled = false", flat)
+        lens = mochi_look.hypr_lua(T.resolve(prefs(glass_style="lens")), prefs())
+        self.assertIn('variant = "acrylic"', lens)
+        half = mochi_look.hypr_lua(T.resolve(prefs(motion_parts={"workspaces": False})), prefs())
+        self.assertIn('leaf = "workspaces", enabled = false', half)
+
+    def test_blur_steps(self):
+        sizes = [mochi_look.blur_steps(px) for px in (2, 10, 28, 60)]
+        self.assertEqual([p for _s, p in sizes], [1, 2, 3, 4])
+        self.assertTrue(all(1 <= s <= 20 for s, _p in sizes))
+
+    def test_do_not_disturb_and_the_shells_own_cards(self):
+        conf = mochi_look.mako_conf(T.resolve(prefs()))
+        self.assertLess(conf.index("[mode=mochi-shell]"), conf.index("[mode=do-not-disturb]"))
+        self.assertIn("[mode=do-not-disturb urgency=critical]\ninvisible=0", conf)
+        self.assertLess(conf.index("[mode=do-not-disturb urgency=critical]"),
+                        conf.index("[mode=mochi-shell urgency=critical]"), "the shell draws those itself")
+
+    def test_lock_screens_use_the_lock_picture(self):
+        p = prefs(lock_wallpaper="eclipse")
+        mochi_look.apply(T.resolve(p), p, live=False)
+        for name in ("hyprlock.conf", "swaylock.conf"):
+            self.assertIn(W.file_for("eclipse"), read(mochi_look.config("mochi", name)))
+
+    def test_personal_files_are_kept(self):
+        css, mako = mochi_look.config("gtk-4.0", "gtk.css"), mochi_look.config("mako", "config")
+        write(css, "window { color: red; }\n")
+        write(mako, "max-history=5\n")
+        mochi_look.link_user_files()
+        mochi_look.link_user_files()
+        self.assertTrue(read(css).startswith(mochi_look.GTK_LINK))
+        self.assertIn("window { color: red; }", read(css))
+        self.assertEqual(read(css).count("@import"), 1)
+        self.assertTrue(read(mako).endswith("max-history=5\n"))
+        write(css, "/* Mochi's lavender accent */\n:root { --accent-bg-color: #7658ec; --accent-fg-color: #ffffff; }\n")
+        mochi_look.link_user_files()
+        self.assertNotIn("#7658ec", read(css), "the old Mochi accent makes way")
+
+    def test_old_untouched_configs_make_way(self):
+        import hashlib
+        lua, lock = mochi_look.config("hypr", "hyprland.lua"), mochi_look.config("hypr", "hyprlock.conf")
+        new = os.path.join(TMP, "skel.lua")
+        write(new, "new\n")
+        known = {"hyprland.lua": [hashlib.sha256(b"old\n").hexdigest()], "hyprlock.conf": [hashlib.sha256(b"oldlock\n").hexdigest()]}
+        write(lua, "old\n-- mine\n")
+        write(lock, "oldlock\n-- mine\n")
+        self.assertFalse(mochi_look.update_old_configs(new, known))
+        self.assertIn("-- mine", read(lua), "a changed file stays")
+        self.assertTrue(os.path.exists(lock))
+        write(lua, "old\n")
+        write(lock, "oldlock\n")
+        self.assertTrue(mochi_look.update_old_configs(new, known))
+        self.assertEqual(read(lua), "new\n")
+        self.assertEqual(read(lua + ".before-glass"), "old\n")
+        self.assertFalse(os.path.exists(lock))
+        self.assertFalse(mochi_look.update_old_configs(new, known), "only once")
+
+    def test_shipped_defaults_are_fresh(self):
+        res = subprocess.run([sys.executable, os.path.join(ROOT, "scripts/update-skel.py"), "--check"],
+                             capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stdout + "\nrun scripts/update-skel.py")
+
+
+ICS = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+SUMMARY:Dentist\\, again
+DTSTART:20261222T093000
+DTEND:20261222T100000
+BEGIN:VALARM
+SUMMARY:not an event
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Holiday
+DTSTART;VALUE=DATE:20261224
+DTEND;VALUE=DATE:20261227
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Standup
+DTSTART:20261201T080000
+DTEND:20261201T081500
+RRULE:FREQ=WEEKLY;BYDAY=TU,TH;UNTIL=20261231T000000Z
+EXDATE:20261217T080000
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Rent
+DTSTART;VALUE=DATE:20260131
+RRULE:FREQ=MONTHLY;COUNT=4
+END:VEVENT
+BEGIN:VEVENT
+SUMMARY:Called off
+DTSTART:20261222T120000
+STATUS:CANCELLED
+END:VEVENT
+END:VCALENDAR
+"""
+
+
+class CalendarTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        write(os.path.join(os.environ["XDG_DATA_HOME"], "evolution/calendar/system/calendar.ics"), ICS)
+
+    def days(self, first, last):
+        d = datetime.date
+        return mochi_calendar.between(d(*first), d(*last))
+
+    def test_a_month(self):
+        got = self.days((2026, 12, 1), (2026, 12, 31))
+        at = {day.day: [e["title"] for e in events] for day, events in got.items()}
+        self.assertEqual(at[22], ["Standup", "Dentist, again"])
+        self.assertEqual([at[n] for n in (24, 25, 26)], [["Holiday", "Standup"], ["Holiday"], ["Holiday"]])
+        self.assertNotIn(27, at)
+        self.assertNotIn(17, at, "the skipped date")
+        self.assertEqual(sorted(n for n in at if "Standup" in at[n]), [1, 3, 8, 10, 15, 22, 24, 29, 31])
+
+    def test_short_months_are_skipped(self):
+        got = self.days((2026, 1, 1), (2026, 12, 31))
+        self.assertEqual([d for d, e in sorted(got.items()) if e[0]["title"] == "Rent"],
+                         [datetime.date(2026, m, 31) for m in (1, 3, 5, 7)])
+
+
+class OtherTests(unittest.TestCase):
+    def test_file_search(self):
+        root = os.path.join(TMP, "home")
+        for name in ("Documents/Holiday plans.odt", "Documents/deep/Holiday.txt", ".secret/Holiday.key", "Résumé.pdf"):
+            write(os.path.join(root, name), "x")
+        index = mochi_files.Index(root)
+        index.read()
+        self.assertEqual([os.path.basename(p) for p, _d in index.search("holiday")], ["Holiday plans.odt", "Holiday.txt"])
+        self.assertEqual(index.search("resume")[0][0], os.path.join(root, "Résumé.pdf"))
+        self.assertTrue(index.search("documents")[0][1])
+        self.assertEqual(index.search("h"), [])
+
+    def test_moving_top_bar_modules(self):
+        from mochisettings import desk
+        p = prefs()
+        self.assertEqual(p["bar_right"], ["search", "ai", "network", "bluetooth", "sound", "battery", "notifications", "clock", "user"])
+        self.assertEqual(desk.move_module(p, "clock", "bar_middle"),
+                         {"bar_middle": ["workspaces", "clock"], "bar_right": [m for m in p["bar_right"] if m != "clock"]})
+        self.assertEqual(desk.move_module(p, "clock", "bar_right", 0), {"bar_right": ["clock", *[m for m in p["bar_right"] if m != "clock"]]})
+        # "Later" = before the module after the next one.
+        self.assertEqual(desk.move_module(p, "app", "bar_left", 3), {"bar_left": ["menu", "window", "app", "go", "help"]})
+        self.assertEqual(desk.move_module(p, "app", "bar_left", 0), {"bar_left": ["app", "menu", "window", "go", "help"]})
+        gone = desk.move_module(p, "go", None)
+        self.assertEqual(gone, {"bar_left": ["menu", "app", "window", "help"]})
+        p.update(gone)
+        self.assertEqual(desk.come_back(p, "go"), {"bar_left": ["menu", "app", "window", "go", "help"]}, "back in its usual place")
+        self.assertEqual(desk.come_back(p, "weather")["bar_right"][0], "weather", "new ones start the right side, before the clock")
+
+    def test_restore_defaults_covers_what_the_page_shows(self):
+        from mochisettings import app
+        p = prefs(icons="colour", dock_size=70, glass={"dock": {"opacity": .3, "border": .2}, "all": {"opacity": .1}})
+        self.assertEqual(app.own_values("appearance", p)["icons"], "auto")
+        own = app.own_values("dock", p)
+        self.assertEqual((own["dock_size"], own["glass"]), (52, {"dock": {"border": .2}, "all": {"opacity": .1}}))
+        self.assertNotIn("pinned", own, "the apps a person pinned are theirs")
+        for page in app.RESTORES:
+            self.assertFalse(any(prefs()[k] != v for k, v in app.own_values(page, prefs()).items()), page)
+
+    def test_glass_values_of_one_part(self):
+        from mochisettings import look
+        glass = look.with_glass({}, "dock", "opacity", .4)
+        self.assertEqual(glass, {"dock": {"opacity": .4}})
+        glass = look.with_glass(glass, "all", "opacity", .2)
+        self.assertEqual((look.glass_amount(glass, "dock", "opacity"), look.glass_amount(glass, "bar", "opacity")), (.4, .2))
+        self.assertEqual(look.with_glass(glass, "dock", "opacity", .2), {"all": {"opacity": .2}}, "the shared value isn't kept twice")
+
+    def test_settings_command_line(self):
+        from mochisettings import app
+        self.assertEqual(app.arguments(["--page", "glass"]), ("glass", None))
+        self.assertEqual(app.arguments(["--page", "icons", "--app", "org.mozilla.firefox"]), ("icons", "org.mozilla.firefox"))
+        self.assertEqual(app.arguments(["--page"]), (None, None))
+        for old, new in mochi_pages.RENAMED.items():
+            self.assertEqual(app.arguments(["--page", old]), (new, None))
+            self.assertIn(new, mochi_pages.KEYS)
+
+    def test_saved_displays(self):
+        from mochisettings import system
+        path = os.path.join(TMP, "config", "mochi", "monitors.lua")
+        screen = {"name": "DP-1", "width": 1920, "height": 1080, "refreshRate": 60, "scale": 1}
+        system.save_monitor("DP-1", system.lua_monitor(screen, "1920x1080@60.00", 1.0))
+        system.save_monitor("HDMI-A-1", system.lua_monitor(dict(screen, name="HDMI-A-1"), "1280x720@60.00", 1.25))
+        system.save_monitor("DP-1", system.lua_monitor(screen, "2560x1440@144.00", 1.5))
+        with open(path, encoding="utf-8") as fh:
+            lines = [ln for ln in fh.read().splitlines() if not ln.startswith("--")]
+        self.assertEqual(len(lines), 2, "one line per screen, the newest wins")
+        self.assertIn('hl.monitor({ output = "DP-1", mode = "2560x1440@144.00", position = "auto", scale = 1.5 })', lines)
+
+    def test_settings_pages(self):
+        self.assertEqual(len(set(mochi_pages.KEYS)), len(mochi_pages.KEYS))
+        for query, want in (("wallp", "wallpaper"), ("dark", "appearance"), ("blur", "glass"), ("wifi", "network"),
+                            ("magnifier", "access"), ("nvidia", "graphics")):
+            self.assertEqual(mochi_pages.find(query)[0][0], want, query)
+        self.assertEqual(mochi_pages.find("zzz"), [])
+
+    def test_weather_words(self):
+        try:
+            import gi
+            gi.require_version("GWeather", "4.0")
+        except (ImportError, ValueError):
+            self.skipTest("GWeather not installed")
+        path = os.path.join(ROOT, "rootfs/usr/libexec/mochi/mochi-weather")
+        loader = importlib.machinery.SourceFileLoader("mochi_weather", path)
+        spec = importlib.util.spec_from_loader("mochi_weather", loader)
+        tool = importlib.util.module_from_spec(spec)
+        loader.exec_module(tool)
+        self.assertEqual(tool.sky("weather-few-clouds-night-symbolic"), ("cloud-moon", "Partly cloudy"))
+        self.assertEqual(tool.sky("weather-clear-symbolic"), ("sun", "Clear"))
+        self.assertEqual(tool.sky(None)[0], "cloud")
+        for _start, day, night, _words in tool.SKIES:
+            for name in (day, night, "map-pin", "cloud"):
+                self.assertTrue(os.path.isfile(os.path.join(SYMBOLS, f"mochi-{name}-symbolic.svg")), name)
+        with mock.patch.object(tool, "saved_city", return_value=None), mock.patch("builtins.print") as said:
+            tool.main()
+        self.assertIn("Choose your city", said.call_args[0][0])
+
+
+class StyleTests(unittest.TestCase):
+    def test_every_look_is_good_css(self):
+        try:
+            import gi
+            gi.require_version("Gtk", "4.0")
+            gi.require_version("Gtk4LayerShell", "1.0")
+            from gi.repository import Gtk
+        except (ImportError, ValueError):
+            self.skipTest("GTK 4 not installed")
+        from mochishell import style
+        from mochishell.notes import toast_css
+        variants = [p for _n, p in every_look()] + [
+            prefs(**c) for c in ({"high_contrast": True}, {"low_resource": True}, {"reduced_motion": True}, {"blur_off": True},
+                                 {"icons": "colour"}, {"icons": "accent"}, {"icons": "theme"}, {"glass": {"all": {"radius": 0}}})]
+        for p in variants:
+            t = T.resolve(p)
+            for text in (style.sheet(t, p["dock_size"], p["bar_height"]) + toast_css(t) + style.swap(t), mochi_look.app_css(t),
+                         mochi_look.gtk4_css(t), mochi_look.gtk3_css(t)):
+                errors = []
+                provider = Gtk.CssProvider()
+                provider.connect("parsing-error", lambda _p, s, err: errors.append(f"{s.to_string()}: {err.message}"))
+                provider.load_from_string(text)
+                self.assertEqual(errors, [], T.look_now(p))
+        still = T.resolve(prefs(reduced_motion=True))
+        self.assertEqual(style.swap(still), "")
+        self.assertNotRegex(style.sheet(still), r"transition: [a-z-]+ \d", "reduced motion: nothing glides")
+
+    def test_text_size_is_followed(self):
+        from mochishell import style
+        self.assertNotIn("font-size: 14px", style.sheet(T.resolve(prefs())))
+        self.assertIn("font-size: 10.5pt", style.sheet(T.resolve(prefs())))
+
+
+if __name__ == "__main__":
+    unittest.main()

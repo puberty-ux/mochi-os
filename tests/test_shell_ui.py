@@ -1,32 +1,41 @@
 #!/usr/bin/python3
-"""Phase 3 UI test: the real shell and apps on a real (headless) Wayland
-compositor, with no system services running.
+"""UI test: the real shell and apps on a real (headless) Wayland compositor.
 
   tests/test_shell_ui.py [OUTDIR]      (run inside dbus-run-session)
 
-Starts labwc headless (it speaks layer-shell like Hyprland), mako, then
-mochi-shell. Opens every popup through the same D-Bus actions the keyboard
-shortcuts use, reads back what the shell shows (its test hook), presses Quick
-Settings tiles, and screenshots everything with grim. Then builds every page
-of Mochi Settings, every tab of Task Manager, every Commands topic and every
-welcome step. Fails on any Python traceback.
+Part 1, no system services at all: labwc headless (it speaks layer-shell like
+Hyprland), mako, then mochi-shell. Opens every panel through the same D-Bus
+actions the keyboard shortcuts use, reads back what the shell shows (its test
+hook), presses tiles, changes looks and settings the way Mochi Settings does,
+presses the controls of the real Settings window and watches the desktop follow,
+opens real windows, and screenshots everything with grim.
+Part 2, pretend services (python-dbusmock): Wi-Fi with a password, battery and
+power modes, seen and used through the panels.
+Part 3, a pretend Hyprland (tests/fake_hyprland.py): overview, minimise, window
+menu and display settings, checked by what they ask Hyprland to do.
+Part 4: every page of Mochi Settings, every tab of Task Manager, every
+Commands topic and every welcome step builds. Fails on any Python traceback,
+stylesheet error or GTK complaint.
 """
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PYDIR = os.path.join(ROOT, "rootfs/usr/share/mochi/python")
 OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="mochi-ui-")
 os.makedirs(OUT, exist_ok=True)
 failures = []
 
 
 def check(cond, what):
-    print(("  ok    " if cond else "  FAIL  ") + what)
+    print(("  ok    " if cond else "  FAIL  ") + what, flush=True)
     if not cond:
         failures.append(what)
 
@@ -38,40 +47,56 @@ def run(*argv, **kw):
 rt = tempfile.mkdtemp(prefix="mochi-rt-")
 os.chmod(rt, 0o700)
 home = tempfile.mkdtemp(prefix="mochi-home-")
+for folder in ("Desktop", "Documents", "Downloads", "Pictures"):
+    os.makedirs(os.path.join(home, folder))
+with open(os.path.join(home, "Documents", "Holiday plans.odt"), "w") as fh:
+    fh.write("x")
+os.makedirs(os.path.join(home, ".config/mochi"))
+with open(os.path.join(home, ".config/user-dirs.dirs"), "w") as fh:
+    fh.write('XDG_DESKTOP_DIR="$HOME/Desktop"\nXDG_DOCUMENTS_DIR="$HOME/Documents"\nXDG_PICTURES_DIR="$HOME/Pictures"\n')
+subprocess.run(["cp", "-r", os.path.join(ROOT, "rootfs/etc/skel/.config") + "/.", os.path.join(home, ".config")], check=True)
+
+# A few apps of our own, so the test means the same everywhere.
+data = tempfile.mkdtemp(prefix="mochi-data-")
+os.makedirs(os.path.join(data, "applications"))
+APPS = {"org.mozilla.firefox": ("Firefox", "Network;WebBrowser;", "/bin/true"),
+        "org.gnome.Nautilus": ("Files", "GNOME;Utility;FileManager;", "/bin/true"),
+        "org.gnome.Ptyxis": ("Terminal", "System;TerminalEmulator;", "/bin/true"),
+        "org.gnome.Calculator": ("Calculator", "GNOME;Utility;Calculator;", "/bin/true"),
+        "libreoffice-writer": ("LibreOffice Writer", "Office;WordProcessor;", "/bin/true"),
+        "org.mochi.AI": ("Mochi AI", "Utility;", "/bin/true")}
+for aid, (name, cats, prog) in APPS.items():
+    with open(os.path.join(data, "applications", aid + ".desktop"), "w") as fh:
+        fh.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec={prog}\nCategories={cats}\n")
+
 env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, XDG_CONFIG_HOME=os.path.join(home, ".config"),
-           XDG_CACHE_HOME=os.path.join(home, ".cache"), XDG_CURRENT_DESKTOP="Hyprland",
-           MOCHI_PYDIR=os.path.join(ROOT, "rootfs/usr/share/mochi/python"),
-           PATH=os.path.join(ROOT, "rootfs/usr/bin") + ":" + os.environ["PATH"],
+           XDG_CACHE_HOME=os.path.join(home, ".cache"), XDG_DATA_HOME=os.path.join(home, ".local/share"),
+           XDG_DATA_DIRS=data + ":/usr/share", XDG_CURRENT_DESKTOP="Hyprland", MOCHI_PYDIR=PYDIR,
+           MOCHI_ICONS=os.path.join(ROOT, "rootfs/usr/share/mochi/icons"),
+           MOCHI_WALLPAPERS=os.path.join(ROOT, "rootfs/usr/share/mochi/wallpapers"),
+           PATH=os.path.join(ROOT, "rootfs/usr/bin") + ":" + os.environ["PATH"], LANG="C.UTF-8",
            WLR_BACKENDS="headless", WLR_RENDERER="pixman", WLR_LIBINPUT_NO_DEVICES="1",
            GSK_RENDERER="cairo", GDK_BACKEND="wayland")
-env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
-env.pop("WAYLAND_DISPLAY", None)
+for name in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DBUS_SYSTEM_BUS_ADDRESS", "LC_ALL"):
+    env.pop(name, None)
 procs = []
+fakes = None                                 # dbusmock's pretend system bus, while there is one
 
 
-def start(argv, log):
-    p = subprocess.Popen(argv, env=env, stdout=open(os.path.join(OUT, log), "w"), stderr=subprocess.STDOUT)
+def start(argv, log, extra=None):
+    p = subprocess.Popen(argv, env=dict(env, **(extra or {})), stdout=open(os.path.join(OUT, log), "w"),
+                         stderr=subprocess.STDOUT)
     procs.append(p)
     return p
 
 
-labwc = start(["labwc"], "labwc.log")
-for _ in range(50):
-    socks = [f for f in os.listdir(rt) if f.startswith("wayland-") and not f.endswith(".lock")]
-    if socks:
-        break
-    time.sleep(0.1)
-env["WAYLAND_DISPLAY"] = socks[0]
-mako = start(["mako", "-c", os.path.join(ROOT, "rootfs/etc/skel/.config/mako/config")], "mako.log")
-for _ in range(50):
-    # Ask the bus, not makoctl: makoctl would make D-Bus start a second mako.
-    if "true" in run("gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path",
-                     "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.NameHasOwner",
-                     "org.freedesktop.Notifications", env=env).stdout:
-        break
-    time.sleep(0.2)
-check(mako.poll() is None, "mako (the notification service) runs on the test screen")
-shell = start([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-shell")], "shell.log")
+def wait_for(cond, seconds=10):
+    end = time.time() + seconds
+    while time.time() < end:
+        if cond():
+            return True
+        time.sleep(0.15)
+    return False
 
 
 def action(name, param=None):
@@ -85,7 +110,7 @@ def state():
     if os.path.exists(path):
         os.remove(path)
     action("test", "state")
-    for _ in range(30):
+    for _ in range(40):
         if os.path.exists(path):
             with open(path) as fh:
                 return json.load(fh)
@@ -93,127 +118,535 @@ def state():
     return {}
 
 
+def when(cond, seconds=8):
+    """Wait until the shell's state satisfies cond; returns the last state."""
+    end, s = time.time() + seconds, state()
+    while not cond(s) and time.time() < end:
+        time.sleep(0.25)
+        s = state()
+    return s
+
+
 def shot(name):
     run("grim", "-s", "1", os.path.join(OUT, name + ".png"), env=env)
 
 
+def modes():
+    return run("makoctl", "mode", env=env).stdout.split()
+
+
+def settings(code):
+    """Change settings the way Mochi Settings does (from another program)."""
+    res = run(sys.executable, "-c", "import sys; sys.path.insert(0, %r)\nimport mochi_prefs as P\nprefs = P.load()\nP.update(**(%s))"
+              % (PYDIR, code), env=env)
+    if res.returncode:
+        print(res.stderr[-600:])
+
+
+def text_of(*parts):
+    with open(os.path.join(home, *parts), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def log_is_clean(name, what):
+    with open(os.path.join(OUT, name)) as fh:
+        log = fh.read()
+    check("Traceback" not in log, f"{what}: no Python errors in the log")
+    check("mochi-shell: style" not in log, f"{what}: no stylesheet errors")
+    harmless = re.compile("frame_timings|Locale not supported|portal|GVFS|gvfs|dconf|Glycin|accessibility bus|a11y|Unable to acquire")
+    bad = [line for line in log.splitlines()
+           if re.search("CRITICAL|WARNING", line) and not harmless.search(line)]
+    check(not bad, f"{what}: GTK has nothing to complain about" + ("".join("\n          " + b for b in bad[:6]) if bad else ""))
+
+
+labwc = start(["labwc", "-C", os.path.join(OUT, "no-config")], "labwc.log")
+socks = []
+
+
+def screen_up():
+    socks[:] = [f for f in os.listdir(rt) if f.startswith("wayland-") and not f.endswith(".lock")]
+    return bool(socks)
+
+
+wait_for(screen_up)
+env["WAYLAND_DISPLAY"] = socks[0]
+run("wlr-randr", "--output", "HEADLESS-1", "--custom-mode", "1600x900", env=env)
+# Services the bus starts (dconf, for the settings) must use this home folder too.
+run("dbus-update-activation-environment", *(f"{k}={env[k]}" for k in ("HOME", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
+                                                                      "XDG_DATA_HOME", "WAYLAND_DISPLAY")), env=env)
+# A PC always has a keyboard; without one the first key typed would be lost.
+start(["wtype", "-s", "900000"], "keyboard.log")
+mako = start(["mako", "-c", os.path.join(home, ".config/mako/config")], "mako.log")
+# Ask the bus, not makoctl: makoctl would make D-Bus start a second mako.
+wait_for(lambda: "true" in run("gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path",
+                               "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.NameHasOwner",
+                               "org.freedesktop.Notifications", env=env).stdout)
+check(mako.poll() is None, "mako (the notification service) runs on the test screen, with the shipped settings")
+
+print("== 1. no system services")
+shell = start([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-shell")], "shell.log")
 try:
-    up = False
-    for _ in range(100):
-        if action("test", "state"):
-            up = True
-            break
-        time.sleep(0.2)
-    check(up, "mochi-shell starts and owns org.mochi.Shell on the session bus")
-    time.sleep(2)
-    shot("shell-desktop")
-    s = state()
+    check(wait_for(lambda: action("test", "state"), 25), "mochi-shell starts and owns org.mochi.Shell on the session bus")
+    s = when(lambda s: s.get("wallpapers") == [os.path.join(env["MOCHI_WALLPAPERS"], "first-light.jpg")]
+             and s["bars"][0]["network"]["visible"] and s["quick"]["dnd"]["available"], 15)
+    shot("desktop")
     check(s.get("monitors") == 1 and len(s.get("bars", [])) == 1 and len(s.get("docks", [])) == 1,
-          "one wallpaper, bar and dock per monitor")
-    bar = (s.get("bars") or [{}])[0]
-    check("NetworkManager is not running" in bar.get("network", {}).get("text", ""),
+          "one wallpaper, bar and dock per screen")
+    check(s["look"] == "pure" and s["icons"] == "mono" and s["wallpapers"][0].endswith("first-light.jpg"),
+          "starts in Pure Monochrome on First Light")
+    check(all(.3 < s["alpha"][k] < .9 for k in ("bar", "dock", "launcher", "quick")), f"the panels are see-through ({s['alpha']})")
+    bar = s["bars"][0]
+    check("NetworkManager is not running" in bar["network"]["text"],
           "bar: network icon says NetworkManager isn't running (no fake 'connected')")
-    check(not bar.get("bluetooth", {}).get("visible", True), "bar: no Bluetooth icon without an adapter")
-    check(not bar.get("battery", {}).get("visible", True), "bar: no battery icon without a battery")
-    quick = s.get("quick", {})
-    check(not quick.get("wifi", {}).get("available", True) and not quick.get("wifi", {}).get("on", True),
-          "Quick Settings: Wi-Fi tile disabled (no NetworkManager), not shown as on")
-    check(quick.get("dnd", {}).get("available") and not quick.get("dnd", {}).get("on"),
-          "Quick Settings: Do Not Disturb available and off")
+    check(not bar["bluetooth"]["visible"], "bar: no Bluetooth icon without an adapter")
+    check(not bar["battery"]["visible"], "bar: no battery icon without a battery")
+    quick = s["quick"]
+    check(not quick["wifi"]["available"] and not quick["wifi"]["on"], "Quick Settings: Wi-Fi tile disabled (no NetworkManager), not shown as on")
+    check(quick["dnd"]["available"] and not quick["dnd"]["on"], "Quick Settings: Do Not Disturb available and off")
+    check(not quick["vpn"]["shown"], "Quick Settings: no VPN tile when no VPN is set up")
+    check(wait_for(lambda: "mochi-shell" in modes()), "mako leaves drawing notifications to the shell")
+    check([k["key"] for k in s["dock_spots"][0]][:3] == ["launcher", "org.mozilla.firefox", "org.gnome.Nautilus"],
+          "dock: launcher first, then the pinned apps that are installed")
 
     run("notify-send", "-a", "Tester", "Hello", "one", env=env)
     run("notify-send", "-a", "Tester", "Hello", "two", env=env)
-    time.sleep(1.5)
-    s = state()
-    check(s["bars"][0]["badge"] == "2", f"bar: notification badge counts 2 new (got {s['bars'][0]['badge']!r})")
+    s = when(lambda s: s["toasts"] == 2)
+    check(s["toasts"] == 2, f"two notifications slide in as cards ({s['toasts']})")
+    check(s["bars"][0]["badge"] == "2", f"bar: the bell counts 2 new (got {s['bars'][0]['badge']!r})")
+    shot("notifications-arrive")
 
-    for name, namespace in (("launcher", "mochi-launcher"), ("quick-settings", "mochi-quick"),
-                            ("today", "mochi-today"), ("session", "mochi-session"),
-                            ("shortcuts", "mochi-shortcuts")):
+    for name, key in (("launcher", "launcher"), ("quick-settings", "quick"), ("notifications", "notifications"),
+                      ("calendar", "calendar"), ("assistant", "assistant"), ("session", "session"),
+                      ("shortcuts", "shortcuts")):
         action(name)
-        time.sleep(1.2)
-        shot("popup-" + name)
-        s = state()
-        check(s["popups"].get(namespace) is True, f"{name}: opens")
-        others = [k for k, v in s["popups"].items() if v and k != namespace]
-        check(not others, f"{name}: the other popups are closed")
+        s = when(lambda s: s["popups"][key])
+        time.sleep(.5)
+        shot("panel-" + name)
+        check(s["popups"][key] is True, f"{name}: opens")
+        check([k for k, v in s["popups"].items() if v] == [key], f"{name}: every other panel is closed")
         action(name)
-        time.sleep(0.6)
-        check(state()["popups"].get(namespace) is False, f"{name}: the same shortcut closes it again")
+        s = when(lambda s: not s["popups"][key])
+        check(s["popups"][key] is False, f"{name}: the same shortcut closes it again")
+    check(s["bars"][0]["badge"] == "", "the bell's number clears once the list was opened")
+    check(s["toasts"] == 0, "cards leave when a panel opens in their corner")
+    action("today")
+    check(when(lambda s: s["popups"]["notifications"])["popups"]["notifications"], "the old shortcut name 'today' still works")
 
-    action("today")
-    time.sleep(1)
-    check(state()["bars"][0]["badge"] == "", "badge clears once the notification centre was opened")
-    action("today")
+    for key in ("mochi", "app", "window", "go", "help", "user"):
+        action("test", "menu:" + key)
+        s = when(lambda s: s["popups"]["menu"])
+        time.sleep(.7)
+        shot("menu-" + key)
+        check(s["popups"]["menu"], f"menu {key}: opens")
+        run("wtype", "-k", "Escape", env=env)
+        check(not when(lambda s: not s["popups"]["menu"])["popups"]["menu"], f"menu {key}: Escape closes it")
 
     # Real key presses: a search entry swallows Esc unless the launcher listens.
     action("launcher")
-    time.sleep(1.2)
+    when(lambda s: s["popups"]["launcher"])
+    time.sleep(.6)
     run("wtype", "calc", env=env)
-    time.sleep(0.8)
+    s = when(lambda s: s["launcher"]["hits"] > 0 and s["launcher"]["query"] == "calc")
+    check(s["launcher"]["first"] == "Calculator", f"launcher: typing 'calc' finds Calculator first ({s['launcher']})")
+    shot("search")
     run("wtype", "-k", "Escape", env=env)
-    time.sleep(0.8)
-    check(state()["popups"]["mochi-launcher"] is False, "launcher: Esc closes it, also with text typed")
+    check(not when(lambda s: not s["popups"]["launcher"])["popups"]["launcher"], "launcher: Esc closes it, also with text typed")
+    action("launcher")
+    when(lambda s: s["popups"]["launcher"])
+    action("test", "search:holiday")
+    s = when(lambda s: "Holiday plans.odt" in s["launcher"]["titles"])
+    check("Holiday plans.odt" in s["launcher"]["titles"], "launcher: finds files by name")
+    action("test", "search:wallpaper")
+    s = when(lambda s: "Wallpaper" in s["launcher"]["titles"])
+    check("Wallpaper" in s["launcher"]["titles"], "launcher: finds Settings pages")
+    action("launcher")
+
+    # A real mouse. A click anywhere else closes a panel, also when a window is there;
+    # the top bar needs only one click while a panel is open.
+    def click(x, y):
+        run("wlrctl", "pointer", "move", "-4000", "-4000", env=env)      # it only knows steps: start in the corner
+        run("wlrctl", "pointer", "move", str(x), str(y), env=env)
+        run("wlrctl", "pointer", "click", "left", env=env)
+    run("wlrctl", "pointer", "move", "1", "1", env=env)                  # plug the mouse in; programs need a moment to see it
+    below = start(["foot", "-F", "-T", "Below", "sleep", "60"], "foot0.log")
+    time.sleep(1.5)
+    for name, key, spot in (("launcher", "launcher", (1300, 500)), ("quick-settings", "quick", (300, 500))):
+        action(name)
+        when(lambda s: s["popups"][key])
+        time.sleep(.5)
+        click(*spot)
+        check(not when(lambda s: not s["popups"][key], 4)["popups"][key], f"{name}: a click elsewhere closes it, also over a window")
+    below.terminate()
+    action("launcher")
+    when(lambda s: s["popups"]["launcher"])
+    action("test", "where:Notifications")
+    spot = state()["spot"]
+    check(bool(spot), "the bell can be found in the top bar")
+    click(*(spot or (0, 0)))
+    s = when(lambda s: s["popups"]["notifications"])
+    check(s["popups"]["notifications"] and not s["popups"]["launcher"], "one click on the bell: the launcher goes, the notifications come")
+    click(300, 500)
+    check(not when(lambda s: not s["popups"]["notifications"], 4)["popups"]["notifications"], "and a click on the desktop closes them")
 
     action("test", "click:dnd")
-    time.sleep(1.5)
-    modes = run("makoctl", "mode", env=env).stdout.split()
-    check("do-not-disturb" in modes, "Do Not Disturb tile switches mako's do-not-disturb mode on")
-    check(state()["quick"]["dnd"]["on"], "Do Not Disturb tile shows on after mako confirms")
+    s = when(lambda s: s["quick"]["dnd"]["on"])
+    check("do-not-disturb" in modes(), "Do Not Disturb tile switches mako's do-not-disturb mode on")
+    check(s["quick"]["dnd"]["on"], "Do Not Disturb tile shows on after mako confirms")
+    run("notify-send", "-a", "Tester", "Quiet", "please", env=env)
+    time.sleep(1)
+    check(state()["toasts"] == 0, "Do Not Disturb: no card slides in")
     action("test", "click:dnd")
-    time.sleep(1.5)
-    check("do-not-disturb" not in run("makoctl", "mode", env=env).stdout.split(), "and off again")
+    when(lambda s: not s["quick"]["dnd"]["on"])
+    check("do-not-disturb" not in modes(), "and off again")
 
     action("test", "click:dark")
-    time.sleep(1.5)
-    s = state()
-    check(s["dark"] and s["prefs"]["theme"] == "dark", "Dark style tile switches the desktop to dark")
-    check("dark" in run("makoctl", "mode", env=env).stdout.split(), "notifications turn dark too (mako mode)")
-    with open(os.path.join(home, ".config/mochi/shell.json")) as fh:
-        check(json.load(fh)["theme"] == "dark", "the choice is saved")
-    shot("shell-dark")
-    action("quick-settings")
+    s = when(lambda s: s["dark"])
+    check(s["dark"] and s["look"] == "graphite" and s["prefs"]["mode"] == "dark", "Dark style tile: the desktop turns to Dark Graphite")
+    check(json.loads(text_of(".config/mochi/shell.json"))["mode"] == "dark", "the choice is saved")
+    check(wait_for(lambda: "background-color=#18191c" in text_of(".config/mochi/mako.conf")), "mako's own look follows")
+    check("--accent-bg-color: #eceef0" in text_of(".config/gtk-4.0/mochi.css"), "other apps' accent follows")
+    check(os.path.exists(os.path.join(home, ".config/mochi/look.lua")), "Hyprland's look file is written")
     time.sleep(1)
-    shot("popup-quick-settings-dark")
-    action("quick-settings")
+    shot("look-graphite")
 
     # Mochi Settings writes the same file: the shell follows without a restart.
-    with open(os.path.join(home, ".config/mochi/shell.json")) as fh:
-        prefs = json.load(fh)
-    prefs.update(theme="light", dock_autohide=True, dock_size=56, reduced_motion=True)
-    with open(os.path.join(home, ".config/mochi/shell.json"), "w") as fh:
-        json.dump(prefs, fh)
-    time.sleep(1.5)
-    s = state()
-    check(not s["dark"] and s["prefs"]["dock_autohide"] and s["prefs"]["reduced_motion"],
-          "a change saved by Mochi Settings reaches the running shell")
-    shot("shell-autohide-reduced")
-    check(s["dock_size"][0][1] < 20, f"Hide the dock: only a thin edge is left ({s['dock_size']})")
-    prefs.update(dock_autohide=False)
-    with open(os.path.join(home, ".config/mochi/shell.json"), "w") as fh:
-        json.dump(prefs, fh)
-    time.sleep(1.5)
-    wide = state()["dock_size"][0]
-    check(wide[1] > 60, f"the dock comes back ({wide})")
-    prefs.update(dock_size=40)   # works with no apps installed (CI) too
-    with open(os.path.join(home, ".config/mochi/shell.json"), "w") as fh:
-        json.dump(prefs, fh)
-    time.sleep(1.5)
-    slim = state()["dock_size"][0]
-    check(slim[0] < wide[0], f"the dock shrinks when its contents do ({wide} -> {slim})")
+    for look, wallpaper in (("silver", "silver-forms"), ("colour", "first-light-dusk"), ("custom", "drift-mono"), ("pure", "first-light")):
+        settings(f"P.choose_look(dict(prefs, keep_wallpaper=False), '{look}')")
+        s = when(lambda s: s["look"] == look and s["wallpapers"] == [os.path.join(env["MOCHI_WALLPAPERS"], wallpaper + ".jpg")])
+        check(s["look"] == look and s["wallpapers"][0].endswith(wallpaper + ".jpg"), f"look {look}: colours and wallpaper change live")
+        time.sleep(1)
+        shot("look-" + look)
+    check(s["dark"] is False, "back to light")
+
+    wide = s["dock_bounds"][0]
+    settings("{'dock_size': 40}")
+    slim = when(lambda s: s["dock_bounds"][0][2] < wide[2] - 20)["dock_bounds"][0]
+    check(slim[2] < wide[2] and slim[3] < wide[3], f"dock size: smaller icons, smaller dock ({wide} -> {slim})")
+    settings("{'dock_position': 'left'}")
+    side = when(lambda s: s["dock_bounds"][0][3] > s["dock_bounds"][0][2])["dock_bounds"][0]
+    time.sleep(.5)
+    shot("dock-left")
+    check(side[3] > side[2] and side[0] < 30, f"dock position: stands at the left edge ({side})")
+    settings("{'dock_position': 'bottom', 'dock_autohide': True}")
+    check(when(lambda s: s["dock_hidden"][0] == 1)["dock_hidden"][0] == 1, "hide the dock: it slides away")
+    settings("{'dock_autohide': False, 'dock_size': 52}")
+    check(when(lambda s: s["dock_hidden"][0] == 0)["dock_hidden"][0] == 0, "and comes back")
+
+    settings("{'bar_right': ['clock', 'search', 'quick'], 'bar_left': ['menu', 'app'], 'bar_height': 48}")
+    s = when(lambda s: "quick" in s["bars"][0]["modules"])
+    time.sleep(.4)
+    shot("bar-changed")
+    check(s["bars"][0]["modules"] == ["menu", "app", "workspaces", "clock", "search", "quick"], f"top bar: modules move and go ({s['bars'][0]['modules']})")
+    run(sys.executable, "-c", "import sys; sys.path.insert(0, %r)\nimport mochi_prefs as P\nP.restore('topbar')" % PYDIR, env=env)
+    check("user" in when(lambda s: "user" in s["bars"][0]["modules"])["bars"][0]["modules"], "Restore defaults brings the top bar back")
+
+    settings("{'high_contrast': True, 'reduced_motion': True}")
+    s = when(lambda s: s["alpha"]["quick"] >= .97)
+    check(s["alpha"]["quick"] >= .97 and not s["motion"]["on"], "high contrast makes panels solid; reduce motion stops movement")
+    action("quick-settings")
+    when(lambda s: s["popups"]["quick"])
+    time.sleep(.4)
+    shot("high-contrast")
+    action("quick-settings")
+    settings("{'high_contrast': False, 'reduced_motion': False, 'widgets': {'monitor': True, 'clock': True}}")
+    when(lambda s: s["alpha"]["quick"] < .9)
+    time.sleep(2.5)
+    shot("widgets")
+
+    print("== 1b. Mochi Settings changes the running desktop")
+    answer = os.path.join(OUT, "settings-answer.json")
+    said = {"count": 0}
+    window = start([sys.executable, os.path.join(HERE, "drive_settings.py"), answer], "settings.log")
+
+    def do(command, wait=.25):
+        """Press something in Settings; returns what the window shows afterwards."""
+        run("gdbus", "call", "--session", "--dest", "org.mochi.Settings", "--object-path", "/org/mochi/Settings",
+            "--method", "org.gtk.Actions.Activate", "test", f"[<{json.dumps(command)}>]", "{}", env=env)
+
+        def answered():
+            try:
+                with open(answer) as fh:
+                    new = json.load(fh)
+            except (OSError, ValueError):
+                return False
+            if new["count"] <= said["count"]:
+                return False
+            said.update(new)
+            return True
+        wait_for(answered, 6)
+        if not said.get("ok") or said.get("error"):
+            check(False, f"Settings: {command} ({said.get('error') or 'no such control'})")
+        time.sleep(wait)
+        return dict(said)
+
+    def works(command, cond, what):
+        """A control does what it says, on the desktop that is running."""
+        do(command)
+        check(cond(when(cond)), f"Settings: {what}")
+
+    wait_for(lambda: run("gdbus", "call", "--session", "--dest", "org.mochi.Settings", "--object-path", "/org/mochi/Settings",
+                         "--method", "org.gtk.Actions.Activate", "test", "[<'look:'>]", "{}", env=env).returncode == 0, 20)
+    time.sleep(1)
+    do("page:appearance", 1)
+    works("press:Dark Graphite", lambda s: s["look"] == "graphite", "Appearance: a look")
+    works("press:Mode: Light", lambda s: not s["dark"], "Appearance: light and dark")
+    black = state()["accent"]
+    works("press:Accent colour: Green", lambda s: s["look"] == "custom" and s["prefs"]["custom"]["accent"] == "green" and s["accent"] != black,
+          "Appearance: accent colour")
+    works("press:Glass tint: Purple", lambda s: s["prefs"]["custom"]["tint"] == "purple", "Appearance: glass tint")
+    works("press:Icons: Colour", lambda s: s["icons"] == "colour", "Appearance: icon style")
+    shot("settings-appearance")
+    works("press:Restore defaults", lambda s: s["look"] == "pure", "Appearance: Restore defaults")
+    works("press:Undo", lambda s: s["look"] == "custom", "Undo brings one's own choice back")
+    works("press:Restore defaults", lambda s: s["look"] == "pure", "and away again")
+    do("page:glass", 1)
+    before = state()
+    works("slide:Opacity=90", lambda s: s["alpha"]["quick"] > before["alpha"]["quick"] + .1, "Glass: opacity of everything")
+    do("press:Dock")
+    works("slide:Opacity=20", lambda s: s["alpha"]["dock"] < before["alpha"]["dock"] and s["alpha"]["quick"] > before["alpha"]["quick"] + .1,
+          "Glass: opacity of one part")
+    works("flip:Reduce transparency", lambda s: s["alpha"]["quick"] >= .95, "Glass: reduce transparency")
+    shot("settings-glass")
+    works("press:Restore defaults", lambda s: s["alpha"] == before["alpha"], "Glass: Restore defaults")
+    do("page:wallpaper", 1.5)
+    works("press:Eclipse", lambda s: s["wallpapers"][0].endswith("eclipse.jpg"), "Wallpaper: choosing a picture")
+    works("press:Fit: Crop", lambda s: s["prefs"]["wallpaper_fit"] == "crop", "Wallpaper: fit")
+    works("slide:Zoom=200", lambda s: s["prefs"]["wallpaper_zoom"] == 200, "Wallpaper: zoom of the crop")
+    works("slide:Dim=30", lambda s: s["prefs"]["wallpaper_dim"] == 30, "Wallpaper: dim")
+    works("press:Lock screen: Its own", lambda s: s["prefs"]["lock_wallpaper"] == "eclipse", "Wallpaper: the lock screen gets its own")
+    works("press:Silver Forms", lambda s: s["prefs"]["lock_wallpaper"] == "silver-forms" and s["prefs"]["wallpaper"] == "eclipse",
+          "Wallpaper: and then a picture for it")
+    check(wait_for(lambda: "silver-forms" in text_of(".config/mochi/hyprlock.conf")), "the lock screen's file has that picture")
+    shot("settings-wallpaper")
+    works("press:Restore defaults", lambda s: s["wallpapers"][0].endswith("first-light.jpg") and s["prefs"]["lock_wallpaper"] == "",
+          "Wallpaper: Restore defaults")
+    do("page:topbar", 1)
+    works("press:Show Weather", lambda s: "weather" in s["bars"][0]["modules"], "Top bar: a hidden module comes out")
+    works("flip:Show seconds", lambda s: s["bars"][0]["clock"].count(":") == 2, "Top bar: seconds")
+    works("press:Date: Hidden", lambda s: s["bars"][0]["clock"][:1].isdigit() and " Dec" not in s["bars"][0]["clock"], "Top bar: no date")
+    works("press:Workspaces: Dots", lambda s: s["prefs"]["bar_workspaces"] == "dots", "Top bar: workspaces as dots")
+    works("slide:Bar height=52", lambda s: s["prefs"]["bar_height"] == 52, "Top bar: height")
+    shot("settings-topbar")
+    works("press:Restore defaults", lambda s: "weather" not in s["bars"][0]["modules"], "Top bar: Restore defaults")
+    do("page:dock", 1)
+    size = state()["dock_bounds"][0]
+    works("slide:Icon size=64", lambda s: s["dock_bounds"][0][3] > size[3] + 8, "Dock: icon size")
+    works("press:Position: Right", lambda s: s["prefs"]["dock_position"] == "right" and s["dock_bounds"][0][3] > s["dock_bounds"][0][2],
+          "Dock: position")
+    works("press:Remove Files from the dock", lambda s: "org.gnome.Nautilus" not in [k["key"] for k in s["dock_spots"][0]],
+          "Dock: taking an app out")
+    shot("settings-dock")
+    works("press:Mochi's apps", lambda s: "org.gnome.Nautilus" in [k["key"] for k in s["dock_spots"][0]], "Dock: Mochi's own apps again")
+    works("press:Restore defaults", lambda s: s["dock_bounds"][0] == size, "Dock: Restore defaults")
+    do("page:motion", 1)
+    works("flip:Reduce motion", lambda s: not s["motion"]["on"], "Motion: reduce motion")
+    works("flip:Reduce motion", lambda s: s["motion"]["on"], "Motion: and back")
+    works("slide:Speed=2", lambda s: s["motion"]["speed"] == 2, "Motion: speed")
+    works("flip:Dock", lambda s: s["motion"]["parts"]["dock"] is False, "Motion: one kind of movement off")
+    do("press:Restore defaults")
+    do("page:access", 1)
+    works("flip:High contrast", lambda s: s["alpha"]["quick"] >= .97, "Accessibility: high contrast")
+    do("press:Text size: 125%")
+    check(wait_for(lambda: "1.25" in run("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor", env=env).stdout),
+          "Settings: Accessibility: bigger text, for every GTK app")
+    do("press:Bigger pointer: Large")
+    check(wait_for(lambda: "32" in run("gsettings", "get", "org.gnome.desktop.interface", "cursor-size", env=env).stdout
+                   or "36" in run("gsettings", "get", "org.gnome.desktop.interface", "cursor-size", env=env).stdout),
+          "Settings: Accessibility: bigger pointer")
+    works("flip:Low-resource mode", lambda s: s["prefs"]["low_resource"], "Accessibility: low-resource mode")
+    shot("settings-access")
+    works("press:Restore defaults", lambda s: s["alpha"]["quick"] < .9 and not s["prefs"]["low_resource"], "Accessibility: Restore defaults")
+    check(wait_for(lambda: "1.0" in run("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor", env=env).stdout),
+          "Settings: Accessibility: normal text again")
+    found = do("find:wifi")
+    check(found["pages"] == ["network"], f"Settings: typing 'wifi' leaves the Network page ({found['pages']})")
+    do("find:")
+    for page in ("home", "icons", "network", "bluetooth", "sound", "display", "notifications", "power", "keyboard", "storage", "apps",
+                 "users", "datetime", "ai", "aiboost", "graphics", "about"):
+        got = do("page:" + page, .4)
+        check(got["page"] == page and len(got["says"]) > 1, f"Settings: the {page} page opens and says something")
+        if page in ("home", "about", "keyboard"):
+            shot("settings-" + page)
+    do("done:")
+    check(wait_for(lambda: window.poll() is not None), "Settings: closes")
+    log_is_clean("settings.log", "Settings")
+
+    # Real windows: the dock and the bar show what labwc says.
+    a = start(["foot", "-T", "First", "-a", "org.gnome.Ptyxis", "sleep", "90"], "foot1.log")
+    when(lambda s: any("Terminal — running" in d for d in s["docks"][0]))
+    b = start(["foot", "-T", "Second", "-a", "org.gnome.Ptyxis", "sleep", "90"], "foot2.log")
+    s = when(lambda s: any("2 windows" in d for d in s["docks"][0]))
+    check("Terminal — running, 2 windows, focused" in s["docks"][0], f"dock: two real windows of one app ({[d for d in s['docks'][0] if 'running' in d]})")
+    check(s["bars"][0]["app_name"] == "Terminal", "top bar: the name of the app in front")
+    time.sleep(.6)
+    shot("windows")
+    action("minimise")
+    s = when(lambda s: any("1 minimised" in d for d in s["docks"][0]))
+    check(any("1 minimised" in d for d in s["docks"][0]), "minimise: the window goes into the dock")
+    action("minimise")
+    when(lambda s: any("2 minimised" in d for d in s["docks"][0]))
+    action("test", "dock:org.gnome.Ptyxis")
+    s = when(lambda s: any("1 minimised" in d and "focused" in d for d in s["docks"][0]))
+    check(any("1 minimised" in d and "focused" in d for d in s["docks"][0]), "clicking its icon brings one back")
+    for p in (a, b):
+        p.terminate()
+    check(not any("running" in d for d in when(lambda s: not any("running" in d for d in s["docks"][0]))["docks"][0]),
+          "closed windows leave the dock")
+
+    # A picture of one's own, and the desktop folder.
+    run("grim", os.path.join(home, "Pictures", "mine.png"), env=env)
+    settings("{'wallpaper': '%s'}" % os.path.join(home, "Pictures", "mine.png"))
+    s = when(lambda s: s["wallpapers"][0].endswith("mine.png"))
+    check(s["wallpapers"][0].endswith("mine.png"), "a picture of your own as wallpaper")
+    os.remove(os.path.join(home, "Pictures", "mine.png"))
+    action("reload")
+    s = when(lambda s: s["wallpapers"][0].endswith("first-light.jpg"))
+    check(s["wallpapers"][0].endswith("first-light.jpg"), "when that picture is gone, Mochi's own shows instead of nothing")
     check(shell.poll() is None, "the shell is still running after all of that")
+    shell.terminate()
+    check(wait_for(lambda: shell.poll() is not None), "the shell stops when asked")
+    log_is_clean("shell.log", "shell")
+
+    print("== 2. pretend network, battery and power modes")
+    try:
+        import dbus
+        import dbusmock
+        from dbusmock.templates.networkmanager import DeviceState, InfrastructureMode, NM80211ApSecurityFlags
+    except ImportError:
+        print("  skip  python3-dbusmock is not installed")
+    else:
+        fakes = dbusmock.DBusTestCase
+        fakes.setUpClass()
+        fakes.start_system_bus()
+        nm_log = open(os.path.join(OUT, "nm.log"), "w")
+        nm, nm_obj = fakes.spawn_server_template("networkmanager", {}, stdout=nm_log)
+        up, up_obj = fakes.spawn_server_template("upower", {"OnBattery": True}, stdout=subprocess.DEVNULL)
+        pp, _pp_obj = fakes.spawn_server_template("power_profiles_daemon", {}, stdout=subprocess.DEVNULL)
+        procs += [nm, up, pp]
+        fake_nm = dbus.Interface(nm_obj, dbusmock.MOCK_IFACE)
+        wifi = fake_nm.AddWiFiDevice("wifi0", "wlan0", DeviceState.DISCONNECTED)
+        for ap, ssid, strength, sec in (("ap1", "HomeNet", 82, "NM_802_11_AP_SEC_KEY_MGMT_PSK"),
+                                        ("ap2", "Cafe", 40, "NM_802_11_AP_SEC_NONE")):
+            fake_nm.AddAccessPoint(wifi, ap, ssid, "00:11:22:33:44:" + ap[-1] * 2, InfrastructureMode.NM_802_11_MODE_INFRA,
+                                   5180, 54000, strength, getattr(NM80211ApSecurityFlags, sec))
+        dbus.Interface(up_obj, dbusmock.MOCK_IFACE).SetupDisplayDevice(2, 2, 78.0, 0.0, 0.0, 0.0, 14400, 0, True, "x", 0)
+        env["DBUS_SYSTEM_BUS_ADDRESS"] = os.environ["DBUS_SYSTEM_BUS_ADDRESS"]
+        shell = start([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-shell")], "shell2.log")
+        wait_for(lambda: action("test", "state"), 25)
+        s = when(lambda s: s["bars"] and s["bars"][0]["battery"]["visible"] and s["quick"]["wifi"]["available"], 12)
+        check("78%" in s["bars"][0]["battery"]["text"], f"bar: the battery's real charge ({s['bars'][0]['battery']['text']})")
+        check(s["quick"]["wifi"]["available"] and s["quick"]["wifi"]["on"] and s["quick"]["wifi"]["subtitle"] == "Not connected",
+              f"Wi-Fi tile: on, not connected ({s['quick']['wifi']})")
+        check(s["quick"]["profile"]["subtitle"] == "Balanced", "power mode tile: the service's own mode")
+        action("test", "click:profile")
+        s = when(lambda s: s["quick"]["profile"]["subtitle"] != "Balanced" and s["quick"]["profile"]["subtitle"] != "Working…")
+        check(s["quick"]["profile"]["subtitle"] in ("Performance", "Power saver"), f"one click: the next mode ({s['quick']['profile']})")
+        action("test", "page:wifi")
+        time.sleep(1.5)
+        shot("wifi-list")
+        action("test", "press:HomeNet")
+        time.sleep(.6)
+
+        def asked(word):
+            nm_log.flush()
+            with open(os.path.join(OUT, "nm.log")) as fh:
+                return word in fh.read()
+        run("wtype", "short", env=env)
+        run("wtype", "-k", "Return", env=env)
+        time.sleep(.8)
+        check(not asked("AddAndActivateConnection"), "Wi-Fi: a password that can't be right is refused before asking the network")
+        shot("wifi-password-short")
+        run("wtype", "-M", "ctrl", "a", "-m", "ctrl", env=env)
+        run("wtype", "correct horse", env=env)
+        run("wtype", "-k", "Return", env=env)
+        check(wait_for(lambda: asked("AddAndActivateConnection") or asked("AddConnection"), 6),
+              "Wi-Fi: a good password is sent to NetworkManager")
+        time.sleep(1)
+        shot("wifi-connecting")
+        check(shell.poll() is None, "the shell is still running")
+        shell.terminate()
+        wait_for(lambda: shell.poll() is not None)
+        log_is_clean("shell2.log", "shell with services")
+        env.pop("DBUS_SYSTEM_BUS_ADDRESS")
+
+    print("== 3. pretend Hyprland: the parts of the desktop only it has")
+    asked_log = os.path.join(OUT, "hyprland-asked.txt")
+    open(asked_log, "w").close()
+    start([sys.executable, os.path.join(HERE, "fake_hyprland.py"), rt, "fake", "1600", "900", "HEADLESS-1", asked_log], "hyprland.log")
+    wait_for(lambda: os.path.exists(os.path.join(rt, "hypr/fake/.socket.sock")))
+    env["HYPRLAND_INSTANCE_SIGNATURE"] = "fake"
+
+    def hypr_asked(*words):
+        """A request with all these words reached (the pretend) Hyprland."""
+        def there():
+            with open(asked_log) as fh:
+                return any(all(w in line for w in words) for line in fh)
+        return wait_for(there, 6)
+    shell = start([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-shell")], "shell3.log")
+    wait_for(lambda: action("test", "state"), 25)
+    s = when(lambda s: s["bars"] and s["bars"][0]["app_name"] == "Terminal", 12)
+    check([w.split(" (")[0] for w in s["bars"][0]["workspaces"][:2]] == ["Workspace 1, current, 2 windows", "Workspace 2, 1 window"],
+          f"top bar: Hyprland's workspaces ({s['bars'][0]['workspaces'][:2]})")
+    check(any(d.startswith("Files — running") for d in s["docks"][0]), "dock: marks the apps that run")
+    settings("{'motion_speed': 1.5}")
+    check(hypr_asked("eval dofile", "look.lua"), "a change of the look is handed to Hyprland without a restart")
+    action("overview")
+    s = when(lambda s: s["popups"]["overview"])
+    time.sleep(.8)
+    shot("overview")
+    check(s["popups"]["overview"], "overview: opens")
+    run("wtype", "holi", env=env)
+    time.sleep(.6)
+    shot("overview-search")
+    run("wtype", "-k", "Return", env=env)
+    check(hypr_asked("dispatch", "hl.dsp.focus", "0x200"), "overview: typing finds a window, Enter goes to it")
+    check(not when(lambda s: not s["popups"]["overview"])["popups"]["overview"], "overview: closes after a choice")
+    action("minimise")
+    check(hypr_asked("window.move", "special:mochi-minimised"), "minimise: the window goes to the hidden workspace")
+    s = when(lambda s: any("1 minimised" in d for d in s["docks"][0]))
+    check(any("Writer" in d and "1 minimised" in d for d in s["docks"][0]), f"dock: shows it as minimised ({s['docks'][0]})")
+    action("test", "dock:libreoffice-writer")
+    check(not any("minimised" in d for d in when(lambda s: not any("minimised" in d for d in s["docks"][0]))["docks"][0]),
+          "dock: a click brings it back")
+    for name, words in (("Full screen", ("window.fullscreen",)), ("Float", ("window.float",)), ("Tile left", ("window.move",))):
+        action("test", "menu:window")
+        when(lambda s: s["popups"]["menu"])
+        action("test", "press:" + name)
+        check(hypr_asked(*words), f"Window menu: {name}")
+    said["count"] = 0
+    os.remove(answer)
+    window = start([sys.executable, os.path.join(HERE, "drive_settings.py"), answer, "display"], "settings2.log")
+    wait_for(lambda: run("gdbus", "call", "--session", "--dest", "org.mochi.Settings", "--object-path", "/org/mochi/Settings",
+                         "--method", "org.gtk.Actions.Activate", "test", "[<'look:'>]", "{}", env=env).returncode == 0, 20)
+    time.sleep(1.5)
+    got = do("look:")
+    check("Test screen" in got["says"], "Settings: Display names the screen")
+    do("pick:Resolution and refresh rate=1280 × 720 at 60 Hz")
+    do("press:Apply", 1)
+    check(hypr_asked("eval hl.monitor", "1280x720@60"), "Settings: Display: a new resolution is tried at once")
+    shot("settings-display")
+    do("press:Keep", .6)
+    check("1280x720@60" in text_of(".config/mochi/monitors.lua"), "Settings: Display: and kept after a yes")
+    do("page:access", .8)
+    do("flip:Magnifier")
+    check(hypr_asked("eval") and when(lambda s: s["prefs"]["magnifier"])["prefs"]["magnifier"], "Settings: Accessibility: magnifier")
+    do("done:")
+    wait_for(lambda: window.poll() is not None)
+    log_is_clean("settings2.log", "Settings on Hyprland")
+    check(shell.poll() is None, "the shell is still running")
+    shell.terminate()
+    wait_for(lambda: shell.poll() is not None)
+    log_is_clean("shell3.log", "shell on Hyprland")
 finally:
     for p in procs:
         if p.poll() is None:
             p.terminate()
+    if fakes:
+        fakes.tearDownClass()                # stops the pretend system bus too
     time.sleep(0.5)
 
-with open(os.path.join(OUT, "shell.log")) as fh:
-    log = fh.read()
-check("Traceback" not in log, "no Python errors in the shell's log")
-
-
-# ---- the apps: every page/tab/step builds without errors (separate process each)
+print("== 4. every page of every Mochi app")
+env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
 APP_CHECK = r'''
 import importlib.machinery, importlib.util, os, sys, traceback
 path, kind = sys.argv[1], sys.argv[2]
@@ -226,7 +659,7 @@ errors = []
 def go():
     try:
         if kind == "settings":
-            for key, _t, _i in m.PAGES:
+            for key, *_rest in m.PAGES:
                 app.show_page(key)
         elif kind == "taskmanager":
             for name in ("processes", "performance", "startup", "specs"):
@@ -239,6 +672,8 @@ def go():
         elif kind == "welcome":
             for _ in range(len(m.STEPS) - 1):
                 app.go(1)
+        elif app.get_active_window() is None:
+            errors.append("no window")
     except Exception:
         errors.append(traceback.format_exc())
     app.quit()
@@ -249,15 +684,16 @@ print("\n".join(errors) if errors else "OK")
 sys.exit(1 if errors else 0)
 '''
 
-labwc = start(["labwc"], "labwc2.log")
+labwc = start(["labwc", "-C", os.path.join(OUT, "no-config")], "labwc2.log")
 time.sleep(1.5)
-socks = [f for f in os.listdir(rt) if f.startswith("wayland-") and not f.endswith(".lock")]
+screen_up()
 env["WAYLAND_DISPLAY"] = sorted(socks)[-1]
 for prog, kind in (("mochi-settings", "settings"), ("mochi-taskmanager", "taskmanager"),
-                   ("mochi-commands", "commands"), ("mochi-welcome", "welcome")):
+                   ("mochi-commands", "commands"), ("mochi-welcome", "welcome"),
+                   ("mochi-connections", "connections"), ("mochi-ai-panel", "ai")):
     res = subprocess.run([sys.executable, "-c", APP_CHECK, os.path.join(ROOT, "rootfs/usr/bin", prog), kind],
                          env=env, capture_output=True, text=True, timeout=180)
-    ok = res.returncode == 0 and "Traceback" not in res.stderr
+    ok = res.returncode == 0 and "Traceback" not in res.stderr and "style:" not in res.stdout + res.stderr
     check(ok, f"{prog}: every page builds with no services running")
     if not ok:
         print((res.stdout + res.stderr)[-3000:])
@@ -266,4 +702,5 @@ for p in procs:
         p.terminate()
 
 print(f"screenshots and logs: {OUT}")
+print("all good" if not failures else f"{len(failures)} failed")
 sys.exit(1 if failures else 0)

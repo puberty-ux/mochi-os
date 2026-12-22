@@ -10,7 +10,7 @@ set -euo pipefail
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${OUT:-$SRC/out}"
-VERSION="${MOCHI_VERSION:-0.1}"
+VERSION="${MOCHI_VERSION:-$(cat "$SRC/rootfs/usr/share/mochi/version")}"
 RELEASEVER=45
 ISO_NAME="mochi-os-${VERSION}-x86_64.iso"
 VOLID="MOCHI-OS-${VERSION//./-}"

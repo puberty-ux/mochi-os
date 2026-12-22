@@ -64,16 +64,42 @@ def query(what):
         raise HyprError(f"Unexpected answer to {what}: {text[:80]}") from err
 
 
+# Minimised windows wait on this hidden workspace (Hyprland has no minimise).
+MINIMISED = "special:mochi-minimised"
+
+
 def clients():
-    """Mapped windows: address, class, title, pid, workspace, focus history."""
+    """Mapped windows: address, class, title, pid, workspace, focus history, place."""
     out = []
     for c in query("clients"):
         if not c.get("mapped", True):
             continue
         ws = c.get("workspace") or {}
+        x, y = (c.get("at") or [0, 0])[:2]
+        w, h = (c.get("size") or [0, 0])[:2]
         out.append({"address": c.get("address", ""), "class": c.get("class") or c.get("initialClass") or "",
                     "title": c.get("title", ""), "pid": c.get("pid", 0),
-                    "workspace": ws.get("id", 0), "focus": c.get("focusHistoryID", 99)})
+                    "workspace": ws.get("id", 0), "focus": c.get("focusHistoryID", 99),
+                    "rect": (x, y, w, h), "floating": bool(c.get("floating")),
+                    "fullscreen": bool(c.get("fullscreen")), "monitor": c.get("monitor", 0),
+                    "minimised": MINIMISED in (ws.get("address"), ws.get("name"), f"special:{ws.get('name')}"),
+                    "id": c.get("stableId") or ""})
+    return out
+
+
+def monitors():
+    """Screens: name, place, scale, active workspace, and which one has the focus."""
+    out = []
+    for m in query("monitors"):
+        scale = m.get("scale") or 1
+        wide, high = m.get("width", 0), m.get("height", 0)
+        if m.get("transform", 0) in (1, 3, 5, 7):
+            wide, high = high, wide
+        reserved = m.get("reserved") or [0, 0, 0, 0]
+        out.append({"id": m.get("id", 0), "name": m.get("name", ""), "x": m.get("x", 0), "y": m.get("y", 0),
+                    "width": round(wide / scale), "height": round(high / scale), "scale": scale,
+                    "focused": bool(m.get("focused")), "reserved": reserved,
+                    "workspace": (m.get("activeWorkspace") or {}).get("id", 1)})
     return out
 
 
@@ -93,7 +119,8 @@ def active_window():
     if not w or not w.get("address"):
         return None
     return {"address": w["address"], "class": w.get("class", ""), "title": w.get("title", ""),
-            "pid": w.get("pid", 0)}
+            "pid": w.get("pid", 0), "floating": bool(w.get("floating")), "fullscreen": bool(w.get("fullscreen")),
+            "workspace": (w.get("workspace") or {}).get("id", 0)}
 
 
 def lua_string(text):
@@ -119,16 +146,77 @@ def dispatch(expr):
     return True
 
 
+def _window(address):
+    return lua_string("address:" + address)
+
+
 def focus_window(address):
-    return dispatch(f"hl.dsp.focus({{ window = {lua_string('address:' + address)} }})")
+    return dispatch(f"hl.dsp.focus({{ window = {_window(address)} }})")
 
 
 def close_window(address):
-    return dispatch(f"hl.dsp.window.close({{ window = {lua_string('address:' + address)} }})")
+    return dispatch(f"hl.dsp.window.close({{ window = {_window(address)} }})")
 
 
 def focus_workspace(number):
     return dispatch(f"hl.dsp.focus({{ workspace = {int(number)} }})")
+
+
+def step_workspace(step):
+    """The next or previous workspace that exists."""
+    return dispatch(f'hl.dsp.focus({{ workspace = "e{step:+d}" }})')
+
+
+def float_window(address, on=None):
+    action = "toggle" if on is None else ("enable" if on else "disable")
+    return dispatch(f"hl.dsp.window.float({{ window = {_window(address)}, action = \"{action}\" }})")
+
+
+def fullscreen(address, maximised=False):
+    mode = "maximized" if maximised else "fullscreen"
+    return dispatch(f"hl.dsp.window.fullscreen({{ window = {_window(address)}, mode = \"{mode}\", action = \"toggle\" }})")
+
+
+def send_to_workspace(address, number, follow=False):
+    return dispatch(f"hl.dsp.window.move({{ window = {_window(address)}, workspace = {int(number)}, "
+                    f"follow = {'true' if follow else 'false'} }})")
+
+
+def minimise(address):
+    return dispatch(f"hl.dsp.window.move({{ window = {_window(address)}, workspace = {lua_string(MINIMISED)}, "
+                    "follow = false })")
+
+
+def restore(address, workspace):
+    """Bring a minimised window back to `workspace` and focus it."""
+    send_to_workspace(address, workspace)
+    return focus_window(address)
+
+
+def snap(address, side):
+    """Fill the left or right half of its screen. Next to another tiled window it
+    simply takes that side; alone, it floats over exactly half."""
+    wins = clients()
+    me = next((c for c in wins if c["address"] == address), None)
+    if me is None:
+        raise HyprError("That window is gone")
+    others = [c for c in wins if c is not me and c["workspace"] == me["workspace"] and not c["floating"]]
+    if me["fullscreen"]:
+        fullscreen(address)
+    if others:
+        float_window(address, False)
+        focus_window(address)
+        return dispatch(f"hl.dsp.window.move({{ window = {_window(address)}, direction = \"{side}\" }})")
+    m = next((m for m in monitors() if m["id"] == me["monitor"]), None) or monitors()[0]
+    left, top, right, bottom = m["reserved"]
+    gap = 14
+    wide = (m["width"] - left - right - 3 * gap) // 2
+    high = m["height"] - top - bottom - 2 * gap
+    x = m["x"] + left + gap + (wide + gap if side == "right" else 0)
+    float_window(address, True)
+    dispatch(f"hl.dsp.window.resize({{ window = {_window(address)}, x = {int(wide)}, y = {int(high)}, relative = false }})")
+    return dispatch(f"hl.dsp.window.move({{ window = {_window(address)}, x = {int(x)}, y = {int(m['y'] + top + gap)}, "
+                    "relative = false })")
 
 
 def exit_session():
@@ -141,6 +229,11 @@ def evaluate(code):
     if answer != "ok":
         raise HyprError(answer or "no answer")
     return True
+
+
+def run_file(path):
+    """Run a Lua file in the running session (look.lua after a change)."""
+    return evaluate(f"dofile({lua_string(path)})")
 
 
 def set_animations(enabled):

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lock screen</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="mochi.css">
+<script src="mochi.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Vazirmatn:wght@400..700&display=swap">
+<style>
+@font-face{font-family:MochiFill;src:url(/_blob/46a3f526872f3c42b372bae5822e9f70) format("woff2")}
+@font-face{font-family:MochiBold;src:url(/_blob/7b44d2e561bf30480da48bb996363802) format("woff2")}
+body{margin:0}
+.lkpw::placeholder{color:rgba(255,255,255,.86);opacity:1}
+@keyframes lkbg{from{filter:blur(0);transform:scale(1)}}
+@keyframes lkup{from{opacity:0;transform:translateY(26px)}}
+</style>
+</helmet>
+<div class="m graphite" style="position: relative; width: 1600px; height: 900px; overflow: hidden; color: #fff; background: #101113; text-align: center">
+  <img class="wall" alt="" src="{{ src }}" style="{{ bg }}">
+  <div style="position: absolute; inset: 0; background: linear-gradient(180deg,rgba(0,0,0,.34),rgba(0,0,0,.10) 45%,rgba(0,0,0,.44))"></div>
+  <div style="{{ clockSt }}">
+    <div style="font-size: 20px; font-weight: 500">Tuesday, 22 December</div>
+    <div style="font-size: 148px; font-weight: 600; letter-spacing: -6px; line-height: 1.02">11:24</div>
+  </div>
+  <div style="{{ cardSt }}">
+    <span style="width: 88px; height: 88px; border-radius: 99px; background: rgba(255,255,255,.92); color: #16171a; display: inline-grid; place-items: center; font-size: 46px"><i class="i f-user"></i></span>
+    <div style="font-size: 21px; font-weight: 600">Mostafa</div>
+    <div class="glass" style="--r: 99; --pa: .46; width: 300px; height: 48px; display: flex; align-items: center; padding: 0 5px 0 20px"><input class="lkpw" type="password" aria-label="Password" placeholder="Password" style="flex: 1; min-width: 0; background: none; border: 0; outline: 0; font-size: 15px; color: #fff"><button aria-label="Unlock" onClick="{{ unlock }}" style="width: 38px; height: 38px; border-radius: 99px; background: rgba(255,255,255,.92); color: #16171a; display: grid; place-items: center; font-size: 16px"><i class="i o b-arrow-right"></i></button></div>
+  </div>
+  <div style="position: absolute; left: 28px; bottom: 26px; display: flex; gap: 14px; align-items: center; font-weight: 500"><svg viewBox="0 0 100 100" width="30" height="30" aria-hidden="true" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(13 50 52)"><path d="M43 55V22M56 55V17.5M69 54V27"/><path d="M30 35V60C30 79 39 89 53 89C67 89 74.500 79 79 66C81 60 84 55 88.500 49"/></g></svg>3 notifications</div>
+  <div style="position: absolute; right: 28px; bottom: 26px; display: flex; gap: 16px; align-items: center; font-weight: 500; font-size: 14px"><span>English (US)</span><i class="i f-wifi-high" style="font-size: 20px"></i><span style="display: inline-flex; gap: 6px; align-items: center"><i class="i f-battery-high" style="font-size: 21px"></i>78%</span><button aria-label="Power" style="width: 44px; height: 44px; border-radius: 99px; display: grid; place-items: center; background: rgba(255,255,255,.16); font-size: 18px"><i class="i o b-power"></i></button></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"wall":{"editor":"text","default":"/_blob/38661acb6bf8578747d8840c2cc225ee"},"unlock":{"editor":null},"$preview":{"width":1600,"height":900}}'>
+class Component extends DCLogic {
+  state = { out: false };
+  componentWillUnmount() { clearTimeout(this.t); }
+  renderVals() {
+    const out = this.state.out, ease = 'cubic-bezier(.32,.72,0,1)';
+    return {
+      src: this.props.wall || '/_blob/38661acb6bf8578747d8840c2cc225ee',
+      bg: { filter: out ? 'blur(0)' : 'blur(9px)', transform: out ? 'scale(1)' : 'scale(1.05)', transition: `filter 450ms ${ease}, transform 450ms ${ease}`, animation: `lkbg 500ms ${ease}` },
+      clockSt: { position: 'absolute', left: 0, right: 0, top: 118, textShadow: '0 4px 40px rgba(0,0,0,.35)', opacity: out ? 0 : 1, transform: out ? 'translateY(-40px)' : 'none', transition: `opacity 260ms, transform 450ms ${ease}`, animation: `lkup 620ms ${ease} 80ms backwards` },
+      cardSt: { position: 'absolute', left: 0, right: 0, bottom: 118, display: 'grid', justifyItems: 'center', gap: 14, opacity: out ? 0 : 1, transform: out ? 'scale(.94)' : 'none', transition: `opacity 220ms, transform 300ms ${ease}`, animation: `lkup 620ms ${ease} 160ms backwards` },
+      unlock: () => { if (this.props.unlock) { this.setState({ out: true }); this.t = setTimeout(this.props.unlock, 440); } else { this.setState({ out: true }); this.t = setTimeout(() => this.setState({ out: false }), 1100); } }
+    };
+  }
+}
+</script>
+</body>
+</html>

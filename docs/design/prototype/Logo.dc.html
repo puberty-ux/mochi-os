@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mochi logo</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="mochi.css">
+<script src="mochi.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Vazirmatn:wght@400..700&display=swap">
+<style>
+@font-face{font-family:MochiFill;src:url(/_blob/46a3f526872f3c42b372bae5822e9f70) format("woff2")}
+@font-face{font-family:MochiBold;src:url(/_blob/7b44d2e561bf30480da48bb996363802) format("woff2")}
+body{margin:0}
+</style>
+</helmet>
+<div class="m graphite" style="width: 1600px; height: 1240px; background: #0e0f11; color: #f4f5f6; padding: 56px 64px; display: flex; flex-direction: column; gap: 36px">
+  <div style="display: grid; grid-template-columns: 620px 1fr; gap: 56px">
+    <div style="position: relative; height: 560px; border-radius: 28px; background: linear-gradient(180deg,#26282c,#141517); display: grid; place-items: center"><svg viewBox="0 0 100 100" width="400" height="400" role="img" aria-label="Mochi hand logo" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(13 50 52)"><path d="M43 55V22M56 55V17.5M69 54V27"/><path d="M30 35V60C30 79 39 89 53 89C67 89 74.500 79 79 66C81 60 84 55 88.500 49"/></g></svg></div>
+    <div style="display: flex; flex-direction: column; gap: 22px; justify-content: center">
+      <h1 style="font-size: 52px; font-weight: 600; letter-spacing: -1.4px; line-height: 1.05">An open hand,<br>drawn in one line</h1>
+      <p style="font-size: 18px; color: #c4c8ce; max-width: 640px">The little finger runs down into a soft round palm (the mochi) and flows out as the thumb. Three free strokes make the other fingers. One line weight, round ends, tilted 13° like a wave.</p>
+      <div style="display: flex; gap: 30px; align-items: flex-end; padding-top: 10px"><sc-for list="{{ sizes }}" as="z" hint-placeholder-count="5"><div style="display: grid; gap: 10px; justify-items: center; font-size: 13px; color: #c4c8ce"><svg viewBox="0 0 100 100" style="{{ z.sz }}" aria-hidden="true" fill="none" stroke="#fff" stroke-width="{{ z.w }}" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(13 50 52)"><path d="M43 55V22M56 55V17.5M69 54V27"/><path d="M30 35V60C30 79 39 89 53 89C67 89 74.500 79 79 66C81 60 84 55 88.500 49"/></g></svg><span style="white-space: nowrap">{{ z.s }} px</span></div></sc-for></div>
+      <p style="font-size: 15px; color: #c4c8ce; max-width: 640px">Under 32 px the line gets heavier (8 → 9.5) so it stays clear in the top bar.</p>
+    </div>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 18px">
+    <sc-for list="{{ vars }}" as="v" hint-placeholder-count="6"><div style="display: grid; gap: 12px"><div style="{{ v.st }}"><span style="{{ v.tile }}"><svg viewBox="0 0 100 100" style="{{ v.sz }}" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(13 50 52)"><path d="M43 55V22M56 55V17.5M69 54V27"/><path d="M30 35V60C30 79 39 89 53 89C67 89 74.500 79 79 66C81 60 84 55 88.500 49"/></g></svg></span></div><span style="font-size: 15px; font-weight: 600">{{ v.n }}</span></div></sc-for>
+  </div>
+  <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px">
+    <div style="border-radius: 20px; height: 230px; background: #000; display: grid; place-content: center; justify-items: center; gap: 22px"><svg viewBox="0 0 100 100" width="88" height="88" aria-hidden="true" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(13 50 52)"><path d="M43 55V22M56 55V17.5M69 54V27"/><path d="M30 35V60C30 79 39 89 53 89C67 89 74.500 79 79 66C81 60 84 55 88.500 49"/></g></svg><span style="width: 150px; height: 4px; border-radius: 9px; background: #3a3c40; display: block"><span style="display: block; width: 58%; height: 4px; border-radius: 9px; background: #fff"></span></span><span style="font-size: 14px; color: #c4c8ce">Starting the PC</span></div>
+    <div style="border-radius: 20px; height: 230px; background: linear-gradient(180deg,#e9ebee,#c9ccd1); color: #121315; display: grid; place-content: center; justify-items: center; gap: 12px"><svg viewBox="0 0 100 100" width="76" height="76" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(13 50 52)"><path d="M43 55V22M56 55V17.5M69 54V27"/><path d="M30 35V60C30 79 39 89 53 89C67 89 74.500 79 79 66C81 60 84 55 88.500 49"/></g></svg><span style="font-size: 24px; font-weight: 600">Install Mochi OS</span><span style="font-size: 14px">The installer's first screen</span></div>
+    <div style="border-radius: 20px; height: 230px; padding: 24px 28px; background: #1a1b1e; display: flex; flex-direction: column; gap: 14px"><span style="font-size: 15px; font-weight: 600">Two other ideas, if you don't like this one</span><div style="display: flex; gap: 44px; align-items: center; justify-content: center; flex: 1"><svg viewBox="0 0 100 100" width="112" height="112" role="img" aria-label="Alternative: solid hand"><g transform="rotate(-8 50 54)" fill="#fff"><rect x="32" y="24" width="10.500" height="40" rx="5.250"/><rect x="45" y="16" width="10.500" height="46" rx="5.250"/><rect x="58" y="20" width="10.500" height="44" rx="5.250"/><rect x="71" y="32" width="10.500" height="34" rx="5.250"/><path d="M32 58H81.500V64C81.500 80 72 90 57 90C45 90 38 85 33 76L17.500 58.500A5.600 5.600 0 0 1 25.600 50.800L32 57z"/></g></svg><svg viewBox="0 0 100 100" width="112" height="112" role="img" aria-label="Alternative: letter M made of two fingers" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><path d="M24 78V38a13 13 0 0 1 26 0V60M50 38a13 13 0 0 1 26 0V78"/></svg></div></div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1240}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const box = (bg, c) => ({ height: 190, borderRadius: 20, background: bg, color: c, display: 'grid', placeItems: 'center' }), tile = (bg, c) => ({ width: 112, height: 112, borderRadius: 30, background: bg, color: c, display: 'grid', placeItems: 'center', boxShadow: 'inset 0 1px 0 rgba(255,255,255,.35), 0 10px 24px rgba(0,0,0,.35)' });
+    return {
+      sizes: [[96, 8], [64, 8], [40, 8], [24, 9.5], [16, 10.5]].map(([s, w]) => ({ s, w, sz: { width: s, height: s, display: 'block' } })),
+      vars: [
+        { n: 'White', s: 104, st: box('#1b1c1f', '#fff'), tile: {} }, { n: 'Black', s: 104, st: box('#f1f2f4', '#0f1012'), tile: {} }, { n: 'Silver, on glass', s: 104, st: box('linear-gradient(180deg,#8d9097,#56595f)', '#f4f5f6'), tile: {} },
+        { n: 'Your accent colour', s: 104, st: box('#06241c', '#7fe3c0'), tile: {} }, { n: 'App icon, dark', s: 78, st: box('#1b1c1f', '#fff'), tile: tile('linear-gradient(180deg,#45474d,#101113)', '#fff') }, { n: 'App icon, light', s: 78, st: box('#1b1c1f', '#fff'), tile: tile('linear-gradient(180deg,#fdfdfe,#c6c9ce)', '#141517') }
+      ].map((v) => ({ ...v, sz: { width: v.s, height: v.s, display: 'block' } }))
+    };
+  }
+}
+</script>
+</body>
+</html>

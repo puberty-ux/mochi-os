@@ -1,8 +1,16 @@
 # Mochi desktop defaults (compiled by `dconf update` in the kickstart).
 # Every user can change these; Mochi Settings and the GNOME pages do.
 [org/gnome/desktop/interface]
-# Mochi's lavender accent in GTK 4 / libadwaita apps.
-accent-color='purple'
+# The look of Pure Monochrome in GTK apps; the desktop changes it with your look.
+accent-color='slate'
+icon-theme='Mochi'
+font-name='Geist 10.5'
+document-font-name='Geist 11'
 # Top bar clock: "Tue 22 Dec 14:23" (Date & Time can change it).
 clock-show-weekday=true
 clock-show-date=true
+
+[org/gnome/desktop/wm/preferences]
+# Apps with GTK's own title bar show the same three buttons as Mochi's.
+button-layout='appmenu:minimize,maximize,close'
+titlebar-font='Geist Medium 10.5'

@@ -1,73 +1,125 @@
-"""The top bar: menu + active app + workspaces | clock | status icons.
+"""The top bar: Mochi menu, app and window menus | workspaces | status modules.
 
-Every icon comes from a real service (see services.py). Icons that have no
-hardware behind them (no battery, no Bluetooth adapter) are not shown, and
+Which module sits where comes from Mochi Settings (bar_left, bar_middle,
+bar_right). Every icon shows a real service (see services.py). Icons with no
+hardware behind them (no battery, no Bluetooth adapter) are left out, and
 errors show as an icon with the reason in its tooltip.
 """
 
 from gi.repository import Gio, GLib, Gtk
 
-import mochi_hypr
+import mochi_person
 import mochi_power
 
-from .common import Edge, Layer, icon_button, label_for, layer_window
+from .common import (Edge, Layer, LayerShell, button, children, clear, icon, label_for, layer_window, row,
+                     set_icon, text)
 
 CLOCK_SCHEMA = "org.gnome.desktop.interface"
+NARROW = 1180        # below this the Window, Go and Help menus live in the app menu
 
 
 def wifi_icon(strength):
     if strength is None:
-        return "network-wireless-signal-none-symbolic"
-    for limit, name in ((80, "excellent"), (55, "good"), (30, "ok"), (5, "weak")):
+        return "wifi-none"
+    for limit, name in ((70, "high"), (40, "medium"), (10, "low")):
         if strength >= limit:
-            return f"network-wireless-signal-{name}-symbolic"
-    return "network-wireless-signal-none-symbolic"
+            return "wifi-" + name
+    return "wifi-none"
 
 
 def network_icon(st):
     """(icon, text, problem) for the bar."""
     if not st or not st.get("available"):
-        return "network-offline-symbolic", (st or {}).get("hint") or "Network service not running", True
+        return "network-slash", (st or {}).get("hint") or "Network service not running", True
     connected = [d for d in st["devices"] if d["connected"]]
     if connected:
         d = connected[0]
         if d["kind"] == "wifi":
             return wifi_icon(d["strength"]), st["hint"], False
         if d["kind"] == "mobile":
-            return "network-cellular-connected-symbolic", st["hint"], False
-        return "network-wired-symbolic", st["hint"], False
-    wifi = [d for d in st["devices"] if d["kind"] == "wifi"]
-    if wifi and not st["wifi_enabled"]:
-        return "network-wireless-disabled-symbolic", st["hint"], False
-    if wifi:
-        return "network-wireless-offline-symbolic", st["hint"], False
-    return "network-offline-symbolic", st["hint"], False
+            return "cell-signal-full", st["hint"], False
+        return "network", st["hint"], False
+    if any(d["kind"] == "wifi" for d in st["devices"]):
+        return ("wifi-slash" if not st["wifi_enabled"] else "wifi-x"), st["hint"], False
+    return "network-slash", st["hint"], False
 
 
 def volume_icon(dev):
     if dev is None:
-        return "audio-volume-muted-symbolic"
-    if dev["muted"] or dev["volume"] == 0:
-        return "audio-volume-muted-symbolic"
-    if dev["volume"] > 100:
-        return "audio-volume-overamplified-symbolic"
-    if dev["volume"] >= 66:
-        return "audio-volume-high-symbolic"
-    if dev["volume"] >= 33:
-        return "audio-volume-medium-symbolic"
-    return "audio-volume-low-symbolic"
+        return "speaker-none"
+    if dev["muted"]:
+        return "speaker-x"
+    if dev["volume"] == 0:
+        return "speaker-none"
+    return "speaker-high" if dev["volume"] >= 50 else "speaker-low"
 
 
 def battery_icon(b):
-    level = min(100, max(0, int(round(b["percent"] / 10.0)) * 10))
-    name = f"battery-level-{level}"
     if b["state"] in ("charging", "full"):
-        name += "-charging" if level < 100 else "-charged"
-    return name + "-symbolic"
+        return "battery-charging" if b["state"] == "charging" else "battery-full"
+    for limit, name in ((85, "full"), (60, "high"), (35, "medium"), (12, "low")):
+        if b["percent"] >= limit:
+            return "battery-" + name
+    return "battery-warning"
 
 
 def default_device(devs):
     return next((d for d in devs if d["default"]), devs[0] if devs else None)
+
+
+def avatar(size, symbol_size):
+    """The person's picture in a circle, or a plain figure."""
+    box = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, overflow=Gtk.Overflow.HIDDEN,
+                  hexpand=False)      # said outright, or the figure inside would stretch the whole bar
+    box.add_css_class("avatar")
+    box.set_size_request(size, size)
+    path = mochi_person.picture()
+    if path:
+        pic = Gtk.Picture.new_for_filename(path)
+        pic.set_content_fit(Gtk.ContentFit.COVER)
+        pic.set_size_request(size, size)
+        box.append(pic)
+    else:
+        img = icon("user", symbol_size)
+        img.set_hexpand(True)
+        box.append(img)
+    return box
+
+
+class Clock:
+    """Date and time in the person's formats, shared by the bar and the calendar."""
+
+    def __init__(self, changed):
+        source = Gio.SettingsSchemaSource.get_default()
+        self.settings = None
+        if source is not None and source.lookup(CLOCK_SCHEMA, True) is not None:
+            self.settings = Gio.Settings.new(CLOCK_SCHEMA)
+            self.settings.connect("changed", lambda *_: changed())
+
+    def _flag(self, key):
+        return self.settings is None or self.settings.get_boolean(key)
+
+    @property
+    def twelve(self):
+        return self.settings is not None and self.settings.get_string("clock-format") == "12h"
+
+    @property
+    def seconds(self):
+        return self.settings is not None and self.settings.get_boolean("clock-show-seconds")
+
+    def time(self, now, seconds=None):
+        sec = ":%S" if (self.seconds if seconds is None else seconds) else ""
+        return " ".join(now.format("%l:%M" + sec + " %p" if self.twelve else "%H:%M" + sec).split())
+
+    def date(self, now, style):
+        """style: words (Tue 22 Dec), numbers (22/12/2026) or hidden. The switches on
+        the Date & Time page (weekday, date) count for the words."""
+        if style == "hidden":
+            return ""
+        if style == "numbers":
+            return now.format("%d/%m/%Y")
+        parts = [p for p, on in (("%a", self._flag("clock-show-weekday")), ("%e %b", self._flag("clock-show-date"))) if on]
+        return " ".join(now.format(" ".join(parts)).split()) if parts else ""
 
 
 class Bar:
@@ -75,236 +127,392 @@ class Bar:
         self.shell = shell
         self.monitor = monitor
         self.win = layer_window(shell.app, "mochi-bar", Layer.TOP, [Edge.TOP, Edge.LEFT, Edge.RIGHT],
-                                monitor=monitor, exclusive="auto")
-        root = Gtk.CenterBox()
-        root.add_css_class("bar")
-
-        # ---- left: menu, active app, workspaces
-        left = Gtk.Box(spacing=2)
-        logo = Gtk.Button()
-        logo.set_child(Gtk.Image.new_from_icon_name("org.mochi.Logo"))
-        label_for(logo, "Apps (Super + Space)")
-        logo.connect("clicked", lambda *_: shell.launcher.toggle(monitor))
-        left.append(logo)
-        self.app_name = Gtk.Label(label="Mochi", ellipsize=3, max_width_chars=28)
-        self.app_name.add_css_class("app-name")
-        left.append(self.app_name)
-        self.ws_box = Gtk.Box(spacing=0, margin_start=6, valign=Gtk.Align.CENTER)
-        left.append(self.ws_box)
-        root.set_start_widget(left)
-
-        # ---- centre: clock -> calendar and notifications
-        self.clock = Gtk.Button()
-        self.clock_label = Gtk.Label()
-        self.clock_label.add_css_class("clock")
-        self.clock.set_child(self.clock_label)
-        self.clock.connect("clicked", lambda *_: shell.today.toggle(monitor))
-        root.set_center_widget(self.clock)
-
-        # ---- right: status icons
-        right = Gtk.Box(spacing=0)
-        self.mic = self._indicator(right, "microphone-disabled-symbolic", "Microphone",
-                                   lambda: shell.quick.open_page("sound-in", monitor))
-        self.net = self._indicator(right, "network-offline-symbolic", "Network",
-                                   lambda: shell.quick.open_page("wifi", monitor))
-        self.bt = self._indicator(right, "bluetooth-active-symbolic", "Bluetooth",
-                                  lambda: shell.quick.open_page("bt", monitor))
-        self.vol = self._indicator(right, "audio-volume-muted-symbolic", "Sound",
-                                   lambda: shell.quick.open_page("sound-out", monitor))
-        self.bat_button = Gtk.Button(visible=False)
-        bat_box = Gtk.Box(spacing=3)
-        self.bat_icon = Gtk.Image.new_from_icon_name("battery-missing-symbolic")
-        self.bat_text = Gtk.Label()
-        bat_box.append(self.bat_icon)
-        bat_box.append(self.bat_text)
-        self.bat_button.set_child(bat_box)
-        self.bat_button.connect("clicked", lambda *_: shell.quick.toggle(monitor))
-        right.append(self.bat_button)
-
-        self.bell = Gtk.Button()
-        bell_box = Gtk.Box(spacing=3)
-        self.bell_icon = Gtk.Image.new_from_icon_name("preferences-system-notifications-symbolic")
-        self.badge = Gtk.Label(visible=False, valign=Gtk.Align.CENTER)
-        self.badge.add_css_class("badge")
-        bell_box.append(self.bell_icon)
-        bell_box.append(self.badge)
-        self.bell.set_child(bell_box)
-        label_for(self.bell, "Notifications (Super + N)")
-        self.bell.connect("clicked", lambda *_: shell.today.toggle(monitor))
-        right.append(self.bell)
-
-        right.append(icon_button("emblem-system-symbolic", "Quick Settings (Super + S)",
-                                 lambda: shell.quick.toggle(monitor)))
-        right.append(icon_button("system-shutdown-symbolic", "Lock, log out, restart or shut down",
-                                 lambda: shell.session.toggle(monitor)))
-        root.set_end_widget(right)
-        self.win.set_child(root)
-
-        self.clock_settings = self._clock_settings()
-        self._tick()
+                                monitor=monitor)
+        self.root = Gtk.CenterBox()
+        self.root.add_css_class("bar")
+        away = Gtk.GestureClick()        # a click on the empty bar closes an open panel
+        away.connect("released", lambda *_: shell.close_popups())
+        self.root.add_controller(away)
+        self.win.set_child(self.root)
+        self.clock = Clock(self._render_clock)
+        self.ticking = 0
+        self.parts = {}
+        self.menu_buttons = {}
+        self.layout = None
         self.subs = [("windows", self.on_windows), ("net", self.on_net), ("bt", self.on_bt),
-                     ("sound", self.on_sound), ("power", self.on_power), ("notes", self.on_notes)]
+                     ("sound", self.on_sound), ("power", self.on_power), ("notes", self.on_notes),
+                     ("usage", self.on_usage), ("weather", self.on_weather), ("keymap", self.on_keymap),
+                     ("recording", self.on_recording)]
+        self.apply_prefs()
         for key, cb in self.subs:
             shell.hub.on(key, cb)
         self.win.present()
 
-    def _indicator(self, box, icon, text, callback):
-        btn = icon_button(icon, text, callback)
-        box.append(btn)
+    # ---- building
+    def apply_prefs(self):
+        p = self.shell.prefs
+        layout = (p["bar_left"], p["bar_middle"], p["bar_right"], p["bar_workspaces"], p["bar_height"],
+                  p["workspace_names"])
+        self.win.set_default_size(-1, p["bar_height"])
+        LayerShell.set_exclusive_zone(self.win, p["bar_height"])
+        if layout == self.layout:
+            self._render_clock()
+            return
+        self.layout = layout
+        self.build()
+
+    @property
+    def narrow(self):
+        return self.monitor.get_geometry().width < NARROW
+
+    def build(self):
+        self.parts, self.menu_buttons = {}, {}
+        p = self.shell.prefs
+        areas = []
+        for names in (p["bar_left"], p["bar_middle"], p["bar_right"]):
+            box = row(spacing=2, valign=Gtk.Align.CENTER)
+            for name in names:
+                if self.narrow and name in ("window", "go", "help"):
+                    continue
+                widget = getattr(self, "make_" + name)()
+                self.parts[name] = widget
+                box.append(widget)
+            areas.append(box)
+        # Nothing is said about a service before it has answered for the first time.
+        for name in ("network", "bluetooth"):
+            if name in self.parts:
+                self.parts[name].set_visible(False)
+        if "sound" in self.parts:
+            self.vol.set_visible(False)
+        # The recording light has no place to choose: it must never be hidden.
+        self.rec = self._status("record", "Recording the screen. Click to stop.", self.shell.stop_recording)
+        self.rec.add_css_class("rec")
+        self.rec.set_visible(False)
+        areas[2].prepend(self.rec)
+        self.root.set_start_widget(areas[0])
+        self.root.set_center_widget(areas[1])
+        self.root.set_end_widget(areas[2])
+        for key, cb in self.subs:
+            if key in self.shell.hub.state:
+                cb(self.shell.hub.state[key])
+        self._tick()
+
+    def _button(self, child, name, callback, css=("bb",)):
+        return button(child, name, callback, css)
+
+    def _status(self, symbol, name, callback, line=False):
+        return self._button(icon(symbol, line=line), name, callback, ("bb", "k"))
+
+    def _menu(self, key, child, name, css=("bb",)):
+        """A menu title: click opens it; with one menu open, pointing at another switches."""
+        btn = button(child, name, lambda: self.shell.menus.toggle_for(key, self), css, tip=False)
+        hover = Gtk.EventControllerMotion()
+        hover.connect("enter", lambda *_: self.shell.menus.hover(key, self))
+        btn.add_controller(hover)
+        self.menu_buttons[key] = btn
         return btn
 
-    def _set(self, btn, icon, text, problem=False, visible=True):
-        btn.set_visible(visible)
-        btn.get_child().set_from_icon_name(icon)
-        label_for(btn, text)
-        if problem:
-            btn.add_css_class("state-error")
-        else:
-            btn.remove_css_class("state-error")
+    def make_menu(self):
+        return self._menu("mochi", icon("hand", 21), "Mochi menu")
 
-    # ---- clock: follows GNOME's clock settings (12/24 h, weekday, date, seconds),
-    # which the "Date & Time" page changes.
-    def _clock_settings(self):
-        source = Gio.SettingsSchemaSource.get_default()
-        if source is None or source.lookup(CLOCK_SCHEMA, True) is None:
-            return None
-        s = Gio.Settings.new(CLOCK_SCHEMA)
-        s.connect("changed", lambda *_: self._render_clock())
-        return s
+    def make_app(self):
+        self.app_name = text("Mochi", ("app-name",), chars=26)
+        return self._menu("app", self.app_name, "App menu")
 
-    def _clock_format(self):
-        """(date format, time format, shows seconds) from the clock settings."""
-        s = self.clock_settings
-        twelve = s is not None and s.get_string("clock-format") == "12h"
-        seconds = s is not None and s.get_boolean("clock-show-seconds")
-        weekday = s is None or s.get_boolean("clock-show-weekday")
-        date = s is None or s.get_boolean("clock-show-date")
-        time_fmt = ("%l:%M" if twelve else "%H:%M") + (":%S" if seconds else "") + (" %p" if twelve else "")
-        date_fmt = " ".join(p for p, on in (("%a", weekday), ("%e %b", date)) if on)
-        return date_fmt, time_fmt, seconds
+    def make_window(self):
+        return self._menu("window", "Window", "Window menu")
 
-    def time_format(self):
-        return self._clock_format()[1]
+    def make_go(self):
+        return self._menu("go", "Go", "Go menu")
 
+    def make_help(self):
+        return self._menu("help", "Help", "Help menu")
+
+    def make_workspaces(self):
+        style = self.shell.prefs["bar_workspaces"]
+        self.ws_box = row(spacing=2 if style != "dots" else 0, css=("ws", style), valign=Gtk.Align.CENTER)
+        wheel = Gtk.EventControllerScroll(flags=Gtk.EventControllerScrollFlags.VERTICAL
+                                          | Gtk.EventControllerScrollFlags.DISCRETE)
+        wheel.connect("scroll", self._ws_scroll)
+        self.ws_box.add_controller(wheel)
+        self.ws_shown = None
+        return self.ws_box
+
+    def make_search(self):
+        return self._status("magnifying-glass", "Search (Super + Space)",
+                            lambda: self.shell.launcher.toggle(self.monitor), line=True)
+
+    def make_ai(self):
+        return self._status("sparkle", "Mochi AI (Super + A)", lambda: self.shell.assistant.toggle(self.monitor))
+
+    def make_network(self):
+        return self._status("network-slash", "Network", lambda: self.shell.quick.open_page("wifi", self.monitor))
+
+    def make_bluetooth(self):
+        return self._status("bluetooth", "Bluetooth", lambda: self.shell.quick.open_page("bt", self.monitor), line=True)
+
+    def make_sound(self):
+        box = row(spacing=2)
+        self.mic = self._status("microphone-slash", "Microphone",
+                                lambda: self.shell.quick.open_page("sound-in", self.monitor))
+        self.mic.set_visible(False)
+        self.vol = self._status("speaker-none", "Sound", lambda: self.shell.quick.open_page("sound-out", self.monitor))
+        box.append(self.mic)
+        box.append(self.vol)
+        return box
+
+    def make_battery(self):
+        self.bat_icon = icon("battery-full")
+        self.bat_text = Gtk.Label()
+        btn = self._button(row(self.bat_icon, self.bat_text, spacing=6), "Battery",
+                           lambda: self.shell.quick.toggle(self.monitor))
+        btn.set_visible(False)
+        return btn
+
+    def make_notifications(self):
+        self.bell_icon = icon("bell")
+        self.badge = Gtk.Label(visible=False, valign=Gtk.Align.CENTER)
+        self.badge.add_css_class("badge")
+        return self._button(row(self.bell_icon, self.badge, spacing=5), "Notifications (Super + N)",
+                            lambda: self.shell.notes.toggle(self.monitor))
+
+    def make_clock(self):
+        self.clock_label = Gtk.Label()
+        return self._button(self.clock_label, "Calendar", lambda: self.shell.calendar.toggle_at(self))
+
+    def make_user(self):
+        return self._menu("user", avatar(26, 15), "You and power", ("bb", "k"))
+
+    def make_quick(self):
+        return self._status("sliders-horizontal", "Quick Settings (Super + S)",
+                            lambda: self.shell.quick.toggle(self.monitor))
+
+    def make_monitor(self):
+        self.use_label = Gtk.Label(label="CPU …")
+        return self._button(self.use_label, "Task Manager",
+                            lambda: self.shell.spawn(["mochi-taskmanager"]))
+
+    def make_profile(self):
+        btn = self._status("gauge", "Power mode", lambda: self.shell.quick.next_profile())
+        btn.set_visible(False)
+        return btn
+
+    def make_weather(self):
+        self.sky = icon("cloud-sun")
+        self.degrees = Gtk.Label(label="…")
+        return self._button(row(self.sky, self.degrees, spacing=6), "Weather", self.shell.open_weather)
+
+    def make_layout(self):
+        self.keymap = Gtk.Label(label="EN")
+        return self._button(self.keymap, "Keyboard layout", self.shell.next_layout)
+
+    # ---- where things are (for panels that open under a button)
+    def spot(self, widget):
+        """(left edge, right edge) of a bar item on this screen."""
+        ok, box = widget.compute_bounds(self.win)
+        if not ok:
+            return 10, 10
+        return box.get_x(), box.get_x() + box.get_width()
+
+    def mark(self, key):
+        """Highlight the title of the open menu (None: no menu)."""
+        for name, btn in self.menu_buttons.items():
+            (btn.add_css_class if name == key else btn.remove_css_class)("on")
+
+    # ---- clock
     def _render_clock(self):
-        date_fmt, time_fmt, _ = self._clock_format()
+        if "clock" not in self.parts:
+            return
         now = GLib.DateTime.new_now_local()
-        when = " ".join(now.format(time_fmt).split())
-        day = " ".join(now.format(date_fmt).split()) if date_fmt else ""
-        self.clock_label.set_label(f"{day}   {when}" if day else when)
-        label_for(self.clock, " ".join(now.format("%A %e %B %Y").split())
-                  + " — calendar and notifications (Super + N)")
+        when = self.clock.time(now)
+        day = self.clock.date(now, self.shell.prefs["bar_date"])
+        self.clock_label.set_label(f"{day} {when}" if day else when)
+        label_for(self.parts["clock"], " ".join(now.format("%A %e %B %Y").split()) + ": calendar")
 
     def _tick(self):
+        if self.ticking:
+            GLib.source_remove(self.ticking)
+        self.ticking = 0
+        if "clock" not in self.parts:
+            return False
         self._render_clock()
-        _, _, seconds = self._clock_format()
         now = GLib.DateTime.new_now_local()
-        wait = 1000 - now.get_microsecond() // 1000 if seconds else (60 - now.get_second()) * 1000
-        GLib.timeout_add(max(wait, 50), self._tick)
+        wait = 1000 - now.get_microsecond() // 1000 if self.clock.seconds else (60 - now.get_second()) * 1000
+
+        def fire():
+            self.ticking = 0
+            self._tick()
+            return False
+        self.ticking = GLib.timeout_add(max(wait, 50), fire)
         return False
 
     # ---- state from the hub
     def on_windows(self, st):
         win = st.get("active") if st.get("available") else None
-        if win:
-            app = self.shell.app_for_class(win["class"])
-            self.app_name.set_label(app["name"] if app else (win["class"] or win["title"] or "Mochi"))
+        if "app" in self.parts:
+            app = self.shell.app_for_class(win["class"]) if win else None
+            self.app_name.set_label(app["short"] if app else ((win["class"] or win["title"]) if win else "") or "Mochi")
+        if "workspaces" in self.parts:
+            self._workspaces(st)
+
+    def _ids(self, st):
+        """The workspaces this bar shows: 1 to 4 and up on one screen, each
+        screen's own ones when there are several."""
+        name = self.monitor.get_connector() or ""
+        screens = st.get("monitors") or []
+        mine = [w for w in st["workspaces"] if len(screens) < 2 or w["monitor"] == name]
+        active = next((m["workspace"] for m in screens if m["name"] == name), st["active_ws"])
+        if len(screens) < 2:
+            top = max([4, active] + [w["id"] for w in mine])
+            ids = range(1, min(top, 10) + 1)
         else:
-            self.app_name.set_label("Mochi")
-        child = self.ws_box.get_first_child()
-        while child:
-            nxt = child.get_next_sibling()
-            self.ws_box.remove(child)
-            child = nxt
+            ids = sorted({w["id"] for w in mine} | {active})
+        return list(ids), active, {w["id"]: w["windows"] for w in mine}
+
+    def _workspaces(self, st):
         if not st.get("available"):
+            clear(self.ws_box)
+            self.ws_shown = None
+            self.ws_box.set_visible(False)
             return
-        ids = {w["id"]: w for w in st["workspaces"]}
-        ids.setdefault(st["active_ws"], {"id": st["active_ws"], "windows": 0})
-        for wid in sorted(ids):
-            btn = Gtk.Button(valign=Gtk.Align.CENTER)
-            btn.add_css_class("ws-button")
-            dot = Gtk.Box()
-            dot.add_css_class("ws-dot")
-            if wid == st["active_ws"]:
-                dot.add_css_class("active")
-            if ids[wid].get("windows"):
-                dot.add_css_class("has-windows")
-            btn.set_child(dot)
-            count = ids[wid].get("windows", 0)
-            label_for(btn, f"Workspace {wid}" + (" (current)" if wid == st["active_ws"] else "")
+        self.ws_box.set_visible(True)
+        ids, active, counts = self._ids(st)
+        style, names = self.shell.prefs["bar_workspaces"], self.shell.prefs["workspace_names"]
+        if ids != self.ws_shown:
+            clear(self.ws_box)
+            for wid in ids:
+                over = Gtk.Overlay()
+                if style != "dots":
+                    label = names.get(str(wid), "") if style == "names" else ""
+                    over.set_child(Gtk.Label(label=label or str(wid)))
+                    dot = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.END)
+                    dot.add_css_class("dot")
+                    over.add_overlay(dot)
+                btn = Gtk.Button(child=over)
+                btn.dot = dot if style != "dots" else None
+                btn.connect("clicked", lambda _b, n=wid: self.shell.go_workspace(n))
+                self.ws_box.append(btn)
+            self.ws_shown = ids
+        for wid, btn in zip(ids, children(self.ws_box)):
+            on, count = wid == active, counts.get(wid, 0)
+            (btn.add_css_class if on else btn.remove_css_class)("on")
+            (btn.add_css_class if count else btn.remove_css_class)("has")
+            if btn.dot is not None:
+                btn.dot.set_opacity(1 if count and not on else 0)
+            name = names.get(str(wid), "")
+            label_for(btn, f"Workspace {wid}" + (f" ({name})" if name else "") + (", current" if on else "")
                       + f", {count} window{'s' if count != 1 else ''} (Super + {wid % 10})")
-            btn.connect("clicked", lambda _b, n=wid: self.shell.safely(mochi_hypr.focus_workspace, n))
-            self.ws_box.append(btn)
+
+    def _ws_scroll(self, _c, _dx, dy):
+        self.shell.window("step_workspace", 1 if dy > 0 else -1)
+        return True
+
+    def _show(self, btn, symbol, tip, problem=False, visible=True, line=False):
+        btn.set_visible(visible)
+        set_icon(btn.get_child(), symbol, line)
+        label_for(btn, tip)
+        (btn.add_css_class if problem else btn.remove_css_class)("problem")
 
     def on_net(self, st):
-        icon, text, problem = network_icon(st)
-        self._set(self.net, icon, text, problem)
+        if "network" in self.parts:
+            symbol, tip, problem = network_icon(st)
+            self._show(self.parts["network"], symbol, tip, problem)
 
     def on_bt(self, st):
-        if not st.get("available") and not st.get("kernel_adapters"):
-            self.bt.set_visible(False)  # no adapter at all: nothing to show
+        btn = self.parts.get("bluetooth")
+        if btn is None:
             return
         if not st.get("available"):
-            self._set(self.bt, "bluetooth-disabled-symbolic", st.get("hint", "Bluetooth"), True)
+            # No adapter at all: nothing to show. An adapter without its service is a problem.
+            self._show(btn, "bluetooth-slash", st.get("hint") or "Bluetooth", True, bool(st.get("kernel_adapters")), True)
             return
         if not st["adapters"]:
-            self.bt.set_visible(False)
+            btn.set_visible(False)
             return
-        a = st["adapters"][0]
-        connected = [d for d in st["devices"] if d["connected"]]
-        icon = ("bluetooth-active-symbolic" if connected else "bluetooth-symbolic") if a["powered"] \
-            else "bluetooth-disabled-symbolic"
-        self._set(self.bt, icon, st["hint"])
-        if a["powered"]:
-            self.bt.remove_css_class("state-off")
-        else:
-            self.bt.add_css_class("state-off")
+        powered = st["adapters"][0]["powered"]
+        connected = powered and any(d["connected"] for d in st["devices"])
+        self._show(btn, "bluetooth-connected" if connected else ("bluetooth" if powered else "bluetooth-slash"),
+                   st["hint"], line=True)
+        (btn.remove_css_class if powered else btn.add_css_class)("off")
 
     def on_sound(self, st):
+        if "sound" not in self.parts:
+            return
         if not st.get("available"):
-            self._set(self.vol, "audio-volume-muted-symbolic", st.get("hint") or "Sound isn't available", True)
+            self._show(self.vol, "speaker-none", st.get("hint") or "Sound isn't available", True)
             self.mic.set_visible(False)
             return
         out = default_device(st["outputs"])
-        text = f"Sound: {out['label']}, {'muted' if out['muted'] else str(out['volume']) + '%'}" if out \
+        tip = f"Sound: {out['label']}, {'muted' if out['muted'] else str(out['volume']) + '%'}" if out \
             else "No speakers or headphones found"
-        self._set(self.vol, volume_icon(out), text, out is None)
+        self._show(self.vol, volume_icon(out), tip, out is None)
         mic = default_device([d for d in st["inputs"] if not d["virtual"]])
         # The microphone only shows when it is muted, so "off" is never a surprise.
         if mic and mic["muted"]:
-            self._set(self.mic, "microphone-disabled-symbolic", f"Microphone muted: {mic['label']}")
+            self._show(self.mic, "microphone-slash", f"Microphone muted: {mic['label']}")
         else:
             self.mic.set_visible(False)
 
     def on_power(self, st):
         b = st.get("battery") or {}
-        if not b.get("present"):
-            self.bat_button.set_visible(False)
-            return
-        self.bat_button.set_visible(True)
-        self.bat_icon.set_from_icon_name(battery_icon(b))
-        self.bat_text.set_label(f"{b['percent']}%")
-        label_for(self.bat_button, "Battery: " + mochi_power.battery_text(b))
+        if "battery" in self.parts:
+            btn = self.parts["battery"]
+            btn.set_visible(bool(b.get("present")))
+            if b.get("present"):
+                set_icon(self.bat_icon, battery_icon(b))
+                self.bat_text.set_label(f"{b['percent']}%")
+                label_for(btn, "Battery: " + mochi_power.battery_text(b))
+        if "profile" in self.parts:
+            p = st.get("profiles") or {}
+            names = dict(p.get("choices") or [])
+            self._show(self.parts["profile"], profile_icon(p.get("active")),
+                       f"Power mode: {names.get(p.get('active'), 'unknown')}. Click for the next one.",
+                       visible=bool(names))
 
     def on_notes(self, st):
-        items = st.get("items", [])
-        if st.get("dnd"):
-            self.bell_icon.set_from_icon_name("notifications-disabled-symbolic")
-        else:
-            self.bell_icon.set_from_icon_name("preferences-system-notifications-symbolic")
-        unseen = [n for n in items if n["id"] > self.shell.notes_seen_upto]
+        if "notifications" not in self.parts:
+            return
+        set_icon(self.bell_icon, "bell-slash" if st.get("dnd") else "bell")
+        unseen = [n for n in st.get("items", []) if n["id"] > self.shell.notes_seen_upto]
         self.badge.set_label(str(len(unseen)) if len(unseen) < 100 else "99+")
         self.badge.set_visible(bool(unseen))
-        text = "Notifications"
+        tip = "Notifications"
         if st.get("dnd"):
-            text += ": Do Not Disturb is on"
+            tip += ": Do Not Disturb is on"
         elif unseen:
-            text += f": {len(unseen)} new"
+            tip += f": {len(unseen)} new"
         if not st.get("available", True):
-            text = "Notification service isn't running"
-        label_for(self.bell, text + " (Super + N)")
+            tip = "Notification service isn't running"
+        label_for(self.parts["notifications"], tip + " (Super + N)")
+
+    def on_usage(self, st):
+        if "monitor" in self.parts and st:
+            self.use_label.set_label(f"CPU {st['cpu']:.0f}%   RAM {st['ram']:.0f}%")
+
+    def on_weather(self, st):
+        if "weather" in self.parts and st:
+            set_icon(self.sky, st.get("icon") or "cloud")
+            self.degrees.set_label(st.get("temperature") or "…")
+            label_for(self.parts["weather"], st.get("text") or "Weather")
+
+    def on_keymap(self, st):
+        if "layout" in self.parts:
+            self.parts["layout"].set_visible(bool(st) and st.get("count", 0) > 1)
+            if st:
+                self.keymap.set_label(st["short"])
+                label_for(self.parts["layout"], f"Keyboard: {st['name']}. Click for the next layout.")
+
+    def on_recording(self, st):
+        self.rec.set_visible(bool(st))
 
     def destroy(self):
+        if self.ticking:
+            GLib.source_remove(self.ticking)
+            self.ticking = 0
         for key, cb in self.subs:
             self.shell.hub.off(key, cb)
         self.win.destroy()
+
+
+def profile_icon(active):
+    return {"power-saver": "leaf", "performance": "lightning"}.get(active, "gauge")

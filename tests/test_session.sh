@@ -97,50 +97,43 @@ else
     fail=$((fail + 1)); echo "FAIL session-ready"; echo "     expected: $expect"; echo "     got:      $got"
 fi
 
-# mochi-lock: explains on the live USB, locks on an installed system.
+# mochi-lock: explains on the live USB, locks on an installed system with the
+# right locker and the right file for the session.
 lock="$PWD/rootfs/usr/bin/mochi-lock"
-cat > "$work/bin/notify-send" << 'EOF2'
+cat > "$work/bin/fake" << 'EOF2'
 #!/bin/sh
-echo "notify-send" >> "$OUT"
+name=${0##*/}
+case $name in
+    pidof) exit "${LOCKED:-1}" ;;
+    notify-send) echo notify-send >> "$OUT" ;;
+    *) echo "$name $*" >> "$OUT" ;;
+esac
 EOF2
-cat > "$work/bin/hyprlock" << 'EOF2'
-#!/bin/sh
-echo "hyprlock $*" | sed 's/ $//' >> "$OUT"
-EOF2
-cat > "$work/bin/gsettings" << 'EOF2'
-#!/bin/sh
-echo "${SCHEME:-'default'}"
-EOF2
-cat > "$work/bin/pidof" << 'EOF2'
-#!/bin/sh
-exit 1
-EOF2
-chmod +x "$work/bin/notify-send" "$work/bin/hyprlock" "$work/bin/pidof" "$work/bin/gsettings"
-for case_ in live installed; do
+chmod +x "$work/bin/fake"
+for name in notify-send hyprlock swaylock pidof; do ln -sf fake "$work/bin/$name"; done
+mkdir -p "$work/live" "$work/fresh/mochi" "$work/own/hypr" "$work/own/mochi"
+: > "$work/live-marker"
+: > "$work/fresh/mochi/hyprlock.conf"; : > "$work/fresh/mochi/swaylock.conf"
+: > "$work/own/hypr/hyprlock.conf"; : > "$work/own/mochi/hyprlock.conf"
+lock_case() {  # name, config folder, marker, Hyprland's signature (or nothing), already locked (0) or not (1), expected
+    local got
     : > "$work/out"
-    marker="$work/no-marker"
-    [ "$case_" = live ] && { marker="$work/live-marker"; : > "$marker"; }
-    PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$marker" sh "$lock" > /dev/null 2>&1
+    env XDG_CONFIG_HOME="$work/$2" PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$work/$3" \
+        HYPRLAND_INSTANCE_SIGNATURE="$4" LOCKED="$5" sh "$lock" > /dev/null 2>&1
     got=$(paste -sd'|' "$work/out")
-    expect=hyprlock
-    [ "$case_" = live ] && expect=notify-send
-    if [ "$got" = "$expect" ]; then
-        pass=$((pass + 1)); echo "ok   mochi-lock on $case_ system -> $expect"
+    if [ "$got" = "$6" ]; then
+        pass=$((pass + 1)); echo "ok   mochi-lock: $1"
     else
-        fail=$((fail + 1)); echo "FAIL mochi-lock on $case_ system"; echo "     expected: $expect"; echo "     got:      $got"
+        fail=$((fail + 1)); echo "FAIL mochi-lock: $1"; echo "     expected: $6"; echo "     got:      $got"
     fi
-done
-
-# Dark style locks with the night lock screen.
-: > "$work/out"; : > "$work/dark.conf"
-PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$work/no-marker" SCHEME="'prefer-dark'" \
-    MOCHI_LOCK_DARK_CONF="$work/dark.conf" sh "$lock" > /dev/null 2>&1
-got=$(paste -sd'|' "$work/out"); expect="hyprlock --config $work/dark.conf"
-if [ "$got" = "$expect" ]; then
-    pass=$((pass + 1)); echo "ok   mochi-lock in dark style -> night lock screen"
-else
-    fail=$((fail + 1)); echo "FAIL mochi-lock in dark style"; echo "     expected: $expect"; echo "     got:      $got"
-fi
+}
+lock_case "the live USB explains instead of locking" live live-marker abc 1 "notify-send"
+lock_case "Hyprland: hyprlock with the file Mochi Settings writes" fresh none abc 1 \
+    "hyprlock --config $work/fresh/mochi/hyprlock.conf"
+lock_case "Hyprland: your own hyprlock.conf wins" own none abc 1 "hyprlock --config $work/own/hypr/hyprlock.conf"
+lock_case "safe session: swaylock with the file Mochi Settings writes" fresh none "" 1 \
+    "swaylock --daemonize --config $work/fresh/mochi/swaylock.conf"
+lock_case "already locked: nothing more" fresh none abc 0 ""
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

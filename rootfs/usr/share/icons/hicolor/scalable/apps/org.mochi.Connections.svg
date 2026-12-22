@@ -1,16 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <defs>
-    <radialGradient id="clay" cx="0.36" cy="0.3" r="0.8">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="0.38" stop-color="#c4b2ff"/>
-      <stop offset="1" stop-color="#7658ec"/>
-    </radialGradient>
-  </defs>
-  <ellipse cx="64" cy="116" rx="40" ry="6" fill="#5a3cb4" opacity="0.18"/>
-  <path d="M64 14c30 0 50 18 50 48s-20 50-50 50S14 92 14 62 34 14 64 14z" fill="url(#clay)"/>
-  <g fill="none" stroke="#fff7f0" stroke-width="8" stroke-linecap="round">
-    <path d="M34 56c17-15 43-15 60 0"/>
-    <path d="M44 67c11-9 29-9 40 0"/>
-  </g>
-  <circle cx="64" cy="80" r="7" fill="#fff7f0"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a5a8ae"/><stop offset="1" stop-color="#5f6268"/></linearGradient></defs><rect x="8" y="8" width="112" height="112" rx="30" fill="url(#g)"/><rect x="8.5" y="8.5" width="111" height="111" rx="29.5" fill="none" stroke="#fff" stroke-opacity="0.34"/><g fill="#ffffff" transform="translate(33 33) scale(0.2422)"><path d="M88.57,35A8,8,0,0,1,103.43,29l8,20A8,8,0,0,1,96.57,55ZM29,103.43l20,8A8,8,0,1,0,55,96.57l-20-8A8,8,0,0,0,29,103.43ZM227,152.57l-20-8A8,8,0,1,0,201,159.43l20,8A8,8,0,0,0,227,152.57ZM159.43,201A8,8,0,0,0,144.57,207l8,20A8,8,0,1,0,167.43,221ZM237.91,18.52a8,8,0,0,0-11.5-.18L174,70.75l-5.38-5.38a32,32,0,0,0-45.28,0L106.14,82.54a4,4,0,0,0,0,5.66l61.7,61.66a4,4,0,0,0,5.66,0l16.74-16.74a32.76,32.76,0,0,0,9.81-22.52,31.82,31.82,0,0,0-9.37-23.17l-5.38-5.37,52.2-52.17A8.22,8.22,0,0,0,237.91,18.52ZM85.64,90.34a8,8,0,0,0-11.49.18,8.22,8.22,0,0,0,.41,11.37L80.67,108,65.34,123.31A31.82,31.82,0,0,0,56,146.47,32.75,32.75,0,0,0,65.77,169l5,4.94L18.49,226.13a8.21,8.21,0,0,0-.61,11.1,8,8,0,0,0,11.72.43L82,185.25l5.37,5.38a32.1,32.1,0,0,0,45.29,0L148,175.31l6.34,6.35a8,8,0,0,0,11.32-11.32Z"/></g></svg>

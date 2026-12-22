@@ -2,7 +2,7 @@
 Type=Application
 Name=Users
 Comment=Add people, change passwords and account pictures
-Icon=org.gnome.Settings
+Icon=org.mochi.Settings
 Exec=mochi-gnome-settings users
 Categories=Settings;System;
 Keywords=account;password;people;login;

@@ -236,6 +236,13 @@ def os_release():
     return info
 
 
+def system_name():
+    """"Mochi OS 0.4, based on Fedora Linux 45"."""
+    osr = os_release()
+    version = _read("/usr/share/mochi/version")
+    return f"Mochi OS {version}".strip() + f", based on Fedora Linux {osr.get('VERSION_ID', '')}".rstrip()
+
+
 def cpu_model():
     for line in _read("/proc/cpuinfo").splitlines():
         if line.startswith("model name"):

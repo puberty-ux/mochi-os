@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wallpaper collection</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="mochi.css">
+<script src="mochi.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Vazirmatn:wght@400..700&display=swap">
+<style>
+@font-face{font-family:MochiFill;src:url(/_blob/46a3f526872f3c42b372bae5822e9f70) format("woff2")}
+@font-face{font-family:MochiBold;src:url(/_blob/7b44d2e561bf30480da48bb996363802) format("woff2")}
+body{margin:0}
+</style>
+</helmet>
+<div class="m graphite" style="width: 1600px; height: 1110px; background: #0e0f11; color: #f4f5f6; padding: 52px 64px; display: flex; flex-direction: column; gap: 24px">
+  <div style="display: flex; align-items: flex-end; gap: 40px"><h1 style="font-size: 44px; font-weight: 600; letter-spacing: -1px; flex: 1">Ten wallpapers to start with</h1><p style="font-size: 16px; color: #c4c8ce; max-width: 660px">Eight are new and made from scratch for Mochi, so there are no photo rights to buy. The two Mochi Hills pictures you have today stay.</p></div>
+  <div style="display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 22px"><sc-for list="{{ big }}" as="w" hint-placeholder-count="2"><div style="display: grid; gap: 10px"><img src="{{ w.src }}" alt="" style="width: 100%; height: 400px; object-fit: cover; border-radius: 18px; display: block"><span style="font-size: 16px"><b class="b6">{{ w.name }}</b><span style="color: #c4c8ce">, {{ w.kind }}</span></span></div></sc-for></div>
+  <div style="display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 20px 18px"><sc-for list="{{ rest }}" as="w" hint-placeholder-count="8"><div style="display: grid; gap: 9px"><img src="{{ w.src }}" alt="" style="width: 100%; height: 190px; object-fit: cover; border-radius: 14px; display: block"><span style="font-size: 15px"><b class="b6">{{ w.name }}</b><span style="color: #c4c8ce">, {{ w.kind }}</span></span></div></sc-for></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1110}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const W = window.MOCHI.walls.map((w) => ({ ...w, kind: w.kind.toLowerCase() })), b = ['first-light', 'first-light-dusk'];
+    return { big: W.filter((w) => b.includes(w.id)), rest: W.filter((w) => !b.includes(w.id)) };
+  }
+}
+</script>
+</body>
+</html>

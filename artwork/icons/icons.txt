@@ -1,0 +1,35 @@
+# Symbols Mochi draws with, from Phosphor Icons 2.1.1 (MIT, see LICENSE-phosphor).
+# "name" is the filled drawing, "name:bold" the outlined one. build-icons.py
+# turns each into mochi-<name>-symbolic.svg (outlined: mochi-<name>-line-symbolic.svg).
+
+# apps
+globe-hemisphere-west folder file-text table presentation-chart terminal sparkle gear-fine bag calendar-blank
+cloud-sun music-notes play-circle camera book-open-text image note-pencil calculator user-circle chart-line-up
+clock hard-drives chart-pie-slice file-zip cube plugs-connected lightbulb users clock-countdown cloud
+squares-four info download-simple paint-brush files envelope chat-circle film-strip radio code game-controller
+translate text-aa printer keyboard palette map-pin database broadcast function flow-arrow shield-check bug
+video-camera archive
+
+# status
+wifi-high wifi-medium wifi-low wifi-none wifi-slash wifi-x network network-slash cell-signal-full
+bluetooth bluetooth-connected bluetooth-slash speaker-high speaker-low speaker-none speaker-slash speaker-x
+headphones microphone microphone-slash battery-full battery-high battery-medium battery-low battery-empty
+battery-charging battery-warning bell bell-slash bell-ringing airplane-tilt moon-stars moon sun circle-half
+lightning leaf gauge cpu memory thermometer record stop warning check-circle x-circle
+bluetooth:bold bluetooth-connected:bold bluetooth-slash:bold cloud-moon cloud-rain cloud-snow
+cloud-lightning cloud-fog wind
+
+# actions and pages
+user power lock sign-out arrow-clockwise question command hand-waving package list push-pin push-pin-slash
+star heart plus pencil-simple drop-half play person-arms-spread monitor rocket-launch graphics-card
+monitor-play selection clipboard-text desktop cursor eye trash house app-window columns frame-corners stack
+tray floppy-disk copy usb sliders-horizontal
+magnifying-glass magnifying-glass:bold magnifying-glass-plus magnifying-glass-plus:bold
+caret-down:bold caret-right:bold caret-left:bold caret-up:bold arrow-clockwise:bold arrow-left:bold
+arrow-right:bold arrow-square-out:bold plus:bold minus:bold x:bold square:bold check:bold
+dots-six-vertical:bold dots-three:bold corners-out:bold arrows-out-simple:bold arrows-in-simple:bold
+pencil-simple:bold push-pin:bold star:bold trash:bold
+
+# categories, Settings
+globe wrench code:bold swatches images eyedropper shuffle timer laptop arrows-out link hand-palm text-t
+circle-notch:bold list:bold caret-up-down:bold magnifying-glass-minus:bold sidebar-simple:bold dots-three-circle power:bold

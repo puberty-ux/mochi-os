@@ -41,8 +41,9 @@ launcher gets one entry per page that talks to system services directly:
 `mochi-gnome-settings PAGE` starts the page with `XDG_CURRENT_DESKTOP=GNOME`
 for that one process only. Hyprland shows it narrow and floating, so the page
 fills the window (under 550 pixels wide GNOME Settings hides its sidebar). **Known limit:** the back arrow still leads to
-GNOME Settings' full sidebar, where the GNOME-only pages are listed. Mochi's
-own Settings app (Phase 3) replaces this.
+GNOME Settings' full sidebar, where the GNOME-only pages are listed. Everything
+else is in Mochi Settings, the one place to set up the desktop; its Users, Date
+and time and Apps pages open these pages for what only they can do.
 
 ## Default apps
 
@@ -85,10 +86,10 @@ decisions).
 
 ## Launcher
 
-The launcher (fuzzel, until Phase 3) searches app names *and* what apps are for
-(desktop categories and keywords): typing "office", "video", "music" or
-"settings" finds the right apps. Grouped categories come with the Phase 3
-launcher. Foot (the safe-graphics terminal) only shows in safe graphics.
+The launcher searches app names *and* what apps are for (desktop categories and
+keywords): typing "office", "video", "music" or "settings" finds the right apps.
+It also finds Settings pages, files by name and command tips, and groups apps
+by category. Foot (the safe-graphics terminal) only shows in safe graphics.
 
 ## Quick Share
 
@@ -98,6 +99,17 @@ Bluetooth, the same Wi-Fi network as the phone, and avahi (which AI Boost
 pauses). It won't be called working until a real file transfer with an
 Android phone has been tested. Windows Quick Share compatibility is
 undocumented and treated as unsupported.
+
+## Tools that came with the new desktop (Phase 4)
+
+| Package | For |
+|---|---|
+| `wf-recorder` | Screen recording (Super + Shift + P), in both sessions |
+| `swaylock` | Lock screen of the safe session (hyprlock needs a graphics driver) |
+| `orca` | Screen reader (Super + Alt + S). Off until you switch it on |
+| `python3-pywayland` | The safe session's list of windows and workspaces for bar and dock |
+| `vercel-geist-vf-fonts` | Mochi's typeface |
+| `generic-logos` | Neutral stand-in for Fedora's logo package; Mochi's own hand is on the boot splash, installer and lock screen |
 
 ## Codecs: every common video and audio format (Phase 3)
 

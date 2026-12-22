@@ -1,13 +1,15 @@
 # Mochi OS
 
-A soft, squishy desktop OS: Fedora 45 underneath, Hyprland on top, and a pastel
-"clay × Mac × Windows" look on the outside.
+A calm glass desktop: Fedora 45 underneath, Hyprland on top, and Mochi's own
+desktop in between. Monochrome by default, any colour you like in one click.
 
-> Status: **Phase 3 of the UI master plan** (Phases 0–5). Done and tested in
-> virtual machines: the OS core (live USB, installer, low-RAM tuning, safe
-> graphics, drivers, local AI, AI Boost), networking and devices (Phase 1),
-> apps (Phase 2) and the Mochi desktop (Phase 3: bar, dock, launcher, Quick
-> Settings, Settings, Task Manager). Real-PC checks are still to come. See [docs/ROADMAP.md](docs/ROADMAP.md).
+![The Mochi desktop, filmed in a virtual PC](docs/pictures/desktop.jpg)
+
+> Status: **0.4, Phase 4 of the plan** ("Mochi Glass", the new desktop), waiting
+> for its gate. Tested in virtual PCs only: the OS core (live USB, installer,
+> low-RAM tuning, safe graphics, drivers, local AI), networking and devices,
+> apps, and the desktop. Checks on real PCs are still to come. See
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Try it
 
@@ -32,18 +34,19 @@ rendering: slow, but useful in virtual machines).
 |---|---|
 | Live USB (`kickstart/mochi-live.ks`) | Fedora 45 + Hyprland, boots straight into a Mochi session, firmware for common Wi-Fi/Bluetooth/GPUs included |
 | Installer | Fedora's installer (Anaconda), started from the welcome window or the app launcher |
-| Safe display | Boot menu and early screen at a fixed 1280×720 (or 1024×768) before any GPU driver loads; a software-rendered fallback session (labwc) when no driver is available |
+| Safe display | Boot menu and early screen at a fixed 1280×720 (or 1024×768) before any GPU driver loads; a software-rendered fallback session (labwc) with the same bar and dock when no driver is available |
 | Low RAM | zram compressed swap (zstd), tuned memory settings, lean services |
 | AI Boost | Makes room for big AI models, games and VMs: pauses optional services, squeezes idle memory into zram, turns off animations, says how much it freed. Switches itself on when memory runs low (`mochi-lowram on/off/status`, Super + Shift + R, settings in `/etc/mochi/lowram.conf`) |
 | Graphics drivers | `mochi-drivers` finds your graphics card and installs what it needs: NVIDIA's current driver (GTX 16 / RTX 20 and newer) or the 580xx legacy driver (GTX 750 to GTX 10, Titan V), Secure Boot signing included; full video decoding for AMD and Intel; the ROCm add-on for AMD cards it supports |
-| Mochi AI (Super + A) | A local AI engine (Ollama, off until you need it) and one window for it: memory pool (graphics card, RAM, compressed RAM, disk), "will it fit?" before you download a model, downloads, quick chat, driver install, AI Boost. Command line: `mochi-ai status / fit / pull / ask / unload` |
+| Mochi AI | A local AI engine (Ollama, off until you need it). Super + A asks something without opening a window; Super + Shift + A opens the app: memory pool (graphics card, RAM, compressed RAM, disk), "will it fit?" before you download a model, downloads, chat, driver install, AI Boost. Command line: `mochi-ai status / fit / pull / ask / unload` |
 | Mochi Connections | One window for Wi-Fi, Ethernet, phone tethering, Bluetooth (pairing included) and sound (output, input, volume, mute). Every switch shows what the system really reports. Command line: `mochi-net`, `mochi-bt`, `mochi-sound`. See [docs/NETWORKING.md](docs/NETWORKING.md) |
-| Clipboard and screenshots | Clipboard history (Super + Shift + V, kept by cliphist). Screenshots: Print or Super + Shift + S picks an area, Shift + Print takes the whole screen; saved to Pictures/Screenshots and copied (`mochi-screenshot`) |
+| Clipboard, pictures and films of the screen | Clipboard history (Super + Shift + V, kept by cliphist). Print or Super + Shift + S picks an area, Shift + Print takes the whole screen; saved to Pictures/Screenshots and copied. Super + Shift + P records the screen to Videos/Recordings |
 | Files | Nautilus, with USB sticks, Android phones (MTP) and iPhones; Archive Manager for zip/7z/tar |
 | Apps | LibreOffice (Writer, Calc, Impress), Software (Fedora RPMs + Flathub, opt-in), Showtime, Rhythmbox, Image Viewer, Papers, Camera, Text Editor, Calendar, Contacts, Weather, Clocks, Calculator, Disks, Disk Usage, Boxes, and four working GNOME Settings pages. Each file type opens in the right app; every common video and audio format plays (RPM Fusion codecs). See [docs/APPS.md](docs/APPS.md) |
-| Desktop | Mochi shell: top bar, dock, launcher, Quick Settings, calendar and notification centre, session menu, light/dark, reduced motion. Mochi Settings, Task Manager, Mochi Commands (command tips), welcome guide. See [docs/SHELL.md](docs/SHELL.md) |
-| Look | Mochi wallpapers (light/dark), round corners, soft spring animations; Mochi-coloured terminal (Ptyxis, Super + Enter), app launcher (fuzzel), notifications (mako) and lock screen (hyprlock, Super + L) |
-| Demo videos | `scripts/record-demo.py` films the boot and every animation in a VM; on GitHub run the workflow by hand or put `[demo]` in a commit message, then download **mochi-demo** |
+| Desktop | Top bar with menus, dock that grows under the pointer, launcher (apps, files, settings), Quick Settings, notifications, calendar, overview of windows and workspaces, widgets, lock screen. Task Manager, Mochi Commands (command tips), welcome guide. See [docs/SHELL.md](docs/SHELL.md) |
+| Look | Mochi Glass: five looks (monochrome, silver, graphite, colourful, your own), light, dark or automatic, ten wallpapers or your own pictures, three icon styles. Glass, bar, dock and movement each have their own page in Mochi Settings, all with Restore defaults. The design: [docs/DESIGN.md](docs/DESIGN.md) |
+| Accessibility | Bigger text, high contrast, solid panels, no blur, reduced motion, magnifier (Super + plus), bigger pointer, screen reader (Orca, Super + Alt + S), low-resource mode |
+| Films | `scripts/record-tour.py` boots an ISO in a virtual PC, uses it with real clicks and keys, checks what happened and films it (branch `tour-video`). `scripts/record-demo.py` tests every app, file type and service of the booted ISO (`[demo]` in a commit message) |
 
 ## Build it yourself
 
@@ -63,7 +66,7 @@ container) and boot-test with `bash scripts/boot-test.sh out/*.iso bios`.
 kickstart/   the recipe for the live image
 boot/lorax/  boot menus for the USB (UEFI + BIOS)
 rootfs/      Mochi files copied into the image as-is (/etc, /usr...)
-artwork/     source artwork (wallpaper SVGs)
+artwork/     where the wallpapers, icons, logo and boot splash come from
 scripts/     build + boot-test helpers
 tests/       checks and unit tests
 docs/        roadmap, design tokens, hardware test checklist

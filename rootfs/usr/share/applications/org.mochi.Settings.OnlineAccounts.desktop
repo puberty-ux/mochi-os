@@ -2,7 +2,7 @@
 Type=Application
 Name=Online Accounts
 Comment=Google, Microsoft and Nextcloud accounts for Calendar, Contacts and Files
-Icon=org.gnome.Settings
+Icon=org.mochi.Settings
 Exec=mochi-gnome-settings online-accounts
 Categories=Settings;System;
 Keywords=google;microsoft;nextcloud;calendar;contacts;

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Screens, limits and parts</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="mochi.css">
+<script src="mochi.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Vazirmatn:wght@400..700&display=swap">
+<style>
+@font-face{font-family:MochiFill;src:url(/_blob/46a3f526872f3c42b372bae5822e9f70) format("woff2")}
+@font-face{font-family:MochiBold;src:url(/_blob/7b44d2e561bf30480da48bb996363802) format("woff2")}
+body{margin:0}
+.sp{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border-radius:16px;background:#191a1d;font-size:15px;line-height:1.4}
+.sp th,.sp td{text-align:left;padding:11px 18px;border-bottom:1px solid #2d2f34;vertical-align:top;font-weight:400}
+.sp thead th{font-weight:600;background:#222428;color:#f4f5f6}
+.sp tbody th{font-weight:600}
+.sp td{color:#d3d6db}
+.sp tbody tr:last-child th,.sp tbody tr:last-child td{border-bottom:0}
+</style>
+</helmet>
+<div class="m graphite" style="width: 1600px; height: 1420px; background: #0e0f11; color: #f4f5f6; padding: 48px 64px; display: flex; flex-direction: column; gap: 26px"><div style="display: flex; align-items: flex-end; gap: 40px"><h1 style="font-size: 44px; font-weight: 600; letter-spacing: -1px; flex: 1">Screens, limits and parts</h1><p style="font-size: 16px; color: #c4c8ce; max-width: 680px">What happens on other screen sizes, and the places where Linux can't do exactly what a picture can.</p></div><div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start"><table class="sp"><thead><tr><th scope="col" style="width: 34%">Screen</th><th scope="col" style="width: 66%">What changes</th></tr></thead><tbody><tr><th scope="row">1366 × 768 laptop</th><td>Launcher 560 high with four rows. Settings fills 90% of the width. Dock icons 44.</td></tr><tr><th scope="row">1600 × 900 and 1920 × 1080</th><td>As drawn here.</td></tr><tr><th scope="row">2560 × 1440 and wider</th><td>Same sizes, more space. Launcher and panels never stretch.</td></tr><tr><th scope="row">Dock wider than 92% of the screen</th><td>Icons shrink down to 36, then the last apps move into a "more" button.</td></tr><tr><th scope="row">Bar narrower than 1180</th><td>Window, Go and Help move into the app menu.</td></tr><tr><th scope="row">Text at 150% or 200%</th><td>Rows and tiles grow taller. Quick Settings scrolls instead of being cut.</td></tr></tbody></table><table class="sp"><thead><tr><th scope="col" style="width: 34%">With two or more screens</th><th scope="col" style="width: 66%">What happens</th></tr></thead><tbody><tr><th scope="row">Top bar</th><td>On every screen, with that screen's own workspaces.</td></tr><tr><th scope="row">Dock</th><td>On the main screen, or on all (your choice).</td></tr><tr><th scope="row">Launcher and panels</th><td>Open on the screen where the pointer is.</td></tr><tr><th scope="row">Notifications</th><td>On the screen you are using.</td></tr><tr><th scope="row">Wallpaper</th><td>One for all, or one for each screen.</td></tr><tr><th scope="row">Lock screen</th><td>Covers all. The password field is on the main one.</td></tr></tbody></table></div><h2 style="font-size: 21px; font-weight: 600; margin-bottom: -10px">Honest limits</h2><table class="sp"><thead><tr><th scope="col" style="width: 24%">Wish</th><th scope="col" style="width: 33%">What Linux really allows</th><th scope="col" style="width: 43%">What Mochi will do</th></tr></thead><tbody><tr><th scope="row">File, Edit, View menus in the top bar</th><td>Most Linux apps don't hand their menus to the desktop</td><td>Window, Go and Help menus that work with every app, plus the app's own shortcuts such as New window</td></tr><tr><th scope="row">Different blur strength for each panel</th><td>Hyprland has one blur strength for the whole screen</td><td>One strength slider. Each part gets its own opacity, tint, border and blur on or off</td></tr><tr><th scope="row">Glass that bends light like iOS</th><td>Hyprland 0.57 has a lens effect. Its settings load in our version, but it is not yet tested on a real graphics card</td><td>Optional "Lens" style. Frosted stays the default</td></tr><tr><th scope="row">Minimise into the dock</th><td>Hyprland has no minimise of its own</td><td>Hide the window in a side space with a shrink-and-fade towards the dock. No "genie" bending. Tested first; a simple fade if it is not smooth</td></tr><tr><th scope="row">Live window previews in the overview</th><td>Still pictures work, live video would be heavy</td><td>Fresh still pictures when you open the overview</td></tr><tr><th scope="row">Glass inside every app</th><td>Apps draw their own insides</td><td>Apps follow light or dark, accent and round corners. Mochi's own apps get full glass</td></tr><tr><th scope="row">All of this without a graphics card</th><td>Blur is too slow there</td><td>The safe session gets the same bar and dock as solid panels, no blur, no magnifying</td></tr></tbody></table><h2 style="font-size: 21px; font-weight: 600; margin-bottom: -10px">What each part is built with</h2><table class="sp"><thead><tr><th scope="col" style="width: 30%">Part</th><th scope="col" style="width: 38%">Built with</th><th scope="col" style="width: 32%">Real source</th></tr></thead><tbody><tr><th scope="row">Bar, dock, launcher, panels, widgets</th><td>GTK 4 and gtk4-layer-shell, the same process as today</td><td>Hyprland, NetworkManager, BlueZ, PipeWire, UPower, mako</td></tr><tr><th scope="row">Windows and workspaces</th><td>Hyprland animations, rules and gaps</td><td>Hyprland itself</td></tr><tr><th scope="row">Wallpaper</th><td>mochi-shell, one layer per screen and workspace</td><td>Your picture files</td></tr><tr><th scope="row">Lock screen</th><td>hyprlock</td><td>PAM password check</td></tr><tr><th scope="row">Settings</th><td>GTK 4 and libadwaita, one theme file</td><td>~/.config/mochi</td></tr></tbody></table></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":1420}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

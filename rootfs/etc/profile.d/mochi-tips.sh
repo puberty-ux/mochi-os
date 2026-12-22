@@ -8,7 +8,7 @@ if [ -n "${BASH_VERSION:-}" ] && [ -n "${PS1:-}" ] && [ -t 1 ] && [ -z "${MOCHI_
         mapfile -t __mochi_tips < /usr/share/mochi/tips.txt
         if [ "${#__mochi_tips[@]}" -gt 0 ]; then
             __mochi_tip=${__mochi_tips[RANDOM % ${#__mochi_tips[@]}]}
-            printf '\033[38;5;141mTip:\033[0m %s → \033[1m%s\033[0m   \033[2m(more: mochi-commands)\033[0m\n' \
+            printf '\033[1mTip:\033[0m %s → \033[1m%s\033[0m   \033[2m(more: mochi-commands)\033[0m\n' \
                 "${__mochi_tip%%|*}" "${__mochi_tip#*|}"
         fi
         unset __mochi_tips __mochi_tip

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Welcome guide</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="mochi.css">
+<script src="mochi.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Vazirmatn:wght@400..700&display=swap">
+<style>
+@font-face{font-family:MochiFill;src:url(/_blob/46a3f526872f3c42b372bae5822e9f70) format("woff2")}
+@font-face{font-family:MochiBold;src:url(/_blob/7b44d2e561bf30480da48bb996363802) format("woff2")}
+body{margin:0}
+</style>
+</helmet>
+<div class="m pure ic-mono" style="position: relative; width: 1600px; height: 900px; overflow: hidden; background: #101113">
+  <img class="wall" alt="" src="/_blob/38661acb6bf8578747d8840c2cc225ee" style="filter: blur(6px); transform: scale(1.03)">
+  <div style="position: absolute; inset: 0; background: rgba(0,0,0,.22)"></div>
+  <section class="glass" style="position: absolute; left: 350px; top: 130px; width: 900px; padding: 40px 48px 32px; --r: 30; display: flex; flex-direction: column; gap: 26px">
+    <div style="display: flex; gap: 18px; align-items: center"><svg viewBox="0 0 100 100" width="58" height="58" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><g transform="rotate(13 50 52)"><path d="M43 55V22M56 55V17.5M69 54V27"/><path d="M30 35V60C30 79 39 89 53 89C67 89 74.500 79 79 66C81 60 84 55 88.500 49"/></g></svg><div><h1 style="font-size: 32px; font-weight: 600; letter-spacing: -.6px; line-height: 1.15">Pick a look to start with</h1><p class="dim" style="font-size: 16px">You can change every part of it later in Settings.</p></div></div>
+    <div style="display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px">
+      <sc-for list="{{ cards }}" as="c" hint-placeholder-count="3"><button style="display: grid; gap: 10px" aria-pressed="{{ c.on }}"><span class="{{ c.cls }}" style="{{ c.st }}"><img src="{{ c.th }}" alt="" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover"><span style="position: absolute; left: 0; right: 0; top: 0; height: 13px; background: rgba(var(--btint),.8)"></span><span class="glass" style="position: absolute; left: 18px; top: 34px; width: 46%; height: 92px; --r: 11; --blur: 8"></span><span style="position: absolute; left: 32px; top: 50px; width: 52px; height: 7px; border-radius: 4px; background: var(--fg)"></span><span style="position: absolute; left: 32px; top: 66px; width: 76px; height: 7px; border-radius: 4px; background: var(--acc); opacity: .7"></span><span class="glass" style="position: absolute; left: 22%; right: 22%; bottom: 10px; height: 20px; --r: 8; --blur: 8; background: rgba(var(--dtint),.6)"></span></span><span><b class="b6" style="font-size: 16px">{{ c.n }}</b><br><span class="dim">{{ c.d }}</span></span></button></sc-for>
+    </div>
+    <div class="card" style="display: flex; align-items: center; gap: 14px; padding: 14px 18px"><i class="i f-wheelchair" style="font-size: 22px"></i><span style="flex: 1"><b class="b6">Need bigger text, less motion or a screen reader?</b><br><span class="dim sm">Turn them on now, before anything else.</span></span><button class="chip on" style="height: 40px">Accessibility</button></div>
+    <div style="display: flex; align-items: center"><button class="chip" style="height: 44px; padding: 0 20px">Back</button><span style="flex: 1; display: flex; justify-content: center; gap: 7px"><sc-for list="{{ dots }}" as="d" hint-placeholder-count="8"><span style="{{ d }}"></span></sc-for></span><button class="chip on" style="height: 44px; padding: 0 26px; font-size: 14px">Next</button></div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1600,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const M = window.MOCHI, C = [['pure', 'Monochrome', 'Black, white and silver glass'], ['colour', 'Colourful', 'Warm glass and colour icons'], ['silver', 'Soft Silver', 'Bright and calm']];
+    return {
+      cards: C.map(([k, n, d], i) => ({ n, d, on: !i, cls: M.looks[k][1], th: M.img(M.looks[k][3]), st: { position: 'relative', display: 'block', height: 170, borderRadius: 18, overflow: 'hidden', boxShadow: i ? '0 0 0 1px rgba(0,0,0,.18)' : '0 0 0 3px #1b1c1f' } })),
+      dots: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ width: i === 1 ? 22 : 8, height: 8, borderRadius: 9, background: 'var(--fg)', opacity: i === 1 ? 1 : .3 }))
+    };
+  }
+}
+</script>
+</body>
+</html>

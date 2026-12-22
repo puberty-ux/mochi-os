@@ -1,0 +1,37 @@
+/* Mochi's name, logo and colours in the installer. Anaconda's installer is a web
+   page served by Cockpit, which looks for ID-VARIANT_ID of /etc/os-release. */
+
+#badge {
+    inline-size: 73px;
+    block-size: 73px;
+    background-image: url("logo.png");
+    background-size: contain;
+    background-repeat: no-repeat;
+}
+
+#brand::before {
+    content: "${NAME}";
+}
+
+.anaconda {
+    --brand-default-light: #5f6268;
+    --brand-default: #1b1c1f;
+    --brand-default-dark: #000000;
+
+    /* The page turns this dark picture white. */
+    .logo {
+        background-image: url("logo.png");
+    }
+}
+
+:not(.pf-v6-theme-dark) .anaconda {
+    --pf-t--global--color--brand--default: #1b1c1f;
+    --pf-t--global--color--brand--hover: #3d3f44;
+}
+
+.pf-v6-theme-dark .anaconda {
+    --pf-t--global--color--brand--default: #eceef0;
+    --pf-t--global--color--brand--hover: #c6c9ce;
+    --pf-t--global--text--color--on-brand--default: #111214;
+    --pf-t--global--text--color--on-brand--hover: #111214;
+}

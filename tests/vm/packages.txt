@@ -1,0 +1,5 @@
+# Packages the branch needs that the previewed ISO doesn't have yet (one per line).
+vercel-geist-vf-fonts
+swaylock
+python3-pywayland
+python3-cffi

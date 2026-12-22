@@ -1,0 +1,15 @@
+{
+  "about": "Mochi's wallpapers. All were made for Mochi OS (sources in artwork/wallpapers) and share its licence.",
+  "wallpapers": [
+    {"id": "first-light", "name": "First Light", "kind": "Monochrome", "file": "first-light.jpg"},
+    {"id": "eclipse", "name": "Eclipse", "kind": "Monochrome", "file": "eclipse.jpg"},
+    {"id": "silver-forms", "name": "Silver Forms", "kind": "Monochrome", "file": "silver-forms.jpg"},
+    {"id": "drift-mono", "name": "Drift, silver", "kind": "Monochrome", "file": "drift-mono.jpg"},
+    {"id": "descent", "name": "Descent", "kind": "Monochrome", "file": "descent.jpg"},
+    {"id": "first-light-dusk", "name": "First Light, dusk", "kind": "Colourful", "file": "first-light-dusk.jpg"},
+    {"id": "colour-forms", "name": "Colour Forms", "kind": "Colourful", "file": "colour-forms.jpg"},
+    {"id": "drift", "name": "Drift", "kind": "Colourful", "file": "drift.jpg"},
+    {"id": "mochi-light", "name": "Mochi Hills", "kind": "Original", "file": "mochi-light.png"},
+    {"id": "mochi-dark", "name": "Mochi Hills, night", "kind": "Original", "file": "mochi-dark.png"}
+  ]
+}

@@ -1,0 +1,38 @@
+#!/usr/bin/bash
+# mochi-identity [ROOT] — give this system its name, Mochi OS.
+#
+# Writes /etc/os-release from Fedora's own /usr/lib/os-release: Fedora's ID and
+# version numbers stay (updates, drivers and apps go by them), the name, logo and
+# links are Mochi's. The boot menu, the installer and Settings read this file.
+# An update of Fedora's release package can put the old name back, so this runs
+# when the ISO is made and again at every start (it changes nothing if all is well).
+set -u
+root=${1:-}
+from=$root/usr/lib/os-release
+to=$root/etc/os-release
+[ -r "$from" ] && [ -r "$root/usr/share/mochi/version" ] || { echo "mochi-identity: files missing under '$root/'" >&2; exit 1; }
+version=$(< "$root/usr/share/mochi/version")
+fedora=$(sed -n 's/^VERSION_ID=//p' "$from" | tr -d '"')
+
+# put FILE TEXT: only when it differs, and never half written
+put() {
+    if [ -f "$1" ] && [ ! -L "$1" ] && [ "$(< "$1")" = "$2" ]; then return 0; fi
+    local new
+    new=$(mktemp "$1.XXXXXX") || return 1
+    printf '%s\n' "$2" > "$new" && chmod 0644 "$new" && mv -f "$new" "$1"
+}
+
+put "$to" "NAME=\"Mochi OS\"
+VERSION=\"$version (Fedora Linux $fedora)\"
+PRETTY_NAME=\"Mochi OS $version\"
+VARIANT_ID=mochi
+LOGO=org.mochi.Logo
+ANSI_COLOR=\"0;37\"
+DEFAULT_HOSTNAME=\"mochi\"
+HOME_URL=\"https://github.com/puberty-ux/mochi-os\"
+DOCUMENTATION_URL=\"https://github.com/puberty-ux/mochi-os/tree/main/docs\"
+SUPPORT_URL=\"https://github.com/puberty-ux/mochi-os/issues\"
+BUG_REPORT_URL=\"https://github.com/puberty-ux/mochi-os/issues\"
+$(grep -vE '^(NAME|VERSION|PRETTY_NAME|VARIANT|VARIANT_ID|LOGO|ANSI_COLOR|DEFAULT_HOSTNAME|(HOME|DOCUMENTATION|SUPPORT|BUG_REPORT)_URL)=' "$from")" || exit 1
+# The installer names the entry in the PC's own boot menu after this one.
+put "$root/etc/system-release" "Mochi OS release $fedora"

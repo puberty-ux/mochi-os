@@ -22,44 +22,16 @@ import gi  # noqa: E402
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
 import mochi_bt as bt  # noqa: E402
 import mochi_net as net  # noqa: E402
 import mochi_sound as sound  # noqa: E402
+import mochi_ui as ui  # noqa: E402
 
 REFRESH_SECONDS = 3
 
-CSS = """
-@define-color accent_bg_color #7658ec;
-@define-color accent_color #6a4be0;
-window.mochi-conn { background: linear-gradient(160deg, #f4efff, #ffe9df); }
-.mochi-title { font-size: 20pt; font-weight: 800; color: #2b2341; }
-.mochi-sub { color: #6b6385; }
-.mochi-card { padding: 18px; border-radius: 24px; background: alpha(#ffffff, 0.72);
-  box-shadow: 0 10px 24px alpha(#5a3cb4, 0.10), inset 0 1px 0 alpha(#ffffff, 0.9); }
-.mochi-card-title { font-size: 13pt; font-weight: 800; color: #2b2341; }
-.mochi-small { font-size: 9.5pt; color: #6b6385; }
-.mochi-row { padding: 6px 4px; }
-.mochi-strong { font-weight: 700; color: #2b2341; }
-.status-good { color: #1d6b3a; font-weight: 700; }
-.status-warn { color: #7a5300; font-weight: 700; }
-.status-bad { color: #9b1c33; font-weight: 700; }
-button.mochi-primary { padding: 6px 16px; border-radius: 14px;
-  background: linear-gradient(150deg, #a690ff, #7658ec); color: #ffffff; font-weight: 700; }
-.mochi-code { font-size: 24pt; font-weight: 800; letter-spacing: 6px; }
-button.mochi-quiet { padding: 6px 14px; border-radius: 14px; background: #ffffff; color: #2b2341; font-weight: 700; }
-window.mochi-conn.dark { background: linear-gradient(160deg, #1d1830, #2a1d24); }
-window.mochi-conn.dark .mochi-title, window.mochi-conn.dark .mochi-card-title,
-window.mochi-conn.dark .mochi-strong { color: #f2eeff; }
-window.mochi-conn.dark .mochi-sub, window.mochi-conn.dark .mochi-small { color: #b7aed6; }
-window.mochi-conn.dark .mochi-card { background: alpha(#2c2642, 0.86); box-shadow: 0 10px 24px alpha(#000000, 0.35); }
-window.mochi-conn.dark button.mochi-quiet { background: #3a3352; color: #f2eeff; }
-window.mochi-conn.dark .status-good { color: #7ddc9f; }
-window.mochi-conn.dark .status-warn { color: #ffc266; }
-window.mochi-conn.dark .status-bad { color: #ff8f9e; }
-"""
 
 
 def in_background(work, done=None, error=None):
@@ -143,37 +115,31 @@ class Switch(Gtk.Switch):
 class Connections(Adw.ApplicationWindow):
     def __init__(self, app):
         super().__init__(application=app, title="Mochi Connections", default_width=720, default_height=860)
-        self.add_css_class("mochi-conn")
+        self.dress = ui.Dress(self, extra=ui.cards_css)
         self.busy = False
         self.agent = None
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
-        view.add_top_bar(Adw.HeaderBar(show_title=False))
+        view.add_top_bar(ui.title_bar(self, "plugs-connected", "Connections"))
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16,
-                       margin_top=8, margin_bottom=28, margin_start=20, margin_end=20)
-        page.append(label("Connections", "mochi-title"))
-        page.append(label("Networks, Bluetooth and sound on this PC.", "mochi-sub"))
+                       margin_top=22, margin_bottom=28, margin_start=24, margin_end=24)
+        page.append(label("Networks, Bluetooth and sound", "mochi-title"))
         page.append(self.build_network())
         page.append(self.build_bluetooth())
         page.append(self.build_sound())
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        scroll.add_css_class("sheet")
         scroll.set_child(Adw.Clamp(maximum_size=720, child=page))
         view.set_content(scroll)
         self.toasts.set_child(view)
         self.set_content(self.toasts)
 
-        style = Adw.StyleManager.get_default()
-        style.connect("notify::dark", self.on_dark)
-        self.on_dark(style)
         self.start_bluetooth_agent()
         self.last = {}
         self.refresh()
         in_background(net.scan)
         self.timer = GLib.timeout_add_seconds(REFRESH_SECONDS, self.tick)
         self.connect("close-request", self.on_close)
-
-    def on_dark(self, style, *_):
-        (self.add_css_class if style.get_dark() else self.remove_css_class)("dark")
 
     def toast(self, text):
         self.toasts.add_toast(Adw.Toast(title=text, timeout=4))
@@ -551,10 +517,6 @@ class App(Adw.Application):
         if win:
             win.present()
             return
-        provider = Gtk.CssProvider()
-        provider.load_from_string(CSS)
-        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider,
-                                                  Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         Connections(self).present()
 
 

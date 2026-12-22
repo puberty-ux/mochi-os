@@ -1,14 +1,21 @@
-# The Mochi desktop shell (Phase 3)
+# The Mochi desktop shell
 
-`mochi-shell` draws the Hyprland desktop: wallpaper, top bar, dock, launcher,
-Quick Settings, the Today panel (calendar and notifications), the session
-menu and the shortcuts sheet. It is one Python process (GTK 4 +
+`mochi-shell` draws the desktop: wallpaper, desktop icons, top bar, dock,
+launcher, Quick Settings, notifications, calendar, overview, Mochi AI at hand,
+session sheet and the list of shortcuts. It is one Python process (GTK 4 +
 gtk4-layer-shell, the toolkit decided on 2026-12-20), started as the user
-service `mochi-shell.service` when the Hyprland session starts, and restarted
-by systemd if it ever crashes.
+service `mochi-shell.service` when the session starts, and restarted by systemd
+if it ever crashes. How it should look is in [DESIGN.md](DESIGN.md).
 
-The safe-graphics session (labwc) keeps its minimal desktop on purpose:
-wallpaper, notifications, fuzzel (Super + Space) and the welcome window.
+Both sessions use the same shell:
+
+| | Hyprland (normal) | labwc (safe graphics) |
+|---|---|---|
+| Needs a graphics driver | yes | no |
+| Panels | real frosted glass (blur) | solid, same shapes and colours |
+| Movement | all of it | none (plain cuts) |
+| Windows | tiled, floating, pinned, overview | floating, minimise, maximise |
+| Greyed out, with the reason | – | overview, tile/float, move to a workspace, screen settings |
 
 ## Where things live
 
@@ -17,71 +24,126 @@ wallpaper, notifications, fuzzel (Super + Space) and the welcome window.
 | Start-up (preloads gtk4-layer-shell, picks the renderer) | `rootfs/usr/bin/mochi-shell` |
 | Keyboard shortcuts → shell (D-Bus, with fallbacks) | `rootfs/usr/bin/mochi-shell-ctl` |
 | Service | `rootfs/usr/lib/systemd/user/mochi-shell.service` |
-| Shell code | `rootfs/usr/share/mochi/python/mochishell/` (`app`, `bar`, `dock`, `launcher`, `quick`, `today`, `session`, `desktop`, `services`, `style`) |
-| Shared modules | `mochi_apps`, `mochi_hypr`, `mochi_notify`, `mochi_power`, `mochi_prefs`, `mochi_keyboard`, `mochi_sysinfo`, `mochi_tips` (+ the Phase 1 `mochi_net`, `mochi_bt`, `mochi_sound`) |
-| Mochi Settings | `rootfs/usr/bin/mochi-settings` |
-| Task Manager | `rootfs/usr/bin/mochi-taskmanager` |
-| Mochi Commands (command tips) | `rootfs/usr/bin/mochi-commands`, `rootfs/usr/share/mochi/tips.txt`, `rootfs/etc/profile.d/mochi-tips.sh` |
-| Welcome guide | `rootfs/usr/bin/mochi-welcome` |
-| Per-user settings | `~/.config/mochi/shell.json` (theme, dock, pinned apps, favourites, recent apps…), `monitors.lua`, `input.lua` |
+| Shell code | `rootfs/usr/share/mochi/python/mochishell/` |
+| Every colour and glass value | `mochi_theme.py` |
+| The person's settings: defaults, checks, old files translated | `mochi_prefs.py` → `~/.config/mochi/shell.json` |
+| Files handed to other programs (Hyprland, mako, lock screens, fuzzel, GTK apps) | `mochi_look.py` |
+| Wallpapers | `mochi_wallpaper.py`, `rootfs/usr/share/mochi/wallpapers/` (sources in `artwork/wallpapers`) |
+| Icons and the hand logo | `mochi_icons.py`, `mochi_tiles.py`, `rootfs/usr/share/mochi/icons`, `…/logo`, icon themes `Mochi` and `Mochi-Colour` |
+| Mochi Settings | `rootfs/usr/bin/mochi-settings`, code in `mochisettings/` (`app`, `look`, `desk`, `system`) |
+| The glass window Mochi's own apps share | `mochi_ui.py` |
+| Other Mochi apps | `mochi-taskmanager`, `mochi-commands`, `mochi-connections`, `mochi-ai-panel`, `mochi-welcome` |
+| Hyprland's setup | `rootfs/usr/share/mochi/hypr/mochi.lua` (Mochi's), then `~/.config/mochi/look.lua`, `input.lua`, `monitors.lua` (written by Settings), then `~/.config/hypr/hyprland.lua` (yours, wins) |
+| Safe session's setup | `rootfs/usr/share/mochi/labwc/` |
+
+A Hyprland, lock-screen or notification file from an earlier Mochi that you
+never touched makes way for the new setup (kept as `….before-glass`); one you
+changed is left alone and wins.
 
 ## Every control and what it really talks to
 
 | Control | Real source / action |
 |---|---|
-| Workspace dots, app name | Hyprland IPC (`.socket.sock` queries, `.socket2.sock` events); click = `hl.dsp.focus({ workspace = n })` |
-| Clock | Local time; format follows GNOME's clock settings (24 h/12 h, weekday, date, seconds), which the Date & Time page changes |
-| Network icon / Wi-Fi tile and list | NetworkManager over D-Bus (`mochi_net`), refreshed on its signals |
-| Bluetooth icon / tile / devices | BlueZ over D-Bus (`mochi_bt`); hidden when the PC has no adapter |
-| Volume, microphone | PipeWire (`pw-dump` state, `wpctl` changes), refreshed by `pw-dump --monitor` |
-| Battery, power mode | UPower, power-profiles API (tuned-ppd); battery hidden on desktops |
-| Brightness | `/sys/class/backlight` + logind `SetBrightness` (no root); hidden where the screen has no backlight control |
-| Do Not Disturb | mako's `do-not-disturb` mode (critical notifications still show) |
-| Notification centre | mako (`makoctl list/history -j`); new ones noticed through a session-bus monitor |
-| Night Light | `hyprsunset` as a transient user service; disabled outside Hyprland |
-| Dark style | `~/.config/mochi/shell.json` + `color-scheme`/`gtk-theme` (apps), mako's `dark` mode |
-| Airplane mode | NetworkManager Wi-Fi + mobile radios and BlueZ power; disabled when there are no radios |
+| Workspaces, app name, window menus | Hyprland IPC (`.socket.sock` queries, `.socket2.sock` events); labwc: `ext-workspace` and `wlr-foreign-toplevel-management` |
+| Clock | Local time; 12 or 24 h, weekday, date and seconds are Settings → Top bar |
+| Calendar's events | The files Calendar (Evolution Data Server) saved; read only |
+| Weather (off until you add it) | GNOME's weather library, for the first city in the Weather app; greyed out with the reason while there is no city or no network |
+| Network icon, Wi-Fi tile and list | NetworkManager over D-Bus (`mochi_net`), refreshed on its signals |
+| VPN tile | VPN connections NetworkManager knows; left out when there are none |
+| Bluetooth icon, tile, devices | BlueZ over D-Bus (`mochi_bt`); left out when the PC has no adapter |
+| Volume, microphone, outputs | PipeWire (`pw-dump` state, `wpctl` changes), refreshed by `pw-dump --monitor` |
+| Battery, power mode | UPower, power-profiles API (tuned-ppd); battery left out on desktops |
+| Brightness | `/sys/class/backlight` + logind `SetBrightness` (no root); left out where the screen has no backlight control |
+| Notifications | mako stays the one notification service. While the shell runs, a mako mode hides mako's own popups and the shell draws them; if the shell stops, mako draws them again |
+| Do Not Disturb, apps that may not interrupt | mako's `do-not-disturb` mode; per-app switches in Settings → Notifications |
+| Night Light | `hyprsunset` as a transient user service; greyed out in the safe session |
+| Light, dark, automatic | `shell.json` + `color-scheme`/`gtk-theme` (all apps), the generated files (mako, lock screens, fuzzel) |
+| Airplane mode | NetworkManager Wi-Fi + mobile radios and BlueZ power; greyed out when there are no radios |
 | AI Boost | `mochi-lowram on/off` (polkit) |
-| Dock dots | Hyprland's window list, matched to desktop entries |
-| Lock | `mochi-lock` (hyprlock; refuses on the live USB, where there is no password) |
+| Screen recording | `wf-recorder` through `mochi-record`; saved to Videos/Recordings; the bar shows a stop button while it runs |
+| Dock marks | The real window list, matched to desktop entries |
+| Minimise (Hyprland has none) | The window moves to a hidden workspace; the dock shows it and brings it back |
+| Trash in the dock and on the desktop | The Trash of the home folder; "Empty" asks first |
+| Overview | Fresh still pictures, taken with grim when it opens |
+| Mochi AI at hand | The local engine (Ollama) of the Mochi AI app |
+| Lock | `mochi-lock`: hyprlock, or swaylock in the safe session; refuses on the live USB, where there is no password |
 | Sleep, restart, shut down | logind (`Suspend`/`Reboot`/`PowerOff`, polkit decides), after a confirmation |
 | Log out | Hyprland `hl.dsp.exit()` (logind `Terminate` elsewhere), after a confirmation |
 | Launcher apps | Installed desktop entries only (GLib already drops entries whose program is missing); started with `gio launch` in their own `app-mochi-<id>-….scope` |
+| Launcher files, settings, commands | File names in the home folder (nothing inside files), Mochi Settings' pages, the command tips |
 
 ## Keyboard
 
 | Keys | What |
 |---|---|
-| Super + Space | Launcher (type to search, Enter starts, arrows move, Esc closes) |
+| Super + Space | Launcher (type to search, arrows, Enter, Esc) |
+| Super + Tab | Overview of windows and workspaces (safe session: next window) |
 | Super + S | Quick Settings |
-| Super + N | Calendar and notifications |
-| Super + D | Move keyboard focus into the dock (arrows, Enter, Esc) |
-| Super + Shift + E | Session menu (lock, sleep, log out, restart, shut down) |
+| Super + N | Notifications |
+| Super + A · Super + Shift + A | Mochi AI at hand · the Mochi AI app |
+| Super + D | Keyboard into the dock (arrows, Enter, Esc) |
+| Super + I | Mochi Settings |
+| Super + Enter | Terminal |
+| Super + L | Lock |
+| Super + Shift + E | Lock, sleep, log out, restart, shut down |
 | Super + / | All shortcuts |
+| Super + Q · M · F · V · J | Close · minimise · full screen · float (safe session: maximise) · other split |
+| Super + arrows · Shift | Go to a window · move the window |
+| Super + 1…0 · Shift | Go to a workspace · send the window there |
+| Alt + Tab | The window you used before |
+| Super + drag · right drag | Move · resize a window |
+| Print, Super + Shift + S · Shift + Print | Picture of an area · of the whole screen |
+| Super + Shift + P | Record the screen (again: stop) |
+| Super + Shift + V | Clipboard history |
+| Super + Shift + R | AI Boost |
+| Super + plus, minus | Magnifier |
+| Super + Alt + S | Screen reader (Orca) |
 | Ctrl + Shift + Esc | Task Manager |
 | Alt + Shift | Next keyboard layout (when more than one is chosen) |
 
 If the shell isn't running, Super + Space opens fuzzel and Super + Shift + E a
 plain session menu, so the keys never do nothing.
 
-## Reduced motion and light/dark
+## Reduce motion, low-resource mode, automatic style
 
-`reduced_motion` switches off the shell's transitions, Hyprland's animations
-(`hl.config({ animations = { enabled = false } })`) and GTK apps' animations
-(`enable-animations`). "Automatic" style is dark from 19:00 to 07:00.
+*Reduce motion* switches off the shell's movement, Hyprland's animations and
+GTK apps' animations (`enable-animations`). *Low-resource mode* turns blur and
+shadows off, keeps dock icons one size and makes movement short and small. The
+safe session is always in low-resource mode with movement off. *Automatic*
+style is dark from 19:00 to 07:00.
+
+## What it can't do, and why
+
+* File, Edit and View menus of apps: most Linux apps don't share them, so the
+  bar has Window, Go and Help menus that work with every app.
+* GNOME and other apps hide their own minimise button on Hyprland (it has no
+  minimise to offer). Use Super + M, the Window menu or the dock; Mochi's own
+  apps have a working button.
+* Blur strength is one value for the whole screen. Each panel can switch blur
+  off and has its own opacity, tint, border and corner.
+* Orca's own keyboard commands need GNOME; it still reads what gets the focus.
 
 ## Tests
 
-* `tests/test_shell.py` — modules against fakes: desktop entries, a fake
+* `tests/test_look.py`: themes and contrast on every wallpaper, settings file
+  (defaults, broken values, old files), wallpapers, icons, the generated files,
+  calendar files, Settings' own logic.
+* `tests/test_shell.py`: modules against fakes: desktop entries, a fake
   Hyprland IPC server, a fake `makoctl`, python-dbusmock UPower/power
   profiles/logind, real child processes for End task, autostart folders,
-  keyboard layouts, the tips file, the CSS.
-* `tests/test_shell_ui.py` — the real shell on headless labwc: every popup
-  opens and closes, tiles change the real service, notifications and the
-  badge, dark mode, Settings changes reaching the shell; then every Settings
-  page, Task Manager tab, Commands topic and welcome step builds.
-* `scripts/record-demo.py` `SHELL_SCRIPT` — on the booted ISO in a VM:
-  layers, reserved space, popups, dock running state, workspaces, each tile
-  against the service, notifications, reduced motion, keyboard layouts,
-  crash recovery, fallbacks, Settings pages, Task Manager (End task and
-  restart on real systemd scopes), command tips, codecs, memory.
+  keyboard layouts, the tips file.
+* `tests/test_shell_ui.py`: the real shell and the real Settings window on
+  headless labwc: every panel and menu opens and closes, tiles change the real
+  service, notifications, windows, minimise, wallpapers, looks, dock and bar
+  settings; the same with pretend network, battery and power services; the same
+  with a pretend Hyprland (`tests/fake_hyprland.py`); then every page of every
+  Mochi app builds. `tests/drive_settings.py` presses the buttons in Settings.
+* `scripts/preview-vm.py` + `tests/vm/scene.py`: this branch's desktop laid over
+  an existing ISO in a virtual PC with real Hyprland, about 10 minutes, with
+  pictures of everything.
+* `scripts/record-tour.py`: the film. Boots an ISO in a virtual PC, uses it with
+  real key presses and clicks, checks what happened and films it.
+
+The tests ask the running shell through one extra D-Bus action, `test`: what is
+on screen (`state`), where a button is (`where:`), or press it (`press:`). Only
+programs of the same person can reach it, and those can press keys anyway.

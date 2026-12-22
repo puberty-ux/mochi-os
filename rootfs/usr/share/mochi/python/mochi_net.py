@@ -7,6 +7,7 @@ rules decide what a user may do (nothing here runs as root).
 Shared by the `mochi-net` command and the Mochi Connections window.
 """
 
+import subprocess
 import time
 
 from gi.repository import Gio, GLib
@@ -198,7 +199,55 @@ def status():
             "wifi_enabled": bool(nm.get("WirelessEnabled", False)),
             "wifi_hardware": bool(nm.get("WirelessHardwareEnabled", True)),
             "networking": bool(nm.get("NetworkingEnabled", True)),
-            "connectivity": connectivity}
+            "connectivity": connectivity, "vpns": vpns(bus, nm.get("ActiveConnections", []))}
+
+
+def vpns(bus=None, active_paths=None):
+    """VPN connections set up on this PC (WireGuard and VPN plugins), and which are on."""
+    bus = bus or _bus()
+    if active_paths is None:
+        active_paths = _get(NM_PATH, NM, "ActiveConnections", bus)
+    active = {}
+    for path in active_paths:
+        try:
+            props = _all(path, ACTIVE, bus)
+        except NetError:
+            continue
+        if props.get("State") in (1, 2):          # activating, activated
+            active[props.get("Connection")] = path
+    out = []
+    for path in _call(SETTINGS_PATH, NM + ".Settings", "ListConnections", reply="(ao)", bus=bus)[0]:
+        try:
+            conn = _call(path, CONN, "GetSettings", reply="(a{sa{sv}})", bus=bus)[0].get("connection", {})
+        except NetError:
+            continue
+        if conn.get("type") in ("vpn", "wireguard"):
+            out.append({"name": conn.get("id", "VPN"), "path": path, "on": path in active, "active": active.get(path)})
+    return sorted(out, key=lambda v: v["name"].lower())
+
+
+def set_vpn(path, on):
+    """Switch one VPN connection on or off."""
+    bus = _bus()
+    if on:
+        _call(NM_PATH, NM, "ActivateConnection", GLib.Variant("(ooo)", (path, "/", "/")), "(o)", bus=bus)
+        return True
+    active = next((v["active"] for v in vpns(bus) if v["path"] == path), None)
+    if active:
+        _call(NM_PATH, NM, "DeactivateConnection", GLib.Variant("(o)", (active,)), bus=bus)
+    return False
+
+
+def add_wireguard(filename):
+    """Add a WireGuard .conf file as a VPN (NetworkManager's own import)."""
+    try:
+        res = subprocess.run(["nmcli", "connection", "import", "type", "wireguard", "file", filename],
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as err:
+        raise NetError(f"Couldn't read that file: {err}") from err
+    if res.returncode != 0:
+        raise NetError((res.stderr or res.stdout).strip().replace("Error: ", "") or "That isn't a WireGuard file.")
+    return True
 
 
 def _wifi_devices(bus):

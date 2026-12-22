@@ -1,191 +1,286 @@
-"""Mochi shell CSS, built from the design tokens in docs/DESIGN.md.
+"""The shell's stylesheet, written from a Theme (mochi_theme) as in docs/DESIGN.md.
 
-One stylesheet for light and dark (the tokens change), with transitions
-switched off entirely in reduced-motion mode.
+Blur: GTK asks the compositor to blur what is behind a surface wherever a
+widget has `backdrop-filter: blur()` (ext-background-effect), following its
+round corners exactly. How strong the blur is, is Hyprland's own setting; the
+number here only has to be at least 10 px for GTK to pass the request on.
 """
 
-TOKENS = {
-    "light": {
-        "glass": "rgba(255,255,255,0.72)", "glass_strong": "rgba(252,250,255,0.96)",
-        "surface": "#fcfaff", "elevated": "#f4f0ff", "text": "#2b2341", "muted": "#6b6385",
-        "border": "#e3dbf8", "outline": "#c9bcf5", "accent": "#6a4be0", "accent_soft": "#e8e1ff",
-        "accent_grad": "linear-gradient(150deg, #a690ff, #7658ec)", "on_accent": "#ffffff",
-        "shadow": "0 12px 30px rgba(90,60,170,0.18)", "shadow_small": "0 3px 8px rgba(90,60,170,0.12)",
-        "hover": "rgba(106,75,224,0.10)", "pressed": "rgba(106,75,224,0.18)",
-        "scrim": "rgba(43,35,65,0.28)",
-        "success_fg": "#1d6b3a", "success_bg": "#dff6e6", "warning_fg": "#7a5300", "warning_bg": "#fff3d6",
-        "danger_fg": "#9b1c33", "danger_bg": "#fbe0e4", "focus": "#6a4be0",
-    },
-    "dark": {
-        "glass": "rgba(34,27,54,0.78)", "glass_strong": "rgba(34,27,53,0.97)",
-        "surface": "#221b35", "elevated": "#2c2443", "text": "#eeeaff", "muted": "#aaa2c8",
-        "border": "#342b4f", "outline": "#4d3f78", "accent": "#b09cff", "accent_soft": "#3a2f63",
-        "accent_grad": "linear-gradient(150deg, #9c86ff, #6a4be0)", "on_accent": "#ffffff",
-        "shadow": "0 12px 30px rgba(0,0,0,0.45)", "shadow_small": "0 3px 8px rgba(0,0,0,0.35)",
-        "hover": "rgba(176,156,255,0.12)", "pressed": "rgba(176,156,255,0.22)",
-        "scrim": "rgba(8,6,16,0.45)",
-        "success_fg": "#7ddc9f", "success_bg": "#1f3a2c", "warning_fg": "#ffc266", "warning_bg": "#3d3020",
-        "danger_fg": "#ff8f9e", "danger_bg": "#42222b", "focus": "#b09cff",
-    },
-}
+import re
 
-TEMPLATE = """
-* { font-family: "Nunito", "Noto Sans", sans-serif; }
-window.mochi-layer, window.mochi-layer > * { background: transparent; }
-.mochi-text { color: @text; }
+from mochi_theme import css as rgba
+from mochi_theme import ms
+from mochi_tiles import tiles
+
+BACKDROP = "backdrop-filter: blur(12px);"
+FONT = '"Geist", "Vazirmatn", "Noto Sans", sans-serif'
+GLIDE = "cubic-bezier(.22,1,.36,1)"
+SETTLE = "cubic-bezier(.32,.72,0,1)"
+LEAVE = "cubic-bezier(.4,0,1,1)"
+SWAP = "cubic-bezier(.65,0,.35,1)"
+TILE_SIZES = (22, 26, 28, 32, 38, 40, 44, 48, 54, 56, 64, 84)
+
+
+def points(sheet):
+    """font-size in px -> pt: only points follow the text-size setting."""
+    return re.sub(r"font-size:\s*([\d.]+)px", lambda m: f"font-size: {float(m.group(1)) * .75:g}pt", sheet)
+
+
+def white(alpha):
+    return rgba((255, 255, 255), alpha)
+
+
+def black(alpha):
+    return rgba((0, 0, 0), alpha)
+
+
+def edge(p):
+    """The thin border of a glass surface; dark on light panels in high contrast."""
+    return rgba(p["fg"], .62) if p.get("hard") else white(p["line"])
+
+
+def material(p, alpha, stop=38, radius=None):
+    """One glass surface: tint, light from the top, border, inner edge, shadows."""
+    r = p["r"] if radius is None else radius
+    shadows = [f"inset 0 1px 0 {white(p['hl'])}"]
+    if p["sh"] > 0:
+        shadows += [f"0 20px 48px {black(p['sh'])}", f"0 4px 14px {black(p['sh'] * .45)}"]
+    return (f"color: {p['fg']}; background-color: {rgba(p['tint'], alpha)}; "
+            f"background-image: linear-gradient(180deg, {white(p['rf'])}, {white(0)} {stop}%); "
+            f"border: 1px solid {edge(p)}; border-radius: {r}px; box-shadow: {', '.join(shadows)}; "
+            + (BACKDROP if p["blur"] else ""))
+
+
+def sheet(t, dock_size=52, bar_height=40, extra_sizes=()):
+    """The whole stylesheet for Theme `t`."""
+    def r(px):
+        return round(px * t.round)
+
+    def move(what, base, curve=GLIDE, part=None):
+        """transition for `what`, at the person's speed (none when movement is off)."""
+        d = ms(t, base, part)
+        return ", ".join(f"{w} {d}ms {curve}" for w in what.split()) if d else "none"
+
+    k = t.tok
+    bar, dock, menu = t.parts["bar"], t.parts["dock"], t.parts["menu"]
+    acc, onacc = k["acc"], k["onacc"]
+    card, line2 = rgba(k["card"]), rgba(k["fg"], .14)
+    hover = f"transition: {move('background-color color', 140)};"
+    hard = t.high_contrast
+    inner = f"box-shadow: inset 0 1px 0 {white(t.parts['quick']['hl'] * .55)};"
+    ring = f"outline: 2px solid {acc if not t['dark'] else acc}; outline-offset: 2px;"
+    glass = []
+    for name, part in (("launcher", "launcher"), ("quick", "quick"), ("notes", "notifications"),
+                       ("widget", "widgets"), ("menu", "menu")):
+        p = t.parts[part]
+        glass.append(f".glass.{name} {{ {material(p, p['alpha'])} }}")
+        if p["open_alpha"] > p["alpha"]:
+            glass.append(f".glass.{name}.over {{ background-color: {rgba(p['tint'], p['open_alpha'])}; }}")
+
+    body = f"""
+* {{ font-family: {FONT}; }}
+window.mochi-layer {{ background: none; }}
+/* Not quite see-through: GTK sends no picture at all for a window with nothing in it,
+   and a surface without a picture never appears (Hyprland then asks for it forever). */
+.catcher {{ background-color: rgba(0,0,0,.005); }}
+window.mochi-layer {{ font-size: 14px; color: {k['fg']}; -gtk-icon-style: symbolic; font-feature-settings: "tnum"; }}
+button {{ all: unset; -gtk-icon-size: 16px; {hover} }}
+button:focus-visible, entry:focus-visible, .focus-ring:focus-visible, switch:focus-visible {{ {ring} }}
+button:disabled {{ opacity: .5; }}
+flowbox, flowboxchild {{ padding: 0; background: none; outline: none; }}
+.own-icon {{ -gtk-icon-style: regular; }}
+
+/* ---- glass surfaces */
+{chr(10).join(glass)}
+.card {{ background-color: {card}; border-radius: {r(15)}px; {inner} {'border: 1px solid ' + rgba(k['fg'], .5) + ';' if hard else ''} }}
+.dim {{ color: {k['fg2']}; }}
+.small {{ font-size: 12.5px; }}
+.body {{ font-size: 13px; }}
+.strong {{ font-weight: 600; }}
+.title {{ font-size: 15px; font-weight: 600; }}
+.page-title {{ font-size: 17px; font-weight: 600; }}
+.huge {{ font-size: 40px; font-weight: 600; letter-spacing: -1px; line-height: .95; }}
+.error {{ color: {k['fg']}; background-color: {rgba('#d8323c', .24)}; border-radius: {r(12)}px; padding: 8px 12px; }}
+.chip {{ min-height: 30px; padding: 0 13px; border-radius: 99px; font-size: 12.5px; font-weight: 500; background-color: {card}; }}
+.chip:hover, .chip:checked, .chip.on {{ background-color: {acc}; color: {onacc}; }}
+.chip.danger, .chip.danger:hover {{ background-color: #d8323c; color: #ffffff; font-weight: 600; }}
+.round {{ min-width: 38px; min-height: 38px; border-radius: 99px; background-color: {card}; -gtk-icon-size: 18px; }}
+.round:hover, .round.on {{ background-color: {acc}; color: {onacc}; }}
+.round.tiny {{ min-width: 30px; min-height: 30px; -gtk-icon-size: 14px; }}
+.bare {{ min-width: 26px; min-height: 26px; border-radius: 8px; -gtk-icon-size: 13px; }}
+.bare:hover {{ background-color: {rgba(k['fg'], .12)}; }}
+.key {{ font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 7px; background-color: {card}; }}
+.line {{ min-height: 1px; background-color: {line2}; }}
+.avatar {{ border-radius: 99px; background-color: {acc}; color: {onacc}; }}
+.avatar picture {{ border-radius: 99px; }}
 
 /* ---- top bar */
-.bar {
-  margin: 6px 10px 0 10px; padding: 2px 6px; min-height: 30px;
-  border-radius: 14px; background: @glass; color: @text;
-  border: 1px solid alpha(@outline, 0.55); box-shadow: @shadow_small;
-}
-.bar button, .dock button, .panel button.flat {
-  background: none; border: none; box-shadow: none; color: @text;
-  border-radius: 10px; padding: 3px 8px; min-height: 22px; TRANSITION
-}
-.bar button:hover, .dock button:hover, .panel button.flat:hover { background: @hover; }
-.bar button:active, .dock button:active, .panel button.flat:active { background: @pressed; }
-.bar button:focus-visible, .dock button:focus-visible, .panel button:focus-visible,
-.panel entry:focus-within, .launcher-tile:focus-visible, row:focus-visible {
-  outline: 2px solid @focus; outline-offset: 1px;
-}
-.bar .app-name { font-weight: 800; }
-.bar .clock { font-weight: 700; font-feature-settings: "tnum"; }
-.bar .logo { font-weight: 900; color: @accent; }
-.ws-dot {
-  min-width: 8px; min-height: 8px; padding: 0; margin: 0 2px; border-radius: 99px;
-  background: alpha(@muted, 0.45); TRANSITION
-}
-.ws-dot.has-windows { background: @muted; }
-.ws-dot.active { min-width: 22px; background: @accent; }
-.ws-button { padding: 4px 2px; min-height: 0; min-width: 0; }
-.badge {
-  min-width: 15px; min-height: 15px; padding: 0 4px; border-radius: 99px;
-  background: @accent; color: @on_accent; font-size: 8pt; font-weight: 800;
-}
-.state-off { opacity: 0.55; }
-.state-error { color: @danger_fg; }
+.bar {{ min-height: {bar_height - 1}px; padding: 0 10px; font-size: 13.5px; font-weight: 500; color: {bar['fg']};
+  background-color: {rgba(bar['tint'], bar['alpha'])}; border-bottom: 1px solid {edge(bar) if hard else white(bar['line'] * .5)};
+  {BACKDROP if bar['blur'] else ''} }}
+.bar button.bb {{ min-height: {bar_height - 8}px; min-width: 12px; padding: 0 10px; border-radius: {r(10)}px; -gtk-icon-size: 18px; }}
+.bar button.bb.k {{ padding: 0 7px; min-width: 18px; }}
+.bar button.bb:hover, .bar button.bb.on {{ background-color: {rgba(k['bhov'], .16)}; }}
+.bar .app-name {{ font-weight: 600; }}
+.bar .problem {{ color: #ff8f86; }}
+.bar .off {{ opacity: .55; }}
+.bar .avatar {{ min-width: 26px; min-height: 26px; -gtk-icon-size: 15px; background-color: {rgba(k['bhov'], .9)}; color: {rgba(k['binv'])}; }}
+.bar .badge {{ min-width: 9px; min-height: 17px; padding: 0 4px; border-radius: 99px; font-size: 11px; font-weight: 600;
+  background-color: {rgba(k['bhov'], .92)}; color: {rgba(k['binv'])}; }}
+.bar .rec {{ background-color: #d8323c; color: #ffffff; }}
+.ws {{ padding: 3px; border-radius: {r(12)}px; background-color: {rgba(k['bhov'], .10)}; }}
+.bar .ws button {{ min-width: 40px; min-height: 26px; border-radius: {r(9)}px;
+  transition: {move('background-color min-width', 320, SETTLE, 'workspaces')}, {move('color', 200)}; }}
+.bar .ws button:hover {{ background-color: {rgba(k['bhov'], .12)}; }}
+.bar .ws button.on {{ background-color: {rgba(k['bhov'], .92)}; color: {rgba(k['binv'])}; font-weight: 600; }}
+.bar .ws.names button {{ padding: 0 10px; }}
+.ws .dot {{ min-width: 4px; min-height: 4px; margin-bottom: 3px; border-radius: 9px; background-color: currentColor; }}
+.ws.dots {{ padding: 0 4px; }}
+.bar .ws.dots button {{ min-width: 8px; min-height: 8px; margin: 9px 5px; border-radius: 99px; background-color: {rgba(k['bhov'], .30)}; }}
+.bar .ws.dots button.has {{ background-color: {rgba(k['bhov'], .62)}; }}
+.bar .ws.dots button.on {{ min-width: 24px; background-color: {rgba(k['bhov'], .95)}; }}
 
 /* ---- dock */
-.dock {
-  margin-bottom: 8px; padding: 6px 8px; border-radius: 22px;
-  background: @glass; border: 1px solid alpha(@outline, 0.55); box-shadow: @shadow;
-}
-.dock button { padding: 4px; border-radius: 14px; }
-.dock button image { TRANSITION }
-.dock button:hover image { transform: translateY(-4px) scale(1.12); }
-.dock .running-dot { min-width: 5px; min-height: 5px; border-radius: 99px; background: @muted; margin-top: 1px; }
-.dock .running-dot.focused { min-width: 14px; background: @accent; }
-.dock .no-dot { min-height: 5px; margin-top: 1px; }
-.dock separator { background: alpha(@muted, 0.35); min-width: 1px; margin: 8px 4px; }
-.dock-hotspot { min-height: 6px; background: transparent; }
+.dock-glass {{ {material(dock, dock['alpha'], 46)} }}
+.dock-dot {{ min-width: 4px; min-height: 4px; border-radius: 9px; background-color: transparent;
+  transition: {move('min-width min-height', 260, SETTLE, 'dock')}, {move('background-color', 200)}; }}
+.dock-dot.run {{ background-color: {dock['fg']}; }}
+.dock-dot.act {{ min-width: 16px; }}
+.dock-dot.side.act {{ min-width: 4px; min-height: 16px; }}
+.dock-line {{ background-color: {rgba(dock['fg'], .28)}; }}
+.dock-item:focus-visible {{ outline: 2px solid {dock['fg']}; outline-offset: 3px; border-radius: {round(dock_size * .27) + 3}px; }}
+.tip {{ padding: 5px 11px; border-radius: 10px; font-size: 12.5px; font-weight: 500; color: #ffffff;
+  background-color: rgba(18,19,21,.90); }}
 
-/* ---- panels (quick settings, today, launcher, session) */
-.catcher { background: transparent; }
-.catcher.dim { background: @scrim; }
-.panel {
-  background: @glass_strong; color: @text; border-radius: 24px; padding: 14px;
-  border: 1px solid alpha(@outline, 0.7); box-shadow: @shadow;
-}
-.panel label.title { font-weight: 800; font-size: 13pt; }
-.panel label.heading { font-weight: 800; }
-.panel label.dim, .dim-label { color: @muted; }
-.panel label.caption { color: @muted; font-size: 9pt; }
-.panel .error { color: @danger_fg; background: @danger_bg; border-radius: 12px; padding: 8px 10px; }
-.panel .note { color: @warning_fg; background: @warning_bg; border-radius: 12px; padding: 8px 10px; }
-.panel .ok { color: @success_fg; background: @success_bg; border-radius: 12px; padding: 8px 10px; }
-.panel button {
-  border-radius: 14px; padding: 6px 12px; background: @elevated; color: @text;
-  border: 1px solid @border; box-shadow: none; TRANSITION
-}
-.panel button:hover { background: mix(@elevated, @accent, 0.08); }
-.panel button.primary { background: @accent_grad; color: @on_accent; border: none; font-weight: 800; }
-.panel button.danger { background: @danger_bg; color: @danger_fg; border: 1px solid alpha(@danger_fg, 0.4); font-weight: 800; }
-.panel entry, .panel spinbutton {
-  border-radius: 14px; background: @elevated; color: @text; border: 1px solid @border;
-  min-height: 34px; padding: 0 10px;
-}
-.panel scale trough { background: @elevated; border-radius: 99px; min-height: 8px; }
-.panel scale highlight { background: @accent_grad; border-radius: 99px; }
-.panel scale slider { background: @surface; border: 2px solid @accent; min-width: 18px; min-height: 18px; border-radius: 99px; }
-.panel list, .panel listview, .panel scrolledwindow, .panel viewport { background: transparent; }
-.panel row { border-radius: 12px; padding: 2px; TRANSITION }
-.panel row:hover { background: @hover; }
-.panel row:selected, .panel .launcher-tile:selected { background: @accent_soft; }
+/* ---- menus */
+.glass.menu {{ padding: 6px; }}
+button.mi {{ min-height: 34px; padding: 0 11px; border-radius: {r(10)}px; font-size: 13.5px; font-weight: 500; }}
+button.mi:hover, button.mi:focus, button.mi.on {{ background-color: {acc}; color: {onacc}; outline: none; }}
+button.mi .hint {{ font-size: 12px; opacity: .8; font-weight: 400; }}
+.menu .line {{ margin: 5px 10px; }}
+popover.menu > contents, popover > contents {{ {material(menu, menu['open_alpha'])} padding: 6px; }}
+popover > arrow {{ background: none; border: none; }}
+popover modelbutton {{ min-height: 34px; padding: 0 11px; border-radius: {r(10)}px; font-size: 13.5px; font-weight: 500; }}
+popover modelbutton:hover, popover modelbutton:focus, popover modelbutton:selected {{ background-color: {acc}; color: {onacc}; }}
+popover separator {{ background-color: {line2}; margin: 5px 10px; min-height: 1px; }}
+popover label.title {{ font-size: 12px; font-weight: 600; opacity: .8; padding: 6px 11px 4px; }}
+tooltip, tooltip.background {{ background-color: rgba(18,19,21,.92); color: #ffffff; border-radius: 10px; border: none; box-shadow: none; }}
+tooltip > box {{ padding: 5px 11px; border-spacing: 0; }}
+tooltip label {{ font-size: 12.5px; color: #ffffff; }}
 
-/* quick settings tiles: the whole tile is a toggle with its state written on it */
-.tile {
-  border-radius: 18px; padding: 8px 10px; min-height: 44px; background: @elevated;
-  border: 1px solid @border;
-}
-.tile.on { background: @accent_grad; color: @on_accent; border-color: transparent; }
-.tile.on label.dim { color: alpha(@on_accent, 0.85); }
-.tile.unavailable { opacity: 0.5; }
-.tile label.tile-title { font-weight: 800; }
-.tile-more { border-radius: 14px; padding: 4px; min-width: 26px; }
+/* ---- launcher */
+.glass.launcher {{ padding: 12px; }}
+entry.search {{ all: unset; font-size: 16px; min-height: 52px; caret-color: {acc}; }}
+entry.search > text > placeholder {{ color: {k['fg2']}; opacity: 1; }}
+entry.search image {{ min-width: 0; }}
+.search-box {{ padding: 0 16px; -gtk-icon-size: 18px; }}
+button.cat {{ min-height: 38px; padding: 0 12px; border-radius: {r(11)}px; font-weight: 500; -gtk-icon-size: 18px; }}
+button.cat:hover {{ background-color: {card}; }}
+button.cat.on {{ background-color: {acc}; color: {onacc}; }}
+.section {{ font-size: 13px; font-weight: 600; }}
+.app {{ padding: 12px 1px 9px; border-radius: {r(16)}px; font-size: 12.5px; font-weight: 500; letter-spacing: -.2px; {hover} }}
+.app:hover, .app:focus, .app:selected {{ background-color: {card}; color: inherit; outline: none; }}
+.app:selected, .app:focus {{ box-shadow: inset 0 0 0 2px {rgba(acc, .85)}; }}
+.app .icon-tile, .app .own-icon {{ transition: {move('transform', 180, GLIDE, 'launcher')}; }}
+.app:hover .icon-tile, .app:hover .own-icon {{ transform: scale(1.05); }}
+.result {{ padding: 7px 10px; border-radius: {r(12)}px; }}
+.result:hover, .result:focus, .result.on {{ background-color: {card}; outline: none; }}
+.result:focus, .result.on {{ box-shadow: inset 0 0 0 2px {rgba(acc, .85)}; }}
+.mono {{ font-family: "Adwaita Mono", monospace; font-size: 12px; }}
 
-/* launcher */
-.launcher { padding: 16px; }
-.launcher entry.search { min-height: 42px; font-size: 13pt; border-radius: 16px; }
-.launcher .category {
-  border-radius: 99px; padding: 3px 12px; background: transparent; border: 1px solid @border; font-weight: 700;
-}
-.launcher .category:checked { background: @accent_soft; border-color: @accent; color: @accent; }
-.launcher-tile { border-radius: 16px; padding: 8px 4px; background: transparent; border: none; }
-.launcher-tile:hover { background: @hover; }
-.launcher-tile:selected, .launcher-tile:selected label { background: @accent_soft; color: @text; }
-.launcher-tile:selected label { background: none; }
-.launcher-tile label { font-size: 9.5pt; }
-.launcher .section { font-weight: 800; color: @muted; font-size: 9pt; margin-top: 6px; }
+/* ---- Quick Settings, notifications, calendar */
+.glass.quick, .glass.notes {{ padding: 12px; }}
+button.qs-tile {{ min-height: 60px; padding: 12px 14px; border-radius: {r(15)}px; background-color: {card}; {inner} -gtk-icon-size: 20px;
+  transition: {move('background-color color', 220, GLIDE, 'panels')}; }}
+button.qs-tile:hover {{ background-color: {rgba((*k['card'][:3], min(1, k['card'][3] * 1.45)))}; }}
+button.qs-tile.on, button.qs-tile.on:hover {{ background-color: {acc}; color: {onacc}; }}
+button.qs-tile .sub {{ font-size: 12px; font-weight: 400; color: {k['fg2']}; }}
+button.qs-tile.on .sub {{ color: {onacc}; opacity: .82; }}
+button.qs-tile .name {{ font-weight: 600; }}
+button.qs-more {{ min-width: 24px; min-height: 24px; border-radius: 99px; -gtk-icon-size: 12px; }}
+button.qs-more:hover {{ background-color: {rgba(k['fg'], .14)}; }}
+button.qs-more.on-tile {{ color: {onacc}; }}
+.sliders {{ padding: 6px 14px; }}
+scale {{ min-height: 24px; padding: 0; margin: 0; }}
+scale > trough {{ min-height: 6px; border-radius: 9px; border: none; background-color: {rgba(k['trk'])}; box-shadow: none; }}
+scale > trough > highlight {{ min-height: 6px; margin: 0; border-radius: 9px; border: none; background: {acc}; box-shadow: none; }}
+scale > trough > slider {{ min-width: 20px; min-height: 20px; margin: -7px 0; border-radius: 99px; background: #ffffff;
+  border: 1px solid rgba(0,0,0,.18); box-shadow: 0 2px 6px rgba(0,0,0,.30); transition: {move('transform', 140)}; }}
+scale > trough > slider:active {{ transform: scale(1.14); }}
+scale:disabled {{ opacity: .45; }}
+switch {{ all: unset; min-width: 46px; min-height: 27px; border-radius: 99px; background-color: {rgba(k['trk'])};
+  transition: {move('background-color', 220)}; }}
+switch > slider {{ all: unset; min-width: 21px; min-height: 21px; margin: 3px; border-radius: 99px; background-color: #ffffff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.35); }}
+switch:checked {{ background-color: {acc}; }}
+switch:checked > slider {{ background-color: {onacc}; }}
+switch image {{ opacity: 0; min-width: 0; }}
+.note {{ padding: 12px; border-radius: {r(15)}px; }}
+.note .name {{ font-weight: 600; }}
+.count {{ min-height: 18px; padding: 0 7px; border-radius: 99px; font-size: 11.5px; font-weight: 600; background-color: {rgba(k['fg'], .14)}; }}
+.day {{ min-width: 32px; min-height: 32px; border-radius: 99px; font-size: 13px; }}
+.day.name {{ min-height: 26px; color: {k['fg2']}; }}
+.day.other {{ opacity: .62; }}
+.day.today {{ background-color: {acc}; color: {onacc}; font-weight: 600; }}
+.day.picked {{ box-shadow: inset 0 0 0 2px {acc}; }}
+.day-dot {{ min-width: 4px; min-height: 4px; border-radius: 9px; background-color: currentColor; }}
+.panel-entry, .glass entry.field, .glass passwordentry, .glass password {{ min-height: 36px; padding: 0 12px; border-radius: {r(11)}px;
+  background-color: {rgba(k['trk2'])}; border: none; box-shadow: none; outline: none; color: {k['fg']}; }}
+.glass list, .glass row, .glass scrolledwindow, .glass viewport {{ background: transparent; }}
+.glass row {{ border-radius: {r(12)}px; padding: 0; }}
+.glass row:hover {{ background-color: {card}; }}
+.glass checkbutton {{ min-height: 34px; padding: 0 6px; }}
+.glass check, .glass radio {{ color: {onacc}; }}
+.glass radio:checked, .glass check:checked {{ background-color: {acc}; border-color: {acc}; }}
+scrollbar {{ background: transparent; border: none; }}
+scrollbar slider {{ min-width: 5px; min-height: 5px; border-radius: 99px; background-color: {rgba(k['trk'])}; border: none; }}
 
-/* notifications */
-.note-card { background: @surface; border: 1px solid @border; border-radius: 18px; padding: 10px 12px; }
-.note-card.critical { border-color: @danger_fg; }
-.note-card label.app { font-weight: 800; font-size: 9pt; color: @muted; }
-.note-card label.summary { font-weight: 800; }
-.count-pill { border-radius: 99px; background: @accent_soft; color: @accent; padding: 0 7px; font-weight: 800; font-size: 8.5pt; }
+/* ---- Mochi AI at hand */
+.ask-box {{ padding: 4px 6px 4px 14px; }}
+entry.ask {{ all: unset; min-height: 40px; font-size: 14px; caret-color: {acc}; }}
+entry.ask > text > placeholder {{ color: {k['fg2']}; opacity: 1; }}
+.bubble {{ padding: 9px 13px; border-radius: {r(15)}px; font-size: 13.5px; }}
+.bubble.me {{ background-color: {acc}; color: {onacc}; border-bottom-right-radius: 5px; }}
+.bubble.ai {{ background-color: {card}; border-bottom-left-radius: 5px; }}
+.bubble label:selected, .bubble selection {{ background-color: {rgba(acc, .30)}; color: {k['fg']}; }}
 
-/* calendar */
-calendar { background: transparent; color: @text; border: none; border-radius: 16px; padding: 4px; }
-calendar > grid > label.day-number:selected { background: @accent; color: @on_accent; border-radius: 10px; }
-calendar > grid > label.today { color: @accent; font-weight: 900; }
-calendar > header { color: @text; }
-calendar > header > button { background: none; border: none; color: @text; }
-calendar > grid > label.day-name { color: @muted; }
-calendar > grid > label.other-month { color: alpha(@muted, 0.5); }
-.big-clock { font-size: 24pt; font-weight: 900; font-feature-settings: "tnum"; }
+/* ---- overview */
+.overview {{ color: #ffffff; background-color: rgba(10,11,13,{.62 if t.blur_on else .90}); {BACKDROP if t.blur_on else ''} }}
+.overview-text {{ color: #ffffff; font-size: 13.5px; text-shadow: 0 1px 6px rgba(0,0,0,.6); }}
+.overview-search {{ color: #ffffff; font-size: 25px; font-weight: 600; }}
+.space {{ border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.34); transition: {move('box-shadow', 140)}; }}
+.space.on {{ box-shadow: 0 0 0 3px #ffffff, 0 6px 20px rgba(0,0,0,.34); }}
+button:hover > box > .space:not(.on) {{ box-shadow: 0 0 0 2px rgba(255,255,255,.6), 0 6px 20px rgba(0,0,0,.34); }}
+button.drop > box > .space, button.space-new.drop {{ box-shadow: 0 0 0 3px {acc if t['dark'] else '#ffffff'}, 0 0 26px rgba(255,255,255,.5); }}
+button.space-new {{ min-width: 60px; min-height: 124px; border-radius: 14px; color: #ffffff; background-color: rgba(255,255,255,.17); }}
+button.space-new:hover {{ background-color: rgba(255,255,255,.30); }}
+.mini-window {{ border-radius: 5px; background-color: {rgba(k['tint'], .84)}; box-shadow: inset 0 0 0 1px rgba(255,255,255,.45); }}
+.glass.window-card {{ padding: 0; border-radius: {r(18)}px; transition: {move('transform box-shadow', 180)}; }}
+.glass.window-card:hover {{ transform: scale(1.015); }}
+.glass.window-card:focus {{ outline: 3px solid #ffffff; outline-offset: 2px; }}
 
-/* session menu */
-.session-card { padding: 22px; }
-.session-button { min-width: 92px; min-height: 92px; border-radius: 22px; padding: 10px; }
-.session-button image { -gtk-icon-size: 28px; }
-.session-button.confirm { background: @danger_bg; color: @danger_fg; border-color: @danger_fg; }
+/* ---- session menu, shortcuts, confirmation */
+.glass.sheet-panel {{ padding: 22px; }}
+button.power {{ min-width: 96px; min-height: 96px; border-radius: {r(20)}px; background-color: {card}; font-weight: 600; font-size: 13px; -gtk-icon-size: 26px; }}
+button.power:hover, button.power:focus {{ background-color: {acc}; color: {onacc}; }}
 
-/* keyboard shortcuts sheet */
-.key { border-radius: 8px; padding: 1px 7px; background: @elevated; border: 1px solid @border; font-weight: 800; font-size: 9pt; }
-
-popover > contents { background: @glass_strong; color: @text; border-radius: 16px; border: 1px solid alpha(@outline, 0.7); }
-popover modelbutton:hover { background: @hover; border-radius: 10px; }
-tooltip { background: @glass_strong; color: @text; border-radius: 10px; border: 1px solid alpha(@outline, 0.6); }
-tooltip label { color: @text; }
+/* ---- desktop */
+.desk-icon {{ padding: 6px 4px; border-radius: {r(14)}px; font-size: 12.5px; font-weight: 500; color: #ffffff; text-shadow: 0 1px 5px rgba(0,0,0,.75); }}
+.desk-icon:hover {{ background-color: rgba(255,255,255,.12); }}
+.desk-mark {{ color: #ffffff; text-shadow: 0 2px 14px rgba(0,0,0,.35); -gtk-icon-shadow: 0 2px 14px rgba(0,0,0,.30);
+  transition: {move('opacity', 420, GLIDE)}; }}
+.desk-mark .word {{ font-size: 42px; font-weight: 500; letter-spacing: -.5px; }}
+.desk-mark .line-two {{ font-size: 16px; }}
+.desk-mark.away {{ opacity: 0; }}
+.glass.widget {{ padding: 14px 16px; }}
 """
+    return points(body + tiles(t, (*TILE_SIZES, dock_size, *extra_sizes)))
 
 
-def css(dark=False, reduced_motion=False):
-    tokens = TOKENS["dark" if dark else "light"]
-    out = []
-    for name, value in tokens.items():
-        if value.startswith(("#", "rgba", "rgb")):
-            out.append(f"@define-color {name} {value};")
-    body = TEMPLATE
-    # Non-colour tokens (gradients, shadows) are substituted directly.
-    for name, value in tokens.items():
-        if not value.startswith(("#", "rgba", "rgb")):
-            body = body.replace(f"@{name};", f"{value};").replace(f"@{name} ", f"{value} ")
-    transition = "transition: none;" if reduced_motion else \
-        "transition: all 160ms cubic-bezier(0.22, 1, 0.36, 1);"
-    body = body.replace("TRANSITION", transition)
-    if reduced_motion:
-        body += "\n.dock button:hover image { transform: none; }\n"
-    return "\n".join(out) + body
+def swap(t):
+    """While the look changes, every colour glides to its new value together."""
+    d = ms(t, 500)
+    if not d:
+        return ""
+    what = ("background-color", "background-image", "color", "border-color", "box-shadow", "outline-color")
+    return "* { transition: " + ", ".join(f"{w} {d}ms {SWAP}" for w in what) + "; }"

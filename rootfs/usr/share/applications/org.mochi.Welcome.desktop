@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Mochi
+GenericName=First steps
+Comment=Look, Wi-Fi, keyboard, apps and Mochi AI in eight short steps
+Icon=org.mochi.Welcome
+Exec=mochi-welcome --force
+Categories=Utility;
+NoDisplay=true
+StartupNotify=true

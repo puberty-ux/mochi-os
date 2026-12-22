@@ -10,7 +10,8 @@ and Commands, each against fakes of the real services:
   sysinfo     real child processes, fake autostart folders
   keyboard    a fake xkeyboard-config rules file
   tips        the shipped tips file matches the tips module
-  style       the generated CSS parses in GTK without errors
+
+(The look itself, its settings and wallpapers: tests/test_look.py.)
 """
 
 import json
@@ -94,14 +95,21 @@ class AppsTests(unittest.TestCase):
     def test_categories(self):
         cats = {a["id"]: a["category"] for a in self.apps}
         self.assertEqual(cats["firefox"], "Internet")
-        self.assertEqual(cats["org.gnome.Nautilus"], "Files")
+        self.assertEqual(cats["org.gnome.Nautilus"], "System")
         self.assertEqual(cats["libreoffice-writer"], "Productivity")
-        self.assertEqual(cats["org.mochi.AI"], "Mochi")
+        self.assertEqual(cats["org.mochi.AI"], "AI")
         self.assertEqual(cats["org.gnome.Ptyxis"], "Utilities")
         self.assertEqual(cats["hypr-only"], "Development")
         self.assertEqual(cats["org.gnome.Calculator"], "Utilities")
         for c in cats.values():
             self.assertIn(c, mochi_apps.CATEGORIES)
+
+    def test_short_names(self):
+        self.assertEqual(mochi_apps.short_name("LibreOffice Writer"), "Writer")
+        self.assertEqual(mochi_apps.short_name("Mochi Settings"), "Settings")
+        self.assertEqual(mochi_apps.short_name("Mochi AI"), "Mochi AI")
+        self.assertEqual(mochi_apps.short_name("LibreOffice"), "LibreOffice")
+        self.assertEqual(mochi_apps.short_name("Firefox"), "Firefox")
 
     def test_search_ranks_names_first(self):
         self.assertEqual(mochi_apps.search(self.apps, "fire")[0]["id"], "firefox")
@@ -154,20 +162,11 @@ class PrefsTests(unittest.TestCase):
 
     def test_defaults_and_roundtrip(self):
         p = mochi_prefs.load()
-        self.assertEqual(p["theme"], "light")
+        self.assertEqual(p["mode"], "light")
         self.assertIn("org.mozilla.firefox", p["pinned"])
-        p = mochi_prefs.update(theme="dark", dock_size=56)
-        self.assertEqual(mochi_prefs.load()["theme"], "dark")
+        p = mochi_prefs.update(mode="dark", dock_size=56)
+        self.assertEqual(mochi_prefs.load()["mode"], "dark")
         self.assertEqual(mochi_prefs.load()["dock_size"], 56)
-
-    def test_bad_values_fall_back(self):
-        write(mochi_prefs.path(), json.dumps({"theme": "neon", "dock_size": 999, "pinned": "nope", "x": 1}))
-        p = mochi_prefs.load()
-        self.assertEqual(p["theme"], "light")
-        self.assertEqual(p["dock_size"], 48)
-        self.assertIsInstance(p["pinned"], list)
-        write(mochi_prefs.path(), "{ broken")
-        self.assertEqual(mochi_prefs.load()["theme"], "light")
 
     def test_recent_apps(self):
         p = mochi_prefs.load()
@@ -198,12 +197,17 @@ class FakeHyprland:
         self.answers = {
             "j/clients": json.dumps([
                 {"address": "0x1", "class": "firefox", "title": "Mochi", "pid": 11, "mapped": True,
-                 "workspace": {"id": 1}, "focusHistoryID": 0},
+                 "workspace": {"id": 1}, "focusHistoryID": 0, "at": [14, 54], "size": [900, 700], "monitor": 0,
+                 "stableId": "abc", "floating": False, "fullscreen": 0},
                 {"address": "0x2", "class": "", "initialClass": "org.gnome.Nautilus", "title": "Home", "pid": 12,
                  "mapped": True, "workspace": {"id": 2}, "focusHistoryID": 1},
+                {"address": "0x4", "class": "foot", "title": "Away", "pid": 14, "mapped": True, "focusHistoryID": 2,
+                 "workspace": {"address": "special:mochi-minimised", "name": "mochi-minimised"}},
                 {"address": "0x3", "class": "ghost", "mapped": False, "workspace": {"id": 1}}]),
             "j/workspaces": json.dumps([{"id": 2, "name": "2", "windows": 1}, {"id": 1, "name": "1", "windows": 1},
                                         {"id": -98, "name": "special:x", "windows": 0}]),
+            "j/monitors": json.dumps([{"id": 0, "name": "DP-1", "width": 2560, "height": 1440, "scale": 1.6, "x": 0, "y": 0,
+                                       "focused": True, "reserved": [0, 40, 0, 90], "activeWorkspace": {"id": 1}}]),
             "j/activeworkspace": json.dumps({"id": 1}),
             "j/activewindow": json.dumps({"address": "0x1", "class": "firefox", "title": "Mochi", "pid": 11}),
         }
@@ -260,7 +264,11 @@ class HyprTests(unittest.TestCase):
         with self.env():
             self.assertTrue(mochi_hypr.available())
             clients = mochi_hypr.clients()
-            self.assertEqual([c["class"] for c in clients], ["firefox", "org.gnome.Nautilus"])
+            self.assertEqual([c["class"] for c in clients], ["firefox", "org.gnome.Nautilus", "foot"])
+            self.assertEqual([c["minimised"] for c in clients], [False, False, True])
+            self.assertEqual((clients[0]["rect"], clients[0]["id"]), ((14, 54, 900, 700), "abc"))
+            screen = mochi_hypr.monitors()[0]
+            self.assertEqual((screen["width"], screen["height"], screen["workspace"]), (1600, 900, 1))
             self.assertEqual([w["id"] for w in mochi_hypr.workspaces()], [1, 2])
             self.assertEqual(mochi_hypr.active_workspace(), 1)
             self.assertEqual(mochi_hypr.active_window()["address"], "0x1")
@@ -278,6 +286,27 @@ class HyprTests(unittest.TestCase):
         self.assertEqual(reqs[2], 'dispatch hl.dsp.window.close({ window = "address:0xabc" })')
         self.assertEqual(reqs[3], "eval hl.config({ animations = { enabled = false } })")
         self.assertEqual(reqs[4], "dispatch hl.dsp.exit()")
+
+    def test_window_actions(self):
+        def sent(fn, *args):
+            with self.env():
+                self.fake.requests.clear()
+                fn(*args)
+                return [r[9:] for r in self.fake.requests if r.startswith("dispatch ")]
+        self.assertEqual(sent(mochi_hypr.minimise, "0x1"), [
+            'hl.dsp.window.move({ window = "address:0x1", workspace = "special:mochi-minimised", follow = false })'])
+        self.assertEqual(sent(mochi_hypr.restore, "0x4", 3), [
+            'hl.dsp.window.move({ window = "address:0x4", workspace = 3, follow = false })',
+            'hl.dsp.focus({ window = "address:0x4" })'])
+        self.assertEqual(sent(mochi_hypr.fullscreen, "0x1"), [
+            'hl.dsp.window.fullscreen({ window = "address:0x1", mode = "fullscreen", action = "toggle" })'])
+        self.assertEqual(sent(mochi_hypr.step_workspace, 1), ['hl.dsp.focus({ workspace = "e+1" })'])
+        self.assertEqual(sent(mochi_hypr.step_workspace, -1), ['hl.dsp.focus({ workspace = "e-1" })'])
+        # Alone on its workspace: floats over exactly half of the free part of a 1600 x 900 screen.
+        self.assertEqual(sent(mochi_hypr.snap, "0x1", "right"), [
+            'hl.dsp.window.float({ window = "address:0x1", action = "enable" })',
+            'hl.dsp.window.resize({ window = "address:0x1", x = 779, y = 742, relative = false })',
+            'hl.dsp.window.move({ window = "address:0x1", x = 807, y = 54, relative = false })'])
 
     def test_errors_are_reported(self):
         with self.env(), self.assertRaises(mochi_hypr.HyprError):
@@ -618,26 +647,6 @@ class TipsTests(unittest.TestCase):
         self.assertTrue(mochi_tips.needs_editing("flatpak install flathub APP.ID"))
         self.assertFalse(mochi_tips.needs_editing("ip -brief address"))
         self.assertFalse(mochi_tips.needs_editing("lspci -k | grep -A3 -E 'VGA|3D'"))
-
-
-class StyleTests(unittest.TestCase):
-    def test_css_parses(self):
-        try:
-            import gi
-            gi.require_version("Gtk", "4.0")
-            from gi.repository import Gtk
-        except (ImportError, ValueError):
-            self.skipTest("GTK 4 not installed")
-        from mochishell import style
-        from mochishell.app import EXTRA_CSS
-        for dark in (False, True):
-            for reduced in (False, True):
-                errors = []
-                provider = Gtk.CssProvider()
-                provider.connect("parsing-error", lambda _p, _s, err: errors.append(err.message))
-                provider.load_from_string(style.css(dark, reduced) + ("" if reduced else EXTRA_CSS))
-                self.assertEqual(errors, [], (dark, reduced))
-        self.assertNotIn("transition: all", style.css(False, True), "reduced motion: no transitions")
 
 
 if __name__ == "__main__":

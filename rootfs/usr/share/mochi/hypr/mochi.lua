@@ -1,0 +1,199 @@
+-- Mochi OS: the system part of the Hyprland setup (Lua, Hyprland 0.57+).
+--
+-- Every user's ~/.config/hypr/hyprland.lua loads this file first, so updates to
+-- Mochi reach everyone while personal changes stay in personal files.
+--   look.lua, monitors.lua, input.lua in ~/.config/mochi are written by Mochi
+--   Settings; the shell (mochi-shell) draws the desktop and is reached through
+--   mochi-shell-ctl, which falls back to fuzzel if the shell isn't running.
+
+local config_dir = (os.getenv("XDG_CONFIG_HOME") or (os.getenv("HOME") .. "/.config")) .. "/mochi/"
+
+-- Run one of the files Mochi Settings writes; a broken one is skipped, not fatal.
+local function settings_file(name)
+    local path = config_dir .. name
+    local file = io.open(path, "r")
+    if not file then return false end
+    file:close()
+    local ok, err = pcall(dofile, path)
+    if not ok then print("mochi: ignoring " .. path .. ": " .. tostring(err)) end
+    return ok
+end
+
+---------------------------------------------------------------- screens
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+settings_file("monitors.lua")
+
+---------------------------------------------------------------- start
+hl.on("hyprland.start", function ()
+    -- Announce the desktop to background services first (portals need it).
+    -- (This also starts mochi-shell: wallpaper, bar, dock, launcher.)
+    hl.exec_cmd("/usr/libexec/mochi/mochi-session-ready")
+    -- Password prompts (polkit): the same small agent as the safe session.
+    hl.exec_cmd("/usr/libexec/mochi/mochi-polkit-agent")
+    hl.exec_cmd("mako")
+    -- Clipboard history (Super + Shift + V), kept by cliphist.
+    hl.exec_cmd("mochi-clipboard watch")
+    hl.exec_cmd("mochi-welcome")
+end)
+
+hl.env("XCURSOR_SIZE", "24")
+hl.env("HYPRCURSOR_SIZE", "24")
+
+---------------------------------------------------------------- look
+-- Until Mochi has written look.lua once: the same values as its default look.
+hl.config({
+    general = {
+        gaps_in = 7, gaps_out = 14, border_size = 1,
+        col = { active_border = "rgba(ffffff9b)", inactive_border = "rgba(ffffff42)" },
+        resize_on_border = true, extend_border_grab_area = 10, allow_tearing = false, layout = "dwindle",
+        -- Floating windows stick to screen edges and to each other.
+        snap = { enabled = true, window_gap = 14, monitor_gap = 14, respect_gaps = true },
+    },
+    decoration = {
+        rounding = 18, rounding_power = 2.4, dim_around = 0.26, dim_special = 0,
+        shadow = { enabled = true, range = 34, render_power = 3, offset = {0, 10}, color = "rgba(00000053)" },
+        blur = { enabled = true, size = 8, passes = 3, vibrancy = 0.09, popups = true, popups_ignorealpha = 0.35 },
+    },
+    dwindle = { preserve_split = true },
+    misc = {
+        force_default_wallpaper = 0, disable_hyprland_logo = true, disable_splash_rendering = true,
+        -- Shown only while the shell (which draws the wallpaper) isn't running.
+        background_color = 0xff17181a,
+        animate_manual_resizes = true,
+    },
+})
+settings_file("look.lua")
+
+---------------------------------------------------------------- keyboard, mouse, touchpad
+hl.config({
+    input = {
+        kb_layout = "us", follow_mouse = 1, sensitivity = 0,
+        touchpad = { natural_scroll = true },
+    },
+})
+settings_file("input.lua")
+hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+
+---------------------------------------------------------------- keys
+local super = "SUPER"
+local function run(keys, command, flags) hl.bind(keys, hl.dsp.exec_cmd(command), flags) end
+local function shell(keys, action) run(keys, "mochi-shell-ctl " .. action) end
+
+run(super .. " + Return", "ptyxis --new-window")
+shell(super .. " + Space", "launcher")
+shell(super .. " + Tab", "overview")
+shell(super .. " + S", "quick-settings")
+shell(super .. " + N", "notifications")
+shell(super .. " + A", "assistant")
+shell(super .. " + D", "dock-focus")
+shell(super .. " + slash", "shortcuts")
+shell(super .. " + M", "minimise")
+shell(super .. " + SHIFT + P", "record")
+-- Session menu with confirmation (lock, sleep, log out, restart, shut down).
+shell(super .. " + SHIFT + E", "session")
+run(super .. " + I", "mochi-settings")
+run(super .. " + L", "mochi-lock")
+run(super .. " + SHIFT + A", "mochi-ai-panel")
+run(super .. " + SHIFT + R", "mochi-lowram toggle")
+run("CTRL + SHIFT + Escape", "mochi-taskmanager")
+-- Clipboard history and screenshots (saved to Pictures/Screenshots and copied).
+run(super .. " + SHIFT + V", "mochi-clipboard")
+run("Print", "mochi-screenshot region")
+run("SHIFT + Print", "mochi-screenshot full")
+run(super .. " + SHIFT + S", "mochi-screenshot region")
+
+-- windows
+hl.bind(super .. " + Q", hl.dsp.window.close())
+hl.bind(super .. " + V", hl.dsp.window.float({ action = "toggle" }))
+hl.bind(super .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
+hl.bind(super .. " + J", hl.dsp.layout("togglesplit"))
+hl.bind("ALT + Tab", hl.dsp.focus({ last = true }))
+for _, d in ipairs({ "left", "right", "up", "down" }) do
+    hl.bind(super .. " + " .. d, hl.dsp.focus({ direction = d }))
+    hl.bind(super .. " + SHIFT + " .. d, hl.dsp.window.move({ direction = d }))
+end
+hl.bind(super .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
+hl.bind(super .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
+
+-- workspaces
+for i = 1, 10 do
+    local key = i % 10
+    hl.bind(super .. " + " .. key, hl.dsp.focus({ workspace = i }))
+    hl.bind(super .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
+end
+hl.bind(super .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
+hl.bind(super .. " + mouse_up", hl.dsp.focus({ workspace = "e-1" }))
+
+-- magnifier: Super + plus and minus, 0.5 steps up to 6 times
+local function zoom(by)
+    return function ()
+        local now = tonumber(hl.get_config("cursor.zoom_factor")) or 1
+        hl.config({ cursor = { zoom_factor = math.max(1, math.min(6, now + by)) } })
+    end
+end
+hl.bind(super .. " + equal", zoom(0.5), { repeating = true })
+hl.bind(super .. " + KP_Add", zoom(0.5), { repeating = true })
+hl.bind(super .. " + minus", zoom(-0.5), { repeating = true })
+hl.bind(super .. " + KP_Subtract", zoom(-0.5), { repeating = true })
+run(super .. " + ALT + S", "mochi-screen-reader toggle")
+
+-- media keys
+local locked, held = { locked = true }, { locked = true, repeating = true }
+run("XF86AudioRaiseVolume", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+", held)
+run("XF86AudioLowerVolume", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-", held)
+run("XF86AudioMute", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", held)
+run("XF86AudioMicMute", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle", held)
+run("XF86MonBrightnessUp", "brightnessctl -e4 -n2 set 5%+", held)
+run("XF86MonBrightnessDown", "brightnessctl -e4 -n2 set 5%-", held)
+run("XF86AudioNext", "playerctl next", locked)
+run("XF86AudioPause", "playerctl play-pause", locked)
+run("XF86AudioPlay", "playerctl play-pause", locked)
+run("XF86AudioPrev", "playerctl previous", locked)
+
+---------------------------------------------------------------- windows
+hl.window_rule({ name = "suppress-maximize-events", match = { class = ".*" }, suppress_event = "maximize" })
+hl.window_rule({
+    name = "fix-xwayland-drags",
+    match = { class = "^$", title = "^$", xwayland = true, float = true, fullscreen = false, pin = false },
+    no_focus = true,
+})
+-- The welcome guide and password prompts float in the middle.
+hl.window_rule({
+    name = "mochi-float",
+    match = { class = "^(org.mochi.Welcome|polkit-mate-authentication-agent-1)$" },
+    float = true, center = true,
+})
+-- The installer: as big as fits between bar and dock (it would open tiny otherwise).
+hl.window_rule({
+    name = "mochi-installer", match = { class = "^(anaconda|liveinst)$" },
+    float = true, center = true, size = "min(1400,monitor_w*0.94) monitor_h*0.8",
+})
+-- Mochi Settings: 1140 x 712 as designed, or 90% of a smaller screen.
+hl.window_rule({
+    name = "mochi-settings", match = { class = "^(org.mochi.Settings)$" },
+    float = true, center = true, size = "min(1140,monitor_w*0.9) min(712,monitor_h*0.8)",
+})
+hl.window_rule({
+    name = "mochi-apps", match = { class = "^(org.mochi.TaskManager|org.mochi.Commands)$" },
+    float = true, center = true, size = "min(1040,monitor_w*0.8) monitor_h*0.8",
+})
+-- Tall Mochi windows: 80% of the height fits between bar and dock on 1366x768 too.
+hl.window_rule({
+    name = "mochi-ai", match = { class = "^(org.mochi.AI|org.mochi.Connections)$" },
+    float = true, center = true, size = "760 monitor_h*0.8",
+})
+-- GNOME Settings pages (Users, Date & Time…): narrow, so the page itself fills
+-- the window (under 550 it hides its sidebar). Calculator floats too.
+hl.window_rule({
+    name = "mochi-settings-pages", match = { class = "^(org.gnome.Settings)$" },
+    float = true, center = true, size = "520 monitor_h*0.8",
+})
+hl.window_rule({ name = "mochi-calculator", match = { class = "^(org.gnome.Calculator)$" }, float = true })
+
+-- An app that asks to be minimised (its own title bar button) goes the same way
+-- as Super + M: the shell puts it away and brings it back.
+pcall(hl.on, "window.minimize", function (window, away)
+    if window then
+        hl.exec_cmd("mochi-shell-ctl " .. (away and "minimise" or "restore") .. " " .. tostring(window.address or ""))
+    end
+end)
