@@ -428,7 +428,7 @@ green: static checks (133), ISO build, BIOS boot, UEFI boot, booted-ISO demo
 |---|---|
 | Desktop shell | `mochi-shell` (GTK 4 + gtk4-layer-shell, one process, user service with restart): wallpaper + right-click menu, top bar, dock, launcher, Quick Settings, Today (calendar + notification centre), session menu (C5), shortcuts sheet |
 | Apps | Mochi Settings (17 sections, real state), Task Manager (replaces GNOME System Monitor), Mochi Commands (command tips + terminal tip), 8-step welcome guide |
-| Look | Light / dark / automatic for the shell, GTK apps, notifications and the lock screen; reduced motion for the shell, Hyprland and GTK; purple accent for libadwaita apps |
+| Look | Light / dark / automatic for the shell, GTK apps, notifications and the lock screen; reduced motion for the shell, Hyprland and GTK |
 | Input | Keyboard layouts (Alt + Shift), display resolution/refresh/scale with automatic revert |
 | Codecs | RPM Fusion (signed): libavcodec-freeworld, GStreamer libav/ugly/bad-freeworld, AMD and Intel VA drivers |
 | Size | Normal Java runtime instead of the 750 MB debug build; squashfs xz with 1 MiB blocks (7.8% smaller on a test /usr) |
@@ -481,3 +481,15 @@ monitors, keyboard layouts on a real keyboard, sleep from the session menu.
 * The dock is bottom-only; pin with right-click (no drag and drop).
 * System language: the installer sets it; changing it later is Phase 4.
 * Updates, privacy, accessibility, printers, firewall pages: Phase 4.
+
+### Found by the filmed tour (2026-12-22) and fixed
+
+The tour (`scripts/record-tour.py`, run 51077393379) used real key presses and
+clicks and found bugs the Phase 3 checks had missed; the gate build has them:
+
+* Esc did not close the launcher (the search entry kept the key).
+* "Hide the dock" left the dock on screen, and the dock kept empty space after
+  an app closed (GTK windows don't shrink by themselves).
+* Apps started through D-Bus sometimes didn't open (short-lived `gio launch`).
+* Buttons and switches in apps were blue, not Mochi's purple (the log above
+  had claimed purple); the Today clock ignored the 12-hour setting.

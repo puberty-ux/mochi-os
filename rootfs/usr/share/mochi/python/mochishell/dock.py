@@ -39,6 +39,7 @@ class Dock:
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._key)
         self.win.add_controller(keys)
+        self.revealer.connect("notify::child-revealed", lambda *_: self.fit())
         self.hide_source = 0
         self.trash_monitor = None
         self.subs = [("windows", lambda _st: self.render())]
@@ -61,6 +62,11 @@ class Dock:
             self.revealer.set_reveal_child(True)
         self.revealer.set_transition_duration(0 if prefs["reduced_motion"] else 220)
         self.render()
+
+    def fit(self):
+        """GTK windows grow with their content but never shrink by themselves."""
+        self.win.set_default_size(1, 1)
+        self.win.queue_resize()
 
     def _hover(self, inside):
         if not self.shell.prefs["dock_autohide"]:
@@ -132,6 +138,7 @@ class Dock:
                 self.box.append(self._item(g["app"], g, size, pinned=False))
         self.box.append(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL))
         self.box.append(self._trash_item(size))
+        self.fit()
 
     def _item(self, app, group, size, pinned):
         btn = Gtk.Button()

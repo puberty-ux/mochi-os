@@ -245,7 +245,10 @@ class Shell:
         app["info"].launch_action(action, None)
 
     def open_uri(self, uri):
-        self.spawn(["gio", "open", uri])
+        try:
+            Gio.AppInfo.launch_default_for_uri(uri, None)
+        except GLib.Error as err:
+            print(f"mochi-shell: can't open {uri}: {err.message}", file=sys.stderr)
 
     def safely(self, fn, *args):
         def done(_r, error):
@@ -322,6 +325,7 @@ class Shell:
             session = {k: b.get_sensitive() for k, b in self.session.buttons.items()}
         return {"monitors": len(self.per_monitor), "bars": bars, "docks": docks, "quick": quick,
                 "session_buttons": session,
+                "dock_size": [[m["dock"].win.get_width(), m["dock"].win.get_height()] for m in self.per_monitor],
                 "dark": self.dark, "prefs": self.prefs,
                 "popups": {p.namespace: p.visible for p in self.popups},
                 "apps": len(self.apps)}

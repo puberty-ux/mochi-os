@@ -33,6 +33,8 @@ class Launcher(Popup):
         self.entry.update_property([Gtk.AccessibleProperty.LABEL], ["Search apps"])
         self.entry.connect("search-changed", lambda *_: self.render())
         self.entry.connect("activate", lambda *_: self.launch_first())
+        # The search entry keeps Esc for itself and reports it as stop-search.
+        self.entry.connect("stop-search", lambda *_: self.close())
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._entry_key)
         self.entry.add_controller(keys)

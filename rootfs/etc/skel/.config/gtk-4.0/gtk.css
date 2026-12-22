@@ -1,0 +1,3 @@
+/* Mochi's lavender accent for GTK 4 / libadwaita apps (switches, buttons,
+   selections). Outside GNOME the accent-color setting doesn't reach apps. */
+:root { --accent-bg-color: #7658ec; --accent-fg-color: #ffffff; }

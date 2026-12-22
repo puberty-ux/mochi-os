@@ -183,6 +183,9 @@ class Bar:
         date_fmt = " ".join(p for p, on in (("%a", weekday), ("%e %b", date)) if on)
         return date_fmt, time_fmt, seconds
 
+    def time_format(self):
+        return self._clock_format()[1]
+
     def _render_clock(self):
         date_fmt, time_fmt, _ = self._clock_format()
         now = GLib.DateTime.new_now_local()

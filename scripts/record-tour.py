@@ -325,7 +325,8 @@ def launcher(t):
 
 def dock_click(t):
     before = {c["address"] for c in t.clients()}
-    t.click(373, 751, 1)
+    w = t.state()["dock_size"][0][0]
+    t.click(640 - w // 2 + 40, 745, 1)
     w = t.wait_window(before, 60)
     t.check(w and "firefox" in w["class"], "a mouse click on the dock starts Firefox", w and w["class"])
     time.sleep(7)
@@ -341,7 +342,7 @@ def panels(t):
     for tile, test, want in (
             ("dnd", "makoctl mode", "do-not-disturb"),
             ("night", "systemctl --user is-active mochi-night-light", "active"),
-            ("boost", "mochi-lowram status | head -1", "on"),
+            ("boost", "mochi-lowram status | head -1 | cut -d' ' -f3", "on"),
             ("dark", "gsettings get org.gnome.desktop.interface color-scheme", "prefer-dark")):
         t.hook("click:" + tile)
         time.sleep(3 if tile != "boost" else 6)
@@ -387,7 +388,7 @@ def files(t):
             "udisksctl unmount --no-user-interaction -b $d")
     for f, want in (("test.jpg", "Loupe"), ("test-hevc.mp4", "Showtime"), ("test.mp3", "Rhythmbox")):
         before = {c["address"] for c in t.clients()}
-        t.guest(f"systemd-run --user gio open ~/m/{f}")
+        t.guest(f"systemd-run --user --scope gio open ~/m/{f} >/dev/null 2>&1 &")
         w = t.wait_window(before)
         t.check(w and want in w["class"], f"{f} opens in the right app", w and w["class"])
         time.sleep(5)
@@ -472,8 +473,9 @@ def a11y_dock(t):
     open_settings(t, "desktop")
     t.wait_window(set())
     time.sleep(1.5)
-    t.click(950, 196, 1.2)
-    t.key("down", 0.4)
+    t.click(950, 196, 0.8)
+    t.move(1180, 420)            # a hovered menu row would steal the selection
+    t.key("end", 0.4)
     t.key("ret", 2.5)
     t.check(prefs(t, "dock_size") == "56", "Large dock icons", prefs(t, "dock_size"))
     t.shot("a11y-dock-large")
@@ -564,7 +566,15 @@ def lock_real(t):
     t.check(t.guest("pidof hyprlock || echo none") == "none", "the right password unlocks")
 
 
+def app_log(t):
+    log = t.guest("journalctl --user -b --no-pager -u mochi-shell.service | tail -60")
+    t.check("Traceback" not in log and "can't start" not in log, "the desktop's own log has no errors")
+    with open(os.path.join(t.out, "shell-journal.txt"), "w") as fh:
+        fh.write(log)
+
+
 def shutdown(t):
+    app_log(t)
     t.key("meta_l-shift-e", 2.5)
     t.shot("session-menu")
     t.click(896, 396, 2)

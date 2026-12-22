@@ -66,7 +66,8 @@ class Today(Popup):
             height = min(monitors.get_item(i).get_geometry().height for i in range(monitors.get_n_items()))
             self.scroller.set_max_content_height(max(120, min(320, height - 48 - 470)))
         now = GLib.DateTime.new_now_local()
-        self.time_label.set_label(now.format("%H:%M"))
+        fmt = self.shell.per_monitor[0]["bar"].time_format() if self.shell.per_monitor else "%H:%M"
+        self.time_label.set_label(" ".join(now.format(fmt).split()))
         self.date_label.set_label(now.format("%A %e %B %Y").replace("  ", " "))
         self.calendar.select_day(now)
         self.shell.sources.notes()

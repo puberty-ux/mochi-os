@@ -315,7 +315,7 @@ echo "==> installing check tools"
 dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-gobject gtk4 libadwaita \
     libxml2 desktop-file-utils grub2-tools nodejs polkit fuzzel systemd python3-dbusmock dbus-daemon \
     pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils \
-    labwc grim wl-clipboard cliphist dconf gtk4-layer-shell python3-psutil mako libnotify xkeyboard-config \
+    labwc grim wl-clipboard cliphist dconf gtk4-layer-shell python3-psutil mako libnotify wtype xkeyboard-config \
     util-linux >/dev/null
 dnf -y -q copr enable sdegler/hyprland >/dev/null
 # Mochi ships RPM Fusion (codecs): the kickstart checks need its packages too.

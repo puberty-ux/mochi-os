@@ -143,6 +143,15 @@ try:
     check(state()["bars"][0]["badge"] == "", "badge clears once the notification centre was opened")
     action("today")
 
+    # Real key presses: a search entry swallows Esc unless the launcher listens.
+    action("launcher")
+    time.sleep(1.2)
+    run("wtype", "calc", env=env)
+    time.sleep(0.8)
+    run("wtype", "-k", "Escape", env=env)
+    time.sleep(0.8)
+    check(state()["popups"]["mochi-launcher"] is False, "launcher: Esc closes it, also with text typed")
+
     action("test", "click:dnd")
     time.sleep(1.5)
     modes = run("makoctl", "mode", env=env).stdout.split()
@@ -176,6 +185,19 @@ try:
     check(not s["dark"] and s["prefs"]["dock_autohide"] and s["prefs"]["reduced_motion"],
           "a change saved by Mochi Settings reaches the running shell")
     shot("shell-autohide-reduced")
+    check(s["dock_size"][0][1] < 20, f"Hide the dock: only a thin edge is left ({s['dock_size']})")
+    prefs.update(dock_autohide=False)
+    with open(os.path.join(home, ".config/mochi/shell.json"), "w") as fh:
+        json.dump(prefs, fh)
+    time.sleep(1.5)
+    wide = state()["dock_size"][0]
+    check(wide[1] > 60, f"the dock comes back ({wide})")
+    prefs.update(pinned=prefs["pinned"][:2])
+    with open(os.path.join(home, ".config/mochi/shell.json"), "w") as fh:
+        json.dump(prefs, fh)
+    time.sleep(1.5)
+    slim = state()["dock_size"][0]
+    check(slim[0] < wide[0], f"the dock shrinks when icons go away ({wide} -> {slim})")
     check(shell.poll() is None, "the shell is still running after all of that")
 finally:
     for p in procs:

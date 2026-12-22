@@ -125,6 +125,17 @@ class AppsTests(unittest.TestCase):
         self.assertEqual(mochi_apps.from_unit_name(self.apps, "org.gnome.Calculator")["id"], "org.gnome.Calculator")
         self.assertIsNone(mochi_apps.from_unit_name(self.apps, "nope"))
 
+    def test_dbus_apps_start_from_this_process(self):
+        for dbus_app in (True, False):
+            info = mock.Mock()
+            info.get_boolean.return_value = dbus_app
+            info.get_filename.return_value = "/x/a.desktop"
+            with mock.patch.object(mochi_apps, "start_scoped") as scoped, \
+                    mock.patch("shutil.which", return_value="/usr/bin/gio"):
+                mochi_apps.start({"id": "a", "info": info})
+            self.assertEqual(info.launch.called, dbus_app)
+            self.assertEqual(scoped.called, not dbus_app)
+
     def test_start_scoped_names_the_scope_after_the_app(self):
         with mock.patch("subprocess.Popen") as popen, mock.patch("shutil.which", return_value="/usr/bin/x"):
             mochi_apps.start_scoped(["gio", "launch", "/x/libreoffice-writer.desktop"], name="libreoffice-writer")

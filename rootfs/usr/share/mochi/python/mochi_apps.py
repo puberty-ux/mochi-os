@@ -166,6 +166,11 @@ def start_scoped(argv, name=None):
 def start(app):
     """Start an installed app the way the launcher does."""
     path = app["info"].get_filename()
+    if app["info"].get_boolean("DBusActivatable"):
+        # The bus starts these (in their own unit). Ask from this long-lived
+        # process: a short-lived `gio launch` can leave before the request is
+        # handled, and then nothing opens (seen while filming the tour).
+        return launch(app)
     if path and shutil.which("gio"):
         return start_scoped(["gio", "launch", path], name=app["id"])
     return launch(app)
