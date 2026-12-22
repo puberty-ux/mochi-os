@@ -837,6 +837,19 @@ sp=$(pgrep -f 'bin/mochi-settings' | head -1); say "Settings PSS: $(pss "$sp") M
 pkill -f bin/mochi-settings; sleep 1
 grep -c Traceback "$R/settings.log" | sed 's/^/settings tracebacks: /' >> "$L"
 
+looks() { python3 - "$1" 2>/dev/null <<'PY'
+import sys
+import gi
+gi.require_version("Gst", "1.0")
+gi.require_version("GstPbutils", "1.0")
+from gi.repository import Gst, GstPbutils
+Gst.init(None)
+info = GstPbutils.Discoverer.new(10 * Gst.SECOND).discover_uri(Gst.filename_to_uri(sys.argv[1]))
+kinds = [GstPbutils.pb_utils_get_codec_description(s.get_caps()) for s in info.get_video_streams() + info.get_audio_streams()]
+size = [f"{v.get_width()} x {v.get_height()}" for v in info.get_video_streams()]
+print(f"{info.get_duration() / Gst.SECOND:.1f} s", *size, *kinds, sep=", ")
+PY
+}
 say ""; say "== new in Phase 4: kept settings, recording, weather, screen reader"
 python3 -c 'import sys; sys.path.insert(0, "/usr/share/mochi/python"); import mochi_prefs as P
 P.update(**{**P.choose_look(P.load(), "graphite"), "wallpaper": "eclipse", "dock_size": 60})' >> "$L" 2>&1; sleep 3
@@ -847,7 +860,7 @@ rm -f "$HOME/.config/mochi/shell.json"; systemctl --user restart mochi-shell.ser
 say "with the settings file gone: look $(q 'd["look"]'), wallpaper $(q 'd["wallpapers"][0]')"
 mochi-record start 2>> "$L"; sleep 2; state >/dev/null; say "recording: $(mochi-record status), the bar shows it: $(q 'd["bars"][0]["recording"]')"
 act launcher; sleep 3; act launcher; sleep 3
-f=$(mochi-record stop 2>> "$L"); say "saved: $f $(stat -c %s "$f" 2>/dev/null) bytes; $(gst-discoverer-1.0 "$f" 2>/dev/null | grep -iE 'duration|video|width|height' | tr -s ' \n' ' ')"
+f=$(mochi-record stop 2>> "$L"); say "saved: $f $(stat -c %s "$f" 2>/dev/null) bytes; $(looks "$f")"
 python3 - >> "$L" 2>&1 <<'PY'
 import gi
 gi.require_version("GWeather", "4.0")
@@ -921,7 +934,7 @@ fi
 for f in "$T"/*; do
     case "$f" in *.png|*.jpg) continue ;; esac
     if timeout 60 gst-launch-1.0 -q filesrc location="$f" ! decodebin ! fakesink >/dev/null 2>"$R/gst.err"; then r=OK; else r="FAIL $(tail -1 "$R/gst.err")"; fi
-    say "$(basename "$f"): $r | $(gst-discoverer-1.0 "$f" 2>/dev/null | grep -iE 'video:|audio:' | sed 's/^ *//' | tr '\n' ' ')"
+    say "$(basename "$f"): $r | $(looks "$f")"
 done
 for f in "$T"/test.mp4 "$T"/test-hevc.mp4 "$T"/test-av1.mkv; do
     [ -f "$f" ] || continue

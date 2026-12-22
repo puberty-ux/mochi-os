@@ -113,6 +113,7 @@ class Shell:
                          ("overview", lambda: self.overview.toggle()), ("session", lambda: self.session.toggle()),
                          ("shortcuts", lambda: self.shortcuts.toggle()), ("dock-focus", self.focus_dock),
                          ("minimise", self.minimise_active), ("record", self.toggle_recording),
+                         ("recording-changed", self.check_recording),
                          ("reload", self.reload)):
             act = Gio.SimpleAction.new(name, None)
             act.connect("activate", lambda *_a, f=fn: f())
@@ -138,7 +139,7 @@ class Shell:
         self.monitor = mochi_prefs.watch(self.on_prefs_file)
         self.apply_system_prefs(startup=True)
         self._extras()
-        self.watch_recorder()
+        self.check_recording()               # it may be running since before the desktop restarted
         GLib.timeout_add_seconds(30, self.clock_tick)
 
     def find_windows(self):
@@ -547,24 +548,10 @@ class Shell:
             lambda: subprocess.run(argv, capture_output=True, check=False, timeout=600),
             done=lambda *_: self.check_recording()) and False)
 
-    def watch_recorder(self):
-        """The red light follows the recorder itself, whoever started it (`mochi-record` in a terminal too)."""
-        self.check_recording()                  # it may be running since before the desktop restarted
-        try:
-            bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
-        except GLib.Error:
-            return
-        name, path, iface = "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager"
-
-        def changed(*_):
-            for wait in (300, 1500):            # a new service needs a moment before it counts as running
-                GLib.timeout_add(wait, lambda: self.check_recording() and False)
-        for signal in ("UnitNew", "UnitRemoved"):
-            bus.signal_subscribe(name, iface, signal, path, "mochi-recording.service", Gio.DBusSignalFlags.NONE, changed)
-        bus.call(name, path, iface, "Subscribe", None, None, Gio.DBusCallFlags.NO_AUTO_START, -1, None, None)
-
     def check_recording(self):
-        """Keep the red light honest: ask the service, and look again while it runs."""
+        """Keep the red light honest: ask the service, and look again while it runs.
+        mochi-record calls this when it starts and stops, also from a terminal. (Not by
+        systemd's own signals: every question about a unit causes one, so asking never ends.)"""
         def done(result, _error):
             on = bool(result)
             if on != bool(self.hub.get("recording")):
