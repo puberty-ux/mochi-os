@@ -121,8 +121,8 @@ def crash(t):
     time.sleep(.6)
     t.shot("after-two-crashes")
     t.check(came, "a message comes by itself")
-    time.sleep(6)
-    t.check(t.state()["toasts"] == 1, "and it stays until the person reacts")
+    time.sleep(18)                         # ordinary messages leave after 5 seconds, the service forgets them after 15
+    t.check(t.state()["toasts"] == 1 and "crashed twice" in t.guest("makoctl list -j"), "and it stays until the person reacts")
     t.move(1049, 158, .8)                  # "Open Graphics"
     time.sleep(.6)
     t.shot("message")
