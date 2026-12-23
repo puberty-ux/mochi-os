@@ -5,11 +5,16 @@ desktop in between. Monochrome by default, any colour you like in one click.
 
 ![The Mochi desktop, filmed in a virtual PC](docs/pictures/desktop.jpg)
 
+[Watch the film](docs/video/README.md) (8 minutes: from power on to shut down).
+
 > Status: **0.4, Phase 4 of the plan** ("Mochi Glass", the new desktop), waiting
-> for its gate. Tested in virtual PCs only: the OS core (live USB, installer,
+> for the owner's OK. Tested in virtual PCs only: the OS core (live USB, installer,
 > low-RAM tuning, safe graphics, drivers, local AI), networking and devices,
-> apps, and the desktop. Checks on real PCs are still to come. See
-> [docs/ROADMAP.md](docs/ROADMAP.md).
+> apps, and the desktop. Checks on real PCs are still to come
+> ([ten-minute list](docs/HARDWARE-CHECKLIST.md)). See [docs/ROADMAP.md](docs/ROADMAP.md).
+>
+> **Don't install builds older than commit `10fc5d0`** (2026-12-23): their system
+> files belong to the wrong user, which is a security hole.
 
 ## Try it
 

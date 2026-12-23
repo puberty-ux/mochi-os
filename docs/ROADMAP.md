@@ -17,7 +17,7 @@ Phases 2 and 3. Every phase ends at a gate that needs the owner's approval.
 | 1 | Core plumbing: Wi-Fi/LAN, USB Wi-Fi adapters, Android/iPhone tethering, Bluetooth, sound, portals and screen sharing, clipboard, screenshots, USB drives, Quick Share research | Works in VM tests where possible; radios checked on a real PC | **Gate reached** (2026-12-20): VM-verified, waiting for the owner's OK and real-PC checks (log below) |
 | 2 | Applications: Part C apps, Software with Flatpak/Flathub, default apps, launcher categories | Every app opens from the launcher and from a file; ISO size accepted | **Gate reached** (2026-12-21): VM-verified, waiting for the owner's OK, the ISO size decision and the video-codec decision (log below) |
 | 3 | Mochi desktop shell: top bar, dock, launcher, Quick Settings, notification centre, session menu, workspaces, welcome guide, Mochi Settings, light/dark, reduced motion. Owner's additions (2026-12-22): Task Manager (replaces System Monitor), command tips, smaller ISO, codecs for every format | Every control does something real; keyboard works; idle RAM measured | **Gate reached** (2026-12-22): VM-verified, waiting for the owner's OK and real-PC checks (log below, [SHELL.md](SHELL.md)) |
-| 4 | **Mochi Glass**: the premium glass desktop. Looks, wallpapers, top bar, dock, launcher, panels, windows, motion, Mochi Settings, widgets, hand logo ([DESIGN.md](DESIGN.md), [PHASE4-CHECKLIST.md](PHASE4-CHECKLIST.md)) | Every item in Part 19 of the owner's Phase 4 prompt classified PASS, FAIL, BLOCKED or NOT TESTED; a real video of the running desktop; owner's approval | Design approved 2026-12-22, being built |
+| 4 | **Mochi Glass**: the premium glass desktop. Looks, wallpapers, top bar, dock, launcher, panels, windows, motion, Mochi Settings, widgets, hand logo ([DESIGN.md](DESIGN.md), [PHASE4-CHECKLIST.md](PHASE4-CHECKLIST.md)) | Every item in Part 19 of the owner's Phase 4 prompt classified PASS, FAIL, BLOCKED or NOT TESTED; a real video of the running desktop; owner's approval | **Gate reached** (2026-12-23): all 22 items PASS in virtual PCs, none tested on a real PC; filmed ([video](video/README.md)); waiting for the owner's OK (log below) |
 | 5 | Polish, validation and release: the owner's change requests, installer, real hardware, sleep and resume, monitors, memory, speed and security review, second video | Mochi 0.1 release: ISO, checksum, final report | After Phase 4 is approved |
 | 6 | OS essentials (moved here by the owner on 2026-12-22, was Phase 4): firewall, updates, firmware, disks, backups, languages, printers, virtual machines, help | Settings sections show real state | After Phase 5 |
 
@@ -417,6 +417,111 @@ installed system (more room than the live USB), Online Accounts sign-ins.
   Mochi branding of the OS name is a later phase.
 - Installing Flatpaks on the live USB fails for big runtimes (1.2 GB writable
   layer); fine on an installed system.
+
+## Phase 4 verification log (2026-12-23)
+
+Gate build: commit `10fc5d0`, CI run 51219658045. All five jobs green: static
+checks (86), ISO build, BIOS boot, UEFI boot, regression test on the booted ISO.
+On the same ISO: scene test 65 of 65 (run 51225059817), installation test 16 of 16
+(run 51225055849), film 56 of 56 checks (run 51225052525,
+[video/README.md](video/README.md)). ISO SHA-256
+`619f1709cbbfac6acd9c6cfdc94b026eae5010e2c709ad2fd34e69cc87bcfdef`.
+Before the work: branch `checkpoint-before-phase4`. What each stage changed, its
+tests and its problems: [PHASE4-CHECKLIST.md](PHASE4-CHECKLIST.md).
+
+**What Phase 4 added**
+
+| Area | What |
+|---|---|
+| Looks | Pure Monochrome, Silver, Graphite, Colourful, Custom; light, dark, automatic; accent and glass colour; high contrast. One theme module feeds the shell, Mochi's apps, GTK apps, notifications, lock screen, Hyprland and labwc |
+| Glass | Real blur by Hyprland; opacity, blur, corners, edges, shadow for everything or for one part; opacity rises by itself where the wallpaper would make text hard to read |
+| Wallpapers | Ten, all drawn for Mochi (`artwork/wallpapers`); own pictures, fill modes, change by time, one per screen, workspace or for the lock screen |
+| Top bar, dock | Menus, movable modules; dock that grows under the pointer, any edge, hides, drag to reorder, minimise into it |
+| Panels | Launcher, Quick Settings, notifications, calendar, Mochi AI, overview, session menu, shortcuts, screen recording |
+| Windows, movement | Tile, float, snap, full screen, minimise; speed, strength and a switch per part |
+| Settings | Eight new pages (Appearance, Glass, Wallpaper, Icons, Top bar, Dock, Motion, Accessibility), each with Restore defaults and Undo; 24 pages in all |
+| Accessibility | Text size, high contrast, magnifier, pointer size, screen reader (Orca), low-resource mode |
+| Branding | Hand logo on the boot splash, installer, welcome guide, lock screen and menus; the system calls itself Mochi OS |
+
+**Part 19 of the owner's prompt.** Tested in virtual PCs (QEMU/KVM on GitHub,
+software graphics) with the booted ISO; "film" is the Phase 4 video, which also
+checks what it shows. Nothing here has run on a real PC yet, so that column says
+NOT TESTED for every row.
+
+| Item | Virtual PC | Real PC | Evidence |
+|---|---|---|---|
+| Desktop startup | PASS | NOT TESTED | Boot tests with BIOS and UEFI; film "Power on": boot menu, hand splash, desktop with the welcome guide; the installed system starts from its own disk |
+| Hyprland default behavior | PASS | NOT TESTED | 15 session-choice tests; Hyprland and the shell come up by themselves with a 3D driver (virtual PCs have none: there Hyprland is asked for in the boot menu line) |
+| labwc fallback | PASS | NOT TESTED | Film "Safe graphics": without a graphics card Mochi picks labwc by itself; same bar and dock as solid panels, launcher, minimise, workspaces, Settings |
+| Monochrome theme | PASS | NOT TESTED | Default look, Silver and Graphite, each switched and photographed |
+| Colourful theme | PASS | NOT TESTED | Film "Looks", scene test, dark style in Quick Settings |
+| Custom theme | PASS | NOT TESTED | Film: ready palette, accent and glass colour, icons in the accent colour |
+| Wallpaper selection | PASS | NOT TESTED | Film: three wallpapers by mouse in Settings, blur slider, Restore defaults; one workspace with its own wallpaper |
+| Wallpaper persistence | PASS | NOT TESTED | Installation test: Eclipse, Graphite and a dock of 64 px are still there after a restart |
+| Glass customization | PASS | NOT TESTED | Film: the dock's opacity slider moves the real glass; whole-desktop blur, corners, Restore defaults |
+| Top bar functionality | PASS | NOT TESTED | Every menu, calendar, a module dragged from Hidden into the bar, workspaces, status icons against the real services |
+| Dock functionality | PASS | NOT TESTED | Grows under the pointer, starts apps, running marks, menus, hides, left edge, minimise and back |
+| Launcher functionality | PASS | NOT TESTED | Search, categories, app menu, Enter starts the app; typing works wherever the pointer is |
+| Quick Settings | PASS | NOT TESTED | Do Not Disturb, Night Light, Dark style, AI Boost, power mode: each compared with the service itself |
+| Notifications | PASS | NOT TESTED | Cards, count on the bell, list, clear all, Do Not Disturb |
+| Window management | PASS | NOT TESTED | Tile, float, full screen, minimise, close; a second (virtual) screen gets its own bar and dock |
+| Workspace transitions | PASS | NOT TESTED | Slide between workspaces, bar follows, overview with pictures of the windows |
+| Animation settings | PASS | NOT TESTED | Half speed doubles Hyprland's own times; one part switched off; Reduce motion stops everything |
+| Icon customization | PASS | NOT TESTED | Coloured icons also reach other apps; own symbol for one app; film: monochrome, colour, accent |
+| Mochi Settings | PASS | NOT TESTED | 24 pages open and say something; a remote control presses every control (test screen); minimise, maximise, close |
+| Existing Mochi AI | PASS | NOT TESTED | Engine start, model download, answer on the PC, Stop, AI Boost, unload; the app |
+| Existing system functionality | PASS | NOT TESTED | Regression test on the booted ISO: 26 of 26 scenes, 50 of 50 apps and files, 11 of 11 codecs, password prompts, USB sticks, Flathub and dnf with signature checks, crash recovery, no failed service on the installed system |
+| CI | PASS | (not a PC test) | Static checks, ISO build, BIOS boot, UEFI boot, regression test: all green |
+
+**Memory, start-up and size**
+
+| | Phase 3 | Phase 4 |
+|---|---|---|
+| ISO | 2,475,968,914 bytes | 2,487,212,032 bytes (+0.5%, with ten wallpapers, a font, the screen reader and its voice) |
+| Used memory, Hyprland, about 100 s after login, welcome guide open | 945 MiB | 950 MiB |
+| Used memory, safe graphics | 747 MiB | 797 MiB (it now has the full Mochi bar, dock and panels) |
+| `mochi-shell` alone, at start / after every panel was opened once | 63 / 88 MiB | 60 / 80 MiB |
+| Processor at rest (percent of one core) | not measured; the sound watcher never rested | shell 0.03, Hyprland 0.33 |
+| Live USB: power on to desktop (virtual PC, three runs each) | 57, 64, 74 s | 61, 66, 74 s |
+| Installed system: kernel to login (`systemd-analyze`) | not measured | 6.1 s |
+
+**Found while testing, and fixed**
+
+* **System files belonged to the wrong user.** Since the first ISO, `/`, `/etc`,
+  `/usr/bin` and all Mochi files had the number of GitHub's build user (1001) as
+  their owner: the build copied the repository with its owners. On an installed PC a
+  user with that number could have changed the system, and systemd refused to start
+  three services there. The build now makes everything root's and stops if anything
+  isn't. **ISOs of Phases 0–3 still have it: don't install those.**
+* **The PC never rested** (since Phase 3): asking PipeWire for the sound state counted
+  as news from PipeWire, so the shell asked again, six times a second, and redrew the
+  bar. At rest it now uses 0.03% of one processor core, and Hyprland 0.3 to 0.4%.
+* Clicks on the lower and right edge of every panel went through the glass and closed
+  it; half of the "Shut down" button was dead.
+* Tooltips took the keyboard on Hyprland: Escape and typing stopped working when the
+  pointer rested on something.
+* The invisible sheet behind panels never appeared: clicks elsewhere didn't close them.
+* The installer opened in a window of 552 × 304.
+* Other apps showed minimise and maximise buttons that do nothing on Hyprland; they
+  are hidden there (safe graphics has them, and they work).
+* Hyprland showed its own donation window at login.
+* My own mistake on the way: a first version of the recording light asked systemd
+  without end and froze the desktop after minutes. One ISO was built with it (run
+  51192734001) before the test in the virtual PC showed it; that run was cancelled and
+  its ISO deleted.
+
+**Not tested, or limited**
+
+* **Nothing has run on a real PC yet**: graphics cards (how smooth the blur is, NVIDIA),
+  Wi-Fi, Bluetooth, battery, brightness, touchpad, two real monitors, sleep, printers.
+* Installation was tested on a BIOS PC with an empty disk. Not tested: installing on
+  UEFI, beside Windows, or with encryption.
+* The installed system still asks for name and password on a plain text screen, and
+  the boot menu is plain text. Proposed for Phase 5.
+* The installer's last page still asks for feedback at Fedora's forum.
+* Orca speaks and follows the focus; its own keyboard commands need GNOME.
+* On Hyprland other apps show only a Close button; minimise with Super + M or the
+  Window menu.
 
 ## Phase 3 verification log (2026-12-22)
 
