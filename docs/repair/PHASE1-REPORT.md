@@ -68,7 +68,7 @@ in on purpose, each at two screen scales, it found all of them, and raised no fa
 |---|---|
 | Detect the failure | Two crashes of the desktop within two minutes; a wrong picture in the picture test (runs once by itself per driver version where Mochi changed the way of drawing); a way that can't start |
 | Log the problem | `~/.local/state/mochi/session.log` and "What Mochi noticed" in Settings, each with its reason |
-| Offer the supported fallback | After crashes the next safer way (Vulkan, OpenGL, processor) and a message with a button to Settings; there "Use this" under each picture and "Switch now", without a new login |
+| Offer the supported fallback | After crashes the next safer way (Vulkan, OpenGL, processor) and a message that stays until you react, with a button to Settings; there "Use this" under each picture and "Switch now", without a new login |
 | Preserve the previous working configuration | A person's choice is never overwritten. What crashed is only left out until the driver, Mesa, GTK or the kernel changes. "Restore defaults" |
 | Never prevent the start | Tests with a missing, hanging, crashing tool, a full disk and a broken memory file: the desktop starts every time. If Hyprland can't start: safe graphics, as before |
 
@@ -99,6 +99,7 @@ package, no new program that keeps running.
 * A side effect of the repair: a pointer drawn by Hyprland is part of every picture of the screen, so screenshots would
   suddenly have contained it. `mochi-screenshot` now hides it for the moment of the shot (@@AWAY@@), and it comes back
   even if the tool is killed. Recordings always had the pointer in them; the window overview never.
+* The message after a crash left after 5 seconds, the longer one was cut off. Now they stay until you react, and fit.
 * **B19 (new, not from this phase):** when a second screen is plugged in, the wallpaper, bar and dock of the *first* screen are
   built again as well; it was black for about 3 seconds in the virtual PC. Belongs to Phase 3.
 * Today the package source of Hyprland is in the middle of an update (a new library is there, Hyprland itself isn't rebuilt
