@@ -179,6 +179,35 @@ def icons_and_spaces(t):
     t.prefs("wallpaper_spaces={}")
 
 
+LISTEN = """rm -f /tmp/voice.wav
+timeout -s INT 9 pw-record -P '{ stream.capture.sink = true }' /tmp/voice.wav > /tmp/voice.txt 2>&1 &
+sleep 1
+setsid mochi-settings --page sound > /dev/null 2>&1 &
+sleep 9
+python3 - <<'PY'
+import array, wave
+with wave.open("/tmp/voice.wav") as w:
+    data = array.array("h", w.readframes(w.getnframes()))
+    step = w.getframerate() * w.getnchannels() // 10
+loud = [max(map(abs, data[i:i + step]), default=0) for i in range(0, len(data), step)]
+print(max(loud), sum(v > 600 for v in loud), len(loud))
+PY"""
+
+
+def voice(t):
+    """The screen reader is heard: record what goes to the speakers while a window opens."""
+    t.close_all()
+    t.guest("mochi-screen-reader on")
+    time.sleep(12)
+    heard = t.guest(LISTEN)
+    numbers = heard.split()
+    t.check(len(numbers) == 3 and int(numbers[0]) > 1500 and int(numbers[1]) >= 5, "the screen reader speaks when a window opens",
+            f"loudest {heard} (of 32767; tenths of a second with sound; of all)")
+    t.guest("mochi-screen-reader off")
+    t.check(t.guest("pgrep -c orca") == "0", "and is quiet when it is switched off")
+    t.close_all()
+
+
 def installer(t):
     before = {c["address"] for c in t.clients()}
     t.guest("systemd-run --user liveinst")
@@ -311,6 +340,7 @@ def scene(t):
 
     apps(t)
     settings(t)
+    voice(t)
     installer(t)
 
     # looks

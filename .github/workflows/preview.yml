@@ -5,7 +5,7 @@ name: Desktop preview
 # keeps the pictures. Push to the branch `preview`, or run by hand.
 on:
   push:
-    branches: [preview, preview-install, preview-safe]
+    branches: [preview, preview-scene, preview-install, preview-safe]
   workflow_dispatch:
 
 permissions:
@@ -18,9 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # branch preview-install: only the installer, on an empty disk; preview-safe: only
-        # the last chapter of the film, the session for PCs without a graphics card
-        scene: ${{ fromJSON(github.ref_name == 'preview-install' && '["install"]' || github.ref_name == 'preview-safe' && '["film-safe"]' || '["tests/vm/scene.py", "film"]') }}
+        # branch preview-scene: without the film; preview-install: only the installer, on an
+        # empty disk; preview-safe: only the film's chapter for PCs without a graphics card
+        scene: ${{ fromJSON(github.ref_name == 'preview-install' && '["install"]' || github.ref_name == 'preview-safe' && '["film-safe"]' || github.ref_name == 'preview-scene' && '["tests/vm/scene.py"]' || '["tests/vm/scene.py", "film"]') }}
     timeout-minutes: 60
     env:
       RUN_ID: "51204516461"
