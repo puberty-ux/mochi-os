@@ -29,7 +29,8 @@ PAGES = [
     ("datetime", "Date and time", "clock", "clock time zone 12 24 hour"),
     ("ai", "Mochi AI", "sparkle", "assistant model ollama chat engine"),
     ("aiboost", "AI Boost", "rocket-launch", "memory ram low"),
-    ("graphics", "Graphics", "graphics-card", "driver nvidia amd intel gpu"),
+    ("graphics", "Graphics", "graphics-card", "driver nvidia amd intel gpu mouse pointer flicker rings shadows vulkan opengl "
+     "drawing picture test"),
     ("about", "About", "info", "version system memory processor computer name"),
 ]
 KEYS = [p[0] for p in PAGES]

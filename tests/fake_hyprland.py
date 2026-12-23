@@ -30,7 +30,7 @@ half = (WIDE - 42) // 2
 windows = [window(0, "org.gnome.Ptyxis", "Terminal", 1, [14, 54, half, HIGH - 170]),
            window(1, "org.gnome.Nautilus", "Documents", 1, [28 + half, 54, half, HIGH - 170]),
            window(2, "libreoffice-writer", "Holiday plans.odt", 2, [14, 54, WIDE - 28, HIGH - 170])]
-now = {"workspace": 1, "zoom": 1.0}
+now = {"workspace": 1, "zoom": 1.0, "pointer": 2}
 listeners = []
 lock = threading.Lock()
 
@@ -84,6 +84,15 @@ def answer(text):
         fh.write(text + "\n")
     if text.startswith("dispatch "):
         return dispatch(text[9:])
+    if text.startswith("eval "):                 # look.lua after a change: only the pointer's line matters here
+        path = re.search(r'dofile\("([^"]+)"\)', text)
+        if path:
+            with open(path[1], encoding="utf-8") as fh:
+                line = re.search(r"no_hardware_cursors = (.+?) \}", fh.read())
+            now["pointer"] = int(line[1]) if line and line[1].isdigit() else 1 if os.environ.get("MOCHI_POINTER") == "desktop" else 2
+        return "ok"
+    if text == "j/getoption cursor:no_hardware_cursors":
+        return json.dumps({"option": "cursor:no_hardware_cursors", "int": now["pointer"], "set": True})
     if not text.startswith("j/"):
         return "ok"
     spaces = sorted({w["workspace"]["id"] for w in windows if w["workspace"]["id"] > 0} | {now["workspace"]})

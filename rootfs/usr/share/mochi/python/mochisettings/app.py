@@ -20,12 +20,12 @@ import mochi_theme  # noqa: E402
 import mochi_ui as ui  # noqa: E402
 from mochi_tiles import tiles  # noqa: E402
 
-from . import desk, look, system  # noqa: E402
+from . import desk, drawing, look, system  # noqa: E402
 
 PAGES = mochi_pages.PAGES
 # Pages whose settings can go back to Mochi's own, and the settings they hold.
 RESTORES = {"appearance": ("appearance",), "glass": ("glass",), "wallpaper": ("wallpaper", "desktop"),
-            "icons": ("icons",), "topbar": ("topbar",), "dock": ("dock",), "motion": ("motion",), "access": ("access",)}
+            "icons": ("icons",), "topbar": ("topbar",), "dock": ("dock",), "motion": ("motion",), "access": ("access",), "graphics": ("graphics",)}
 ALSO = {"appearance": ("icons",)}            # settings of another page that this one shows too
 OPACITY = {"dock": "dock", "topbar": "bar"}  # pages that show how see-through one part is
 
@@ -108,7 +108,7 @@ class Settings(Adw.Application):
 
     def more_css(self, t):
         """Icon tiles in this window, and the pages' own small styles."""
-        out = [tiles(t, (28, 38, 44, 52)), look.css(t), desk.css(t)]
+        out = [tiles(t, (28, 38, 44, 52)), look.css(t), desk.css(t), drawing.css(t)]
         for style in ("mono", "colour", "accent"):
             out.append(tiles(t, (44,), style, f".try-{style} "))
         return "\n".join(out)

@@ -1,0 +1,180 @@
+"""Settings, Graphics: who draws the pointer and the windows, and the picture test.
+
+What the page says is asked from Hyprland, from systemd and from this window itself; the
+reasons come from mochi_graphics. A choice counts at once for the pointer. A program keeps
+the way of drawing it started with, so for windows there is "Switch now": the bar and the
+dock start again, other programs follow when they are opened the next time.
+"""
+
+import os
+
+from gi.repository import Gdk, GLib, Graphene, Gtk
+
+import mochi_graphics as graphics
+import mochi_hypr
+import mochi_ui as ui
+
+POINTERS = [("auto", "Automatic"), ("desktop", "The desktop"), ("card", "The graphics card")]
+DRAWINGS = [("auto", "Automatic"), ("vulkan", "Vulkan"), ("gl", "OpenGL"), ("cairo", "The processor")]
+TITLES = dict(DRAWINGS)
+KINDS = {"GskVulkanRenderer": "vulkan", "GskGLRenderer": "gl", "GskCairoRenderer": "cairo"}
+
+
+def css(t):
+    good, bad = ("#7ddc9f", "#ff8f9e") if t.dark else ("#1d6b3a", "#9b1c33")
+    return f"""
+.mochi-app .proof {{ border-radius: {round(12 * t.round)}px; }}
+.mochi-app .right {{ color: {good}; font-weight: 600; }}
+.mochi-app .off {{ color: {bad}; font-weight: 600; }}
+"""
+
+
+def by(way):
+    return "by the processor" if way == "cairo" else f"with {graphics.NAMES[way]}" if way else "the usual way"
+
+
+class Proof(Gtk.Widget):
+    """The test picture, one of its pixels on one pixel of the screen."""
+    __gtype_name__ = "MochiProof"
+
+    def __init__(self, path):
+        super().__init__(overflow=Gtk.Overflow.HIDDEN, halign=Gtk.Align.START, valign=Gtk.Align.START)
+        self.texture = Gdk.Texture.new_from_filename(path)
+        self.set_size_request(graphics.WIDE, graphics.HIGH)
+        self.add_css_class("proof")
+
+    def do_snapshot(self, snapshot):
+        snapshot.append_texture(self.texture, Graphene.Rect().init(0, 0, graphics.WIDE, graphics.HIGH))
+
+
+def pointer_now():
+    """Who draws the pointer at this moment; None in safe graphics."""
+    if not mochi_hypr.available():
+        return None
+    return "desktop" if mochi_hypr.query("getoption cursor:no_hardware_cursors").get("int") == 1 else "card"
+
+
+def window_now(win):
+    """How this window is being drawn: "vulkan", "gl", "cairo", or "" when it can't be told."""
+    renderer = win.get_renderer()
+    return KINDS.get(renderer.__gtype__.name, "") if renderer else ""
+
+
+started_with = os.environ.get("GSK_RENDERER", "")
+
+
+def groups(app, page):
+    """Add the page's part about drawing."""
+    if app.current != "graphics":
+        return                       # the person has gone to another page meanwhile
+    safe = bool(os.environ.get("MOCHI_SAFE_GRAPHICS"))
+    pointer = ui.drop_down(POINTERS, app.prefs["pointer"], lambda v: choose(pointer=v))
+    windows = ui.drop_down(DRAWINGS, app.prefs["drawing"], lambda v: choose(drawing=v))
+    change = ui.chip("Switch now", lambda: switch())
+    change.set_visible(False)
+    test = ui.chip("Draw it", lambda: draw())
+    rows = {"pointer": ui.row("Mouse pointer", pointer, sub="…"), "drawing": ui.row("Windows", change, windows, sub="…"),
+            "test": ui.row("Picture test", test, sub="Draws the same rings, shadows and corners in all three ways and compares them. "
+                           "Nothing changes until you choose.")}
+    page.append(ui.group(*rows.values(), title="Who draws the screen"))
+    proofs = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=1, max_children_per_line=3,
+                         column_spacing=14, row_spacing=14, visible=False)
+    page.append(proofs)
+    noticed = ui.box(vertical=True)
+    page.append(noticed)
+
+    def say(name, text):
+        rows[name].words.get_last_child().set_label(text)
+
+    def choose(**changes):
+        app.save(**changes)
+        GLib.timeout_add(1500, lambda: refresh() and False)      # by then the desktop has passed it on
+
+    def read():
+        return graphics.now(), pointer_now(), graphics.in_use(), graphics.remembered()["history"]
+
+    def told(answer, error):
+        if error:
+            say("pointer", str(error))
+            return
+        choice, real, used, history = answer
+        want, why = choice["pointer"]
+        if real is None:
+            say("pointer", "Safe graphics always draws it itself. A choice here counts on the full desktop.")
+        else:
+            who = "Drawn by the desktop" if real == "desktop" else "Drawn by the graphics card"
+            say("pointer", f"{who}: {why}." if real == want else f"{who} right now.")
+
+        want, why = choice["drawing"]
+        if not want and not graphics.has_3d():
+            want, why = "cairo", "there is no 3D graphics driver here"
+        here = window_now(app.win)
+        if safe:
+            text = "Safe graphics always draws them by the processor. A choice here counts on the full desktop."
+        elif want != used:
+            text = f"Drawn {by(used)} now, and {by(want)} from the next login on."
+        elif started_with != used:
+            text = f"Drawn {by(used)}: {why}. This window follows when you open it again."
+        elif used and here not in ("", used):
+            text = f"Drawn {by(here)}, because {graphics.NAMES[used]} doesn't start on this PC."
+        else:
+            text = f"Drawn {by(here or used)}: {why}."
+        say("drawing", text)
+        change.set_visible(not safe and want != used)
+
+        ui.clear(noticed)
+        if history:
+            noticed.append(ui.group(*(ui.row(what, sub=when) for when, what in history[:-5:-1]), title="What Mochi noticed"))
+
+    def refresh(*_):
+        ui.background(read, done=told)
+        return True
+
+    def switch():
+        change.set_sensitive(False)
+
+        def done(_way, error):
+            change.set_sensitive(True)
+            app.toast("That didn't work now. It counts from the next login on." if error else "The bar and the dock start again.")
+            GLib.timeout_add(1200, lambda: refresh() and False)
+        ui.background(graphics.switch, done=done)
+
+    def draw():
+        test.set_sensitive(False)
+        test.get_child().set_label("Drawing…")
+        ui.background(graphics.test, graphics.WAYS, app.win.get_scale_factor(), done=seen)
+
+    def seen(results, error):
+        test.set_sensitive(True)
+        test.get_child().set_label("Draw it again")
+        if error:
+            app.toast(error)
+            return
+        proofs.remove_all()
+        for way, result in results.items():
+            proofs.append(proof(app, way, result, choose))
+        proofs.set_visible(True)
+        refresh()
+    app.on_change(refresh)
+
+
+def proof(app, way, result, choose):
+    """One way of drawing: its picture, what the comparison says, and the button to use it."""
+    words, tone = result["says"][:1].upper() + result["says"][1:], {True: "right", False: "off", None: "dim"}[result["ok"]]
+    by_whom = result["by"] or ("Always correct, but the processor does all the work" if way == "cairo" else "")
+    if result["soft"]:
+        words, tone, by_whom = "Not on this card", "dim", "The processor would do it (llvmpipe)"
+    picture = Proof(result["picture"]) if result["picture"] else ui.box(ui.label("No picture", "dim"), css=("note",))
+    use = ui.button("Use this", lambda: choose(drawing=way), f"Draw windows {by(way)}")
+    use.set_halign(Gtk.Align.START)
+    use.set_sensitive(result["ok"] is not None and not result["soft"])
+
+    def follow(prefs, _theme):
+        chosen = prefs["drawing"] == way
+        (use.add_css_class if chosen else use.remove_css_class)("on")
+        use.get_child().set_label("Chosen" if chosen else "Use this")
+    app.on_change(follow)
+    card = ui.box(picture, ui.label(TITLES[way], "strong"), ui.label(words, "small", tone, wrap=True),
+                  ui.label(by_whom, "small", "dim", wrap=True, chars=28) if by_whom else None, use, vertical=True, spacing=6)
+    ui.name_it(card, f"{TITLES[way]}: {words}")
+    return card

@@ -23,6 +23,8 @@ import mochi_sysinfo as si
 import mochi_ui as ui
 from mochishell import services
 
+from . import drawing
+
 SCALES = [1.0, 1.25, 1.5, 1.75, 2.0]
 KEEP_SECONDS = 15
 
@@ -482,6 +484,7 @@ def page_graphics(app, page):
         page.remove(wait)
         if error:
             page.append(ui.group(ui.row("Couldn't check the graphics card", sub=str(error))))
+            drawing.groups(app, page)
             return
         info, plan, names = answer
         rows = []
@@ -498,6 +501,7 @@ def page_graphics(app, page):
             rows.append(ui.row("Nothing to install", sub="Everything this card needs is in place."))
         rows += [ui.row(note) for note in plan.get("notes", [])]
         page.append(ui.group(*rows, title="Drivers"))
+        drawing.groups(app, page)
     ui.background(read, done=told)
 
 

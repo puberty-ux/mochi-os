@@ -657,6 +657,9 @@ try:
             with open(asked_log) as fh:
                 return any(all(w in line for w in words) for line in fh)
         return wait_for(there, 6)
+    os.makedirs(os.path.join(home, ".local/state/mochi"), exist_ok=True)
+    with open(os.path.join(home, ".local/state/mochi/graphics.json"), "w") as fh:         # as after two crashes
+        json.dump({"tell": "The desktop crashed twice while drawing with Vulkan. Now it is drawn with OpenGL."}, fh)
     shell = start([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-shell")], "shell3.log")
     wait_for(lambda: action("test", "state"), 25)
     s = when(lambda s: s["bars"] and s["bars"][0]["app_name"] == "Terminal", 12)
@@ -690,7 +693,17 @@ try:
         check(hypr_asked(*words), f"Window menu: {name}")
     said["count"] = 0
     os.remove(answer)
-    window = start([sys.executable, os.path.join(HERE, "drive_settings.py"), answer, "display"], "settings2.log")
+    pretend = os.path.join(home, "pretend")                # a systemd that remembers one variable
+    os.makedirs(pretend)
+    for name, script in (("systemctl", 'case "$*" in *show-environment) cat "$HOME/drawing" ;; *) echo "systemctl $*" >> "$HOME/asked" ;; esac'),
+                         ("dbus-update-activation-environment", 'echo "$2" > "$HOME/drawing"')):
+        with open(os.path.join(pretend, name), "w") as fh:
+            fh.write("#!/bin/sh\n" + script + "\n")
+        os.chmod(os.path.join(pretend, name), 0o755)
+    with open(os.path.join(home, "drawing"), "w") as fh:
+        fh.write("GSK_RENDERER=cairo\n")
+    window = start([sys.executable, os.path.join(HERE, "drive_settings.py"), answer, "display"], "settings2.log",
+                   {"PATH": pretend + ":" + env["PATH"]})
     wait_for(lambda: run("gdbus", "call", "--session", "--dest", "org.mochi.Settings", "--object-path", "/org/mochi/Settings",
                          "--method", "org.gtk.Actions.Activate", "test", "[<'look:'>]", "{}", env=env).returncode == 0, 20)
     time.sleep(1.5)
@@ -702,6 +715,43 @@ try:
     shot("settings-display")
     do("press:Keep", .6)
     check("1280x720@60" in text_of(".config/mochi/monitors.lua"), "Settings: Display: and kept after a yes")
+
+    def reads(*words):
+        """The open page says all of this (it may have to ask first)."""
+        return wait_for(lambda: all(any(w in line for line in do("look:", 0)["says"]) for w in words), 12)
+    news = json.loads(run("makoctl", "list", "-j", env=env).stdout or "[]")
+    check(any(n["summary"] == "Graphics" and "crashed twice" in n["body"] and "Open Graphics" in n["actions"].values() for n in news),
+          f"a changed way of drawing is announced, with a button ({[n['summary'] for n in news]})")
+    run("makoctl", "dismiss", "-a", env=env)
+    do("page:graphics", 1)
+    check(reads("Drawn by the graphics card: the usual way."), "Settings: Graphics: says who draws the pointer, asked from Hyprland")
+    open(asked_log, "w").close()
+    do("pick:Mouse pointer=The desktop")
+    check(reads("Drawn by the desktop: you chose this."), "Settings: Graphics: the pointer changes hands at once")
+    with open(asked_log) as fh:
+        asked = fh.read()
+    check(0 <= asked.find("eval dofile") < asked.find("setcursor Adwaita 24"),
+          "the pointer is loaded anew after the setting: only then Hyprland looks at it")
+    check("no_hardware_cursors = 1 }" in text_of(".config/mochi/look.lua"), "and it is kept for the next start")
+    check(reads("Drawn by the processor: there is no 3D graphics driver here."), "Settings: Graphics: says how windows are drawn")
+    do("pick:Windows=OpenGL")
+    check(reads("Drawn by the processor now, and with OpenGL from the next login on.", "Switch now"),
+          "Settings: Graphics: another way of drawing counts from the next login on, and it says so")
+    do("press:Switch now")
+    check(reads("Drawn with OpenGL: you chose this. This window follows when you open it again.") and hypr_asked("eval", 'hl.env("GSK_RENDERER", "gl")')
+          and "restart mochi-shell.service" in text_of("asked"), "Settings: Graphics: or at once, without a new login")
+    check("Switch now" not in do("look:")["says"], "and then there is nothing left to switch")
+    do("press:Draw it")
+    check(wait_for(lambda: "Draw it again" in do("look:", .3)["says"], 60) and reads("Vulkan", "The processor", "Correct", "Picture test:"),
+          "Settings: Graphics: the picture test draws and compares")
+    shot("settings-graphics")
+    do("press:Draw windows by the processor")
+    check(when(lambda s: s["prefs"]["drawing"] == "cairo")["prefs"]["drawing"] == "cairo" and reads("Chosen"),
+          "Settings: Graphics: one click takes the way that looks right")
+    do("press:Restore defaults")
+    s = when(lambda s: s["prefs"]["drawing"] == "auto")
+    check((s["prefs"]["drawing"], s["prefs"]["pointer"]) == ("auto", "auto") and reads("Drawn by the graphics card: the usual way."),
+          "Settings: Graphics: one click back")
     do("page:access", .8)
     do("flip:Magnifier")
     check(hypr_asked("eval") and when(lambda s: s["prefs"]["magnifier"])["prefs"]["magnifier"], "Settings: Accessibility: magnifier")
