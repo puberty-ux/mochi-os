@@ -137,8 +137,8 @@ def installed(t):
     for unit in failed:
         say(unit, f"journalctl --user -b -u {unit} --no-pager -n 12")
     say("security labels", "getenforce; ls -Zd / /etc /etc/mochi /usr/bin/mochi-shell ~/.config/mochi")
-    strays = t.guest(f"{sudo} sh -c 'find / -xdev \\( -nouser -o -nogroup \\); find / -maxdepth 0 ! -uid 0; find /etc /usr -xdev ! -uid 0' | head -8")
-    t.check(not strays, "every system file belongs to root", strays)
+    strays = t.guest(f"{sudo} sh -c 'find / -xdev \\( -nouser -o -nogroup \\); find / -maxdepth 0 ! -uid 0; find /etc /usr -xdev -uid +999' | head -8")
+    t.check(not strays, "no system file belongs to a person", strays)       # services own a few folders of theirs
     t.check([c for c in t.clients() if c["class"] == "org.mochi.Welcome"], "the welcome guide opens at the first login")
     t.shot("first-welcome")
     t.close_all()

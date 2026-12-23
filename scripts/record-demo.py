@@ -713,7 +713,7 @@ echo "== Mochi shell, $(date -Is)"
 rpm -q gtk4-layer-shell python3-psutil hyprsunset fuzzel vercel-geist-vf-fonts swaylock wf-recorder python3-pywayland orca \
     generic-logos plymouth-plugin-two-step 2>&1
 echo "-- Fedora's own logos (should be 'not installed'):"; rpm -q fedora-logos 2>&1
-echo "-- owner of /: $(stat -c %U /); files in /etc and /usr that aren't root's (should be 0): $(find /etc /usr -xdev ! -uid 0 2>/dev/null | wc -l)"
+echo "-- owner of /: $(stat -c %U /); files in /etc and /usr that belong to a person (should be 0): $(find /etc /usr -xdev -uid +999 2>/dev/null | wc -l)"
 echo "-- name: $(. /etc/os-release; echo "$PRETTY_NAME | ID=$ID | VARIANT_ID=$VARIANT_ID"); $(cat /etc/system-release); boot splash $(plymouth-set-default-theme)"
 echo "-- font: $(fc-match Geist); icon theme $(gsettings get org.gnome.desktop.interface icon-theme)"
 echo "-- replaced by Task Manager (should be 'not installed'):"; rpm -q gnome-system-monitor 2>&1
