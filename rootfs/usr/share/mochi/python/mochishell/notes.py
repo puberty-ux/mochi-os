@@ -21,6 +21,7 @@ from .common import (SHADOW, Edge, Layer, LayerShell, Popup, ago, clear, column,
 
 WIDE = 336
 SHOWN = 4               # cards on screen at once
+GAP = 10                # between two cards
 
 
 def picture(shell, note, size=38):
@@ -217,6 +218,8 @@ class Toasts:
             getattr(self.stack, f"set_margin_{edge}")(px)
         self.stack.set_size_request(WIDE, -1)
         self.win.set_child(self.stack)
+        # The cards' places change while they unfold, however long that takes on this PC.
+        self.win.connect("realize", lambda w: w.get_surface().connect("layout", lambda *_: GLib.idle_add(self._input)))
 
     def on_notes(self, st):
         if not st.get("available"):
@@ -252,7 +255,7 @@ class Toasts:
         # The room opens first, then the card is in it: neighbours glide aside.
         room = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, child=inner,
                             transition_duration=self.shell.time(260, "notifications"), overflow=Gtk.Overflow.VISIBLE)
-        inner.set_margin_bottom(10)
+        inner.set_margin_bottom(GAP)
         self.stack.prepend(room)
         hover = Gtk.EventControllerMotion()
         hover.connect("enter", lambda *_: self.wait(nid, None))
@@ -270,8 +273,6 @@ class Toasts:
         waiting = [i for i in sorted(self.cards) if not self.cards[i]["leaving"]]
         for extra in waiting[:-SHOWN]:
             self.leave(extra)
-        GLib.timeout_add(80, self._input)
-        GLib.timeout_add(420, self._input)
 
     def put_away(self):
         """A panel opens in the same corner."""
@@ -319,7 +320,6 @@ class Toasts:
             else:
                 self.win.set_default_size(-1, 1)
                 self.win.queue_resize()
-                self._input()
             return False
         GLib.timeout_add(max(1, out - 40), fold)
 
@@ -328,20 +328,24 @@ class Toasts:
         self.leave(nid)
 
     def _rects(self):
+        """The cards' places. Their room is measured: the card itself still slides into it."""
         rects = []
         for c in self.cards.values():
-            ok, box = c["box"].compute_bounds(self.win)
-            if ok:
-                rects.append((box.get_x(), box.get_y(), box.get_width(), box.get_height()))
+            ok, room = c["room"].compute_bounds(self.win)
+            if ok and room.get_height() > GAP:
+                rects.append((room.get_x(), room.get_y(), room.get_width(), room.get_height() - GAP))
         return rects
 
     def spots(self, monitor):
         """Where the cards are on this screen (x, y, w, h)."""
         if self.win is None or not self.win.get_visible() or LayerShell.get_monitor(self.win) not in (None, monitor):
             return []
-        left = monitor.get_geometry().width - self.win.get_width() - (14 - SHADOW[1])
-        top = self.shell.prefs["bar_height"] + 10 - SHADOW[0]
+        left, top = self.origin_px(monitor)
         return [(left + x, top + y, w, h) for x, y, w, h in self._rects()]
+
+    def origin_px(self, monitor):
+        """Where the window (cards and shadow) starts on its screen."""
+        return monitor.get_geometry().width - self.win.get_width() - (14 - SHADOW[1]), self.shell.prefs["bar_height"] + 10 - SHADOW[0]
 
     def _input(self):
         """Only the cards take clicks; the space around them doesn't."""

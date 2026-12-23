@@ -754,7 +754,10 @@ class Shell:
             os.replace(path + ".tmp", path)
 
     def find_spot(self, words):
-        places = [(p.win, p.origin_px()) for p in self.popups if p.visible] + [(self.per_monitor[0]["bar"].win, (0, 0))]
+        bar = self.per_monitor[0]["bar"]
+        places = [(p.win, p.origin_px()) for p in self.popups if p.visible] + [(bar.win, (0, 0))]
+        if self.toasts.cards:
+            places.append((self.toasts.win, self.toasts.origin_px(bar.monitor)))
         for window, (x, y) in places:
             w = find_button(window, words)
             ok, box = w.compute_bounds(window) if w is not None else (False, None)

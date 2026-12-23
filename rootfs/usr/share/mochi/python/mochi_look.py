@@ -188,8 +188,10 @@ invisible=1
 [mode=do-not-disturb urgency=critical]
 invisible=0
 
+# Important ones stay until the person reacts (the last matching rule counts, so it is said again).
 [mode={SHELL_MODE} urgency=critical]
 invisible=1
+default-timeout=0
 """
 
 

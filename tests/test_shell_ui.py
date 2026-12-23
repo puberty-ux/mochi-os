@@ -347,6 +347,24 @@ try:
     when(lambda s: not s["quick"]["dnd"]["on"])
     check("do-not-disturb" not in modes(), "and off again")
 
+    # A button on a card feels the mouse, however slowly the card unfolds (a slow PC, slow animations).
+    for speed in (.25, 1.0):
+        settings("{'motion_speed': %s}" % speed)
+        asked = subprocess.Popen(["notify-send", "-u", "critical", "-a", "Tester", "-A", "yes=Say yes", "A question", f"at speed {speed}"],
+                                 stdout=subprocess.PIPE, text=True, env=env)
+        when(lambda s: s["toasts"])
+        time.sleep(3.5 if speed < 1 else 1.2)
+        action("test", "where:Say yes")
+        click(*(state()["spot"] or (0, 0)))
+        try:
+            heard = asked.communicate(timeout=5)[0].strip()
+        except subprocess.TimeoutExpired:
+            asked.kill()
+            heard = "nothing"
+            run("makoctl", "dismiss", "--all", env=env)
+        check(heard == "yes", f"a card's button works at animation speed {speed} ({heard})")
+        when(lambda s: not s["toasts"])
+
     action("test", "click:dark")
     s = when(lambda s: s["dark"])
     check(s["dark"] and s["look"] == "graphite" and s["prefs"]["mode"] == "dark", "Dark style tile: the desktop turns to Dark Graphite")

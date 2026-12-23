@@ -89,6 +89,9 @@ Found on the way:
 | B17 | The chosen page at the end of Settings' list is cut off | **Yes** | The list scrolls before it knows its size (hypothesis) | Phase 2 |
 | B18 | A page opened from the bar flashes a piece of Quick Settings first; going back squashes the letters for a moment | **Yes** | **Confirmed**: `open_page()` opens the main page and slides afterwards; Hyprland stretches the old picture while the size changes | Phases 2 and 3 |
 | B19 | Plugging in a second screen takes wallpaper, bar and dock of the *first* away for a moment (3 s in the virtual PC). Found in Phase 1 | **Yes** | **Confirmed**: every change in the list of screens builds all of them again (`build_monitors()` in `mochishell/app.py`) | Phase 3 |
+| B20 | The desktop's own program grows from about 70 MB after the start to 660 MB during the film tour (every page, look and wallpaper). Found in Phase 1, the same in 0.4 | **Yes**, in six tours | Unknown; pictures kept in memory are the first suspects | Phase 3 |
+| B21 | Important notifications ("battery almost empty") were forgotten after 15 seconds. Found in Phase 1 | **Yes** | **Confirmed**: a later rule in mako's settings overruled the one that keeps them | [Phase 1](PHASE1-REPORT.md): repaired |
+| B22 | Buttons on notification cards didn't react when the card unfolded slowly (slow PC, slow animations). Found in Phase 1 | **Yes** | **Confirmed**: the clickable area was measured after a fixed time (`mochishell/notes.py`) | [Phase 1](PHASE1-REPORT.md): repaired |
 
 Known since Phase 4 and still open: text login screen, plain boot menu, the welcome guide appears before the
 wallpaper on the first start, the installer's last page sends feedback to Fedora, the guide opens at every login in
