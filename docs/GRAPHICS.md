@@ -6,7 +6,8 @@ and its driver, and Mochi finds them out at every start:
 * **Who draws the mouse pointer.** Usually the graphics card, which costs nothing. Some drivers still take
   changes of the screen one by one instead of all in one go ("atomic"). With them, Hyprland's display library
   erases the card's pointer whenever something else changes. There Hyprland draws the pointer. A pointer drawn by
-  Hyprland is part of every picture of the screen, so `mochi-screenshot` hides it for about a second.
+  Hyprland is part of every picture of the screen, so `mochi-screenshot` hides it for about a second. Other programs that
+  take a picture of the whole screen will have it in there.
 * **How apps and panels are drawn.** Usually GTK chooses by itself: Vulkan where the card has it, else OpenGL.
   On older NVIDIA cards with the open driver Mochi asks for OpenGL.
 
