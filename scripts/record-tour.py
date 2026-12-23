@@ -122,7 +122,19 @@ class Tour:
             self.slow = 1
             self.prefs("motion_speed=1.0")
 
-    def cut(self, i, folder, title, note, speed=1.0, tag=None):
+    @staticmethod
+    def without_waiting(folder, rows, longest):
+        """Leaves out what comes after `longest` seconds of an empty screen (a PNG of one colour is tiny)."""
+        kept, run, before = [], 0.0, None
+        for name, length in rows:
+            size = os.path.getsize(os.path.join(folder, name))
+            run = run + length if size < 12000 and before is not None and abs(size - before) < 800 else 0.0
+            before = size if size < 12000 else None
+            if run <= longest:
+                kept.append((name, length))
+        return kept
+
+    def cut(self, i, folder, title, note, speed=1.0, tag=None, waiting=None):
         rows = []
         try:
             with open(os.path.join(folder, "frames.txt")) as fh:
@@ -132,11 +144,14 @@ class Tour:
         rows = [r for r in rows if os.path.getsize(os.path.join(folder, r[0])) > 0]
         if len(rows) < 2:
             return
+        shown = [(name, nxt - t) for (name, t), (_, nxt) in zip(rows, rows[1:] + [(None, rows[-1][1] + 0.1)])]
+        if waiting:
+            shown = self.without_waiting(folder, shown, waiting)
         lst = os.path.join(folder, "list.txt")
         with open(lst, "w") as fh:
-            for (name, t), (_, nxt) in zip(rows, rows[1:] + [(None, rows[-1][1] + 0.1)]):
-                fh.write(f"file '{folder}/{name}'\nduration {max((nxt - t) / speed, 0.001):.4f}\n")
-            fh.write(f"file '{folder}/{rows[-1][0]}'\n")
+            for name, length in shown:
+                fh.write(f"file '{folder}/{name}'\nduration {max(length / speed, 0.001):.4f}\n")
+            fh.write(f"file '{folder}/{shown[-1][0]}'\n")
         tag = tag or (f"{speed:g}x speed" if speed != 1 else "real speed")
         vf = ("scale=1280:800:force_original_aspect_ratio=decrease,pad=1280:880:(ow-iw)/2:(800-ih)/2:color=0x0b0c0d,"
               f"drawtext=fontfile={rd.FONT_BOLD}:text='{rd.esc(title)}':fontcolor=white:fontsize=26:x=24:y=812,"
@@ -147,7 +162,7 @@ class Tour:
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
                         "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "20", clip], check=True)
         self.chapters.append((self.seconds, title))
-        self.seconds += (rows[-1][1] - rows[0][1]) / speed
+        self.seconds += sum(length for _name, length in shown) / speed
         self.clips.append(clip)
         shutil.rmtree(folder, ignore_errors=True)
 
@@ -332,7 +347,8 @@ def boot(t):
     time.sleep(0.2)
     t.check(ok, "boots from the boot menu to the desktop", f"{took:.0f} s in the virtual PC")
     t.shot("boot")
-    t.cut(0, folder, "Power on", "Boot menu, the Mochi splash, then the desktop with the welcome guide", 3.0 if took > 45 else 1.0)
+    t.cut(0, folder, "Power on", "Boot menu, the Mochi splash, then the desktop with the welcome guide", 3.0,
+          f"3x speed, empty screens shortened; it took {took:.0f} s", waiting=4.5)
     if not ok:
         raise RuntimeError("no desktop")
     # Not filmed: start the helper from a terminal, then close the terminal.
