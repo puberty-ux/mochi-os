@@ -42,6 +42,19 @@ print(theme.get_theme_name(), theme.lookup_icon("user-desktop", None, 64, 1, Gtk
 PY"""
 
 
+VIDEO = """python3 - "$(ls -t ~/Videos/Recordings/*.mp4 | head -1)" <<'PY' 2>&1
+import sys
+import gi
+gi.require_version("Gst", "1.0")
+gi.require_version("GstPbutils", "1.0")
+from gi.repository import Gst, GstPbutils
+Gst.init(None)
+info = GstPbutils.Discoverer.new(10 * Gst.SECOND).discover_uri(Gst.filename_to_uri(sys.argv[1]))
+picture = info.get_video_streams()[0]
+print(round(info.get_duration() / Gst.SECOND, 1), "seconds,", picture.get_width(), "x", picture.get_height())
+PY"""
+
+
 def panels(t):
     """What went wrong on Hyprland before: tooltips took the keyboard, clicks elsewhere did nothing."""
     first = t.state()["dock_spots"][0]
@@ -100,7 +113,7 @@ def session_menu(t):
     t.click(x, y + 26, 1)
     t.check(popup(t, "session"), "a click on a panel's lower edge stays in the panel")
     t.click(x, y + 8, 1.5)
-    t.check(popup(t, "session") and t.has("Lock"), "Shut down: Cancel, clicked on its lower half, goes back")
+    t.check(popup(t, "session") and t.has("Restart"), "Shut down: Cancel, clicked on its lower half, goes back")
     escape_closes(t, "session", "session")
 
 
@@ -118,8 +131,8 @@ def recording(t):
     while light() and time.time() < end:
         time.sleep(.5)
     t.check(not light() and t.guest("mochi-record status") == "idle", "a click on the red light stops the recording")
-    film = t.guest("ls -t ~/Videos/Recordings/*.mp4 | head -1; gst-discoverer-1.0 \"$(ls -t ~/Videos/Recordings/*.mp4 | head -1)\" | grep -E 'Duration|Width|Height|video'")
-    t.check(".mp4" in film and "Width: 1280" in film, "the recording is a video of the whole screen", film)
+    film = t.guest(VIDEO)
+    t.check(film.endswith("1280 x 800") and float(film.split()[0]) > 2, "the recording is a video of the whole screen", film)
 
 
 def installer(t):

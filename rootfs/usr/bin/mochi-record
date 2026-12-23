@@ -15,6 +15,8 @@ unit=mochi-recording.service
 
 say() { notify-send -a "Screen recorder" ${3:+-i "$3"} "$1" "$2" 2>/dev/null || :; printf '%s: %s\n' "$1" "$2" >&2; }
 running() { systemctl --user is-active --quiet "$unit"; }
+# The desktop shows a red light while the screen is recorded, whoever started it.
+tell() { gdbus call --session --dest org.mochi.Shell --object-path /org/mochi/Shell --method org.gtk.Actions.Activate recording-changed '[]' '{}' > /dev/null 2>&1 || :; }
 
 folder() {
     local videos
@@ -53,6 +55,7 @@ begin() {
         say "Can't record" "$(journalctl --user -u "$unit" -n 3 -o cat 2>/dev/null | tail -1)"
         exit 1
     fi
+    tell
 }
 
 finish() {
@@ -60,6 +63,7 @@ finish() {
     if ! running; then echo idle; exit 0; fi
     file=$(cat "${XDG_RUNTIME_DIR:-/tmp}/mochi-recording" 2>/dev/null)
     systemctl --user stop "$unit"
+    tell
     if [ -s "$file" ]; then
         say "Recording saved" "${file/#"$HOME"/\~}"
         printf '%s\n' "$file"
