@@ -100,9 +100,11 @@ package, no new program that keeps running.
   suddenly have contained it. `mochi-screenshot` now hides it for the moment of the shot (@@AWAY@@), and it comes back
   even if the tool is killed. Recordings always had the pointer in them; the window overview never.
 * The message after a crash left after 5 seconds, the longer one was cut off. Now they stay until you react, and fit.
-* An old fault of 0.4, found because one press on that message's button got lost in one of three runs: the notification
-  service forgot *important* messages after 15 seconds too, also "battery almost empty". One line in its settings; now
-  they stay.
+* **B21, B22 (old faults of 0.4, repaired here because the message needs them).** One press on the message's button got lost
+  in one of three runs. Pressing it again and again in the virtual PC showed two reasons. The notification service forgot
+  *important* messages after 15 seconds too, also "battery almost empty": one line in its settings, now they stay. And the
+  buttons on notification cards could stay deaf on a slow PC or with slow animations, because the clickable area was
+  measured by the clock instead of when the card had unfolded; now it follows the card, as the panels already did.
 * **B19 (new, not from this phase):** when a second screen is plugged in, the wallpaper, bar and dock of the *first* screen are
   built again as well; it was black for about 3 seconds in the virtual PC. Belongs to Phase 3.
 * **B20 (new, not from this phase):** the desktop's own program grows from about 70 MB to 660 MB during the film tour, in
