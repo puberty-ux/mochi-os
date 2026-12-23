@@ -3,14 +3,32 @@
 Things a code sandbox can't prove. Tick them off on a real PC booted from the
 USB stick. A phone photo of the screen is fine as proof.
 
+## Only ten minutes? These ten
+
+Starting from the USB stick changes nothing on the PC.
+
+- [ ] **It starts**: boot menu, white hand on black, then mountains and the welcome
+      guide. Write down roughly how long it took.
+- [ ] **Which desktop is it?** Press Super (the Windows key) + S. Blurred glass: the
+      full one. Solid panels: safe graphics; the welcome guide says why.
+- [ ] **Is it smooth?** Move the pointer along the dock, press Super + Space, then
+      Super + Tab. Fluid, a bit jerky, or slow?
+- [ ] **Is everything the right size?** If not: Settings > Display, scale.
+- [ ] **Wi-Fi**: the network icon at the top lists your networks; connect.
+- [ ] **Sound**: play a video in Firefox; try the volume keys.
+- [ ] **Laptop**: battery and brightness are right in Quick Settings; the touchpad
+      scrolls and clicks; three fingers sideways change the workspace.
+- [ ] **Two screens**, if you have them: each gets its own bar and dock.
+- [ ] **Sleep**: Super + Shift + E, Sleep; wake it up again. Does everything still work?
+- [ ] **Shut down** from the same menu: the PC really switches off.
+
 ## Step 2: live USB, display, RAM
 
 - [ ] USB boots on **UEFI** (most PCs since ~2012) and shows the Mochi boot menu.
 - [ ] USB boots on **legacy BIOS** / CSM, if your PC has that option.
 - [ ] **Secure Boot on**: the USB still boots (Fedora's signed shim + kernel).
 - [ ] Boot menu text is readable (1280×720), not tiny and not cut off.
-- [ ] **Start Mochi OS** reaches the desktop with the pastel wallpaper and the
-      welcome window.
+- [ ] **Start Mochi OS** reaches the desktop with the mountains and the welcome guide.
 - [ ] **Safe graphics (1280x720)** reaches the desktop too, with the "Safe
       graphics" note in the welcome window.
 - [ ] NVIDIA PC without drivers: no black screen; Mochi falls back to safe
@@ -20,21 +38,21 @@ USB stick. A phone photo of the screen is fine as proof.
       your GPU. Write down the RAM "used" number right after boot (idle RAM).
 - [ ] `mochi-lowram on` then `mochi-lowram off` work without errors, and "on"
       says how much memory it freed.
-- [ ] **Super + L** shows the Mochi lock screen (blurred wallpaper, clock,
-      password field); on the live USB, Enter unlocks (no password).
+- [ ] **Super + L** shows the lock screen on an installed Mochi (blurred wallpaper,
+      clock, password field). On the live USB it refuses and says why (no password).
 - [ ] A notification (e.g. Super + Shift + R) disappears by itself after ~5 s.
 - [ ] Open a file dialog (e.g. Firefox → Save Page As): it appears (this needs
       the desktop portal, fixed after Step 2).
-- [ ] **Install Mochi OS** opens the installer (a Firefox window, takes ~10 s
-      the first time; it still says "Fedora Linux 45" until branding lands in
-      Step 5); installing to a spare disk or a VM boots into the Mochi login
-      screen afterwards.
+- [ ] **Install Mochi OS** opens the installer ("Mochi OS 0.4 installation", takes
+      ~10 s the first time). **It erases the disk you choose.** Installing to a spare
+      disk starts to a plain text login (name, then password), then the desktop.
 
 ## Step 3: graphics drivers, AI engine, AI Boost
 
 On an **installed** Mochi (drivers can't be kept on the USB stick):
 
-- [ ] **Super + A** opens Mochi AI. The "Graphics drivers" card names your card.
+- [ ] **Super + Shift + A** opens the Mochi AI app. The "Graphics drivers" card names
+      your card.
 - [ ] **NVIDIA GTX 16 / RTX 20 or newer**: "Install drivers" → restart → the
       card shows "NVIDIA driver installed and running (current NVIDIA driver)";
       Hyprland starts (not safe graphics).

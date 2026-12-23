@@ -713,7 +713,6 @@ echo "== Mochi shell, $(date -Is)"
 rpm -q gtk4-layer-shell python3-psutil hyprsunset fuzzel vercel-geist-vf-fonts swaylock wf-recorder python3-pywayland orca \
     generic-logos plymouth-plugin-two-step 2>&1
 echo "-- Fedora's own logos (should be 'not installed'):"; rpm -q fedora-logos 2>&1
-echo "-- owner of /: $(stat -c %U /); files in /etc and /usr that belong to a person (should be 0): $(find /etc /usr -xdev -uid +999 2>/dev/null | wc -l)"
 echo "-- name: $(. /etc/os-release; echo "$PRETTY_NAME | ID=$ID | VARIANT_ID=$VARIANT_ID"); $(cat /etc/system-release); boot splash $(plymouth-set-default-theme)"
 echo "-- font: $(fc-match Geist); icon theme $(gsettings get org.gnome.desktop.interface icon-theme)"
 echo "-- replaced by Task Manager (should be 'not installed'):"; rpm -q gnome-system-monitor 2>&1
@@ -945,6 +944,8 @@ say "vainfo: $(vainfo 2>&1 | tail -3 | tr '\n' ' ')"
 
 say ""; say "== idle again"
 sleep 15; say "USED idle at the end: $(used) MiB; shell PSS $(pss "$(shellpid)") MiB"
+# Last: reading every folder fills the kernel's own memory, which counts as used.
+say "-- owner of /: $(stat -c %U /); files in /etc and /usr that belong to a person (should be 0): $(find /etc /usr -xdev -uid +999 2>/dev/null | wc -l)"
 printf '\n' | sudo -S true 2>/dev/null
 sudo sh -c 'for p in /proc/[0-9]*; do s=$(awk "/^Pss:/{print \$2}" "$p/smaps_rollup" 2>/dev/null); [ -n "$s" ] && echo "$s $(cat "$p/comm")"; done' \
     | awk '{a[$2]+=$1} END {for (k in a) printf "%8.1f  %s\n", a[k]/1024, k}' | sort -rn | head -25 >> "$L"

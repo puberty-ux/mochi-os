@@ -82,9 +82,9 @@ always listed apart.
 
 ## 10. Gate
 
-- [ ] Part 19 table: PASS, FAIL, BLOCKED or NOT TESTED for every item
-- [ ] Memory, start-up time and ISO size compared with Phase 3
-- [ ] Phase 4 video, recorded from the running desktop
+- [x] Part 19 table: PASS, FAIL, BLOCKED or NOT TESTED for every item ([ROADMAP.md](ROADMAP.md), Phase 4 log)
+- [x] Memory, start-up time and ISO size compared with Phase 3 (same place)
+- [x] Phase 4 video, recorded from the running desktop ([video/README.md](video/README.md))
 - [ ] Report to the owner, wait for approval
 
 ## Log
@@ -107,3 +107,4 @@ What changed in each stage, its tests and its problems. "Unit" is
 | Owners, rest, edges of panels | `db838ae` | `kickstart/mochi-live.ks`, `mochi_sound.py`, `common.py`, `mochi.lua`, `mochi-welcome` | none | unit, screen; VM: desktop frozen after minutes | System files belonged to the build PC's user 1001 in every ISO so far; the sound state was looked up six times a second since Phase 3; the lower and right edge of panels let clicks through. Fixed. New and worse: the watcher for the recording light asked systemd without end |
 | Recorder | `e7ec415` | `mochi-record`, `app.py` | none | whole suite passed; VM 56 passed, 1 failed (the test's mistake); film 1 failed (it read another start's answers) | The recorder tells the desktop itself; nothing listens to systemd |
 | Mochi AI: Stop | `86ab35c` | `mochi_ai.py`, `assistant.py`, `mochi-ai-panel`, `quick.py` | none | unit (AI 32), screen, whole suite passed | Seen in the film: a small model talked for three minutes and could not be stopped |
+| Gate build | `10fc5d0` | none (tests and docs) | none | whole suite, both boot tests, regression test 26 of 26 scenes and 50 of 50 apps and files, scene 65 of 65, installation 16 of 16, film 56 of 56 | No failed check left. Open points are in the Phase 4 log |
