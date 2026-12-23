@@ -118,7 +118,7 @@ def overlay(t, first, last, mark):
         when = "+".join(f"between(t,{a:.3f},{b - .001:.3f})" for a, b, state in spans if state == on)
         if when:
             out += (f",drawtext=fontfile={globs['FONT_BOLD']}:text='{text}':fontcolor={colour}:fontsize=30:box=1:boxcolor=black@0.7:"
-                    f"boxborderw=12:x=(w-tw)/2:y=640:enable='{when}'")
+                    f"boxborderw=12:x=(w-tw)/2:y=58:enable='{when}'")
             if on and mark:
                 out += (f",drawtext=fontfile={globs['FONT_BOLD']}:text='\u2196':fontcolor=white:borderw=2:fontsize=34:x={mark[0] - 4}:y={mark[1] - 6}:"
                         f"enable='{when}'")
@@ -160,20 +160,29 @@ def experiment(t, name, chip=True):
 
     def flicker():
         # Something small keeps changing on the screen, as with a video, a spinner or a clock with
-        # seconds, while the hand moves the mouse slowly: one pixel, five times a second.
-        t.guest("cd /tmp; GSK_RENDERER=cairo setsid python3 /tmp/fps_probe.py 11 > /tmp/fps.json 2>/dev/null &")
-        time.sleep(2)
+        # seconds, while the hand moves the mouse slowly: two pixels, five times a second.
+        t.guest("cd /tmp; GSK_RENDERER=cairo setsid python3 /tmp/fps_probe.py 16 > /tmp/fps.json 2>/dev/null &")
+        time.sleep(3)
         began = time.time()
-        for n in range(35):
-            t.move(500 + n, 380, .01)
-            time.sleep(.17)
+        for n in range(45):
+            place(t, 400 + 2 * n, 330)
+            time.sleep(.2)
         took = time.time() - began
         log = orders(t, began)
         gone = sum(b[0] - a[0] for a, b in zip(log, log[1:] + [(began + took, None)]) if not a[1])
         seen(t, f"{name}: slow movement for {took:.0f} s while something on the screen changes",
-             f"pointer removed {sum(1 for _w, on in log if not on)} times, gone {100 * gone / took:.0f}% of the time")
+             f"pointer removed {sum(1 for _w, on in log if not on)} times ({sum(1 for _w, on in log if not on) / took:.1f} a second), "
+             f"gone {100 * gone / took:.0f}% of the time")
+        t.mouse = (490, 330)
+    period, t.rec.period = t.rec.period, .3            # taking pictures slows the virtual PC down: fewer of them here
     film(t, "B01  The pointer flickers" if name.startswith("old") else "Pointer, slow movement, " + name,
-         "Moving the mouse slowly while something on the screen changes", flicker, None, chip)
+         "Moving the mouse slowly while something small on the screen keeps changing", flicker, None, chip)
+    t.rec.period = period
+
+
+def place(t, x, y):
+    t.vm.q.cmd("input-send-event", events=[{"type": "abs", "data": {"axis": "x", "value": int(x * 32767 / 1280)}},
+                                           {"type": "abs", "data": {"axis": "y", "value": int(y * 32767 / 800)}}])
 
 
 def drawn(t, x, y, away):
