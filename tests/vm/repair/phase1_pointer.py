@@ -1,6 +1,7 @@
 """Repair plan, Phase 1: the pointer stays, and only cards that need it get the change.
 
-The virtual PC gets this checkout's files. Then a small library makes its graphics driver
+With "overlay" in run.json the virtual PC gets this checkout's files, without it the ISO is
+tested as it is. A small library makes its graphics driver
 answer "no" to the question whether it takes changes in one go ("atomic"), for every
 program: that is what the open NVIDIA driver answers in kernel 7.3. Nothing else is
 touched, Mochi has to find out by itself. After a new login everything a person does with

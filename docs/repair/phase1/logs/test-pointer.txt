@@ -1,6 +1,6 @@
 44 passed, 0 failed
 
-PASS  boots from the boot menu to the desktop  [95 s in the virtual PC]
+PASS  boots from the boot menu to the desktop  [76 s in the virtual PC]
 PASS  filmed on the full Hyprland desktop
 PASS  an ordinary driver: nothing changes  [no_hardware_cursors = 2]
 PASS  an old driver: found out before the start, Hyprland draws the pointer  [no_hardware_cursors = 1]
@@ -24,7 +24,7 @@ PASS  visible: and an arrow again  [[1.0, 1.0, 1.0] of its 121 pixels at 700,144
 PASS  another size is visible at once  [223 pixels]
 PASS  visible: and the normal size again  [[1.0, 1.0, 1.0] of its 121 pixels at 700,144]
 PASS  Mochi's own screenshot doesn't have the pointer in it
-SEEN  for the screenshot the pointer was out of sight  [about 1.6 s; the tool took 3330 ms]
+SEEN  for the screenshot the pointer was out of sight  [about 0.4 s; the tool took 2764 ms]
 PASS  and it is back afterwards, by itself
 SEEN  a screenshot of the first screen has the pointer in it  [1.0]
 SEEN  the two screens  [{'Virtual-1': [0, 0, 1280, 800, 1], 'second': [1280, 0, 1920, 1080, 1]}]
@@ -33,13 +33,13 @@ PASS  and nothing is left of it on the first screen
 PASS  visible: back from the second screen  [1.0 at 299,599]
 PASS  visible: and after the second screen was unplugged  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
 PASS  the card's own pointer was never used  [0 orders to the pointer chip, 0 of them to show something]
-SEEN  cost, drawn by Hyprland, moving over the desktop  [{'mochi-shell': '0% of a core', 'Hyprland': '129% of a core', 'frames': '{"fps": 58.4, "median_ms": 16.7, "p95_ms": 17.0, "p99_ms": 50.0, "worst_ms": 50.5, "late_over_25ms": 4, "frames": 350}'}]
-SEEN  cost, drawn by Hyprland, moving along the dock  [{'mochi-shell': '82% of a core', 'Hyprland': '163% of a core', 'frames': '{"fps": 30.7, "median_ms": 33.4, "p95_ms": 50.6, "p99_ms": 52.0, "worst_ms": 53.8, "late_over_25ms": 117, "frames": 184}'}]
+SEEN  cost, drawn by Hyprland, moving over the desktop  [{'mochi-shell': '0% of a core', 'Hyprland': '90% of a core', 'frames': '{"fps": 59.1, "median_ms": 16.7, "p95_ms": 16.8, "p99_ms": 32.2, "worst_ms": 45.8, "late_over_25ms": 4, "frames": 354}'}]
+SEEN  cost, drawn by Hyprland, moving along the dock  [{'mochi-shell': '73% of a core', 'Hyprland': '152% of a core', 'frames': '{"fps": 41.7, "median_ms": 17.5, "p95_ms": 34.9, "p99_ms": 48.6, "worst_ms": 50.5, "late_over_25ms": 101, "frames": 250}'}]
 PASS  Settings: the choice reaches Hyprland at once  [no_hardware_cursors = 0]
-SEEN  before the repair, slow movement  [{'removed': 43, 'a_second': 3.2, 'gone': '89%', 'shown': 45}]
+SEEN  before the repair, slow movement  [{'removed': 45, 'a_second': 3.4, 'gone': '94%', 'shown': 45}]
 PASS  and the fault is back: the repair is what cures it
-SEEN  cost, drawn by the card, moving over the desktop  [{'mochi-shell': '1% of a core', 'Hyprland': '132% of a core', 'frames': '{"fps": 58.4, "median_ms": 16.7, "p95_ms": 17.0, "p99_ms": 50.0, "worst_ms": 50.6, "late_over_25ms": 4, "frames": 350}'}]
-SEEN  cost, drawn by the card, moving along the dock  [{'mochi-shell': '84% of a core', 'Hyprland': '168% of a core', 'frames': '{"fps": 34.0, "median_ms": 17.9, "p95_ms": 50.5, "p99_ms": 52.4, "worst_ms": 62.8, "late_over_25ms": 99, "frames": 203}'}]
+SEEN  cost, drawn by the card, moving over the desktop  [{'mochi-shell': '0% of a core', 'Hyprland': '89% of a core', 'frames': '{"fps": 59.2, "median_ms": 16.7, "p95_ms": 16.7, "p99_ms": 32.0, "worst_ms": 33.3, "late_over_25ms": 4, "frames": 355}'}]
+SEEN  cost, drawn by the card, moving along the dock  [{'mochi-shell': '73% of a core', 'Hyprland': '149% of a core', 'frames': '{"fps": 42.3, "median_ms": 16.7, "p95_ms": 33.7, "p99_ms": 50.5, "worst_ms": 66.8, "late_over_25ms": 97, "frames": 253}'}]
 PASS  a person's choice is still there after a new login  [no_hardware_cursors = 0]
 PASS  and Mochi still knows what the card would need
 PASS  Automatic: right again at once
@@ -47,7 +47,7 @@ PASS  and the pointer stays again, without a new login  [{'removed': 0, 'a_secon
 
 CHAPTERS
 0:00  Power on
-0:14  B01  Repaired: slow movement
-0:31  B01  Repaired: menus and clicks
-3:37  B01  Before the repair
-3:54  B01  Automatic again
+0:12  B01  Repaired: slow movement
+0:29  B01  Repaired: menus and clicks
+3:08  B01  Before the repair
+3:25  B01  Automatic again
