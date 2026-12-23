@@ -4,8 +4,8 @@ Fixing the existing Mochi OS, in small steps, each one tested, filmed and approv
 
 | Phase | What | State |
 |---|---|---|
-| 0 | Audit, bugs reproduced, numbers to beat | [Done](PHASE0-AUDIT.md), waiting for approval |
-| 1 | Pointer, rings and shadows, graphics fallback | |
+| 0 | Audit, bugs reproduced, numbers to beat | [Done](PHASE0-AUDIT.md) and approved |
+| 1 | Pointer, rings and shadows, graphics fallback | [Done](PHASE1-REPORT.md) as far as a virtual PC can prove it. Waiting for a look on the owner's PC, and for approval of Phase 2 |
 | 2 | Glass: strip, see-through, lowest opacity | |
 | 3 | Speed: lighter glass, four modes | |
 | 4 | Minimise into the dock, windows back to their place, genie as an experiment | |

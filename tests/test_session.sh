@@ -127,6 +127,11 @@ EOF2
 chmod +x "$work/bin/mochi-graphics"
 run_case "a broken mochi-graphics -> only what is known is taken, the desktop starts" \
     "quiet" dri-yes 0 "hyprland pointer=desktop"
+printf '#!/bin/sh\nsleep 90\n' > "$work/bin/mochi-graphics"
+began=$(date +%s)
+run_case "a mochi-graphics that hangs -> after 15 seconds the desktop starts without it" \
+    "quiet" dri-yes 0 "hyprland"
+[ $(($(date +%s) - began)) -lt 25 ] || { fail=$((fail + 1)); echo "FAIL it took too long"; }
 rm "$work/bin/mochi-graphics"
 
 # mochi-session-ready: shares only the variables that are set, then announces the session.

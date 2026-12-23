@@ -563,8 +563,8 @@ class Shell:
             if error:
                 print(f"mochi-shell: picture test: {error}", file=sys.stderr)
             elif result and result["ok"] is False:
-                self.say("Graphics", f"{mochi_graphics.NAMES[way]} doesn't draw right on this PC: {result['says']}. "
-                         "Settings has other ways to choose from.", "Open Graphics", settings)
+                self.say("Graphics", f"{mochi_graphics.NAMES[way]} doesn't draw right on this PC: {result['says']}.",
+                         "Open Graphics", settings)
         GLib.timeout_add_seconds(20, lambda: services.run_bg(look, done=seen) and False)     # not while everything starts
         return False
 

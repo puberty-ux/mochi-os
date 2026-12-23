@@ -5,8 +5,8 @@
   scripts/preview-vm.py ISO OUTDIR film [RPM_DIR]       rehearse scripts/record-tour.py
 
 Boots an ISO that already exists in a virtual PC (KVM), copies this checkout's
-rootfs/ over the running live system, restarts the desktop, then runs
-SCENE.py's scene(t). `t` is the same helper that films the tour, so a scene can
+rootfs/ over the running live system (unless OVERLAY=false: the ISO as it is),
+restarts the desktop, then runs SCENE.py's scene(t). `t` is the same helper that films the tour, so a scene can
 press keys, move the mouse, read state, take pictures and film clips. Results:
 OUTDIR/steps/*.png, OUTDIR/tour-report.txt, OUTDIR/mochi-tour.mp4 and logs.
 """
@@ -82,7 +82,7 @@ def main():
         tour.boot(t)
         if getattr(mod, "BEFORE", None):
             mod.BEFORE(t)
-        if getattr(mod, "OVERLAY", True):
+        if getattr(mod, "OVERLAY", True) and os.environ.get("OVERLAY") != "false":
             overlay(t, rpms)
         mod.scene(t)
         if len(t.clips) > 1:                     # the first one is the start-up

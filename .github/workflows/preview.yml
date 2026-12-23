@@ -16,22 +16,30 @@ jobs:
   plan:
     # What to run: branch preview-scene: without the film; preview-install: only the installer,
     # on an empty disk; preview-safe: only the film's chapter for PCs without a graphics card;
-    # preview-repair: the tests listed in tests/vm/repair/run.json (docs/repair).
+    # preview-repair: the tests listed in tests/vm/repair/run.json (docs/repair). That file can
+    # also name another build ("iso") and say that it runs as it is ("overlay": false).
     runs-on: ubuntu-latest
     outputs:
       scenes: ${{ steps.pick.outputs.scenes }}
+      iso: ${{ steps.pick.outputs.iso }}
+      overlay: ${{ steps.pick.outputs.overlay }}
     steps:
       - uses: actions/checkout@v4
       - id: pick
         run: |
+          iso=51219658045
+          overlay=true
           case "$GITHUB_REF_NAME" in
             preview-install) scenes='["install"]' ;;
             preview-safe) scenes='["film-safe"]' ;;
             preview-scene) scenes='["tests/vm/scene.py"]' ;;
-            preview-repair) scenes=$(tr -d '\n' < tests/vm/repair/run.json) ;;
+            preview-repair)
+              scenes=$(jq -c .scenes tests/vm/repair/run.json)
+              iso=$(jq -r ".iso // $iso" tests/vm/repair/run.json)
+              overlay=$(jq -r '.overlay != false' tests/vm/repair/run.json) ;;
             *) scenes='["tests/vm/scene.py", "film"]' ;;
           esac
-          echo "scenes=$scenes" >> "$GITHUB_OUTPUT"
+          { echo "scenes=$scenes"; echo "iso=$iso"; echo "overlay=$overlay"; } | tee -a "$GITHUB_OUTPUT"
 
   preview:
     needs: plan
@@ -42,7 +50,8 @@ jobs:
         scene: ${{ fromJSON(needs.plan.outputs.scenes) }}
     timeout-minutes: 60
     env:
-      RUN_ID: "51219658045"
+      RUN_ID: ${{ needs.plan.outputs.iso }}
+      OVERLAY: ${{ needs.plan.outputs.overlay }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -65,9 +65,9 @@ What was inspected:
 
 | ID | Problem | Reproduced? | Root cause | Status |
 |---|---|---|---|---|
-| B01 | Pointer disappears | **Yes** | **Confirmed**: aquamarine erases it ([3.1](#31-b01-the-pointer)) | Fix tried out, works in the virtual PC |
-| B02 | GTK rings incomplete | Only on the owner's card | **Hypothesis**: Vulkan driver NVK on Pascal ([3.2](#32-b02-and-b03-rings-and-shadows)) | Needs the real PC |
-| B03 | Shadows render incorrectly | Only on the owner's card | **Hypothesis**: same as B02 | Needs the real PC |
+| B01 | Pointer disappears | **Yes** | **Confirmed**: aquamarine erases it ([3.1](#31-b01-the-pointer)) | [Phase 1](PHASE1-REPORT.md): repaired in the virtual PC, to be confirmed on the real one |
+| B02 | GTK rings incomplete | Only on the owner's card | **Hypothesis**: Vulkan driver NVK on Pascal ([3.2](#32-b02-and-b03-rings-and-shadows)) | [Phase 1](PHASE1-REPORT.md): OpenGL instead, needs the real PC |
+| B03 | Shadows render incorrectly | Only on the owner's card | **Hypothesis**: same as B02 | as B02 |
 | B04 | Bright bar halo | **Yes** | **Confirmed**: light of the window below, doubled by the Lens style ([3.3](#33-b04-and-b11-the-strip-and-the-sharp-text)) | Ready to fix |
 | B05 | Glass transparency issue | **Yes**, as described | **Confirmed**: the frosting switches off below 45% ([3.4](#34-b05-seeing-through)) | Ready to fix |
 | B06 | GPU performance | Virtual PC only | Blur is by far the largest cost ([7](#7-speed-the-numbers-to-beat)) | Needs the real PC |
@@ -88,6 +88,7 @@ Found on the way:
 | B16 | Night Light says "On" and may change nothing with the open NVIDIA driver | Can't show in a virtual PC | **Confirmed in the source code**: the old display path never passes colours to the card (`Legacy.cpp`: "TODO: gamma") | Phase 5, needs the real PC |
 | B17 | The chosen page at the end of Settings' list is cut off | **Yes** | The list scrolls before it knows its size (hypothesis) | Phase 2 |
 | B18 | A page opened from the bar flashes a piece of Quick Settings first; going back squashes the letters for a moment | **Yes** | **Confirmed**: `open_page()` opens the main page and slides afterwards; Hyprland stretches the old picture while the size changes | Phases 2 and 3 |
+| B19 | Plugging in a second screen takes wallpaper, bar and dock of the *first* away for a moment (3 s in the virtual PC). Found in Phase 1 | **Yes** | **Confirmed**: every change in the list of screens builds all of them again (`build_monitors()` in `mochishell/app.py`) | Phase 3 |
 
 Known since Phase 4 and still open: text login screen, plain boot menu, the welcome guide appears before the
 wallpaper on the first start, the installer's last page sends feedback to Fedora, the guide opens at every login in
