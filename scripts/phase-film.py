@@ -8,6 +8,9 @@ PLAN.json:
      "parts": [
         {"card": "Title", "lines": ["…"], "seconds": 5},
         {"clip": "recording.mp4", "from": 3.5, "to": 12, "speed": 2, "title": "…", "note": "…"},
+        {"pair": [{"clip": "old.mp4", "from": 3.5, "x": 100, "label": "Before"},
+                  {"clip": "new.mp4", "from": 7, "x": 100, "label": "After"}],
+         "seconds": 8, "speed": 1, "title": "…", "note": "…"},      two halves in real size, cut at x
         {"picture": "screenshot.png", "seconds": 4, "title": "…", "note": "…"}]}
 
 Recordings of record-tour.py are 1280x880: the screen and 80 rows of caption. The old
@@ -42,6 +45,17 @@ def caption(part, stamp, tag):
                      write(stamp, 12, "0x8b8f96", "w-tw-24", H + 30)])
 
 
+def halves(part, stamp, tag):
+    """Two recordings next to each other: from each a piece half a screen wide, not made smaller."""
+    out, half = [], W // 2
+    for n, clip in enumerate(part["pair"]):
+        chain = (f"[{n}:v]setpts=(PTS-STARTPTS)/{part.get('speed', 1)},fps=30,crop={half}:{H}:{clip.get('x', 0)}:0,"
+                 f"drawbox=0:{H - 54}:{half}:54:{INK}@0.72:fill,"
+                 + write(clip["label"], 24, "0xffb3b3" if n == 0 else "0xa8f0c2", 20, H - 40, BOLD))
+        out.append(chain + (f",drawbox={half - 2}:0:2:{H}:white:fill" if n == 0 else "") + f"[side{n}]")
+    return ";".join(out) + ";[side0][side1]hstack=inputs=2," + caption(part, stamp, tag)
+
+
 def card(part, stamp):
     vf, y = [write(part["card"], 44, "white", 90, 250, BOLD)], 340
     for line in part.get("lines", []):
@@ -56,7 +70,11 @@ def build(plan, out):
         for i, part in enumerate(plan["parts"]):
             piece = os.path.join(tmp, f"{i:03d}.mp4")
             speed = part.get("speed", 1)
-            if "card" in part:
+            tag = f"{speed:g}x speed" if speed != 1 else "real speed"
+            if "pair" in part:
+                source = [arg for clip in part["pair"] for arg in ("-ss", str(clip["from"]), "-t", str(part["seconds"] * speed), "-i", clip["clip"])]
+                seconds, vf, name = part["seconds"], halves(part, plan["stamp"], tag), part["title"]
+            elif "card" in part:
                 source, seconds = ["-f", "lavfi", "-i", f"color=c={INK}:s={W}x{H + FOOT}:r=30"], part["seconds"]
                 vf, name = card(part, plan["stamp"]), part["card"]
             elif "picture" in part:
@@ -67,10 +85,11 @@ def build(plan, out):
             else:
                 source, seconds = ["-ss", str(part["from"]), "-i", part["clip"]], (part["to"] - part["from"]) / speed
                 vf = (f"setpts=(PTS-STARTPTS)/{speed},crop={W}:{H}:0:0,"
-                      + caption(part, plan["stamp"], f"{speed:g}x speed" if speed != 1 else "real speed"))
+                      + caption(part, plan["stamp"], tag))
                 name = part["title"]
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *source, "-t", f"{seconds:.3f}", "-an",
-                            "-vf", vf + ",fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "slow", "-crf", "22", piece], check=True)
+                            "-filter_complex" if "pair" in part else "-vf", vf + ",fps=30,format=yuv420p",
+                            "-c:v", "libx264", "-preset", "slow", "-crf", "22", piece], check=True)
             if not chapters or chapters[-1][1] != name:
                 chapters.append((at, name, part.get("note") or " ".join(part.get("lines", []))))
             at += seconds

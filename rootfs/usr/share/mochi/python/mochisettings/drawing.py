@@ -172,7 +172,9 @@ def proof(app, way, result, choose):
     words, tone = result["says"][:1].upper() + result["says"][1:], {True: "right", False: "off", None: "dim"}[result["ok"]]
     by_whom = result["by"] or ("Always correct, but the processor does all the work" if way == "cairo" else "")
     if result["soft"]:
-        words, tone, by_whom = "Not on this card", "dim", "The processor would do it (llvmpipe)"
+        by_whom = "The processor would do it (llvmpipe)"
+        if result["ok"]:                     # a fault is worth more than this remark
+            words, tone = "Not on this card", "dim"
     picture = Proof(result["picture"]) if result["picture"] else ui.box(ui.label("No picture", "dim"), css=("note",))
     use = ui.button("Use this", lambda: choose(drawing=way), f"Draw apps {by(way)}")
     use.set_halign(Gtk.Align.START)

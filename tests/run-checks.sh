@@ -12,7 +12,14 @@ fail() { printf '  FAIL  %s\n' "$*"; failures=$((failures + 1)); }
 check() {
     local name="$1" out
     shift
-    if out=$("$@" 2>&1); then pass "$name"; else fail "$name"; printf '%s\n' "$out" | sed 's/^/        /'; fi
+    if out=$("$@" 2>&1); then
+        pass "$name"
+        [[ $out == note:* ]] && printf '%s\n' "$out" | sed 's/^/        /'
+    else
+        fail "$name"
+        printf '%s\n' "$out" | sed 's/^/        /'
+    fi
+    return 0
 }
 
 # ---- compound checks -------------------------------------------------------
@@ -190,8 +197,14 @@ kickstart_packages_resolve() {
     # dnf5 wants every option before the first package name.
     out=$(dnf --installroot="$root" --use-host-config --releasever=45 install --assumeno "${opts[@]}" "${pkgs[@]}" 2>&1)
     rm -rf "$root"
-    if grep -q 'Transaction Summary' <<< "$out" && ! grep -qiE 'Failed to resolve|^ *Problem' <<< "$out"; then
-        grep -iE 'total size|after this operation' <<< "$out" | head -3
+    # "Problem" with a transaction below it is only a remark: a newer version doesn't fit yet (its
+    # repository is in the middle of an update), so an older one that fits is taken. The installer
+    # that builds the ISO does the same (Fedora's best=False).
+    if grep -q 'Transaction Summary' <<< "$out" && ! grep -qi 'Failed to resolve' <<< "$out"; then
+        if grep -q '^ *Problem' <<< "$out"; then
+            echo "note: newer versions that don't fit together yet are left out:"
+            grep -A2 '^ *Problem' <<< "$out" | head -6 | cut -c1-180
+        fi
         return 0
     fi
     grep -iE -A8 'Failed to resolve|Problem' <<< "$out" | head -30

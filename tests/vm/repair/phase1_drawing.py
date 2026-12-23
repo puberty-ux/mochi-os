@@ -105,13 +105,30 @@ def broken_on_purpose(t):
 
 
 def crash(t):
-    """The desktop's program dies twice, the way a broken driver would take it down."""
+    """The desktop's program dies twice, the way a broken driver would take it down. Then its message
+    has to come by itself, and the button on it has to open the right page."""
     t.move(640, 300)
     for n in (1, 2):
         t.guest("kill -SEGV $(systemctl --user show -p MainPID --value mochi-shell)")
-        time.sleep(6 if n == 1 else 9)
+        if n == 1:
+            time.sleep(6)
+    came = False
+    for _ in range(40):
+        time.sleep(.5)
+        if t.state()["toasts"]:
+            came = True
+            break
+    time.sleep(.6)
     t.shot("after-two-crashes")
-    time.sleep(3)
+    t.check(came, "a message comes by itself")
+    t.move(1049, 158, .8)                  # "Open Graphics" on the card; while the mouse is on it, it stays
+    time.sleep(1.2)
+    t.shot("message")
+    t.click(1049, 158, 5)
+    opened = t.guest("pgrep -af 'mochi-settings.*graphics' | head -1")
+    t.shot("message-opened-graphics")
+    t.check("graphics" in opened and any(c["class"] == "org.mochi.Settings" for c in t.clients()), "and its button opens Settings, Graphics", opened[:120])
+    t.close_all()
 
 
 def scene(t):

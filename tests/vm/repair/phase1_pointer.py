@@ -261,10 +261,12 @@ def second_screen(t, arrow):
     control = screenshot(t, first, "screenshot-first")
     share = arrow.there(control, 300, 600) if control else None
     seen(t, "a screenshot of the first screen has the pointer in it", share)
-    t.guest("hyprctl output create headless second; sleep 3")
+    # Scale 1, as on the first screen: at scale 2 the pointer is twice as big and can't be compared.
+    t.guest("hyprctl output create headless second; hyprctl eval 'hl.monitor({ output = \"second\", mode = \"1920x1080@60\", position = \"1280x0\", scale = 1 })'; "
+            "sleep 3")
     names = {m["name"]: m for m in json.loads(t.guest("hyprctl -j monitors"))}
-    if "second" not in names:
-        seen(t, "no second screen here", list(names))
+    if "second" not in names or names["second"]["scale"] != 1:
+        seen(t, "no second screen here, or not at scale 1", {n: m["scale"] for n, m in names.items()})
         return
     other = names["second"]
     seen(t, "the second screen", {k: other[k] for k in ("x", "y", "width", "height", "scale")})

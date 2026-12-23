@@ -487,8 +487,3 @@ def _vulkan_name(output, errors):
     used = re.search(r"Using Vulkan device (\d+)", errors)
     index = int(used[1]) if used else 0
     return names[index] if index < len(names) else ""
-
-
-def better_than(way):
-    """The next safer way."""
-    return "gl" if way in ("", "vulkan") else "cairo"
