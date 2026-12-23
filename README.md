@@ -18,8 +18,9 @@ desktop in between. Monochrome by default, any colour you like in one click.
 
 ## Try it
 
-1. Open the **Actions** tab on GitHub, pick the newest green **Build Mochi OS**
-   run, and download **mochi-os-iso** (a zip with the `.iso` inside).
+1. Get the `.iso` from the **[download page](docs/DOWNLOAD.md)** (no login needed).
+   Newer builds, for people with a GitHub login: the **Actions** tab, the newest green
+   **Build Mochi OS** run, **mochi-os-iso**.
 2. Write the `.iso` to a USB stick (8 GB or more) with
    Fedora Media Writer or Rufus (pick "DD image" mode when Rufus asks). This wipes the USB stick, not your PC.
 3. Boot your PC from the USB stick and pick **Start Mochi OS**.

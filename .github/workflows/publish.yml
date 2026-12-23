@@ -1,0 +1,58 @@
+name: Public download
+
+# GitHub hands finished builds only to people who are logged in, and only for 14 days.
+# This keeps the ISO of build RUN_ID for 90 days, so that nightly.link can hand it to
+# everyone (docs/DOWNLOAD.md has the link).
+#   push to the branch publish          keep the ISO; its number goes into docs/DOWNLOAD.md
+#   push to the branch check-download   download it like a stranger, and compare
+on:
+  push:
+    branches: [publish, check-download]
+
+env:
+  RUN_ID: "51219658045"
+  NAME: mochi-os-0.4
+  SHA: 619f1709cbbfac6acd9c6cfdc94b026eae5010e2c709ad2fd34e69cc87bcfdef
+
+jobs:
+  keep:
+    if: github.ref_name == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mochi-os-iso
+          path: iso
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: It is the ISO that was tested
+        run: |
+          cd iso
+          echo "$SHA  $NAME-x86_64.iso" | sha256sum -c
+          sha256sum -c ./*.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: iso/
+          compression-level: 0
+          retention-days: 90
+
+  check:
+    if: github.ref_name == 'check-download'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: {}
+    steps:
+      - name: Like a stranger, without any login
+        shell: bash
+        run: |
+          raw=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/docs/DOWNLOAD.md
+          link=$(curl -fsSL "$raw" | grep -oE 'https://nightly\.link/[^)]*\.zip' | head -1)
+          echo "link on the page: $link"
+          curl -fL --retry 3 --silent --show-error -o one.zip -w 'answer %{http_code}, %{size_download} bytes in %{time_total} s\n' "$link"
+          unzip -q one.zip && ls -l
+          echo "$SHA  $NAME-x86_64.iso" | sha256sum -c
