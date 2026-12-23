@@ -412,7 +412,9 @@ check "every package/group in the kickstart exists (Fedora 45 + Hyprland COPR)" 
 check "the whole package list installs together (no dependency clashes)" kickstart_packages_resolve
 
 echo "==> shell scripts"
-mapfile -t shell_files < <(grep -rIlE '^#!.*[/ ](ba)?sh' rootfs scripts tests | sort)
+is_shell='^#!.*[/ ](ba)?sh'               # in the first line; a Python test may have a script inside
+mapfile -t shell_files < <(grep -rIlE "$is_shell" rootfs scripts tests | sort |
+    while read -r f; do head -1 "$f" | grep -qE "$is_shell" && echo "$f"; done)
 for f in "${shell_files[@]}" rootfs/usr/share/mochi/labwc/autostart rootfs/etc/profile.d/mochi-tips.sh; do
     shell="sh"
     { head -1 "$f" | grep -q bash || [[ $f == *profile.d* ]]; } && shell=bash
