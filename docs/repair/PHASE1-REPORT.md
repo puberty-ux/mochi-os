@@ -100,6 +100,9 @@ package, no new program that keeps running.
   suddenly have contained it. `mochi-screenshot` now hides it for the moment of the shot (@@AWAY@@), and it comes back
   even if the tool is killed. Recordings always had the pointer in them; the window overview never.
 * The message after a crash left after 5 seconds, the longer one was cut off. Now they stay until you react, and fit.
+* An old fault of 0.4, found because one press on that message's button got lost in one of three runs: the notification
+  service forgot *important* messages after 15 seconds too, also "battery almost empty". One line in its settings; now
+  they stay.
 * **B19 (new, not from this phase):** when a second screen is plugged in, the wallpaper, bar and dock of the *first* screen are
   built again as well; it was black for about 3 seconds in the virtual PC. Belongs to Phase 3.
 * Today the package source of Hyprland is in the middle of an update (a new library is there, Hyprland itself isn't rebuilt

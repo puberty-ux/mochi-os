@@ -448,6 +448,20 @@ class LookFileTests(unittest.TestCase):
         self.assertLess(conf.index("[mode=do-not-disturb urgency=critical]"),
                         conf.index("[mode=mochi-shell urgency=critical]"), "the shell draws those itself")
 
+    def test_important_messages_stay(self):
+        """mako takes the last value of all sections that match."""
+        conf = mochi_look.mako_conf(T.resolve(prefs()))
+        for modes in ((), ("mochi-shell",), ("do-not-disturb",), ("mochi-shell", "do-not-disturb")):
+            for urgency, stays in (("critical", True), ("normal", False)):
+                section, value = "", None
+                for line in conf.splitlines():
+                    if line.startswith("["):
+                        section = line.strip("[]")
+                    wanted = [w.split("=") for w in section.split()]
+                    if line.startswith("default-timeout=") and all(v in modes if k == "mode" else v == urgency for k, v in wanted):
+                        value = int(line.split("=")[1])
+                self.assertEqual(value == 0, stays, (modes, urgency, value))
+
     def test_lock_screens_use_the_lock_picture(self):
         p = prefs(lock_wallpaper="eclipse")
         mochi_look.apply(T.resolve(p), p, live=False)
