@@ -134,7 +134,8 @@ class Tour:
                 kept.append((name, length))
         return kept
 
-    def cut(self, i, folder, title, note, speed=1.0, tag=None, waiting=None):
+    def cut(self, i, folder, title, note, speed=1.0, tag=None, waiting=None, extra=""):
+        """extra: more ffmpeg filters for the picture, e.g. a measurement written over it."""
         rows = []
         try:
             with open(os.path.join(folder, "frames.txt")) as fh:
@@ -157,7 +158,7 @@ class Tour:
               f"drawtext=fontfile={rd.FONT_BOLD}:text='{rd.esc(title)}':fontcolor=white:fontsize=26:x=24:y=812,"
               f"drawtext=fontfile={rd.FONT}:text='{rd.esc(note)}':fontcolor=0xc6c9ce:fontsize=18:x=24:y=847,"
               f"drawtext=fontfile={rd.FONT}:text='{rd.esc(tag)}':fontcolor=0x8b8f96:fontsize=15:x=w-tw-24:y=819,"
-              "fps=30,format=yuv420p")
+              f"fps=30{extra},format=yuv420p")
         clip = os.path.join(self.out, "clips", f"{i:03d}.mp4")
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
                         "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "20", clip], check=True)

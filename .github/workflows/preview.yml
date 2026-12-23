@@ -5,7 +5,7 @@ name: Desktop preview
 # keeps the pictures. Push to the branch `preview`, or run by hand.
 on:
   push:
-    branches: [preview, preview-scene, preview-install, preview-safe]
+    branches: [preview, preview-scene, preview-install, preview-safe, preview-repair]
   workflow_dispatch:
 
 permissions:
@@ -19,8 +19,9 @@ jobs:
       fail-fast: false
       matrix:
         # branch preview-scene: without the film; preview-install: only the installer, on an
-        # empty disk; preview-safe: only the film's chapter for PCs without a graphics card
-        scene: ${{ fromJSON(github.ref_name == 'preview-install' && '["install"]' || github.ref_name == 'preview-safe' && '["film-safe"]' || github.ref_name == 'preview-scene' && '["tests/vm/scene.py"]' || '["tests/vm/scene.py", "film"]') }}
+        # empty disk; preview-safe: only the film's chapter for PCs without a graphics card;
+        # preview-repair: the tests of the repair plan (docs/repair)
+        scene: ${{ fromJSON(github.ref_name == 'preview-install' && '["install"]' || github.ref_name == 'preview-safe' && '["film-safe"]' || github.ref_name == 'preview-scene' && '["tests/vm/scene.py"]' || github.ref_name == 'preview-repair' && '["tests/vm/repair/phase0.py", "tests/vm/repair/phase0_pointer.py"]' || '["tests/vm/scene.py", "film"]') }}
     timeout-minutes: 60
     env:
       RUN_ID: "51219658045"
@@ -51,11 +52,18 @@ jobs:
         run: |
           if [ "${{ matrix.scene }}" = install ]; then python3 scripts/install-test.py out/*.iso preview
           else python3 scripts/preview-vm.py out/*.iso preview "${{ matrix.scene }}" rpms; fi
+      - name: A name for the results
+        if: always()
+        run: |
+          case "${{ matrix.scene }}" in
+            tests/vm/scene.py) echo "RESULT=mochi-preview" ;;
+            *) echo "RESULT=mochi-preview-$(basename "${{ matrix.scene }}" .py)" ;;
+          esac >> "$GITHUB_ENV"
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.scene == 'tests/vm/scene.py' && 'mochi-preview' || format('mochi-preview-{0}', matrix.scene) }}
+          name: ${{ env.RESULT }}
           path: |
             preview/
             !preview/clips

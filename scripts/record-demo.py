@@ -187,8 +187,11 @@ class VM:
             usb += ["-drive", f"if=none,id=stick{n},format=raw,file={img}",
                     "-device", f"usb-storage,bus=xhci.0,drive=stick{n}"]
         drives = (["-cdrom", iso] if iso else []) + (["-drive", f"file={disk},if=virtio,format=qcow2"] if disk else [])
+        # VM_GRAPHICS=virtio: a graphics card with a pointer chip, which logs every order for it.
+        screen = (["-device", "virtio-vga", "-msg", "timestamp=on", "-trace", "enable=virtio_gpu_update_cursor"]
+                  if os.environ.get("VM_GRAPHICS") == "virtio" else ["-vga", "std"])
         cmd = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(smp), *drives, *boot,
-               "-vga", "std", "-display", "none", "-nic", "user,model=virtio-net-pci",
+               *screen, "-display", "none", "-nic", "user,model=virtio-net-pci",
                "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci",
                "-audiodev", "none,id=snd0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=snd0",
                *usb,

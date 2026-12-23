@@ -75,6 +75,7 @@ def main():
         tour.run(iso, out, prepare=lambda t: overlay(t, rpms), only_safe=scene == "film-safe")
         return
     mod = load("scene", scene)
+    os.environ["VM_GRAPHICS"] = getattr(mod, "GRAPHICS", "std")
     t = tour.Tour(iso, out)
     t.restart = lambda: restart(t)
     try:
@@ -84,6 +85,8 @@ def main():
         if getattr(mod, "OVERLAY", True):
             overlay(t, rpms)
         mod.scene(t)
+        if len(t.clips) > 1:                     # the first one is the start-up
+            tour.rd.join_clips(t.clips[1:], os.path.join(out, "scene.mp4"))
     finally:
         try:
             for name, cmd in (("shell-journal", "journalctl --user -b --no-pager -u mochi-shell.service"),
