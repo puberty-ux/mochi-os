@@ -220,8 +220,15 @@ from a second screen also comes back in the other screen's size.
 | Wine: 773 MB download, 3 GB on disk | Fedora 45 today: `wine-core` 125 MB / 694 MB, `wine-mono` 78 MB / 311 MB, plus libraries. To be measured on the ISO in Phase 6 |
 | `akmod-nvidia-580xx` for the GTX 1050 Ti | Exists (580.196.07) and builds for the ISO's kernel in about two minutes, in NVIDIA's closed variant as this card needs. Not installed, not run |
 
-Not in the report: kernel 7.4 switches the atomic mode on for `nouveau`, and a crash was reported with it on exactly
-this chip. So `nouveau.atomic=1` is no shortcut today.
+Not in the report: kernel 7.4 switches the atomic mode on for `nouveau`
+([the change](https://ratatoskr.run/lkml/2026/08/17409811/t)). A crash at start-up was
+[reported with it on exactly this chip](https://github.com/juv4uk/gp107-nvidia-re/issues/6) and repaired in 7.4-rc3, so
+`nouveau.atomic=1` is no shortcut on today's 7.3.10. It also means that the owner's PC will change to the new display path
+with a later update: the condition for B01 has to be checked at every start.
+
+Other sources: [aquamarine's `Legacy.cpp`](https://github.com/hyprwm/aquamarine/blob/main/src/backend/drm/impl/Legacy.cpp),
+[GTK's renderer setting](https://docs.gtk.org/gtk4/running.html), and the source code of Hyprland 0.57.2, GTK 4.24.2, Linux 7.3.10
+and Mesa 26.3.3.
 
 ## 7. Speed: the numbers to beat
 
