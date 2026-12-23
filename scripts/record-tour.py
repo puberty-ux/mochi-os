@@ -678,6 +678,8 @@ def assistant(t):
         time.sleep(1)
     time.sleep(1)
     t.shot("assistant-answer")
+    if t.state()["assistant"]["busy"]:            # a small model can write a whole essay, slowly
+        t.press("Stop", 4)
     said = t.state()["assistant"]["last"]
     t.check(len(said) > 20, "Mochi AI answers in the quick panel, on this PC", said)
     time.sleep(1.5)

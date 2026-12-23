@@ -105,6 +105,8 @@ package, no new program that keeps running.
   they stay.
 * **B19 (new, not from this phase):** when a second screen is plugged in, the wallpaper, bar and dock of the *first* screen are
   built again as well; it was black for about 3 seconds in the virtual PC. Belongs to Phase 3.
+* **B20 (new, not from this phase):** the desktop's own program grows from about 70 MB to 660 MB during the film tour, in
+  0.4 too. Belongs to Phase 3.
 * Today the package source of Hyprland is in the middle of an update (a new library is there, Hyprland itself isn't rebuilt
   yet). The ISO takes the last set that fits together, the same versions as 0.4. The check that stopped at this now only
   mentions it, and still stops when something really can't be installed.
