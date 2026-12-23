@@ -71,8 +71,8 @@ def main():
     rpms = sys.argv[4] if len(sys.argv) > 4 else None
     os.makedirs(out, exist_ok=True)
     tour.Tour.share = SHARE
-    if scene == "film":
-        tour.run(iso, out, prepare=lambda t: overlay(t, rpms))
+    if scene in ("film", "film-safe"):
+        tour.run(iso, out, prepare=lambda t: overlay(t, rpms), only_safe=scene == "film-safe")
         return
     mod = load("scene", scene)
     t = tour.Tour(iso, out)

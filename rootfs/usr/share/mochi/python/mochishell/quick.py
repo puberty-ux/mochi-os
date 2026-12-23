@@ -71,8 +71,12 @@ class Tile:
         self.sub.set_label(subtitle)
         if symbol:
             set_icon(self.icon, symbol, self.line)
-        said = f"{self.name}: {subtitle}" if not available else f"{self.name} is {'on' if on else 'off'}. {subtitle}"
-        label_for(self.button, reason or said)
+        state = "on" if on else "off"
+        said = f"{self.name}: {subtitle}" if not available else f"{self.name} is {state}"
+        if available and subtitle.casefold() != state:
+            said += f". {subtitle}"
+        label_for(self.button, reason or said, tip=False)
+        self.button.set_tooltip_text(reason)       # only when it says more than the tile does
 
     def working(self):
         self.sub.set_label("Working…")

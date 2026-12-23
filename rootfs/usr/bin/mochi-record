@@ -59,13 +59,14 @@ begin() {
 }
 
 finish() {
-    local file
+    local file dir
     if ! running; then echo idle; exit 0; fi
     file=$(cat "${XDG_RUNTIME_DIR:-/tmp}/mochi-recording" 2>/dev/null)
     systemctl --user stop "$unit"
     tell
     if [ -s "$file" ]; then
-        say "Recording saved" "${file/#"$HOME"/\~}"
+        dir=$(dirname "$file")
+        say "Recording saved" "In ${dir/#"$HOME/"/}"
         printf '%s\n' "$file"
     else
         say "Nothing was recorded" "The video file is empty."

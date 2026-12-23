@@ -51,7 +51,7 @@ changed is left alone and wins.
 | Network icon, Wi-Fi tile and list | NetworkManager over D-Bus (`mochi_net`), refreshed on its signals |
 | VPN tile | VPN connections NetworkManager knows; left out when there are none |
 | Bluetooth icon, tile, devices | BlueZ over D-Bus (`mochi_bt`); left out when the PC has no adapter |
-| Volume, microphone, outputs | PipeWire (`pw-dump` state, `wpctl` changes), refreshed by `pw-dump --monitor` |
+| Volume, microphone, outputs | PipeWire (`pw-dump` state, `wpctl` changes), refreshed when `pw-dump --monitor` reports a device or a new default (not for every program that asks PipeWire something: asking is such a program too) |
 | Battery, power mode | UPower, power-profiles API (tuned-ppd); battery left out on desktops |
 | Brightness | `/sys/class/backlight` + logind `SetBrightness` (no root); left out where the screen has no backlight control |
 | Notifications | mako stays the one notification service. While the shell runs, a mako mode hides mako's own popups and the shell draws them; if the shell stops, mako draws them again |
@@ -60,12 +60,12 @@ changed is left alone and wins.
 | Light, dark, automatic | `shell.json` + `color-scheme`/`gtk-theme` (all apps), the generated files (mako, lock screens, fuzzel) |
 | Airplane mode | NetworkManager Wi-Fi + mobile radios and BlueZ power; greyed out when there are no radios |
 | AI Boost | `mochi-lowram on/off` (polkit) |
-| Screen recording | `wf-recorder` through `mochi-record`; saved to Videos/Recordings; the bar shows a stop button while it runs |
+| Screen recording | `wf-recorder` through `mochi-record`; saved to Videos/Recordings; the bar shows a red stop button while it runs, also when it was started in a terminal (`mochi-record` tells the shell) |
 | Dock marks | The real window list, matched to desktop entries |
 | Minimise (Hyprland has none) | The window moves to a hidden workspace; the dock shows it and brings it back |
 | Trash in the dock and on the desktop | The Trash of the home folder; "Empty" asks first |
 | Overview | Fresh still pictures, taken with grim when it opens |
-| Mochi AI at hand | The local engine (Ollama) of the Mochi AI app |
+| Mochi AI at hand | The local engine (Ollama) of the Mochi AI app; Stop ends the answer and the engine's work |
 | Lock | `mochi-lock`: hyprlock, or swaylock in the safe session; refuses on the live USB, where there is no password |
 | Sleep, restart, shut down | logind (`Suspend`/`Reboot`/`PowerOff`, polkit decides), after a confirmation |
 | Log out | Hyprland `hl.dsp.exit()` (logind `Terminate` elsewhere), after a confirmation |
@@ -143,6 +143,14 @@ style is dark from 19:00 to 07:00.
   pictures of everything.
 * `scripts/record-tour.py`: the film. Boots an ISO in a virtual PC, uses it with
   real key presses and clicks, checks what happened and films it.
+* `scripts/install-test.py`: installs an ISO on an empty disk through the installer,
+  starts the installed system, logs in, locks and unlocks, changes the look, restarts
+  and checks what stayed; also that no service failed and every system file is root's.
+
+Two rules the tests taught us. **Asking must not be news:** a watcher that reacts to a
+signal must not cause that signal by looking (PipeWire clients, systemd units), or the
+PC never rests. **Click areas are measured with `compute_bounds()`:** `get_width()`
+leaves out the padding, and the edges of the panel let clicks through.
 
 The tests ask the running shell through one extra D-Bus action, `test`: what is
 on screen (`state`), where a button is (`where:`), or press it (`press:`). Only

@@ -235,8 +235,8 @@ tar -C /mochi-overlay --owner=root:0 --group=root:0 -cf - . | tar -C "$ANA_INSTA
 %post --erroronfail
 set -e
 
-# --- the system belongs to root, and every file to somebody
-strays=$({ find / -xdev \( -nouser -o -nogroup \); find / -maxdepth 0 ! -uid 0; find /etc /usr -xdev ! -uid 0; } | sort -u)
+# --- the system belongs to root (services own a few folders of theirs), and every file to somebody
+strays=$({ find / -xdev \( -nouser -o -nogroup \); find / -maxdepth 0 ! -uid 0; find /etc /usr -xdev -uid +999; } | sort -u)
 if [ -n "$strays" ]; then
     echo "ERROR: system files with a wrong owner:" >&2
     echo "$strays" | head -20 >&2

@@ -71,12 +71,12 @@ always listed apart.
 - [x] Appearance, Glass, Wallpaper, Icons, Top bar, Dock, Motion, Accessibility (screen: every control pressed; VM)
 - [x] Every earlier page still there (24 pages, VM)
 - [x] Restore defaults on each new page, with Undo (screen, VM)
-- [x] Text size, high contrast, pointer size, magnifier, screen reader, low-resource mode (screen, VM)
+- [x] Text size, high contrast, pointer size, magnifier, screen reader, low-resource mode (screen, VM; the screen reader runs without errors there, nobody has listened to it yet)
 
 ## 9. Tools, AI and branding
 
-- [x] Desktop icons, system monitor widget, weather only if it works
-- [x] Screen recording
+- [x] Desktop icons, system monitor widget, weather only if it works (screen, VM: a city's weather came from the network)
+- [x] Screen recording (VM: the file is a video of the whole screen; the red light starts and stops with it)
 - [x] Mochi AI quick panel with engine and AI Boost state (VM, with a real model)
 - [x] Boot splash, installer, welcome guide and lock screen carry the hand logo (VM)
 
@@ -103,3 +103,7 @@ What changed in each stage, its tests and its problems. "Unit" is
 | Panels on Hyprland | `860d44b` | `mochi_hover`, `common.py` | none | whole suite passed; VM 48 passed, 2 failed | Tooltips took the keyboard (Escape and typing lost); the sheet behind panels never appeared, so clicks elsewhere did nothing and 20 messages a second went back and forth; the installer opened at 552 × 304. Fixed |
 | Launcher menu, title bars | `bf38587` | `launcher.py`, `mochi_prefs`, `branding.css` | none | unit, screen | After an app's menu typing was lost; other apps showed buttons that do nothing on Hyprland. Fixed |
 | Click areas, dock, installer test | `97adedb` | `common.py`, `dock.py`, `scripts/install-test.py` | none | unit, screen | Found by the film rehearsal: buttons that appear after a panel opened ("Start the engine", "Shut down") let the click through. Fixed |
+| Installation test | `0c716a6` | `scripts/install-test.py`, docs | none | VM: 11 passed, 3 failed | On the installed system three services failed and the welcome guide came back; the lost settings were the test's own mistake |
+| Owners, rest, edges of panels | `db838ae` | `kickstart/mochi-live.ks`, `mochi_sound.py`, `common.py`, `mochi.lua`, `mochi-welcome` | none | unit, screen; VM: desktop frozen after minutes | System files belonged to the build PC's user 1001 in every ISO so far; the sound state was looked up six times a second since Phase 3; the lower and right edge of panels let clicks through. Fixed. New and worse: the watcher for the recording light asked systemd without end |
+| Recorder | `e7ec415` | `mochi-record`, `app.py` | none | whole suite passed; VM 56 passed, 1 failed (the test's mistake); film 1 failed (it read another start's answers) | The recorder tells the desktop itself; nothing listens to systemd |
+| Mochi AI: Stop | `86ab35c` | `mochi_ai.py`, `assistant.py`, `mochi-ai-panel`, `quick.py` | none | unit (AI 32), screen, whole suite passed | Seen in the film: a small model talked for three minutes and could not be stopped |

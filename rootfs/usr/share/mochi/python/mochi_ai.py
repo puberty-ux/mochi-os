@@ -20,6 +20,7 @@ Environment overrides (used by the tests):
   MOCHI_SYSTEMCTL    systemctl to use
 """
 
+import contextlib
 import json
 import os
 import re
@@ -328,12 +329,14 @@ def fit(name, p=None):
     est = estimate(weights, info)
     result = {"model": name, "downloaded": downloaded, "download": download, **est,
               **place(est["total"], p)}
+    # The last 512 MB of a disk stay free: a full one breaks more than the download.
     if not downloaded and p["disk_free"] is not None and download > p["disk_free"] - 512 * MB:
         result["verdict"] = "no-disk"
-        result["text"] = f"Not enough disk space to download it (needs {human(download)})."
+        spare = human(max(p["disk_free"] - 512 * MB, 0))
+        result["text"] = f"Not enough disk space: it needs {human(download)}, and {spare} can be used for models."
         if p["live"]:
-            result["text"] = (f"Needs {human(download)} of space, but the USB stick only has "
-                              f"{human(max(p['disk_free'], 0))} free for models. Install Mochi OS for bigger models.")
+            result["text"] = (f"Needs {human(download)}, but on the USB stick only {spare} can be used for models. "
+                              "Install Mochi OS for bigger ones.")
     elif not downloaded and p["live"]:
         result["text"] += " On the USB stick, downloads are kept in RAM until restart."
     return result
@@ -396,12 +399,20 @@ def _pull(name):
         yield status, frac
 
 
-def chat(name, messages):
-    """Stream an answer; yields text pieces."""
-    for item in stream("/api/chat", {"model": name, "messages": messages, "stream": True}):
-        piece = item.get("message", {}).get("content", "")
-        if piece:
-            yield piece
+def chat(name, messages, stopped=lambda: False, every=0.12):
+    """Stream an answer; yields text, a few words at a time: a panel drawn again for every
+    word takes more of the PC than the words do. `stopped` ends it (the engine stops too)."""
+    waiting, last = "", 0.0
+    with contextlib.closing(stream("/api/chat", {"model": name, "messages": messages, "stream": True})) as items:
+        for item in items:
+            waiting += item.get("message", {}).get("content", "")
+            if waiting and time.monotonic() - last >= every:
+                yield waiting
+                waiting, last = "", time.monotonic()
+            if stopped():
+                break
+    if waiting:
+        yield waiting
 
 
 def status():

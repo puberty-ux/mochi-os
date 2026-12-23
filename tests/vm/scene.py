@@ -135,6 +135,79 @@ def recording(t):
     t.check(film.endswith("1280 x 800") and float(film.split()[0]) > 2, "the recording is a video of the whole screen", film)
 
 
+def movement(t):
+    """Settings' speed, parts and Reduce motion reach Hyprland itself."""
+    def now():
+        leaves = {a["name"]: a for a in json.loads(t.guest("hyprctl animations -j"))[0]}
+        return round(leaves["windowsIn"]["speed"], 2), bool(leaves["workspaces"]["enabled"])
+    on = lambda: json.loads(t.guest("hyprctl getoption animations:enabled -j"))
+    normal = now()
+    t.prefs("motion_speed=0.5")
+    time.sleep(2.5)
+    slow = now()
+    t.check(normal[0] > 0 and abs(slow[0] / normal[0] - 2) < .1, "half speed: windows take twice as long", (normal, slow))
+    t.prefs('motion_speed=1.0, motion_parts={"workspaces": False}')
+    time.sleep(2.5)
+    t.check(now() == (normal[0], False), "workspaces without movement, windows with", now())
+    t.prefs("motion_parts={}, reduced_motion=True")
+    time.sleep(2.5)
+    still = on()
+    t.prefs("reduced_motion=False")
+    time.sleep(2.5)
+    t.check(still.get("bool", still.get("int")) in (False, 0) and on().get("bool", on().get("int")) in (True, 1) and now() == normal,
+            "Reduce motion stops all of it, and it comes back", (still, on(), now()))
+
+
+def icons_and_spaces(t):
+    """Icon styles for the shell and other apps, an own symbol for one app, a wallpaper for one workspace."""
+    theme = lambda: t.guest("gsettings get org.gnome.desktop.interface icon-theme")
+    first = theme()
+    t.prefs('icons="colour", icon_custom={"org.gnome.Ptyxis": "star"}')
+    look(t, "icons-colour", 3)
+    t.check(theme() != first, "coloured icons, in other apps too", (first, theme()))
+    t.prefs('icons="auto", icon_custom={}')
+    time.sleep(2.5)
+    t.check(theme() == first, "and back to the look's own", theme())
+    t.prefs('wallpaper_spaces={"2": "eclipse"}')
+    time.sleep(1.5)
+    t.key("meta_l-2", 2.5)
+    two = t.state()["wallpapers"]
+    look(t, "workspace-wallpaper", .3)
+    t.key("meta_l-1", 2.5)
+    one = t.state()["wallpapers"]
+    t.check(two[0].endswith("eclipse.jpg") and one[0].endswith("first-light.jpg"), "workspace 2 has its own wallpaper", (two, one))
+    t.prefs("wallpaper_spaces={}")
+
+
+LISTEN = """rm -f /tmp/voice.wav
+timeout -s INT 9 pw-record -P '{ stream.capture.sink = true }' /tmp/voice.wav > /tmp/voice.txt 2>&1 &
+sleep 1
+setsid mochi-settings --page sound > /dev/null 2>&1 &
+sleep 9
+python3 - <<'PY'
+import array, wave
+with wave.open("/tmp/voice.wav") as w:
+    data = array.array("h", w.readframes(w.getnframes()))
+    step = w.getframerate() * w.getnchannels() // 10
+loud = [max(map(abs, data[i:i + step]), default=0) for i in range(0, len(data), step)]
+print(max(loud), sum(v > 600 for v in loud), len(loud))
+PY"""
+
+
+def voice(t):
+    """The screen reader is heard: record what goes to the speakers while a window opens."""
+    t.close_all()
+    t.guest("mochi-screen-reader on")
+    time.sleep(12)
+    heard = t.guest(LISTEN)
+    numbers = heard.split()
+    t.check(len(numbers) == 3 and int(numbers[0]) > 1500 and int(numbers[1]) >= 5, "the screen reader speaks when a window opens",
+            f"loudest {heard} (of 32767; tenths of a second with sound; of all)")
+    t.guest("mochi-screen-reader off")
+    t.check(t.guest("pgrep -c orca") == "0", "and is quiet when it is switched off")
+    t.close_all()
+
+
 def installer(t):
     before = {c["address"] for c in t.clients()}
     t.guest("systemd-run --user liveinst")
@@ -206,6 +279,8 @@ def scene(t):
 
     panels(t)
     session_menu(t)
+    movement(t)
+    icons_and_spaces(t)
     at_rest(t)
     recording(t)
 
@@ -265,6 +340,7 @@ def scene(t):
 
     apps(t)
     settings(t)
+    voice(t)
     installer(t)
 
     # looks
