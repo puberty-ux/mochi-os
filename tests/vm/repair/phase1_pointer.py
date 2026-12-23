@@ -226,11 +226,34 @@ def everyday(t):
     t.check(changed > 60, "another size is visible at once", f"{changed} pixels")
     visible(t, arrow, "and the normal size again")
 
+    own_screenshot(t, arrow)
     second_screen(t, arrow)
 
     asked = [on for _w, on in orders(t, began)]
     t.check(not any(asked), "the card's own pointer was never used", f"{len(asked)} orders to the pointer chip, {sum(asked)} of them to show something")
     t.close_all()
+
+
+def own_screenshot(t, arrow):
+    """Mochi's screenshots never had the pointer in them. That has to stay so where Hyprland draws it."""
+    t.move(300, 600, .3)
+    time.sleep(1.2)
+    t.guest("rm -rf ~/Pictures/Screenshots; (mochi-screenshot full > /tmp/shot.txt 2>/dev/null &)")
+    began, seen_at = time.time(), []
+    while time.time() - began < 3.5:
+        seen_at.append((round(time.time() - began, 2), arrow.there(pixels(t), 300, 600) > .8))
+    away = [when for when, there in seen_at if not there]
+    t.guest("curl -s -T \"$(head -1 /tmp/shot.txt)\" http://10.0.2.2:8765/up/own.png")
+    path = os.path.join(t.guest_dir, "own.png")
+    if not os.path.exists(path):
+        t.check(False, "mochi-screenshot saved a picture", t.guest("cat /tmp/shot.txt"))
+        return
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, "-pix_fmt", "rgb24", path + ".ppm"], check=True)
+    shutil.copy(path, os.path.join(t.out, "steps", "own-screenshot.png"))
+    share = arrow.there(t.vm.stats.__func__.__globals__["read_ppm"](path + ".ppm"), 300, 600)
+    t.check(share < .5, "Mochi's own screenshot doesn't have the pointer in it", round(share, 2))
+    seen(t, "for the screenshot the pointer was out of sight", f"{away[-1] - away[0]:.1f} s" if away else "never seen missing")
+    t.check(seen_at[-1][1], "and it is back afterwards")
 
 
 def pixels_now(t, kept={}):  # noqa: B006 - one picture for a whole comparison

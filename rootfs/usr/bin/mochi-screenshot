@@ -37,21 +37,40 @@ file="$dir/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"
 n=2; base=${file%.png}
 while [ -e "$file" ]; do file="${base}_$n.png"; n=$((n + 1)); done
 
+# Some graphics drivers can't show a pointer of their own without flicker (mochi-graphics). There
+# Hyprland draws it into the screen, and so into every picture: out with it for the moment of the shot.
+hide_pointer() { hyprctl eval "hl.config({ cursor = { invisible = $1 } })" > /dev/null 2>&1; }
+shoot() {  # shoot GRIM-ARGUMENTS...
+    local drawn=""
+    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v hyprctl > /dev/null &&
+            hyprctl getoption cursor:no_hardware_cursors 2>/dev/null | grep -qx 'int: 1' &&
+            hyprctl getoption cursor:invisible 2>/dev/null | grep -qxE 'bool: false|int: 0'; then
+        drawn=1
+        # Whatever happens to this script, the pointer comes back.
+        (trap '' HUP INT TERM; sleep 3; hide_pointer false) > /dev/null 2>&1 &
+        trap 'hide_pointer false' EXIT
+        hide_pointer true
+        sleep .65                            # Hyprland looks twice a second
+    fi
+    err=$(grim "$@" 2>&1)
+    [ -z "$drawn" ] || hide_pointer false
+}
+
 case "$mode" in
     region)
         # slurp exits non-zero when the user presses Esc: that's a cancel, not an error.
         geometry=$(slurp -d 2>/dev/null) || exit 0
         [ -n "$geometry" ] || exit 0
-        err=$(grim -g "$geometry" "$file" 2>&1) ;;
+        shoot -g "$geometry" "$file" ;;
     output)
         monitor=""
         if command -v hyprctl > /dev/null && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
             monitor=$(hyprctl -j monitors 2>/dev/null | python3 -c \
                 'import json,sys; print(next((m["name"] for m in json.load(sys.stdin) if m.get("focused")), ""))' 2>/dev/null)
         fi
-        if [ -n "$monitor" ]; then err=$(grim -o "$monitor" "$file" 2>&1); else err=$(grim "$file" 2>&1); fi ;;
+        if [ -n "$monitor" ]; then shoot -o "$monitor" "$file"; else shoot "$file"; fi ;;
     full)
-        err=$(grim "$file" 2>&1) ;;
+        shoot "$file" ;;
 esac
 if [ ! -s "$file" ]; then
     rm -f "$file"

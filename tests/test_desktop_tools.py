@@ -135,6 +135,54 @@ class ScreenshotTests(Fakes):
         self.assertIn("Screenshot not saved", self.logged())
         self.assertNotIn("grim", self.logged())
 
+    # ---- where Hyprland draws the pointer itself (mochi-graphics)
+    def drawn_pointer(self, drawn="int: 1", out_of_sight="bool: false"):
+        write_exe(os.path.join(self.bin, "hyprctl"),
+                  f'case "$*" in\n*no_hardware_cursors) printf "{drawn}\\nset: true" ;;\n'
+                  f'*cursor:invisible) printf "{out_of_sight}\\nset: false" ;;\n'
+                  'eval*) echo "$*" >> "$LOG"; echo ok ;;\nesac\n')
+        return {"HYPRLAND_INSTANCE_SIGNATURE": "x"}
+
+    def steps(self):
+        words = {"invisible = true": "hidden", "invisible = false": "shown", "grim ": "picture", "slurp ": "choose"}
+        return [name for line in self.logged().splitlines() for key, name in words.items() if key in line]
+
+    def test_a_pointer_drawn_by_the_desktop_is_not_in_the_picture(self):
+        for mode, before in (("full", []), ("region", ["choose"])):
+            open(self.log, "w").close()
+            r = self.run_tool(SHOT, mode, env=self.drawn_pointer())
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.steps()[:len(before) + 3], before + ["hidden", "picture", "shown"], mode)
+
+    def test_a_pointer_drawn_by_the_card_is_left_alone(self):
+        for drawn, out_of_sight in (("int: 2", "bool: false"), ("int: 0", "bool: false"), ("int: 1", "bool: true"), ("no such option", "")):
+            open(self.log, "w").close()
+            self.assertEqual(self.run_tool(SHOT, "full", env=self.drawn_pointer(drawn, out_of_sight)).returncode, 0)
+            self.assertEqual(self.steps(), ["picture"], (drawn, out_of_sight))
+
+    def test_the_pointer_comes_back_after_a_failure(self):
+        r = self.run_tool(SHOT, "full", env={**self.drawn_pointer(), "FAIL_GRIM": "1"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(self.steps()[:3], ["hidden", "picture", "shown"])
+
+    def test_the_pointer_comes_back_when_the_tool_is_killed(self):
+        write_exe(os.path.join(self.bin, "grim"), 'echo "grim $*" >> "$LOG"\nexec sleep 20\n')
+        env = {"HOME": self.home, "LOG": self.log, "LANG": "C.UTF-8", "PATH": self.bin + ":/usr/bin:/bin", **self.drawn_pointer()}
+        for how, patience in ((signal.SIGTERM, 6), (signal.SIGKILL, 6)):
+            open(self.log, "w").close()
+            tool = subprocess.Popen([BASH, SHOT, "full"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            until = time.time() + 5
+            while "picture" not in self.steps() and time.time() < until:
+                time.sleep(.05)
+            self.assertEqual(self.steps(), ["hidden", "picture"], how.name)
+            tool.send_signal(how)
+            until = time.time() + patience
+            while "shown" not in self.steps() and time.time() < until:
+                time.sleep(.1)
+            self.assertIn("shown", self.steps(), how.name)
+            subprocess.run(["pkill", "-s", str(tool.pid), "sleep"], check=False)
+            tool.wait()
+
     def test_without_clipboard_still_saves(self):
         os.remove(os.path.join(self.bin, "wl-copy"))
         write_exe(os.path.join(self.bin, "wl-copy"), "exit 1\n")

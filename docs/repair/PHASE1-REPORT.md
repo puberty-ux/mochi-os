@@ -44,7 +44,10 @@ the pieces are missing that a small program on the graphics card should draw. Mo
 Hyprland starts, but only on `nouveau` with an NVIDIA card older than the GTX 16 series. NVIDIA's own driver, AMD and Intel
 keep GTK's choice. Zink isn't forced anywhere.
 
-**What isn't known:** whether OpenGL cures it on a GTX 1050 Ti. A virtual PC has no such card.
+**What isn't known:** whether OpenGL cures it on a GTX 1050 Ti. A virtual PC has no such card. There is a precedent with
+another card's Vulkan driver (Intel's old one, 2025): GTK apps came out corrupted, and
+["any GSK_RENDERER other than vulkan"](https://bugzilla.redhat.com/show_bug.cgi?id=2370693) was the way out. About exactly this
+NVIDIA generation nothing was found.
 
 ![The same rings drawn three ways](phase1/three-ways.jpg)
 
@@ -93,6 +96,9 @@ package, no new program that keeps running.
 * A mistake of this phase, found by the virtual PC and corrected: after choosing "The graphics card", logging out and in, and
   going back to "Automatic", the pointer flickered again until the next login.
 * The page said "Not on this card" and with that hid a fault it had found. Corrected.
+* A side effect of the repair: a pointer drawn by Hyprland is part of every picture of the screen, so screenshots would
+  suddenly have contained it. `mochi-screenshot` now hides it for the moment of the shot (@@AWAY@@), and it comes back
+  even if the tool is killed. Recordings always had the pointer in them; the window overview never.
 * **B19 (new, not from this phase):** when a second screen is plugged in, the wallpaper, bar and dock of the *first* screen are
   built again as well; it was black for about 3 seconds in the virtual PC. Belongs to Phase 3.
 * Today the package source of Hyprland is in the middle of an update (a new library is there, Hyprland itself isn't rebuilt
