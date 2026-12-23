@@ -17,6 +17,7 @@ import sys
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 import mochi_apps
+import mochi_graphics
 import mochi_hover
 import mochi_hypr
 import mochi_icons
@@ -78,6 +79,7 @@ class Shell:
         if mochi_look.update_old_configs() and mochi_hypr.available():
             services.run_bg(mochi_hypr.request, "reload")
         self.prefs = mochi_prefs.load()
+        self.pointer = self.prefs["pointer"]
         mochi_hover.tooltips_ignore_pointer()
         # A blinking text mark is redrawn all the time, and all the glass behind it with it.
         Gtk.Settings.get_default().props.gtk_cursor_blink = False
@@ -140,6 +142,7 @@ class Shell:
         self.apply_system_prefs(startup=True)
         self._extras()
         self.check_recording()               # it may be running since before the desktop restarted
+        GLib.timeout_add_seconds(6, self.graphics_news)
         GLib.timeout_add_seconds(30, self.clock_tick)
 
     def find_windows(self):
@@ -389,6 +392,9 @@ class Shell:
             self.looking = False
             if error:
                 print(f"mochi-shell: look: {error}", file=sys.stderr)
+            if self.pointer != self.prefs["pointer"]:
+                self.pointer = self.prefs["pointer"]     # Hyprland looks at it when the pointer is loaded anew
+                self.safely(mochi_prefs.apply_pointer)
             if self.look_again:
                 self.look_again = False
                 self.apply_look()
@@ -523,10 +529,43 @@ class Shell:
         device = (self.hub.get("keymap") or {}).get("device") or "main"
         self.safely(mochi_hypr.request, f"switchxkblayout {device} next")
 
-    def say(self, title, body=""):
-        """A notification from the desktop itself."""
-        subprocess.Popen(["notify-send", "-a", "Mochi", title, body], stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL) if shutil.which("notify-send") else None
+    def say(self, title, body="", button=None, run=None):
+        """A notification from the desktop itself, with one button if there is something to do."""
+        if not shutil.which("notify-send"):
+            return
+        if button is None:
+            subprocess.Popen(["notify-send", "-a", "Mochi", title, body], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        services.run_bg(lambda: subprocess.run(["notify-send", "-a", "Mochi", "-A", f"go={button}", title, body],
+                                               capture_output=True, text=True, check=False).stdout.strip(),
+                        done=lambda said, _error: said == "go" and run())
+
+    # ---- graphics
+    def graphics_news(self):
+        """Say it when the way of drawing had to change. Where Mochi knows of a fault and
+        draws another way, check once per driver version that this way is right."""
+        def settings():
+            self.open_settings("graphics")
+        text = mochi_graphics.message()
+        if text:
+            self.say("Graphics", text, "Open Graphics", settings)
+        way = os.environ.get("GSK_RENDERER", "")
+        if self.safe or way in ("", "cairo"):
+            return False
+
+        def look():
+            if not mochi_graphics.now()["known"] or way in mochi_graphics.remembered()["tests"]:
+                return None
+            return mochi_graphics.test((way,))[way]
+
+        def seen(result, error):
+            if error:
+                print(f"mochi-shell: picture test: {error}", file=sys.stderr)
+            elif result and result["ok"] is False:
+                self.say("Graphics", f"{mochi_graphics.NAMES[way]} doesn't draw right on this PC: {result['says']}. "
+                         "Settings has other ways to choose from.", "Open Graphics", settings)
+        services.run_bg(look, done=seen)
+        return False
 
     # ---- recording the screen
     def start_recording(self):
