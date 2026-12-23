@@ -1,0 +1,85 @@
+name: Publish a download
+
+# Puts the ISO of build RUN_ID on a public page (GitHub Releases), for people without a
+# GitHub login. A release takes files under 2 GiB and the ISO is bigger, so it goes there
+# in two parts, and once in one piece as an artifact that nightly.link hands to everyone.
+#   push to the branch publish          make the page
+#   push to the branch check-download   download everything like a stranger, and compare
+on:
+  push:
+    branches: [publish, check-download]
+
+env:
+  RUN_ID: "51219658045"
+  TAG: v0.4-preview
+  NAME: mochi-os-0.4
+  SHA: 619f1709cbbfac6acd9c6cfdc94b026eae5010e2c709ad2fd34e69cc87bcfdef
+
+jobs:
+  publish:
+    if: github.ref_name == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mochi-os-iso
+          path: iso
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+      - name: It is the ISO that was tested
+        run: |
+          cd iso
+          echo "$SHA  $NAME-x86_64.iso" | sha256sum -c
+          sha256sum -c ./*.sha256
+      - name: One piece, for 90 days
+        id: one
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.NAME }}
+          path: iso/
+          compression-level: 0
+          retention-days: 90
+      - name: Two parts under 2 GiB
+        run: |
+          command -v 7z || sudo apt-get install -y -qq 7zip
+          mkdir parts
+          7z a -mx=0 -v1900m "parts/$NAME-x86_64.7z" "./iso/$NAME-x86_64.iso" > /dev/null
+          cp iso/*.sha256 parts/
+          ls -l parts
+      - name: The page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ONE: https://nightly.link/${{ github.repository }}/actions/artifacts/${{ steps.one.outputs.artifact-id }}.zip
+        run: |
+          until=$(date -u -d '+89 days' '+%-d %B %Y')
+          sed -e "s|@ONE@|$ONE|" -e "s|@UNTIL@|$until|" -e "s|@SHA@|$SHA|" "docs/release/$TAG.md" > notes.md
+          if grep -n '@[A-Z]*@' notes.md; then exit 1; fi
+          gh release create "$TAG" --verify-tag --prerelease --title "Mochi OS 0.4 (test version)" --notes-file notes.md parts/*
+          echo "one file: $ONE"
+
+  check:
+    if: github.ref_name == 'check-download'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: {}
+    steps:
+      - name: Like a stranger, without any login
+        run: |
+          page=https://github.com/$GITHUB_REPOSITORY/releases
+          echo "page: $(curl -s -o page.html -w '%{http_code}' "$page/tag/$TAG")"
+          mkdir parts one
+          for f in 001 002; do
+              curl -fsSL --retry 3 -o "parts/$NAME-x86_64.7z.$f" -w "part $f: %{http_code}, %{size_download} bytes\n" "$page/download/$TAG/$NAME-x86_64.7z.$f"
+          done
+          command -v 7z || sudo apt-get install -y -qq 7zip
+          (cd parts && 7z x "$NAME-x86_64.7z.001" > /dev/null && echo "$SHA  $NAME-x86_64.iso" | sha256sum -c)
+          rm -rf parts
+          link=$(grep -oE 'https://nightly\.link/[^"]*\.zip' page.html | head -1)
+          echo "link on the page: $link"
+          curl -fsSL --retry 3 -o one/one.zip -w "one file: %{http_code}, %{size_download} bytes, from %{url_effective}\n" "$link" | cut -d'?' -f1
+          (cd one && unzip -q one.zip && ls -l && echo "$SHA  $NAME-x86_64.iso" | sha256sum -c)
