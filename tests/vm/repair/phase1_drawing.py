@@ -13,9 +13,11 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from phase0 import say, seen  # noqa: E402
 from phase0_pointer import SUDO, new_login  # noqa: E402
-from phase1_pointer import BEFORE, keep_helper  # noqa: E402,F401  (preview-vm.py calls BEFORE)
+import phase1_pointer  # noqa: E402
+from phase1_pointer import keep_helper  # noqa: E402
 
 GRAPHICS = "virtio"
+BEFORE = phase1_pointer.BEFORE
 
 
 def drawn_with(t):

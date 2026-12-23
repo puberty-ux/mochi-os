@@ -259,7 +259,9 @@ def start():
               file=sys.stderr)
     for what in ("pointer", "drawing"):
         print(in_words(what, *choice[what]), file=sys.stderr)
-    print(f"MOCHI_POINTER={choice['pointer'][0]}")
+    # What this card needs, not what the person chose: a choice is written in look.lua, and
+    # going back to "Automatic" has to work without a new login.
+    print(f"MOCHI_POINTER={decide(found, state, {})['pointer'][0]}")
     if choice["drawing"][0]:
         print(f"GSK_RENDERER={choice['drawing'][0]}")
 

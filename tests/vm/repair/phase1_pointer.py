@@ -195,7 +195,7 @@ def everyday(t):
     visible(t, arrow, "a click opened the calendar")
     t.key("esc", 1.2)
     dock = t.state()["dock_bounds"][0]
-    t.move(dock[0] + dock[2] / 2, 750, .6)
+    t.move(round(dock[0] + dock[2] / 2), 750, .6)
     time.sleep(1.2)
     t.shot("on-the-dock")
     visible(t, arrow, "resting on the dock, its icons grew")
@@ -239,27 +239,64 @@ def pixels_now(t, kept={}):  # noqa: B006 - one picture for a whole comparison
     return kept["picture"]
 
 
+def screenshot(t, output, name):
+    """One screen as Hyprland gives it to a screenshot program."""
+    t.guest(f"grim -t ppm -o {output} /tmp/{name}.ppm; curl -s -T /tmp/{name}.ppm http://10.0.2.2:8765/up/{name}.ppm; rm -f /tmp/{name}.ppm")
+    path = os.path.join(t.guest_dir, name + ".ppm")
+    if not os.path.exists(path):
+        return None
+    picture = t.vm.stats.__func__.__globals__["read_ppm"](path)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", path, os.path.join(t.out, "steps", name + ".png")], check=False)
+    os.remove(path)
+    return picture
+
+
 def second_screen(t, arrow):
-    """Over to a second screen and back. (It exists only in Hyprland, so it can be looked at with grim, not with the virtual PC.)"""
-    t.guest("hyprctl output create headless second; sleep 2")
-    screens = json.loads(t.guest("hyprctl -j monitors"))
-    names = {m["name"]: m for m in screens}
+    """Over to a second screen and back, with the mouse itself. The second screen exists only in
+    Hyprland, so its picture is a screenshot; the first screen shows that such a screenshot has a
+    pointer drawn by Hyprland in it."""
+    t.move(300, 600, .3)
+    time.sleep(1)
+    first = json.loads(t.guest("hyprctl -j monitors"))[0]["name"]
+    control = screenshot(t, first, "screenshot-first")
+    share = arrow.there(control, 300, 600) if control else None
+    seen(t, "a screenshot of the first screen has the pointer in it", share)
+    t.guest("hyprctl output create headless second; sleep 3")
+    names = {m["name"]: m for m in json.loads(t.guest("hyprctl -j monitors"))}
     if "second" not in names:
         seen(t, "no second screen here", list(names))
         return
     other = names["second"]
-    t.guest(f"hyprctl dispatch 'hl.dsp.cursor.move({{ x = {other['x'] + 400}, y = {other['y'] + 300} }})'; sleep 1")
-    where = t.guest("hyprctl cursorpos")
-    t.guest("grim -c -o second /tmp/second-with.png; grim -o second /tmp/second-without.png; "
-            "curl -s -T /tmp/second-with.png http://10.0.2.2:8765/second-with.png; curl -s -T /tmp/second-without.png http://10.0.2.2:8765/second-without.png")
-    for name in ("second-with.png", "second-without.png"):
-        if os.path.exists(os.path.join(t.serve, name)):
-            shutil.copy(os.path.join(t.serve, name), os.path.join(t.out, "steps"))
-    seen(t, "on the second screen", where)
-    t.guest("hyprctl dispatch 'hl.dsp.cursor.move({ x = 300, y = 600 })'; sleep 1")
-    t.mouse = (300, 600)
-    visible(t, arrow, "back from a second screen")
-    t.guest("hyprctl output remove second; sleep 1")
+    seen(t, "the second screen", {k: other[k] for k in ("x", "y", "width", "height", "scale")})
+    # The virtual PC's mouse gives a place on all screens together.
+    wide = max(m["x"] + m["width"] / m["scale"] for m in names.values())
+    high = max(m["y"] + m["height"] / m["scale"] for m in names.values())
+
+    def to(x, y, seconds=.8):
+        t.move(x * 1280 / wide, y * 800 / high, seconds)
+        time.sleep(1)
+        return tuple(round(float(v)) for v in t.guest("hyprctl cursorpos").split(","))
+
+    results = {}
+    for n, (x, y) in enumerate([(other["x"] + 30, other["y"] + 300), (other["x"] + 900, other["y"] + 500), (other["x"] + 400, other["y"] + 700)]):
+        at = to(x, y)
+        picture = screenshot(t, "second", f"second-{n + 1}")
+        best = max((arrow.there(picture, at[0] - other["x"] + dx, at[1] - other["y"] + dy), dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)) if picture else None
+        results[at] = best
+    old = arrow.there(pixels(t), 300, 600)
+    if share is not None and share > .8:
+        t.check(all(r and r[0] > .8 for r in results.values()), "visible: on a second screen, at three places", results)
+    else:
+        seen(t, "on a second screen, but screenshots don't show this pointer", results)
+    t.check(old < .5, "and nothing is left of it on the first screen", round(old, 2))
+    at = to(300, 600)
+    best = max(arrow.there(pixels(t), at[0] + dx, at[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1))
+    t.check(best > .8, "visible: back from the second screen", f"{round(best, 2)} at {at}")
+    t.guest("hyprctl output remove second; sleep 2")
+    t.mouse = at
+    t.move(300, 600, .4)
+    time.sleep(1)
+    visible(t, arrow, "and after the second screen was unplugged")
 
 
 # ---------------------------------------------------------------- slow movement, filmed
@@ -334,6 +371,7 @@ def scene(t):
     new_login(t)
     log, option = facts(t, "after a new login")
     t.check(option == 0, "a person's choice is still there after a new login", f"no_hardware_cursors = {option}")
+    t.check("MOCHI_POINTER=desktop" in log and "you chose this" in log, "and Mochi still knows what the card would need")
     t.prefs('pointer="auto"')
     time.sleep(3)
     t.check(facts(t, "automatic again")[1] == 1, "Automatic: right again at once")

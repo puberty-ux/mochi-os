@@ -109,8 +109,10 @@ with_tool "AMD -> the usual way" \
     "quiet" dri-yes 0 "hyprland pointer=card" sys-amd
 with_tool "no 3D driver, Hyprland anyway -> the processor draws" \
     "quiet mochi.session=hyprland" dri-no 0 "hyprland gsk=cairo pointer=card"
-prefs='{"version": 2, "drawing": "cairo", "pointer": "card"}' with_tool "a person's own choice wins" \
-    "quiet" dri-yes 0 "hyprland gsk=cairo pointer=card" sys-1050ti
+# A chosen pointer is in look.lua, which Hyprland reads last (tests/test_look.py). Here comes what the
+# card needs, so that "Automatic" is right again without a new login.
+prefs='{"version": 2, "drawing": "cairo", "pointer": "card"}' with_tool "a person's own choice wins; what the card needs is still known" \
+    "quiet" dri-yes 0 "hyprland gsk=cairo pointer=desktop" sys-1050ti
 with_tool "Hyprland crashes at once -> the safe session draws with the processor" \
     "quiet" dri-yes 1 "hyprland gsk=gl pointer=desktop|labwc reason=Hyprland could not start (exit 1 after 0s) renderer=pixman gsk=cairo" sys-1050ti
 with_tool "safe graphics -> nothing is asked" \

@@ -50,7 +50,7 @@ Reasons are written into `~/.local/state/mochi/session.log` (this start) and `gr
 |---|---|
 | `rootfs/usr/share/mochi/python/mochi_graphics.py` | Detection, decision, memory, picture test |
 | `rootfs/usr/bin/mochi-graphics` | The command; `start` for `mochi-session`, `stopped` for `mochi-shell.service` |
-| `rootfs/usr/bin/mochi-session` | Asks before Hyprland starts, sets `MOCHI_POINTER` and `GSK_RENDERER` |
+| `rootfs/usr/bin/mochi-session` | Asks before Hyprland starts, sets `MOCHI_POINTER` (what this card needs) and `GSK_RENDERER` |
 | `rootfs/usr/share/mochi/hypr/mochi.lua`, `mochi_look.py` | `cursor:no_hardware_cursors` from `MOCHI_POINTER` or the person's choice |
 | `rootfs/usr/share/mochi/python/mochisettings/drawing.py` | The page |
 | `tests/test_graphics.py`, `tests/test_session.sh`, `tests/test_shell_ui.py`, `tests/vm/repair/phase1_*.py` | Tests |

@@ -213,6 +213,21 @@ class Graphics(unittest.TestCase):
         self.assertEqual(self.start()[0], ["MOCHI_POINTER=desktop", "GSK_RENDERER=cairo"])
         self.assertIn("by the processor: you chose this", g.remembered()["history"][-1][1])
 
+    def test_a_chosen_pointer_does_not_hide_what_the_card_needs(self):
+        self.pc.card("nouveau")
+        self.pc.settings(pointer="card")
+        out, err = self.start()
+        self.assertEqual(out[0], "MOCHI_POINTER=desktop", "Automatic has to be right again without a new login")
+        self.assertIn("Pointer drawn by the graphics card: you chose this.", err)
+        self.assertEqual(g.remembered()["last"]["pointer"], ["card", "you chose this"])
+
+    def test_nor_on_a_card_that_needs_nothing(self):
+        self.pc.card("amdgpu", 0x1002, 0x73bf)
+        self.pc.settings(pointer="desktop")
+        out, err = self.start()
+        self.assertEqual(out, ["MOCHI_POINTER=card"])
+        self.assertIn("Pointer drawn by the desktop: you chose this.", err)
+
     def test_start_on_an_ordinary_pc(self):
         self.pc.card("amdgpu", 0x1002, 0x73bf)
         self.assertEqual(self.start()[0], ["MOCHI_POINTER=card"])
