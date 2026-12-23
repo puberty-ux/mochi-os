@@ -57,7 +57,8 @@ class Tour:
         self.steps = os.path.join(out, "steps")
         self.work = tempfile.mkdtemp(prefix="mochi-tour-", dir=os.environ.get("RUNNER_TEMP"))
         self.serve = os.path.join(self.work, "serve")
-        self.guest_dir = os.path.join(out, "guest")
+        # Each start counts its questions from one: another start's answers must not lie there.
+        self.guest_dir = os.path.join(out, "guest" if session else "guest-safe")
         os.makedirs(self.serve)
         os.makedirs(self.steps, exist_ok=True)
         os.makedirs(os.path.join(out, "clips"), exist_ok=True)
@@ -825,17 +826,19 @@ def film(t):
         t.step(title, note, lambda s=scene: s(t), slow)
 
 
-def run(iso, out, prepare=lambda t: None):
+def run(iso, out, prepare=lambda t: None, only_safe=False):
     """Both boots and the finished film. prepare(t) runs after each start-up, not filmed
     (scripts/preview-vm.py uses it to lay an unreleased desktop over an older ISO)."""
-    t = Tour(iso, out)
-    try:
-        boot(t)
-        prepare(t)
-        film(t)
-    finally:
-        t.finish()
-    clips, results, chapters, seconds = t.clips, t.results, t.chapters, t.seconds
+    clips, results, chapters, seconds, build = [], [], [], 0.0, {}
+    if not only_safe:
+        t = Tour(iso, out)
+        try:
+            boot(t)
+            prepare(t)
+            film(t)
+        finally:
+            t.finish()
+        clips, results, chapters, seconds, build = t.clips, t.results, t.chapters, t.seconds, t.build
     # The second desktop: boot again, and let Mochi choose for this PC without a graphics card.
     safe = Tour(iso, out, session=None)
     safe.clips, safe.results, safe.chapters, safe.seconds = clips, results, chapters, seconds
@@ -845,7 +848,7 @@ def run(iso, out, prepare=lambda t: None):
         safe.step("Safe graphics", "Without a graphics card Mochi uses this lighter session: same bar and dock, no blur", lambda: safe_session(safe))
     finally:
         safe.finish()
-    safe.build = t.build
+    safe.build = build
     rd.join_clips(clips, os.path.join(out, "mochi-tour.mp4"))
     film_info(safe, iso, safe.seconds)
 
