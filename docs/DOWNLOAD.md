@@ -10,13 +10,13 @@ in between. It runs from a USB stick without changing anything on the PC.
 > run it on a real PC yet. Try it from the USB stick. The button **Install Mochi OS
 > erases the disk you choose**: only use it on a PC or disk whose contents you can lose.
 
-## [Download mochi-os-0.4.zip](@ONE@)
+## [Download mochi-os-0.4.zip](https://nightly.link/puberty-ux/mochi-os/actions/runs/51235361544/mochi-os-0.4.zip)
 
-2.5 GB, no login needed, works until @UNTIL@. Unzip it: the `.iso` is inside.
+2.5 GB, no login needed, works until 22 March 2027. Unzip it: the `.iso` is inside.
 
 The link goes through [nightly.link](https://nightly.link), a free service that forwards
 you to GitHub's own copy. If it is busy, try again in a few minutes, or log in to GitHub
-(a free account is enough) and take [the same file there](@GITHUB@).
+(a free account is enough) and take [the same file there](https://github.com/puberty-ux/mochi-os/actions/runs/51235361544/artifacts/17621049101).
 
 SHA-256 of the `.iso`, if you want to check it:
 `619f1709cbbfac6acd9c6cfdc94b026eae5010e2c709ad2fd34e69cc87bcfdef`
