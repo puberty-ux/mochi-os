@@ -39,7 +39,7 @@ picture test.
 |---|---|
 | A way of drawing can't start | GTK takes the next one (Vulkan, OpenGL, processor); Settings says so |
 | The desktop crashes twice within two minutes while drawing | It starts again with a safer way and shows a message with a button to Settings. The way is left out until the driver, Mesa, GTK or the kernel changes |
-| Mochi uses OpenGL because of a known fault | The picture test runs once per driver version, a few seconds after login; a wrong picture leads to a message |
+| Mochi uses OpenGL because of a known fault | The picture test runs once per driver version, half a minute after login; a wrong picture leads to a message |
 | Hyprland itself can't start | Safe graphics (labwc), as before |
 
 Reasons are written into `~/.local/state/mochi/session.log` (this start) and `graphics.json` (the last 20 changes).

@@ -426,6 +426,16 @@ class LookFileTests(unittest.TestCase):
         half = mochi_look.hypr_lua(T.resolve(prefs(motion_parts={"workspaces": False})), prefs())
         self.assertIn('leaf = "workspaces", enabled = false', half)
 
+    def test_who_draws_the_pointer(self):
+        """Found out before the start unless a person chose; the same words before look.lua exists."""
+        rule = 'no_hardware_cursors = os.getenv("MOCHI_POINTER") == "desktop" and 1 or 2 }'
+        for choice, line in (("auto", rule), ("desktop", "no_hardware_cursors = 1 }"), ("card", "no_hardware_cursors = 0 }")):
+            self.assertIn(line, mochi_look.hypr_lua(T.resolve(prefs()), prefs(pointer=choice)))
+        with open(os.path.join(ROOT, "rootfs/usr/share/mochi/hypr/mochi.lua"), encoding="utf-8") as fh:
+            setup = fh.read()
+        self.assertIn(rule, setup)
+        self.assertLess(setup.index(rule), setup.index('settings_file("look.lua")'), "a person's choice comes later and wins")
+
     def test_blur_steps(self):
         sizes = [mochi_look.blur_steps(px) for px in (2, 10, 28, 60)]
         self.assertEqual([p for _s, p in sizes], [1, 2, 3, 4])

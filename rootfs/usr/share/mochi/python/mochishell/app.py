@@ -387,13 +387,14 @@ class Shell:
             self.look_again = True
             return
         self.looking = True
+        pointer = self.prefs["pointer"]          # what this run hands to Hyprland, whatever is chosen meanwhile
 
         def done(_changed, error):
             self.looking = False
             if error:
                 print(f"mochi-shell: look: {error}", file=sys.stderr)
-            if self.pointer != self.prefs["pointer"]:
-                self.pointer = self.prefs["pointer"]     # Hyprland looks at it when the pointer is loaded anew
+            if self.pointer != pointer and self.full:
+                self.pointer = pointer           # Hyprland looks at it when the pointer is loaded anew
                 self.safely(mochi_prefs.apply_pointer)
             if self.look_again:
                 self.look_again = False
@@ -564,7 +565,7 @@ class Shell:
             elif result and result["ok"] is False:
                 self.say("Graphics", f"{mochi_graphics.NAMES[way]} doesn't draw right on this PC: {result['says']}. "
                          "Settings has other ways to choose from.", "Open Graphics", settings)
-        services.run_bg(look, done=seen)
+        GLib.timeout_add_seconds(20, lambda: services.run_bg(look, done=seen) and False)     # not while everything starts
         return False
 
     # ---- recording the screen
