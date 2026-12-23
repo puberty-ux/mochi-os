@@ -119,6 +119,7 @@ class Panel(Adw.ApplicationWindow):
         self.downloads = {}          # model name -> progress bar
         self.chat_messages = []
         self.chat_busy = False
+        self.chat_stop = {"now": False}        # one for every answer
 
         self.toasts = Adw.ToastOverlay()
         view = Adw.ToolbarView()
@@ -587,7 +588,7 @@ class Panel(Adw.ApplicationWindow):
         self.chat_entry = Gtk.Entry(placeholder_text="Ask something…", hexpand=True)
         self.chat_entry.connect("activate", lambda *_: self.send())
         send_row.append(self.chat_entry)
-        self.send_button = button("Send", "mochi-primary", self.send)
+        self.send_button = button("Send", "mochi-primary", self.send_or_stop)
         send_row.append(self.send_button)
         box.append(send_row)
         self.chat_hint = label("", "mochi-small")
@@ -601,7 +602,7 @@ class Panel(Adw.ApplicationWindow):
         if current in names:
             self.chat_model.set_selected(names.index(current))
         self.chat_entry.set_sensitive(bool(names))
-        self.send_button.set_sensitive(bool(names) and not self.chat_busy)
+        self.send_button.set_sensitive(bool(names) or self.chat_busy)
         self.chat_hint.set_label("" if names else "Download a model above to chat with it.")
 
     def chat_model_name(self):
@@ -616,6 +617,7 @@ class Panel(Adw.ApplicationWindow):
         self.chat_entry.grab_focus()
 
     def new_chat(self):
+        self.chat_stop["now"] = True
         self.chat_messages = []
         clear(self.chat_list)
 
@@ -626,6 +628,18 @@ class Panel(Adw.ApplicationWindow):
         self.chat_list.append(w)
         return w
 
+    def send_or_stop(self):
+        if self.chat_busy:
+            self.chat_stop["now"] = True
+        else:
+            self.send()
+
+    def talking(self, on):
+        """While an answer comes, the send button is the stop button."""
+        self.chat_busy = on
+        self.send_button.set_label("Stop" if on else "Send")
+        self.send_button.set_sensitive(True)
+
     def send(self):
         text = self.chat_entry.get_text().strip()
         name = self.chat_model_name()
@@ -634,11 +648,11 @@ class Panel(Adw.ApplicationWindow):
         self.chat_entry.set_text("")
         self.bubble(text, True)
         answer = self.bubble("…", False)
-        self.chat_messages.append({"role": "user", "content": text})
-        self.chat_busy = True
-        self.send_button.set_sensitive(False)
+        chat, stop, parts = self.chat_messages, {"now": False}, []
+        self.chat_stop = stop
+        chat.append({"role": "user", "content": text})
+        self.talking(True)
         self.chat_hint.set_label("The first answer takes longer: the model is being loaded into memory.")
-        parts = []
 
         def piece(p):
             parts.append(p)
@@ -648,23 +662,23 @@ class Panel(Adw.ApplicationWindow):
             return False
 
         def work():
-            for p in ai.chat(name, list(self.chat_messages)):
+            for p in ai.chat(name, list(chat), stopped=lambda: stop["now"]):
                 GLib.idle_add(piece, p)
             return True
 
         def done(_):
-            self.chat_messages.append({"role": "assistant", "content": "".join(parts)})
-            self.chat_busy = False
-            self.send_button.set_sensitive(True)
+            chat.append({"role": "assistant", "content": "".join(parts)})
+            if not parts:
+                answer.set_label("(stopped)" if stop["now"] else "(no answer)")
+            self.talking(False)
             self.chat_hint.set_label("")
             self.refresh_all()
             return False
 
         def fail(exc):
             answer.set_label(f"(no answer: {exc})")
-            self.chat_messages.pop()
-            self.chat_busy = False
-            self.send_button.set_sensitive(True)
+            chat.pop()
+            self.talking(False)
             self.chat_hint.set_label("")
             return False
         in_background(work, done, fail)

@@ -100,7 +100,8 @@ class Tour:
         rd.log("  " + line)
 
     # ---- filming: one captioned clip per step
-    def step(self, title, note, fn, slow=False):
+    def step(self, title, note, fn, slow=False, fast=1):
+        """fast: shown at this speed (the caption says so), for chapters that mostly wait for the virtual PC."""
         i = len(self.clips)
         if slow:
             self.prefs(f"motion_speed={1 / SLOW}")
@@ -115,7 +116,7 @@ class Tour:
         time.sleep(0.3)
         self.rec.stop_segment()
         time.sleep(0.15)
-        self.cut(i, folder, title, note, SLOW if slow else 1.0,
+        self.cut(i, folder, title, note, SLOW if slow else fast,
                  "filmed slowed down, shown at normal speed" if slow else None)
         if slow:
             self.slow = 1
@@ -650,7 +651,7 @@ def assistant(t):
             break
         time.sleep(1)
     t.check("smollm2" in t.state()["assistant"]["state"], "the quick panel starts the engine and finds the model", t.state()["assistant"]["state"])
-    time.sleep(1)
+    time.sleep(4)                                 # a PC that is still busy repeats letters
     t.type("Why is the sky blue?", 1.5)
     t.key("ret", 2)
     for _ in range(100):                          # typing on a busy PC arrives late
@@ -768,29 +769,29 @@ def safe_session(t):
     t.shot("safe-settings")
 
 
-FILM = (  # title, caption, scene, movement filmed slowed down
-    ("Welcome guide", "Eight short steps; the look changes the desktop at once", welcome, False),
-    ("The desktop", "Pure Monochrome on First Light", desktop, False),
-    ("Top bar", "Mochi menu, app, Window, Go and Help menus, calendar", top_bar, True),
-    ("Dock", "Icons grow under the pointer; one click opens Files, right-click for more", dock, True),
-    ("Dock that hides", "It slides away, and back when the pointer touches the edge", dock_hides, True),
-    ("Launcher", "Super + Space: favourites, categories, search; Enter starts Calculator", launcher, True),
-    ("Quick Settings", "Opens from the top bar", quick, True),
-    ("Quick Settings at work", "Do Not Disturb, Night Light, Dark style, AI Boost: each one checked in the system", quick_works, False),
-    ("Notifications", "Cards slide in; Super + N shows the list", notifications, True),
-    ("Windows", "Tile, float, full screen, minimise into the dock and back", windows, True),
-    ("Workspaces and overview", "Super + 1, 2 slides; Super + Tab shows everything", workspaces, True),
-    ("Looks", "Settings, Appearance: monochrome, silver, graphite, colourful, your own", looks, False),
-    ("Wallpapers", "Ten of them, or your own pictures", wallpapers, False),
-    ("Glass", "Opacity, blur and corners, for everything or for one part", glass, False),
-    ("Top bar and dock, your way", "Drag modules in; dock size and place", bar_and_dock, False),
-    ("Every Settings page", "Network, sound, display, power, users and the rest", every_page, False),
-    ("Accessibility", "Bigger text, high contrast, magnifier", accessibility, False),
-    ("Mochi AI, quick panel", "Super + A: the engine starts, the answer is made on this PC", assistant, False),
-    ("Mochi AI, the app", "Memory, AI Boost, drivers, models, chat", ai_app, False),
-    ("More Mochi apps", "Task Manager, Commands, Connections", other_apps, False),
-    ("Lock screen", "A wrong password is refused, the right one unlocks", lock, True),
-    ("Shut down", "Session menu, confirm, power off", shutdown, False),
+FILM = (  # title, caption, scene, and either "movement" (filmed slowed down, shown at normal speed) or how fast it is shown
+    ("Welcome guide", "Eight short steps; the look changes the desktop at once", welcome, 2),
+    ("The desktop", "Pure Monochrome on First Light", desktop, 1),
+    ("Top bar", "Mochi menu, app, Window, Go and Help menus, calendar", top_bar, "movement"),
+    ("Dock", "Icons grow under the pointer; one click opens Files, right-click for more", dock, "movement"),
+    ("Dock that hides", "It slides away, and back when the pointer touches the edge", dock_hides, "movement"),
+    ("Launcher", "Super + Space: favourites, categories, search; Enter starts Calculator", launcher, "movement"),
+    ("Quick Settings", "Opens from the top bar", quick, "movement"),
+    ("Quick Settings at work", "Do Not Disturb, Night Light, Dark style, AI Boost: each one checked in the system", quick_works, 2),
+    ("Notifications", "Cards slide in; Super + N shows the list", notifications, "movement"),
+    ("Windows", "Tile, float, full screen, minimise into the dock and back", windows, "movement"),
+    ("Workspaces and overview", "Super + 1, 2 slides; Super + Tab shows everything", workspaces, "movement"),
+    ("Looks", "Settings, Appearance: monochrome, silver, graphite, colourful, your own", looks, 2),
+    ("Wallpapers", "Ten of them, or your own pictures", wallpapers, 2),
+    ("Glass", "Opacity, blur and corners, for everything or for one part", glass, 3),
+    ("Top bar and dock, your way", "Drag modules in; dock size and place", bar_and_dock, 2),
+    ("Every Settings page", "Network, sound, display, power, users and the rest", every_page, 2),
+    ("Accessibility", "Bigger text, high contrast, magnifier", accessibility, 2),
+    ("Mochi AI, quick panel", "Super + A: the engine starts, the answer is made on this PC", assistant, 8),
+    ("Mochi AI, the app", "Memory, AI Boost, drivers, models, chat", ai_app, 2),
+    ("More Mochi apps", "Task Manager, Commands, Connections", other_apps, 2),
+    ("Lock screen", "A wrong password is refused, the right one unlocks", lock, "movement"),
+    ("Shut down", "Session menu, confirm, power off", shutdown, 1),
 )
 
 
@@ -818,12 +819,12 @@ def film(t):
     t.guest("systemctl --user set-environment GSK_RENDERER=gl; systemctl --user restart mochi-shell.service; sleep 5")
     before = {looks: lambda: open_settings(t, "appearance"), assistant: lambda: ai_ready(t), lock: lambda: lock_ready(t),
               shutdown: lambda: health(t)}
-    for title, note, scene, slow in FILM:
+    for title, note, scene, pace in FILM:
         try:
             before.get(scene, lambda: None)()
         except Exception as err:  # noqa: BLE001 - the scene itself will show what is missing
             t.check(False, f"{title}: getting ready", repr(err))
-        t.step(title, note, lambda s=scene: s(t), slow)
+        t.step(title, note, lambda s=scene: s(t), slow=pace == "movement", fast=pace if pace != "movement" else 1)
 
 
 def run(iso, out, prepare=lambda t: None, only_safe=False):

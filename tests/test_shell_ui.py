@@ -18,12 +18,15 @@ Commands topic and every welcome step builds. Fails on any Python traceback,
 stylesheet error or GTK complaint.
 """
 
+import http.server
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,7 +72,10 @@ for aid, (name, cats, prog) in APPS.items():
     with open(os.path.join(data, "applications", aid + ".desktop"), "w") as fh:
         fh.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec={prog}\nCategories={cats}\n")
 
-env = dict(os.environ, XDG_RUNTIME_DIR=rt, HOME=home, XDG_CONFIG_HOME=os.path.join(home, ".config"),
+with socket.socket() as probe:                # where the pretend AI engine comes up later
+    probe.bind(("127.0.0.1", 0))
+    engine_port = probe.getsockname()[1]
+env = dict(os.environ, MOCHI_OLLAMA_URL=f"http://127.0.0.1:{engine_port}", XDG_RUNTIME_DIR=rt, HOME=home, XDG_CONFIG_HOME=os.path.join(home, ".config"),
            XDG_CACHE_HOME=os.path.join(home, ".cache"), XDG_DATA_HOME=os.path.join(home, ".local/share"),
            XDG_DATA_DIRS=data + ":/usr/share", XDG_CURRENT_DESKTOP="Hyprland", MOCHI_PYDIR=PYDIR,
            MOCHI_ICONS=os.path.join(ROOT, "rootfs/usr/share/mochi/icons"),
@@ -299,6 +305,26 @@ try:
     s = when(lambda s: s["assistant"]["state"] != "The engine is off", 4)
     check(s["popups"]["assistant"] and s["assistant"]["state"] != "The engine is off",
           f"assistant: its button takes the click, the panel stays ({s['assistant']['state']!r})")
+    # A pretend engine whose model never stops talking: ask, read along, press Stop.
+    import test_ai
+    test_ai.FakeOllama.models = {"talker": 1}
+    engine = http.server.ThreadingHTTPServer(("127.0.0.1", engine_port), test_ai.FakeOllama)
+    threading.Thread(target=engine.serve_forever, daemon=True).start()
+    action("assistant")
+    when(lambda s: not s["popups"]["assistant"])
+    action("assistant")
+    s = when(lambda s: s["assistant"]["state"] == "talker, ready")
+    check(s["assistant"]["state"] == "talker, ready", f"assistant: finds the engine and its model ({s['assistant']['state']!r})")
+    run("wtype", "Hello", "-k", "Return", env=env)
+    s = when(lambda s: s["assistant"]["busy"])
+    time.sleep(1.2)
+    shot("assistant-talking")
+    action("test", "where:Stop")
+    click(*(state()["spot"] or (0, 0)))
+    s = when(lambda s: not s["assistant"]["busy"], 5)
+    check(not s["assistant"]["busy"] and "bla bla" in s["assistant"]["last"], "assistant: Stop ends the answer and keeps what was said")
+    check(wait_for(lambda: any(c[0] == "hung up" for c in test_ai.FakeOllama.calls), 5), "assistant: the engine stops too")
+    engine.shutdown()
     action("launcher")
     when(lambda s: s["popups"]["launcher"])
     action("test", "where:Notifications")

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -90,6 +91,18 @@ class FakeOllama(http.server.BaseHTTPRequestHandler):
                 {"status": "pulling abc123", "digest": "sha256:abc", "total": 500 * MB, "completed": 250 * MB},
                 {"status": "pulling abc123", "digest": "sha256:abc", "total": 500 * MB, "completed": 500 * MB},
                 {"status": "success"}])
+        if self.path == "/api/chat" and body["model"] == "talker":     # doesn't know when to stop
+            self.send_response(200)
+            self.end_headers()
+            for n in range(3000):
+                try:
+                    self.wfile.write(b'{"message": {"content": "bla "}}\n')
+                    self.wfile.flush()
+                except OSError:
+                    FakeOllama.calls.append(("hung up", n))
+                    return None
+                time.sleep(0.01)
+            return None
         if self.path == "/api/chat":
             return self.reply(200, None, [{"message": {"content": "Four"}}, {"message": {"content": "."}},
                                           {"done": True}])
@@ -267,7 +280,7 @@ class EngineTests(Reset):
         p = dict(ai.pool(), disk_free=800 * 10**6)
         f = ai.fit("qwen3:4b", p)
         self.assertEqual(f["verdict"], "no-disk")
-        self.assertIn("USB stick only has 800 MB free", f["text"])
+        self.assertIn("on the USB stick only 263 MB can be used for models", f["text"])
 
     def test_loaded_shows_gpu_share(self):
         FakeOllama.loaded = {"smollm2:135m": 0}
@@ -315,6 +328,19 @@ class EngineTests(Reset):
     def test_chat_streams(self):
         ai = load(fake_pc(6 * GB))
         self.assertEqual("".join(ai.chat("smollm2:135m", [{"role": "user", "content": "2+2?"}])), "Four.")
+
+    def test_chat_a_few_words_at_a_time_until_stopped(self):
+        ai = load(fake_pc(6 * GB))
+        got, began = [], time.time()
+        for piece in ai.chat("talker", [], stopped=lambda: time.time() - began > 0.8):
+            got.append(piece)
+        self.assertLess(time.time() - began, 3)
+        self.assertGreater(len("".join(got).split()), 20)
+        self.assertLess(len(got), 12, "a redraw for every word would be dozens")
+        end = time.time() + 5
+        while time.time() < end and not any(c[0] == "hung up" for c in FakeOllama.calls):
+            time.sleep(0.05)
+        self.assertTrue(any(c[0] == "hung up" for c in FakeOllama.calls), "the engine notices and stops too")
 
     def test_engine_off(self):
         env = fake_pc(6 * GB)

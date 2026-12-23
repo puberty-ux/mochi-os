@@ -11,7 +11,7 @@ import mochi_ai
 from mochi_tiles import tile
 
 from . import services
-from .common import Popup, clear, column, icon_button, label_for, row, text
+from .common import Popup, clear, column, icon_button, label_for, row, set_icon, text
 from .quick import lowram_state, set_lowram
 
 WIDE = 380
@@ -24,6 +24,7 @@ class Assistant(Popup):
 
     def build(self):
         self.messages, self.busy, self.model, self.models = [], False, None, []
+        self.stop = {"now": False}             # one for every answer
         self.state = text("Looking for the engine…", ("small", "dim"))
         self.boost = icon_button("rocket-launch", "AI Boost", self.toggle_boost, ("round", "tiny"))
         head = row(tile(38, key=None, app={"id": "org.mochi.AI", "icon": None}),
@@ -38,7 +39,7 @@ class Assistant(Popup):
         self.entry = Gtk.Entry(hexpand=True, placeholder_text="Ask anything. It stays on this PC.")
         self.entry.add_css_class("ask")
         self.entry.connect("activate", lambda *_: self.send())
-        self.send_btn = icon_button("arrow-right", "Send", self.send, ("round", "tiny", "on"), line=True)
+        self.send_btn = icon_button("arrow-right", "Send", self.send_or_stop, ("round", "tiny", "on"), line=True)
         ask = row(self.entry, self.send_btn, spacing=8, css=("card", "ask-box"))
         self.model_row = row(spacing=6)
         box = column(head, self.scroller, ask, self.model_row, spacing=12, css=("glass", "quick"))
@@ -71,7 +72,7 @@ class Assistant(Popup):
     def show_state(self, running, warm, error=None):
         ready = running and bool(self.models)
         self.entry.set_sensitive(ready)
-        self.send_btn.set_sensitive(ready and not self.busy)
+        self.send_btn.set_sensitive(ready or self.busy)
         clear(self.model_row)
         if error:
             self.state.set_label(str(error))
@@ -136,6 +137,7 @@ class Assistant(Popup):
 
     # ---- talking
     def new_chat(self):
+        self.stop["now"] = True
         self.messages = []
         clear(self.talk)
         self.resized()
@@ -165,17 +167,30 @@ class Assistant(Popup):
         self.resized()
         GLib.timeout_add(40, go)
 
+    def send_or_stop(self):
+        if self.busy:
+            self.stop["now"] = True
+        else:
+            self.send()
+
+    def talking(self, on):
+        """While an answer comes, the send button is the stop button."""
+        self.busy = on
+        set_icon(self.send_btn.get_child(), "stop" if on else "arrow-right", line=not on)
+        label_for(self.send_btn, "Stop" if on else "Send")
+        self.send_btn.set_sensitive(True)
+
     def send(self):
         question = self.entry.get_text().strip()
         if not question or self.busy or not self.model:
             return
         self.entry.set_text("")
-        self.busy = True
-        self.send_btn.set_sensitive(False)
+        self.talking(True)
         self.say(question, "me")
-        self.messages.append({"role": "user", "content": question})
+        chat, stop, got = self.messages, {"now": False}, []
+        self.stop = stop
+        chat.append({"role": "user", "content": question})
         answer = self.say("Thinking…", "ai")
-        got = []
         self.state.set_label(f"{self.model} is thinking")
 
         def show():
@@ -184,20 +199,19 @@ class Assistant(Popup):
             return False
 
         def work():
-            for piece in mochi_ai.chat(self.model, self.messages):
+            for piece in mochi_ai.chat(self.model, list(chat), stopped=lambda: stop["now"]):
                 got.append(piece)
                 GLib.idle_add(show)
             return "".join(got).strip()
 
         def done(result, error):
-            self.busy = False
-            self.send_btn.set_sensitive(True)
+            self.talking(False)
             if error:
                 answer.set_label(str(error))
-                self.messages.pop()
+                chat.pop()
             else:
-                self.messages.append({"role": "assistant", "content": result})
-                answer.set_label(result or "(no answer)")
+                chat.append({"role": "assistant", "content": result})
+                answer.set_label(result or ("(stopped)" if stop["now"] else "(no answer)"))
             self.refresh()
             self._down()
         services.run_bg(work, done=done)
