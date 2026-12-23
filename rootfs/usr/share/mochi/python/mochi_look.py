@@ -93,6 +93,8 @@ def hypr_lua(t, prefs):
     else:
         active, idle, wide = (f"rgba({hex8(mochi_theme.WHITE, min(1, line * 1.05 + .06))})",
                               f"rgba({hex8(mochi_theme.WHITE, line * .5)})", 1)
+    # Who draws the pointer: found out at the start (mochi.lua, mochi-graphics) unless a person chose.
+    pointer = {"desktop": "1", "card": "0"}.get(prefs["pointer"], 'os.getenv("MOCHI_POINTER") == "desktop" and 1 or 2')
     out = [f"-- {NOTE};", "-- your own Hyprland settings belong in ~/.config/hypr/hyprland.lua.", "hl.config({",
            f"    general = {{ gaps_in = 7, gaps_out = 14, border_size = {wide},",
            f"        col = {{ active_border = \"{active}\", inactive_border = \"{idle}\" }} }},",
@@ -106,7 +108,7 @@ def hypr_lua(t, prefs):
            + (", acrylic = { refraction = 18, bulb = 30, clarity = 0.35, aberration = 0.02 }" if t.lens else "") + " },",
            "    },",
            f"    animations = {{ enabled = {_lua(t.motion['on'])} }},",
-           f"    cursor = {{ zoom_factor = {1.0 if not prefs['magnifier'] else 2.0} }},",
+           f"    cursor = {{ zoom_factor = {1.0 if not prefs['magnifier'] else 2.0}, no_hardware_cursors = {pointer} }},",
            "})"]
     for name, ((x1, y1), (x2, y2)) in CURVES.items():
         out.append(f"hl.curve(\"{name}\", {{ type = \"bezier\", points = {{ {{{x1}, {y1}}}, {{{x2}, {y2}}} }} }})")

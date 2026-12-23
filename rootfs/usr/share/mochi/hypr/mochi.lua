@@ -39,6 +39,14 @@ end)
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
 
+---------------------------------------------------------------- pointer
+-- Some graphics drivers still take changes of the screen one by one (the open NVIDIA
+-- driver, old AMD cards). With them, Hyprland's display library erases a pointer that the
+-- card draws whenever something else on the screen changes. mochi-session finds that out
+-- before the start (mochi-graphics); then Hyprland draws the pointer into the picture.
+-- It has to be set from the start: later it only counts when the pointer changes its shape.
+hl.config({ cursor = { no_hardware_cursors = os.getenv("MOCHI_POINTER") == "desktop" and 1 or 2 } })
+
 ---------------------------------------------------------------- look
 -- Until Mochi has written look.lua once: the same values as its default look.
 hl.config({

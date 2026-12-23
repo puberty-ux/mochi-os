@@ -42,6 +42,25 @@ fi
 
 export XDG_SESSION_TYPE=wayland
 
+# Who draws the pointer, and how apps draw, depends on the card and its driver:
+# mochi-graphics finds out and writes its reasons into the log. If it can't, the
+# desktop starts as usual.
+chosen_drawing=""
+ask_graphics() {
+    local key value
+    while IFS='=' read -r key value; do
+        case $key in
+            MOCHI_POINTER) export MOCHI_POINTER="$value" ;;
+            GSK_RENDERER)
+                if [ -z "${GSK_RENDERER:-}" ]; then
+                    export GSK_RENDERER="$value"
+                    chosen_drawing=1
+                fi ;;
+        esac
+    done < <(timeout 15 mochi-graphics start 2>> "$log")
+}
+[ -n "$safe_reason" ] || ask_graphics
+
 # Without a 3D driver, GTK 4 apps (terminal, files, Mochi's tools) draw with the
 # CPU: their cairo renderer is much lighter there than emulated OpenGL (~170 MB).
 cpu_drawing() { [ -n "${GSK_RENDERER:-}" ] || export GSK_RENDERER=cairo; }
@@ -79,6 +98,7 @@ note "safe graphics session: $safe_reason"
 export MOCHI_SAFE_GRAPHICS=1
 export MOCHI_SAFE_REASON="$safe_reason"
 export WLR_RENDERER=pixman
+[ -n "$chosen_drawing" ] && unset GSK_RENDERER
 cpu_drawing
 export XDG_CURRENT_DESKTOP=X-Mochi-Safe:labwc:wlroots
 labwc --config-dir /usr/share/mochi/labwc >> "$log" 2>&1

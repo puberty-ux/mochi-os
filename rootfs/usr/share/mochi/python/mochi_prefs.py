@@ -179,6 +179,9 @@ SCHEMA = {
     "low_resource": (False, _bool, "access"),
     "magnifier": (False, _bool, "access"),
     "screen_reader": (False, _bool, "access"),
+    # graphics (read by mochi-graphics before the desktop starts)
+    "pointer": ("auto", _one_of("auto", "desktop", "card"), "graphics"),     # who draws the mouse pointer
+    "drawing": ("auto", _one_of("auto", "vulkan", "gl", "cairo"), "graphics"),       # how apps draw
     # desktop
     "desktop_icons": (True, _bool, "desktop"),
     "desktop_mark": (True, _bool, "desktop"),
@@ -192,7 +195,7 @@ SCHEMA = {
     "welcome_done": (False, _bool, None),
 }
 DEFAULTS = {key: spec[0] for key, spec in SCHEMA.items()}
-PAGES = ("appearance", "glass", "wallpaper", "icons", "topbar", "dock", "motion", "access", "desktop")
+PAGES = ("appearance", "glass", "wallpaper", "icons", "topbar", "dock", "motion", "access", "graphics", "desktop")
 
 
 def path():

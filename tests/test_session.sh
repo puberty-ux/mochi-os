@@ -11,7 +11,7 @@ mkdir -p "$work/bin" "$work/dri-yes" "$work/dri-no"
 : > "$work/dri-yes/renderD128"
 cat > "$work/bin/start-hyprland" << 'EOF'
 #!/bin/sh
-echo "hyprland${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}" >> "$OUT"
+echo "hyprland${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}${MOCHI_POINTER:+ pointer=$MOCHI_POINTER}" >> "$OUT"
 exit "${FAKE_HYPR_RC:-0}"
 EOF
 cat > "$work/bin/labwc" << 'EOF'
@@ -73,6 +73,59 @@ run_case "NVIDIA driver on the main screen -> NVIDIA video decoding" \
     "quiet" dri-yes 0 "hyprland libva=nvidia" sys-nvidia
 run_case "laptop: Intel screen + NVIDIA helper -> no NVIDIA settings" \
     "quiet" dri-yes 0 "hyprland" sys-hybrid
+
+# The same with the real mochi-graphics: who draws the pointer and the windows. The fake
+# cards can't answer the question about "atomic", so the open NVIDIA driver counts as old
+# (test_graphics.py has the other answers).
+fake_card() {  # sysfs-name, driver, device id, vendor
+    fake_gpu "$1" card0 0000:01:00.0 "$2" 1
+    echo "$4" > "$work/$1/devices/0000:01:00.0/vendor"
+    echo "$3" > "$work/$1/devices/0000:01:00.0/device"
+}
+fake_card sys-1050ti nouveau 0x1c82 0x10de
+fake_card sys-4090-open nouveau 0x2684 0x10de
+fake_card sys-1050ti-nvidia nvidia 0x1c82 0x10de
+fake_card sys-amd amdgpu 0x73bf 0x1002
+: > "$work/dri-yes/card0"
+with_tool() {  # like run_case, with mochi-graphics and a fresh memory
+    rm -rf "${work:?}/state" "${work:?}/home"
+    mkdir -p "$work/home/.config/mochi"
+    [ -z "${prefs:-}" ] || printf '%s' "$prefs" > "$work/home/.config/mochi/shell.json"
+    PATH="$PWD/rootfs/usr/bin:$PATH" MOCHI_PYDIR="$PWD/rootfs/usr/share/mochi/python" run_case "$@"
+}
+with_tool "GTX 1050 Ti, open driver -> Hyprland draws the pointer, OpenGL the windows" \
+    "quiet" dri-yes 0 "hyprland gsk=gl pointer=desktop" sys-1050ti
+if grep -q "Pointer drawn by the desktop: this graphics driver (nouveau)" "$work/state/mochi/session.log" &&
+        grep -q "Windows drawn with OpenGL: the open NVIDIA driver" "$work/state/mochi/session.log"; then
+    pass=$((pass + 1)); echo "ok   both reasons are in the log"
+else
+    fail=$((fail + 1)); echo "FAIL the reasons are missing in the log"; cat "$work/state/mochi/session.log"
+fi
+with_tool "RTX 4090, open driver -> only the pointer" \
+    "quiet" dri-yes 0 "hyprland pointer=desktop" sys-4090-open
+with_tool "GTX 1050 Ti, NVIDIA's own driver -> the usual way" \
+    "quiet" dri-yes 0 "hyprland libva=nvidia pointer=card" sys-1050ti-nvidia
+with_tool "AMD -> the usual way" \
+    "quiet" dri-yes 0 "hyprland pointer=card" sys-amd
+with_tool "no 3D driver, Hyprland anyway -> the processor draws" \
+    "quiet mochi.session=hyprland" dri-no 0 "hyprland gsk=cairo pointer=card"
+prefs='{"version": 2, "drawing": "cairo", "pointer": "card"}' with_tool "a person's own choice wins" \
+    "quiet" dri-yes 0 "hyprland gsk=cairo pointer=card" sys-1050ti
+with_tool "Hyprland crashes at once -> the safe session draws with the processor" \
+    "quiet" dri-yes 1 "hyprland gsk=gl pointer=desktop|labwc reason=Hyprland could not start (exit 1 after 0s) renderer=pixman gsk=cairo" sys-1050ti
+with_tool "safe graphics -> nothing is asked" \
+    "nomodeset" dri-yes 0 "labwc reason=nomodeset was set at boot renderer=pixman gsk=cairo" sys-1050ti
+cat > "$work/bin/mochi-graphics" << 'EOF2'
+#!/bin/sh
+echo "MOCHI_POINTER=desktop"
+echo "PATH=/nowhere"
+echo "rm -rf something"
+exit 1
+EOF2
+chmod +x "$work/bin/mochi-graphics"
+run_case "a broken mochi-graphics -> only what is known is taken, the desktop starts" \
+    "quiet" dri-yes 0 "hyprland pointer=desktop"
+rm "$work/bin/mochi-graphics"
 
 # mochi-session-ready: shares only the variables that are set, then announces the session.
 ready="$PWD/rootfs/usr/libexec/mochi/mochi-session-ready"

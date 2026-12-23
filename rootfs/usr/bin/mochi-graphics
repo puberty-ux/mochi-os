@@ -1,0 +1,77 @@
+#!/usr/bin/python3
+"""mochi-graphics: what draws the screen of this PC, and why.
+
+    mochi-graphics              the card, its driver, who draws the pointer and the windows
+    mochi-graphics test [WAY…]  draw a test picture with Vulkan, OpenGL and the processor,
+                                and compare (WAY: vulkan, gl, cairo)
+
+For Mochi itself:
+    mochi-graphics start        mochi-session asks before the desktop starts
+    mochi-graphics switch       use the chosen way of drawing now, without a new login
+    mochi-graphics stopped      mochi-shell.service reports how the desktop ended
+    mochi-graphics draw WAY FILE [SCALE]
+
+The choices can be changed in Mochi Settings, Graphics.
+"""
+
+import json
+import os
+import sys
+
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+
+import mochi_graphics as g  # noqa: E402
+
+
+def show():
+    found = g.cards()
+    state = g.remembered()
+    for c in found or []:
+        how = {True: "in one go (atomic)", False: "one by one (the old way)", None: "unknown"}[c["atomic"]]
+        print(f"Card      {c['driver'] or 'no driver'} [{c['vendor']:04x}:{c['device']:04x}], takes changes {how}, "
+              f"screens: {', '.join(c['screens']) or 'none'}")
+    if not found:
+        print("Card      none found")
+    choice = g.decide(found, state, g.wishes())
+    print("Pointer   " + g.in_words("pointer", *choice["pointer"]))
+    print("Drawing   " + g.in_words("drawing", *choice["drawing"]))
+    used = g.in_use()
+    if used != choice["drawing"][0]:
+        print(f"          (From the next login on, or after `mochi-graphics switch`. Now: {g.NAMES.get(used, 'the usual way')}.)")
+    print("Versions  " + g.installed(found))
+    for when, what in state["history"][-8:]:
+        print(f"{when}  {what}")
+    return 0
+
+
+def main(argv):
+    command = argv[0] if argv else ""
+    if command == "start":
+        g.start()
+    elif command == "stopped":
+        new = g.stopped(os.environ.get("EXIT_CODE", ""), os.environ.get("EXIT_STATUS", ""), os.environ.get("GSK_RENDERER", ""))
+        if new:
+            print(f"mochi-graphics: {g.remembered()['history'][-1][1]}", file=sys.stderr)
+            g.hand_on(new)
+    elif command == "switch":
+        g.switch()
+    elif command == "draw" and len(argv) in (3, 4) and argv[1] in g.WAYS:
+        try:
+            print(json.dumps(g.draw(argv[1], argv[2], int(argv[3]) if len(argv) == 4 else 1)))
+        except Exception as err:  # noqa: BLE001 - this way isn't there; the caller says so
+            print(json.dumps({"error": str(err)}))
+    elif command == "test" and all(w in g.WAYS for w in argv[1:]):
+        results = g.test(argv[1:] or g.WAYS)
+        for way, r in results.items():
+            print(f"{g.NAMES[way]:14} {r['says']}" + (f"  [{r['by']}]" if r["by"] else "") + (f"  {r['picture']}" if r["picture"] else ""))
+        return 0 if all(r["ok"] is not False for r in results.values()) else 1
+    elif not argv:
+        return show()
+    else:
+        print(__doc__, file=sys.stderr if command not in ("-h", "--help", "help") else sys.stdout)
+        return 0 if command in ("-h", "--help", "help") else 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
