@@ -204,7 +204,8 @@ def window(t, address):
     c = next((c for c in t.clients() if c["address"] == address), None)
     if c is None:
         return None
-    return {"space": c["workspace"]["id"], "screen": c["monitor"], "at": c["at"], "size": c["size"], "floating": c["floating"],
+    ws = c["workspace"]                       # the hidden workspace has a name, but no number
+    return {"space": ws.get("id") or ws.get("name") or ws.get("address"), "screen": c["monitor"], "at": c["at"], "size": c["size"], "floating": c["floating"],
             "fullscreen": c["fullscreen"]}
 
 
@@ -285,8 +286,8 @@ def restoring(t):
     before = [window(t, a) for a in trio]
     for a in trio:
         put_away(t, a)
-    t.check(all((window(t, a) or {"space": 1})["space"] < 0 for a in trio), "three windows minimised at once", [window(t, a) for a in trio])
-    say(t, "the dock now", "true")
+    t.check(all("minimised" in str((window(t, a) or {}).get("space")) for a in trio), "three windows minimised at once",
+            [(window(t, a) or {}).get("space") for a in trio])
     seen(t, "dock says", t.state()["docks"][0])
     for a in trio:
         bring_back(t, a)
@@ -305,7 +306,7 @@ def restoring(t):
     t.guest("systemctl --user restart mochi-shell")
     time.sleep(8)
     bring_back(t, a)
-    t.check((window(t, a) or {"space": 0})["space"] > 0, "a window minimised before the desktop restarts can still be brought back", window(t, a))
+    t.check((window(t, a) or {}).get("space") == 1, "a window minimised before the desktop restarts can still be brought back", window(t, a))
     t.close_all()
 
 
