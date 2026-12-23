@@ -113,7 +113,7 @@ def session_menu(t):
     t.click(x, y + 26, 1)
     t.check(popup(t, "session"), "a click on a panel's lower edge stays in the panel")
     t.click(x, y + 8, 1.5)
-    t.check(popup(t, "session") and t.has("Lock"), "Shut down: Cancel, clicked on its lower half, goes back")
+    t.check(popup(t, "session") and t.has("Restart"), "Shut down: Cancel, clicked on its lower half, goes back")
     escape_closes(t, "session", "session")
 
 
