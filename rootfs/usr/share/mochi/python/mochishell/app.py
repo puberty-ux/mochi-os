@@ -531,13 +531,14 @@ class Shell:
         self.safely(mochi_hypr.request, f"switchxkblayout {device} next")
 
     def say(self, title, body="", button=None, run=None):
-        """A notification from the desktop itself, with one button if there is something to do."""
+        """A notification from the desktop itself. With a button there is something to decide:
+        then it stays until the person reacts."""
         if not shutil.which("notify-send"):
             return
         if button is None:
             subprocess.Popen(["notify-send", "-a", "Mochi", title, body], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return
-        services.run_bg(lambda: subprocess.run(["notify-send", "-a", "Mochi", "-A", f"go={button}", title, body],
+        services.run_bg(lambda: subprocess.run(["notify-send", "-u", "critical", "-a", "Mochi", "-A", f"go={button}", title, body],
                                                capture_output=True, text=True, check=False).stdout.strip(),
                         done=lambda said, _error: said == "go" and run())
 

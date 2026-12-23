@@ -121,8 +121,10 @@ def crash(t):
     time.sleep(.6)
     t.shot("after-two-crashes")
     t.check(came, "a message comes by itself")
-    t.move(1049, 158, .8)                  # "Open Graphics" on the card; while the mouse is on it, it stays
-    time.sleep(1.2)
+    time.sleep(6)
+    t.check(t.state()["toasts"] == 1, "and it stays until the person reacts")
+    t.move(1049, 158, .8)                  # "Open Graphics"
+    time.sleep(.6)
     t.shot("message")
     t.click(1049, 158, 5)
     opened = t.guest("pgrep -af 'mochi-settings.*graphics' | head -1")
