@@ -108,14 +108,15 @@ def overlay(t, first, last, mark):
             state = log[at][1]
             erased = erased or not state
             at += 1
-        on = not erased
-        if spans and spans[-1][2] == on:
+        on = False if erased else state          # None: the chip isn't used, the pointer is part of the picture
+        if spans and spans[-1][2] is on:
             spans[-1][1] = (n + 1) / 30
         else:
             spans.append([n / 30, (n + 1) / 30, on])
     out = ""
-    for on, text, colour in ((True, "pointer chip\\: VISIBLE", "0x7fe3c0"), (False, "pointer chip\\: ERASED", "0xff8f86")):
-        when = "+".join(f"between(t,{a:.3f},{b - .001:.3f})" for a, b, state in spans if state == on)
+    for on, text, colour in ((True, "pointer chip\\: VISIBLE", "0x7fe3c0"), (False, "pointer chip\\: ERASED", "0xff8f86"),
+                             (None, "pointer\\: part of the picture", "0xc6c9ce")):
+        when = "+".join(f"between(t,{a:.3f},{b - .001:.3f})" for a, b, state in spans if state is on)
         if when:
             out += (f",drawtext=fontfile={globs['FONT_BOLD']}:text='{text}':fontcolor={colour}:fontsize=30:box=1:boxcolor=black@0.7:"
                     f"boxborderw=12:x=(w-tw)/2:y=58:enable='{when}'")

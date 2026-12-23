@@ -378,7 +378,7 @@ def work(t):
     def nothing():
         time.sleep(6)
     for name, prefs in looks:
-        t.prefs(f"blur=None, low_resource=False, reduce_transparency=False, blur_off=False")
+        t.prefs("blur=None, low_resource=False, reduce_transparency=False, blur_off=False")
         t.prefs(prefs)
         time.sleep(3)
         if not t.clients():

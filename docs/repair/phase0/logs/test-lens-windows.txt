@@ -1,0 +1,24 @@
+16 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [59 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  frosted: brightness of 140 rows of the empty part of Settings, over text  [from 21.0 to 21.6]
+SEEN  lens: brightness of 140 rows of the empty part of Settings, over text  [from 22.0 to 22.3]
+PASS  a minimised window comes back from the dock
+SEEN  minimised on workspace 1, brought back from workspace 2: comes back changed  [before {'space': 1, 'screen': 0, 'at': [15, 55], 'size': [1250, 648], 'floating': False, 'fullscreen': 0} after {'space': 2, 'screen': 0, 'at': [15, 55], 'size': [1250, 648], 'floating': False, 'fullscreen': 0}]
+PASS  a floating window: back exactly as it was
+PASS  a maximized window: back exactly as it was
+PASS  a fullscreen window: back exactly as it was
+PASS  three windows minimised at once  [['special:mochi-minimised', 'special:mochi-minimised', 'special:mochi-minimised']]
+SEEN  dock says  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal — running, 3 windows, 3 minimised', 'Mochi AI', 'Mochi Settings', 'Calendar', 'Weather', 'Rhythmbox Music Player', 'Video Player', 'Trash, empty']]
+PASS  three tiled windows, brought back in the same order: back exactly as it was
+PASS  a minimised app that closes leaves the dock  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal', 'Mochi AI', 'Mochi Settings', 'Calendar', 'Weather', 'Rhythmbox Music Player', 'Video ]
+PASS  a window minimised before the desktop restarts can still be brought back  [{'space': 1, 'screen': 0, 'at': [15, 55], 'size': [1250, 648], 'floating': False, 'fullscreen': 0}]
+SEEN  bars and docks with a second screen  [{'monitors': 2, 'dock_bounds': [[290, 80, 701, 72], [130, 80, 701, 72]]}]
+SEEN  minimised on the second screen, brought back from the first: comes back changed  [before {'space': 2, 'screen': 1, 'at': [1295, 55], 'size': [930, 388], 'floating': False, 'fullscreen': 0} after {'space': 1, 'screen': 0, 'at': [15, 55], 'size': [1250, 648], 'floating': False, 'fullscreen': 0}]
+
+CHAPTERS
+0:00  Power on
+0:12  B04 and B11  Frosted and Lens
+0:20  B07  Minimise as it is today
+0:30  B08  Bringing a window back

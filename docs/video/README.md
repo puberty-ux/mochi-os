@@ -1,5 +1,32 @@
 # Films of Mochi OS
 
+## Repair plan, Phase 0: the bugs
+
+| | |
+|---|---|
+| File | [`mochi-os-repair-phase0_build-10fc5d0_2026-12-23_bugs.mp4`](mochi-os-repair-phase0_build-10fc5d0_2026-12-23_bugs.mp4), 2:31, 1280 x 880, 3.5 MB |
+| Build | Mochi OS 0.4, commit `10fc5d0`, the ISO as people download it. **Nothing is fixed in it** |
+| Recorded | 2026-12-23, runs 51355259542 and 51360687916 |
+| Machine | Virtual PC (QEMU/KVM). For the pointer it has a graphics card with a pointer chip (virtio) and uses the old display path. **Not a real PC** |
+| How | Real key presses and mouse moves on the booted ISO, cut with `scripts/phase-film.py`. The speed is written on the picture |
+| Drawn into the picture | In the two pointer chapters the arrow and the label "pointer chip" come from the virtual card's own log, because a screenshot can't contain a pointer drawn by the card |
+| Not shown | B02, B03 (rings, shadows), B06 (speed) and B16 (Night Light) need the real graphics card |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:07 | B01 The pointer disappears | A menu opens without moving the mouse: erased. The mouse moves: back |
+| 0:22 | B01 The pointer flickers | Slow movement while something small keeps changing: erased 3.3 times a second, gone 94% of the time |
+| 0:34 | B01 The planned fix, tried out | One Hyprland setting at start-up: the pointer stays |
+| 0:58 | B04 Bright strip at the bottom of the bar | Five opacities, then enlarged |
+| 1:14 | B05 Desktop icons show through the menu | Glass opacity 0, -30, -60, -100 |
+| 1:28 | B11 Sharp text behind Settings | Frosted, then Lens |
+| 1:41 | B09, B12, B18 The sound page of the bar | Slow motion: a piece of Quick Settings flashes first, the hint covers the title, no volume slider, squashed letters on the way back |
+| 1:53 | B13 Bluetooth from the bar | Searching opens another window |
+| 1:57 | B07 Minimise as it is today | No genie |
+| 2:05 | B08 Bringing a window back | From workspace 1 it comes back on 2 |
+| 2:16 | B10, B15 | Square corners; Music stays white |
+| 2:23 | Only the real PC can answer | |
+
 ## Phase 4: the glass desktop
 
 | | |

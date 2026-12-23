@@ -1,0 +1,17 @@
+# Repair plan
+
+Fixing the existing Mochi OS, in small steps, each one tested, filmed and approved before the next. The design stays.
+
+| Phase | What | State |
+|---|---|---|
+| 0 | Audit, bugs reproduced, numbers to beat | [Done](PHASE0-AUDIT.md), waiting for approval |
+| 1 | Pointer, rings and shadows, graphics fallback | |
+| 2 | Glass: strip, see-through, lowest opacity | |
+| 3 | Speed: lighter glass, four modes | |
+| 4 | Minimise into the dock, windows back to their place, genie as an experiment | |
+| 5 | Animated icons, switches that show the truth | |
+| 6 | Missing functions: Windows apps, NVIDIA driver, first start, phones, sound and Bluetooth in the bar, simpler Settings | |
+| 7 | Everything tested again | |
+| 8 | Release | |
+
+Films of every phase: [`docs/video/`](../video/README.md).
