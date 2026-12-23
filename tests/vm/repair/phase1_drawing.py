@@ -13,7 +13,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from phase0 import say, seen  # noqa: E402
 from phase0_pointer import new_login  # noqa: E402
-from phase1_pointer import keep_helper  # noqa: E402
+from phase1_pointer import BEFORE, keep_helper  # noqa: E402,F401  (preview-vm.py calls BEFORE)
 
 GRAPHICS = "virtio"
 
@@ -23,8 +23,8 @@ def drawn_with(t):
     told = t.guest("systemctl --user show-environment | grep '^GSK_RENDERER=' | cut -d= -f2")
     pid = t.guest("systemctl --user show -p MainPID --value mochi-shell")
     here = t.guest(f"tr '\\0' '\\n' < /proc/{pid}/environ | grep '^GSK_RENDERER=' | cut -d= -f2")
-    gl = t.guest(f"grep -c 'libEGL\\|libgallium' /proc/{pid}/maps")
-    return told, here, int(gl or 0) > 0
+    gl = t.guest(f"grep -c 'libEGL\\|libgallium' /proc/{pid}/maps").split()
+    return told, here, gl[:1] not in ([], ["0"])
 
 
 def memory(t):
@@ -48,7 +48,7 @@ def page(t):
     t.shot("graphics-page")
     t.set("Draw it", 9)
     t.shot("graphics-pictures")
-    t.move(*t.control("Draw windows by the processor"))
+    t.move(*t.control("Draw apps by the processor"))
     time.sleep(1.5)
     t.shot("graphics-pictures-end")
 
@@ -95,7 +95,7 @@ def scene(t):
     new_login(t)
     t.check(drawn_with(t)[0] == "gl", "the choice is still there after a new login", drawn_with(t))
     log = say(t, "the log of this start", "grep -E 'drawn|changes' ~/.local/state/mochi/session.log")
-    t.check("Windows drawn with OpenGL: you chose this." in log, "and the log says why")
+    t.check("Apps and panels drawn with OpenGL: you chose this." in log, "and the log says why")
 
     t.step("The desktop crashes twice while drawing", "It comes back by itself, drawn by the processor, and says so", lambda: crash(t))
     now = drawn_with(t)

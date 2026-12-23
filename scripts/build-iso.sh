@@ -14,6 +14,7 @@ VERSION="${MOCHI_VERSION:-$(cat "$SRC/rootfs/usr/share/mochi/version")}"
 RELEASEVER=45
 ISO_NAME="mochi-os-${VERSION}-x86_64.iso"
 VOLID="MOCHI-OS-${VERSION//./-}"
+VOLID="${VOLID^^}"                       # a disc label: capitals only
 WORK=/var/tmp/mochi-build
 
 log() { printf '\n==> %s\n' "$*"; }

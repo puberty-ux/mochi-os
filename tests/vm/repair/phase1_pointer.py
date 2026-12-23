@@ -48,8 +48,14 @@ int ioctl(int fd, unsigned long request, ...) {
 """
 
 
+def BEFORE(t):
+    """The live system logs in by itself. This checkout's files bring the installed system's login screen: keep the other one."""
+    t.guest(f"{SUDO} cp /etc/greetd/config.toml /etc/greetd/live.toml")
+
+
 def keep_helper(t):
     """The usual test helper ends with the login it was started in; this one stays."""
+    t.guest(f"{SUDO} cp /etc/greetd/live.toml /etc/greetd/config.toml")
     with open(os.path.join(t.serve, "a2"), "w") as fh:
         fh.write(AGENT % (t.n + 2))
     t.n += 1

@@ -733,8 +733,8 @@ try:
     check(0 <= asked.find("eval dofile") < asked.find("setcursor Adwaita 24"),
           "the pointer is loaded anew after the setting: only then Hyprland looks at it")
     check("no_hardware_cursors = 1 }" in text_of(".config/mochi/look.lua"), "and it is kept for the next start")
-    check(reads("Drawn by the processor: there is no 3D graphics driver here."), "Settings: Graphics: says how windows are drawn")
-    do("pick:Windows=OpenGL")
+    check(reads("Drawn by the processor: there is no 3D graphics driver here."), "Settings: Graphics: says how apps are drawn")
+    do("pick:Apps and panels=OpenGL")
     check(reads("Drawn by the processor now, and with OpenGL from the next login on.", "Switch now"),
           "Settings: Graphics: another way of drawing counts from the next login on, and it says so")
     do("press:Switch now")
@@ -745,7 +745,7 @@ try:
     check(wait_for(lambda: "Draw it again" in do("look:", .3)["says"], 60) and reads("Vulkan", "The processor", "Correct", "Picture test:"),
           "Settings: Graphics: the picture test draws and compares")
     shot("settings-graphics")
-    do("press:Draw windows by the processor")
+    do("press:Draw apps by the processor")
     check(when(lambda s: s["prefs"]["drawing"] == "cairo")["prefs"]["drawing"] == "cairo" and reads("Chosen"),
           "Settings: Graphics: one click takes the way that looks right")
     do("press:Restore defaults")

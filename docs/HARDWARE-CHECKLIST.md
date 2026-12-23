@@ -22,6 +22,20 @@ Starting from the USB stick changes nothing on the PC.
 - [ ] **Sleep**: Super + Shift + E, Sleep; wake it up again. Does everything still work?
 - [ ] **Shut down** from the same menu: the PC really switches off.
 
+## Repair plan, Phase 1: pointer, rings, shadows (0.5-test1)
+
+Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From the USB stick.
+
+- [ ] **Pointer**: right-click on the desktop, open menus and panels, move slowly while a video plays. It never
+      disappears.
+- [ ] **Settings > Graphics** says "Drawn by the desktop: this graphics driver (nouveau) would make its own pointer
+      flicker" and "Drawn with OpenGL".
+- [ ] **Rings**: Settings > Appearance, the ring around the chosen colour is whole. So are shadows and round corners
+      of the dock.
+- [ ] **Picture test**: Settings > Graphics, "Draw it". Take a photo of the three pictures and what is written below.
+- [ ] If OpenGL isn't right either: "Use this" under "The processor", then "Switch now". Better?
+- [ ] `mochi-graphics` in the terminal (Super + Enter): take a photo.
+
 ## Step 2: live USB, display, RAM
 
 - [ ] USB boots on **UEFI** (most PCs since ~2012) and shows the Mochi boot menu.

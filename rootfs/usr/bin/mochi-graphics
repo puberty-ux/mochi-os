@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """mochi-graphics: what draws the screen of this PC, and why.
 
-    mochi-graphics              the card, its driver, who draws the pointer and the windows
+    mochi-graphics              the card, its driver, who draws the pointer and the apps
     mochi-graphics test [WAY…]  draw a test picture with Vulkan, OpenGL and the processor,
                                 and compare (WAY: vulkan, gl, cairo)
 

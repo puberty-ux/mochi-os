@@ -225,8 +225,8 @@ def in_words(what, choice, why):
     if what == "pointer":
         return f"Pointer drawn by the {'desktop' if choice == 'desktop' else 'graphics card'}: {why}."
     if not choice:
-        return "Windows drawn the usual way."
-    return f"Windows drawn {'by the processor' if choice == 'cairo' else 'with ' + NAMES[choice]}: {why}."
+        return "Apps and panels drawn the usual way."
+    return f"Apps and panels drawn {'by the processor' if choice == 'cairo' else 'with ' + NAMES[choice]}: {why}."
 
 
 def now():
@@ -462,7 +462,7 @@ def test(ways=WAYS, scale=1, folder=None, patience=25):
         line = next((ln for ln in reversed(run.stdout.splitlines()) if ln.startswith("{")), "")
         got = json.loads(line) if line else {}
         by = got.get("by") or (_vulkan_name(run.stdout, run.stderr) if way == "vulkan" else "")
-        res = {"by": by, "picture": path if os.path.exists(path) else "", "soft": "llvmpipe" in by or "(CPU)" in by}
+        res = {"by": by, "picture": path if run.returncode == 0 and os.path.exists(path) else "", "soft": "llvmpipe" in by or "(CPU)" in by}
         if run.returncode < 0:
             res.update(ok=False, says=f"crashed ({signal.Signals(-run.returncode).name})")
         elif "error" in got or not got:

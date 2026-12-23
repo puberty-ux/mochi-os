@@ -2,7 +2,7 @@ name: Build Mochi OS
 
 on:
   push:
-    branches: [main]
+    branches: [main, test-iso]         # test-iso: an ISO to try on a real PC before anything reaches main
   pull_request:
   workflow_dispatch:
 

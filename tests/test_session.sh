@@ -74,7 +74,7 @@ run_case "NVIDIA driver on the main screen -> NVIDIA video decoding" \
 run_case "laptop: Intel screen + NVIDIA helper -> no NVIDIA settings" \
     "quiet" dri-yes 0 "hyprland" sys-hybrid
 
-# The same with the real mochi-graphics: who draws the pointer and the windows. The fake
+# The same with the real mochi-graphics: who draws the pointer and the apps. The fake
 # cards can't answer the question about "atomic", so the open NVIDIA driver counts as old
 # (test_graphics.py has the other answers).
 fake_card() {  # sysfs-name, driver, device id, vendor
@@ -93,10 +93,10 @@ with_tool() {  # like run_case, with mochi-graphics and a fresh memory
     [ -z "${prefs:-}" ] || printf '%s' "$prefs" > "$work/home/.config/mochi/shell.json"
     PATH="$PWD/rootfs/usr/bin:$PATH" MOCHI_PYDIR="$PWD/rootfs/usr/share/mochi/python" run_case "$@"
 }
-with_tool "GTX 1050 Ti, open driver -> Hyprland draws the pointer, OpenGL the windows" \
+with_tool "GTX 1050 Ti, open driver -> Hyprland draws the pointer, OpenGL the apps" \
     "quiet" dri-yes 0 "hyprland gsk=gl pointer=desktop" sys-1050ti
 if grep -q "Pointer drawn by the desktop: this graphics driver (nouveau)" "$work/state/mochi/session.log" &&
-        grep -q "Windows drawn with OpenGL: the open NVIDIA driver" "$work/state/mochi/session.log"; then
+        grep -q "Apps and panels drawn with OpenGL: the open NVIDIA driver" "$work/state/mochi/session.log"; then
     pass=$((pass + 1)); echo "ok   both reasons are in the log"
 else
     fail=$((fail + 1)); echo "FAIL the reasons are missing in the log"; cat "$work/state/mochi/session.log"

@@ -412,7 +412,7 @@ check "pyflakes: all ${#python_files[@]} Python files" python3 -m pyflakes "${py
 check "unit tests (Low-RAM mode)" python3 tests/test_lowram.py
 check "session choice tests (Hyprland vs safe graphics)" bash tests/test_session.sh
 check "driver tool tests (fake NVIDIA/AMD/Intel PCs)" python3 tests/test_drivers.py
-check "graphics tests (who draws the pointer and the windows, crashes, the picture test)" python3 tests/test_graphics.py
+check "graphics tests (who draws the pointer and the apps, crashes, the picture test)" python3 tests/test_graphics.py
 check "AI engine tests (fake Ollama, fake model library)" python3 tests/test_ai.py
 check "network tests (fake NetworkManager on a private bus)" python3 tests/test_net.py
 check "Bluetooth tests (fake BlueZ, pairing agent)" python3 tests/test_bt.py

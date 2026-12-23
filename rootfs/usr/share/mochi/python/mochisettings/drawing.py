@@ -1,8 +1,8 @@
-"""Settings, Graphics: who draws the pointer and the windows, and the picture test.
+"""Settings, Graphics: who draws the pointer, apps and panels, and the picture test.
 
 What the page says is asked from Hyprland, from systemd and from this window itself; the
 reasons come from mochi_graphics. A choice counts at once for the pointer. A program keeps
-the way of drawing it started with, so for windows there is "Switch now": the bar and the
+the way of drawing it started with, so for apps there is "Switch now": the bar and the
 dock start again, other programs follow when they are opened the next time.
 """
 
@@ -23,6 +23,7 @@ KINDS = {"GskVulkanRenderer": "vulkan", "GskGLRenderer": "gl", "GskCairoRenderer
 def css(t):
     good, bad = ("#7ddc9f", "#ff8f9e") if t.dark else ("#1d6b3a", "#9b1c33")
     return f"""
+.mochi-app .proofs > flowboxchild {{ padding: 0; background: none; }}
 .mochi-app .proof {{ border-radius: {round(12 * t.round)}px; }}
 .mochi-app .right {{ color: {good}; font-weight: 600; }}
 .mochi-app .off {{ color: {bad}; font-weight: 600; }}
@@ -69,16 +70,17 @@ def groups(app, page):
         return                       # the person has gone to another page meanwhile
     safe = bool(os.environ.get("MOCHI_SAFE_GRAPHICS"))
     pointer = ui.drop_down(POINTERS, app.prefs["pointer"], lambda v: choose(pointer=v))
-    windows = ui.drop_down(DRAWINGS, app.prefs["drawing"], lambda v: choose(drawing=v))
+    apps = ui.drop_down(DRAWINGS, app.prefs["drawing"], lambda v: choose(drawing=v))
     change = ui.chip("Switch now", lambda: switch())
     change.set_visible(False)
     test = ui.chip("Draw it", lambda: draw())
-    rows = {"pointer": ui.row("Mouse pointer", pointer, sub="…"), "drawing": ui.row("Windows", change, windows, sub="…"),
+    rows = {"pointer": ui.row("Mouse pointer", pointer, sub="…"), "drawing": ui.row("Apps and panels", change, apps, sub="…"),
             "test": ui.row("Picture test", test, sub="Draws the same rings, shadows and corners in all three ways and compares them. "
                            "Nothing changes until you choose.")}
     page.append(ui.group(*rows.values(), title="Who draws the screen"))
     proofs = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=1, max_children_per_line=3,
                          column_spacing=14, row_spacing=14, visible=False)
+    proofs.add_css_class("proofs")
     page.append(proofs)
     noticed = ui.box(vertical=True)
     page.append(noticed)
@@ -87,6 +89,8 @@ def groups(app, page):
         rows[name].words.get_last_child().set_label(text)
 
     def choose(**changes):
+        if all(app.prefs[k] == v for k, v in changes.items()):
+            return
         app.save(**changes)
         GLib.timeout_add(1500, lambda: refresh() and False)      # by then the desktop has passed it on
 
@@ -155,7 +159,12 @@ def groups(app, page):
             proofs.append(proof(app, way, result, choose))
         proofs.set_visible(True)
         refresh()
-    app.on_change(refresh)
+
+    def follow(prefs, _theme):
+        pointer.set_selected([v for v, _t in POINTERS].index(prefs["pointer"]))
+        apps.set_selected([v for v, _t in DRAWINGS].index(prefs["drawing"]))
+        refresh()
+    app.on_change(follow)
 
 
 def proof(app, way, result, choose):
@@ -165,7 +174,7 @@ def proof(app, way, result, choose):
     if result["soft"]:
         words, tone, by_whom = "Not on this card", "dim", "The processor would do it (llvmpipe)"
     picture = Proof(result["picture"]) if result["picture"] else ui.box(ui.label("No picture", "dim"), css=("note",))
-    use = ui.button("Use this", lambda: choose(drawing=way), f"Draw windows {by(way)}")
+    use = ui.button("Use this", lambda: choose(drawing=way), f"Draw apps {by(way)}")
     use.set_halign(Gtk.Align.START)
     use.set_sensitive(result["ok"] is not None and not result["soft"])
 

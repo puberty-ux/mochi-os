@@ -100,7 +100,7 @@ class Graphics(unittest.TestCase):
 
     # ---- which card gets what
     def test_the_owners_pc(self):
-        """GTX 1050 Ti with the open driver: Hyprland draws the pointer, OpenGL draws the windows."""
+        """GTX 1050 Ti with the open driver: Hyprland draws the pointer, OpenGL draws the apps."""
         self.pc.card("nouveau")
         self.assertEqual(self.choice(), ("desktop", "gl"))
         self.assertIn("nouveau", g.now()["pointer"][1])
@@ -337,7 +337,7 @@ class Graphics(unittest.TestCase):
         self.assertEqual((r["ok"], r["says"]), (False, "rings are incomplete and shadows are wrong"))
         self.assertEqual(g.remembered()["tests"], {"gl": "rings are incomplete and shadows are wrong"})
         self.assertIn("OpenGL rings are incomplete", g.remembered()["history"][-1][1])
-        r = self.drawn("kill -SEGV $$")
+        r = self.drawn('touch "$file"; kill -SEGV $$')        # half a picture is no picture
         self.assertEqual((r["ok"], r["says"], r["picture"]), (False, "crashed (SIGSEGV)", ""))
         r = self.drawn("exec sleep 5")
         self.assertEqual((r["ok"], r["says"]), (False, "took too long"))
