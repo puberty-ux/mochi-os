@@ -11,6 +11,7 @@ card's log over the picture.
 """
 import os
 import re
+import shutil
 import time
 
 GRAPHICS = "virtio"
@@ -158,19 +159,21 @@ def experiment(t, name, chip=True):
          "Right-click without moving the mouse. The label comes from the graphics card's own log", menu, where, chip)
 
     def flicker():
+        # Something small keeps changing on the screen, as with a video, a spinner or a clock with
+        # seconds, while the hand moves the mouse slowly: one pixel, five times a second.
+        t.guest("cd /tmp; GSK_RENDERER=cairo setsid python3 /tmp/fps_probe.py 11 > /tmp/fps.json 2>/dev/null &")
+        time.sleep(2)
         began = time.time()
-        spots = {k["key"]: k["at"] for k in t.state()["dock_spots"][0]}
-        t.move(spots["launcher"], 745, .4)
-        t.move(spots["trash"], 745, 4)
-        t.move(spots["launcher"], 745, 4)
+        for n in range(35):
+            t.move(500 + n, 380, .01)
+            time.sleep(.17)
         took = time.time() - began
         log = orders(t, began)
-        erased = sum(1 for _w, on in log if not on)
-        seen(t, f"{name}: moving over the dock for {took:.0f} s", f"pointer removed {erased} times ({erased / took:.1f} a second), "
-             f"shown {len(log) - erased} times")
-        t.move(640, 300, .4)
-    film(t, "B01  The pointer flickers" if name.startswith("old") else "Pointer over the dock, " + name,
-         "Moving over the dock while its icons grow", flicker, None, chip)
+        gone = sum(b[0] - a[0] for a, b in zip(log, log[1:] + [(began + took, None)]) if not a[1])
+        seen(t, f"{name}: slow movement for {took:.0f} s while something on the screen changes",
+             f"pointer removed {sum(1 for _w, on in log if not on)} times, gone {100 * gone / took:.0f}% of the time")
+    film(t, "B01  The pointer flickers" if name.startswith("old") else "Pointer, slow movement, " + name,
+         "Moving the mouse slowly while something on the screen changes", flicker, None, chip)
 
 
 def drawn(t, x, y, away):
@@ -204,6 +207,10 @@ def old_way(t):
     say(t, "the new helper", "id -un")
     say(t, "older display path on", f"{SUDO} sed -i 's/XDG_CURRENT_DESKTOP=Hyprland start-hyprland/XDG_CURRENT_DESKTOP=Hyprland AQ_NO_ATOMIC=1 start-hyprland/' "
         "/usr/bin/mochi-session; grep -n 'start-hyprland' /usr/bin/mochi-session")
+    new_login(t)
+
+
+def new_login(t):
     t.guest(f"{SUDO} sh -c 'rm -f /run/greetd*.run; (sleep 1; systemctl restart greetd) &'")
     time.sleep(25)
     for _ in range(20):
@@ -219,19 +226,8 @@ def display_log(t):
     say(t, "pointer plane", f"{SUDO} sh -c 'cat /sys/kernel/debug/dri/*/state' | grep -A6 -i 'plane' | head -40; ls /dev/dri")
 
 
-def scene(t):
-    say(t, "graphics", "ls -l /dev/dri; for d in /sys/class/drm/card?/device/driver; do echo $d $(basename $(readlink -f $d)); done; hyprctl monitors")
-    display_log(t)
-    experiment(t, "newer display path")
-    old_way(t)
-    display_log(t)
-    t.shot("old-path")
-    experiment(t, "old display path (what nouveau gets)")
-    display_log(t)
-
-    # The setting the research report proposes, tried on the running desktop.
-    say(t, "software pointer", "hyprctl eval 'hl.config({ cursor = { no_hardware_cursors = 1 } })'; hyprctl getoption cursor:no_hardware_cursors")
-    time.sleep(1)
+def stays(t, how):
+    """The pointer must be part of the picture: at rest, and after something opened or closed without moving it."""
     began = time.time()
     t.move(300, 600)
     time.sleep(1.5)
@@ -239,7 +235,7 @@ def scene(t):
     t.move(300, 600)
     time.sleep(1)
     t.key("meta_l-spc", 2.5)                        # the launcher opens; the mouse doesn't move
-    t.shot("software-pointer-launcher-open")
+    t.shot("pointer-launcher-open-" + how.split()[0])
     opened = drawn(t, 300, 600, (1150, 640))
     t.key("esc", 1.5)
     t.move(300, 600)
@@ -247,7 +243,36 @@ def scene(t):
     t.key("meta_l-spc", 2)
     t.key("esc", 2)
     closed = drawn(t, 300, 600, (900, 120))
-    t.check(min(rest, opened, closed) > 20, "with no_hardware_cursors = 1 the pointer stays, also when things open and close without moving it",
-            f"changed pixels at the pointer: at rest {rest}, launcher opened {opened}, closed {closed}")
-    seen(t, "orders to the pointer chip meanwhile", [on for _w, on in orders(t, began)][-6:])
-    experiment(t, "old display path, software pointer", chip=False)
+    chip = [on for _w, on in orders(t, began)]
+    detail = f"changed pixels at the pointer: at rest {rest}, launcher opened {opened}, closed {closed}; orders to the pointer chip {len(chip)}"
+    if min(rest, opened, closed) > 20 and not any(chip):
+        t.check(True, f"software pointer, {how}: drawn into the picture, it stays", detail)
+    else:
+        seen(t, f"software pointer, {how}: NOT in effect", detail)
+    return min(rest, opened, closed) > 20 and not any(chip)
+
+
+SETTING = "hl.config({ cursor = { no_hardware_cursors = 1 } })"
+
+
+def scene(t):
+    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fps_probe.py"), t.serve)
+    t.guest("curl -s -o /tmp/fps_probe.py http://10.0.2.2:8765/fps_probe.py")
+    say(t, "graphics", "ls -l /dev/dri; for d in /sys/class/drm/card?/device/driver; do echo $d $(basename $(readlink -f $d)); done; hyprctl monitors")
+    experiment(t, "newer display path")
+    old_way(t)
+    display_log(t)
+    experiment(t, "old display path (what nouveau gets)")
+
+    # The setting the research report proposes, tried three ways. Nothing in Mochi is changed.
+    say(t, "typed into the running desktop", f"hyprctl eval '{SETTING}'; hyprctl getoption cursor:no_hardware_cursors")
+    time.sleep(1)
+    stays(t, "typed into the running desktop")
+    say(t, "and the pointer refreshed", "hyprctl setcursor Adwaita 24; gsettings get org.gnome.desktop.interface cursor-theme")
+    time.sleep(1)
+    stays(t, "typed, then the pointer refreshed with setcursor")
+    t.guest(f"echo '{SETTING}' >> ~/.config/hypr/hyprland.lua")
+    new_login(t)
+    t.check(stays(t, "in the configuration at start-up"), "candidate fix works: the setting at start-up")
+    display_log(t)
+    experiment(t, "software pointer from start-up on", chip=False)
