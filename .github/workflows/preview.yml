@@ -13,15 +13,33 @@ permissions:
   actions: read
 
 jobs:
+  plan:
+    # What to run: branch preview-scene: without the film; preview-install: only the installer,
+    # on an empty disk; preview-safe: only the film's chapter for PCs without a graphics card;
+    # preview-repair: the tests listed in tests/vm/repair/run.json (docs/repair).
+    runs-on: ubuntu-latest
+    outputs:
+      scenes: ${{ steps.pick.outputs.scenes }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        run: |
+          case "$GITHUB_REF_NAME" in
+            preview-install) scenes='["install"]' ;;
+            preview-safe) scenes='["film-safe"]' ;;
+            preview-scene) scenes='["tests/vm/scene.py"]' ;;
+            preview-repair) scenes=$(tr -d '\n' < tests/vm/repair/run.json) ;;
+            *) scenes='["tests/vm/scene.py", "film"]' ;;
+          esac
+          echo "scenes=$scenes" >> "$GITHUB_OUTPUT"
+
   preview:
+    needs: plan
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # branch preview-scene: without the film; preview-install: only the installer, on an
-        # empty disk; preview-safe: only the film's chapter for PCs without a graphics card;
-        # preview-repair: the tests of the repair plan (docs/repair)
-        scene: ${{ fromJSON(github.ref_name == 'preview-install' && '["install"]' || github.ref_name == 'preview-safe' && '["film-safe"]' || github.ref_name == 'preview-scene' && '["tests/vm/scene.py"]' || github.ref_name == 'preview-repair' && '["tests/vm/repair/phase0.py", "tests/vm/repair/phase0_pointer.py"]' || '["tests/vm/scene.py", "film"]') }}
+        scene: ${{ fromJSON(needs.plan.outputs.scenes) }}
     timeout-minutes: 60
     env:
       RUN_ID: "51219658045"
