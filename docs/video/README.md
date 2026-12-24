@@ -1,12 +1,44 @@
 # Films of Mochi OS
 
+## Repair plan, Phase 4: windows into the dock and back
+
+| | |
+|---|---|
+| File | [`mochi-os-repair-phase4_build-2a1b77c_2026-12-24_windows.mp4`](mochi-os-repair-phase4_build-2a1b77c_2026-12-24_windows.mp4), 2:19, 1280 x 880, 3.4 MB |
+| Build | What is shown alone (the genie, Settings): test ISO `mochi-os-0.5-test4-x86_64.iso`, commit `2a1b77c`, run 51649413011, as it is. Left halves: the last test ISO, `0.5-test3`, commit `13ad37e`, as it is. Right halves: the same virtual PC a moment later, with Mochi's own files from commit `2a1b77c`, the ones in the new ISO |
+| Recorded | 2026-12-24. Side by side: between 20:09 and 20:42 UTC, run 51658800697. Alone: between 19:44 and 20:04 UTC, run 51655166941. In full: artifact `mochi-preview-phase4_windows` of each run, 5 days |
+| Machine | Virtual PC (QEMU/KVM), the processor draws. **Not a real PC** |
+| How | Real key presses and mouse moves, the same steps in both, cut with `scripts/phase-film.py`. Movement was filmed four times slower than it is, so that there are enough pictures of it. The speed is written on the picture |
+| Not shown | Whether it is smooth on a GTX 1050 Ti: needs that card. The tests with two screens, restarts and quick double clicks: not filmed, only measured ([log](../repair/phase4/logs/test-windows.txt)) |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:08 | B07, B30 Super + M, then a click on the icon | A third of the speed. Before, the window was there twice, and its picture faded on the way |
+| 0:18 | B30 The same, picture by picture | 60 to 190 ms |
+| 0:26 | A window of glass: Mochi Settings | A third of the speed: glass, line and shadow fly along |
+| 0:32 | B08 One of three windows side by side | A third of the speed. Before, it comes back below, afterwards where it was |
+| 0:38 | B08 The same, picture by picture | Away 0 to 270 ms, back 85 to 560 ms |
+| 0:46 | Three windows, back in another order | Half speed |
+| 0:54 | Super + M three times in half a second | Half speed |
+| 1:01 | B08 Minimised on workspace 1, brought back from workspace 2 | Real speed. Before, it lands on workspace 2 |
+| 1:07 | A change of mind while it flies | Half speed: it turns round where it is |
+| 1:16 | B29 Full screen and back: the lower right corner | A quarter of the speed, four times bigger |
+| 1:21 | B29 The same corner, picture by picture | 42 to 83 ms, made brighter |
+| 1:29 | B34 A click on the dock, and the mouse pointer | Half speed. Before, the pointer jumps into the window |
+| 1:34 | The genie, an experiment | A third of the speed |
+| 1:41 | The genie, picture by picture | 85 to 210 ms |
+| 1:49 | The genie, with the dock at the left | Half speed |
+| 1:53 | The genie, with a hidden dock | Half speed |
+| 1:58 | Chosen in Settings | Real speed. Settings itself goes into the dock and comes back |
+| 2:10 | Only the real PC can answer | |
+
 ## Repair plan, Phase 3: speed, memory, movement
 
 | | |
 |---|---|
 | File | [`mochi-os-repair-phase3_build-13ad37e_2026-12-24_speed.mp4`](mochi-os-repair-phase3_build-13ad37e_2026-12-24_speed.mp4), 2:55, 1280 x 880, 8.3 MB |
 | Build | Right halves and single pictures: test ISO `mochi-os-0.5-test3-x86_64.iso`, commit `13ad37e`, run 51598582119, as it is. Left halves: the last test ISO, `0.5-test2`, commit `482d2ae`, as it is |
-| Recorded | 2026-12-24. Right: between 14:30 and 14:40 UTC, run 51604857933. Left: between 13:53 and 14:00 UTC, run 51598539783. In full: artifacts `mochi-preview-phase3_motion` and `mochi-preview-phase3_modes`, 14 days |
+| Recorded | 2026-12-24. Right: between 14:30 and 14:40 UTC, run 51604857933. Left: between 13:53 and 14:00 UTC, run 51598539783. In full: artifacts `mochi-preview-phase3_motion` and `mochi-preview-phase3_modes`, 5 days |
 | Machine | Virtual PC (QEMU/KVM), the processor draws. **Not a real PC** |
 | How | Real key presses and mouse moves, the same steps in both, cut with `scripts/phase-film.py`. The speed is written on the picture. The answer of the assistant comes from a pretend AI that always says the same |
 | Calculated | The two charts: runs 51589382073 (smoothness, memory) and 51588782507 (three days with OpenGL), before and after in the same virtual PC |
@@ -39,7 +71,7 @@
 |---|---|
 | File | [`mochi-os-repair-phase2_build-482d2ae_2026-12-24_glass.mp4`](mochi-os-repair-phase2_build-482d2ae_2026-12-24_glass.mp4), 1:48, 1280 x 880, 2.4 MB |
 | Build | Right halves and single pictures: test ISO `mochi-os-0.5-test2-x86_64.iso`, commit `482d2ae`, run 51508564959, as it is. Left halves: the last test ISO, `0.5-test1`, commit `459735d` |
-| Recorded | 2026-12-24. Right: between 05:25 and 05:35 UTC, run 51517292698. Left: between 04:02 and 04:22 UTC, run 51505323028. In full: artifacts `mochi-preview-phase2_glass`, 14 days |
+| Recorded | 2026-12-24. Right: between 05:25 and 05:35 UTC, run 51517292698. Left: between 04:02 and 04:22 UTC, run 51505323028. In full: artifacts `mochi-preview-phase2_glass`, 5 days |
 | Machine | Virtual PC (QEMU/KVM), the processor draws. **Not a real PC** |
 | How | Real key presses and mouse moves, the same steps in both, cut with `scripts/phase-film.py`. Speed and enlargement are written on the picture |
 | Calculated | "Every other panel" shows no screenshots but what comes through the glass: the picture over a page of text minus the picture over an empty page, 12 times stronger. Runs 51512753374 (before) and 51514966487 (after) |
@@ -68,7 +100,7 @@
 |---|---|
 | File | [`mochi-os-repair-phase1_build-459735d_2026-12-23_pointer-graphics.mp4`](mochi-os-repair-phase1_build-459735d_2026-12-23_pointer-graphics.mp4), 2:31, 1280 x 880, 3.5 MB |
 | Build | Test ISO `mochi-os-0.5-test1-x86_64.iso`, commit `459735d`, run 51407768739, as it is. The left halves marked "0.4" are 0.4 (commit `10fc5d0`), from the recordings of Phase 0 |
-| Recorded | 2026-12-23, 19:12 to 19:17 UTC, run 51414428569 (both recordings in full: artifacts `mochi-preview-phase1_pointer` and `mochi-preview-phase1_drawing`, 14 days) |
+| Recorded | 2026-12-23, 19:12 to 19:17 UTC, run 51414428569 (both recordings in full: artifacts `mochi-preview-phase1_pointer` and `mochi-preview-phase1_drawing`, 5 days) |
 | Machine | Virtual PC (QEMU/KVM) with a virtio graphics card. For the pointer its driver answers "no" to the question about the new display method, as the open NVIDIA driver does. **Not a real PC** |
 | How | Real key presses and mouse moves on the booted ISO, cut with `scripts/phase-film.py`. The speed is written on the picture, cuts are named |
 | Drawn into the picture | Where the card draws the pointer (left halves), the arrow and the label "pointer chip" come from the virtual card's own log. Everywhere else the arrow is Hyprland's own |
