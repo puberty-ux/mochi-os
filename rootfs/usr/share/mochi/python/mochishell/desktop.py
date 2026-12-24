@@ -60,6 +60,12 @@ class Backdrop(Gtk.Widget):
         self.ticking = 0
         return GLib.SOURCE_REMOVE
 
+    def finish(self):
+        """Its screen is gone, perhaps while it fades: what still waits for the next picture would wait forever, and hold it."""
+        if self.ticking:
+            self.remove_tick_callback(self.ticking)
+            self.ticking = 0
+
     def do_snapshot(self, snapshot):
         self.paint(snapshot, Graphene.Rect().init(0, 0, self.get_width(), self.get_height()), 0)
 
@@ -510,5 +516,6 @@ class Desktop:
             self.folder_monitor.cancel()
         if self.fading:
             GLib.source_remove(self.fading)
+        self.picture.finish()
         self.win.destroy()
         forget(self)

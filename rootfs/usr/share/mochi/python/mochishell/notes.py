@@ -265,6 +265,11 @@ class Place(Gtk.Widget):
         self.card.allocate(width, high, -1, way)
 
     def let_go(self):
+        """The card is gone, perhaps before its movement ended (the clock can start late): what still waits for the next
+        picture would wait forever, and hold the card."""
+        if self.ticking:
+            self.remove_tick_callback(self.ticking)
+            self.ticking = 0
         self.card.unparent()
 
 

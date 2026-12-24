@@ -98,6 +98,7 @@ Found on the way:
 | B26 | The screen reader doesn't hear which result of the launcher is chosen. Found in Phase 3 | **Yes** | **Confirmed**: GTK's Linux code ignores the relation Mochi used for it | [Phase 3](PHASE3-REPORT.md): it is announced now |
 | B27 | With every new notification the cards that are there disappear for a moment and come in again. Found in Phase 3 | **Yes**, in the film of every tour | **Confirmed**: their movement was in the stylesheet, and GTK starts it anew when a card's style changes | [Phase 3](PHASE3-REPORT.md): repaired |
 | B28 | While a notification moves it is cut to a rectangle: no round corners, a shadow with hard edges. Found in Phase 3 | **Yes**, in the film of every tour | **Confirmed**: `Gtk.Revealer` cuts what it shows while it moves | [Phase 3](PHASE3-REPORT.md): repaired |
+| B29 | While a tiled window gets another size, its lower corners have notches for a moment (0.2 seconds). Found in Phase 3 | **Yes**, in the film of every tour | **Likely**: the app has drawn its smaller picture already, with round corners of its own, and Hyprland continues that picture's last line down to where the window still is | Phase 4, with the rest of the windows |
 
 Known since Phase 4 and still open: text login screen, plain boot menu, the welcome guide appears before the
 wallpaper on the first start, the installer's last page sends feedback to Fedora, the guide opens at every login in

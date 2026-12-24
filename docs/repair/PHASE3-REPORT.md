@@ -202,6 +202,8 @@ all day would cost more memory than it saves time.
   only glide aside.
 * **B28, new, an old one:** while a card moved it was cut to a rectangle: no round corners, a shadow with hard edges. It is whole now.
   Both were seen in the film of the tour, picture by picture.
+* **B29, new, an old one, still open:** while a tiled window gets another size, its lower corners have notches for 0.2 seconds. It belongs
+  to the windows, which is Phase 4.
 
   ![One notification after the other, before and after](phase3/b27-cards.jpg)
 * **B26, new:** a screen reader never heard which result of the launcher is chosen. It does now: typing "cal" says "Calculator", the
@@ -232,7 +234,7 @@ the new files in the middle of the run ([speed and memory](phase3/logs/before-an
 | Virtual PC | [The big tour through the whole desktop](phase3/logs/tour.txt), 56 checks | @@tour@@ |
 | Virtual PC | Starts from the ISO with BIOS and with UEFI | both |
 | Internet | The ISO downloaded without a login, checksum compared | right |
-| Container and GitHub | The whole check suite, 89 checks. New in it: a day in the life of the desktop's program, 42 checks of what it forgets. The interface test has 258 steps now, with a real mouse pointer | all passed |
+| Container and GitHub | The whole check suite, 89 checks. New in it: a day in the life of the desktop's program, 44 checks of what it forgets. The interface test has 258 steps now, with a real mouse pointer | all passed |
 
 **On a real PC: nothing yet.**
 
@@ -245,6 +247,8 @@ the new files in the middle of the run ([speed and memory](phase3/logs/before-an
 * **A first "finished" ISO was thrown away** (commit `bf36407`). It had passed everything, but the memory test let the processor draw. The film
   tour, which draws with OpenGL as a real card does, still ended at 633 MB. Three days with OpenGL showed that the second and the third
   day still added 108 MB. Now that is measured, too.
+* GitHub's slower PC found what this one didn't: a card that is gone before its movement ends stayed in memory for good, and so did the
+  wallpaper of a screen that is unplugged while it fades. There is a test for both now that shows it on any PC.
 * Phase 2's panel test failed six times: it took a panel's surface for the panel. It asks the desktop now.
 * The films of the phases before show panels that look torn for a moment when they appear. That was the camera: QEMU read the screen row
   by row for almost a tenth of a second while it packed each picture. It takes plain pictures now.
