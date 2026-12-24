@@ -931,13 +931,12 @@ class StyleTests(unittest.TestCase):
         except (ImportError, ValueError):
             self.skipTest("GTK 4 not installed")
         from mochishell import style
-        from mochishell.notes import toast_css
         variants = [p for _n, p in every_look()] + [
             prefs(**c) for c in ({"high_contrast": True}, *({"performance": k} for k in T.PERFORMANCE), {"reduced_motion": True}, {"blur_off": True},
                                  {"icons": "colour"}, {"icons": "accent"}, {"icons": "theme"}, {"glass": {"all": {"radius": 0}}})]
         for p in variants:
             t = T.resolve(p)
-            for text in (style.sheet(t, p["dock_size"], p["bar_height"]) + toast_css(t) + style.swap(t), mochi_look.app_css(t),
+            for text in (style.sheet(t, p["dock_size"], p["bar_height"]) + style.swap(t), mochi_look.app_css(t),
                          mochi_look.gtk4_css(t), mochi_look.gtk3_css(t)):
                 errors = []
                 provider = Gtk.CssProvider()

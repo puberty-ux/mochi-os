@@ -27,7 +27,7 @@ The same on the test bench, action by action, and what of each stays behind for 
 | The launcher, a menu of the bar, new icons on the desktop | 142 to 167 KB | **0** |
 | The list of notifications, Quick Settings | 77 and 27 KB | **0** |
 | A right click on the desktop | 59 KB, less every time | the same: 61 KB, after 200 times 12 KB |
-| All bars, docks and desktops built anew (another screen, the shell's restart from Settings) | 7,604 KB | **0** |
+| All bars, docks and desktops built anew (another screen, the shell's restart from Settings) | 7,604 KB | **0**, 100 times |
 | A walk through all 24 pages of Settings | 63 controls, 3 MB | **no control**, 1 MB, less every time |
 
 **Why it happened.** Five things together:
@@ -40,10 +40,16 @@ The same on the test bench, action by action, and what of each stays behind for 
    reader anyway (B26, below).
 4. A screen that went away left its dock behind, wallpaper and all.
 5. Pictures, as Phase 1 supposed, but not Mochi's: freed ones. The C library learns from the first big picture that such pieces are
-   normal, and keeps up to two of them for the next time, once for every busy thread. 60 MB after a few other wallpapers.
+   normal, and keeps up to two of them for the next time, once for every busy thread: 60 MB after a few other wallpapers. It also keeps
+   the holes between what is still used: 50 MB after a second screen, with OpenGL.
 
 **What changed.** Handlers ask for their button instead of holding it. Only what a setting really changes is built anew. What belongs
-to a screen or a page of Settings lets go of everything when it goes. Pieces from 1 MB on go straight back to the system.
+to a screen or a page of Settings lets go of everything when it goes. The picture of a minimised window goes when the window is back or
+closed. Pieces from 1 MB on go straight back to the system, and the holes follow four seconds after the last panel closed, while nothing
+moves (that takes about 20 ms, once).
+
+Everything in this bench one after the other, 1,800 actions: from 44 to 949 MB before, from 45 to **61 MB** now
+([before](phase3/costs-before.txt), [after](phase3/costs-after.txt)).
 
 ## 2. Squashed letters, and a button that ran away (B18)
 
@@ -210,14 +216,22 @@ the new files in the middle of the run ([speed and memory](phase3/logs/before-an
 | Virtual PC | [The big tour through the whole desktop](phase3/logs/tour.txt), 56 checks | @@tour@@ |
 | Virtual PC | Starts from the ISO with BIOS and with UEFI | both |
 | Internet | The ISO downloaded without a login, checksum compared | right |
-| Container and GitHub | The whole check suite, 89 checks. New in it: a day in the life of the desktop's program, 37 checks of what it forgets. The interface test has 258 steps now, with a real mouse pointer | all passed |
+| Container and GitHub | The whole check suite, 89 checks. New in it: a day in the life of the desktop's program, 39 checks of what it forgets. The interface test has 258 steps now, with a real mouse pointer | all passed |
 
 **On a real PC: nothing yet.**
 
-Three wrong turns, each found by measuring again: "Low resource" was slower than before at first (the kept wallpaper was softened anew
-whenever Mochi's mark moved); a docked bar and dock appeared twice when a screen went away; and the first explanation for the memory a
-second screen left behind (Hyprland not giving pictures back) was wrong. A laboratory scene on real Hyprland showed that it was the C
-library. Phase 2's panel test failed six times on the way: it took a panel's surface for the panel. It asks the desktop now.
+**Wrong turns**, each found by measuring again:
+
+* "Low resource" was slower than before at first: the kept wallpaper was softened anew whenever Mochi's mark moved.
+* A bar and a dock appeared twice when a screen went away.
+* The first explanation for the memory a second screen left behind (Hyprland doesn't give pictures back) was wrong. A laboratory scene on
+  real Hyprland showed that it was the C library.
+* **A first "finished" ISO was thrown away** (commit `bf36407`). It had passed everything, but the memory test let the processor draw. The film
+  tour, which draws with OpenGL as a real card does, still ended at 633 MB. Three days with OpenGL showed that the second and the third
+  day still added 108 MB. Now that is measured, too.
+* Phase 2's panel test failed six times: it took a panel's surface for the panel. It asks the desktop now.
+* The films of the phases before show panels that look torn for a moment when they appear. That was the camera: QEMU read the screen row
+  by row for almost a tenth of a second while it packed each picture. It takes plain pictures now.
 
 ## 10. Result
 

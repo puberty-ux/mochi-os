@@ -8,7 +8,8 @@
    happens most often, a letter in the launcher, may not make the program bigger: some things are kept where Python
    doesn't see them. What is free goes back to the system a while after the last panel closed, not while one is open.
 2. While a panel is open, its surface keeps its size, whatever happens in it: Hyprland stretches the old picture of a
-   surface that gets another size. A card that slides in needs one new size, not one per picture.
+   surface that gets another size. A card that slides in needs one new size, not one per picture. And the cards that are
+   there glide aside for it: they neither blink nor lose a corner.
 3. A second screen that is plugged in or taken away must not touch the first one, and a screen with another
    resolution gets a wallpaper, a dock and a bar that fit.
 """
@@ -239,6 +240,18 @@ def child():
             shell.ghost.keep(address, picture, (0, 0, 40, 30))
         windows(0)                                          # 0x9 was closed
         say(pictures=list(shell.ghost.stills))
+        shell.toasts.show(note(80001))
+        yield 900
+        first, looks = shell.toasts.cards[80001]["box"], []
+        shell.toasts.show(note(80002))
+        for _ in range(16):
+            for card in (first, shell.toasts.cards[80002]["box"]):
+                ok, at = card.compute_bounds(shell.toasts.win)
+                looks.append([round(card.get_opacity(), 2), round(at.get_x()), round(at.get_y()), card.get_height()] if ok else None)
+            yield 30
+        say(beside=looks[::2], arriving=looks[1::2])
+        shell.toasts.put_away()
+        yield 700
         GLib.timeout_add(8, look)
         for panel in panels:
             yield from watched(*panel)
@@ -338,6 +351,13 @@ def main():
             check(t["given_back"] == [0, 0, 1, 1], "free memory goes back to the system once, 4 seconds after the last panel closed, and not while one is open", t["given_back"])
         elif "pictures" in t:
             check(t["pictures"] == ["0x0"], "the picture of a minimised window goes when the window is closed", t["pictures"])
+        elif "beside" in t:
+            there, coming = t["beside"], [c for c in t["arriving"] if c and c[3]]         # (before its first picture it has no size)
+            check(all(there) and {(a, x) for a, x, _y, _h in there} == {(1.0, there[0][1])}, "a card that is there keeps still when another one comes: it doesn't blink", there)
+            check(all(a <= b for a, b in zip([y for _a, _x, y, _h in there], [y for _a, _x, y, _h in there][1:])) and there[-1][2] - there[0][2] > 50,
+                  "it only glides down", [y for _a, _x, y, _h in there])
+            check(len(coming) > 10 and {h for *_, h in coming} == {there[0][3]} and coming[0][0] < 1 == coming[-1][0] and coming[-1][1:3] == there[0][1:3],
+                  "the one that comes is whole all the way", coming)
         elif "surface" in t:
             s = t["sizes"]
             if t["surface"] == "cards":

@@ -40,7 +40,7 @@ from .dock import Dock, empty_trash
 from .ghost import Ghost
 from .launcher import Launcher
 from .menus import Menus
-from .notes import Notes, Toasts, toast_css
+from .notes import Notes, Toasts
 from .overview import Overview, still
 from .quick import QuickSettings
 from .record import RecordSheet
@@ -200,8 +200,7 @@ class Shell:
 
     def load_css(self, animate=False):
         t = self.theme
-        text = style.points(style.sheet(t, self.prefs["dock_size"], self.prefs["bar_height"],
-                                        extra_sizes=range(36, 73)) + toast_css(t))
+        text = style.points(style.sheet(t, self.prefs["dock_size"], self.prefs["bar_height"], extra_sizes=range(36, 73)))
         if text == self.css_text:
             return
         self.css_text = text

@@ -9,15 +9,15 @@ Dismissing, actions and "Clear all" go back to mako.
 
 import datetime
 
-from gi.repository import Gio, GLib, Gtk, Pango
+from gi.repository import Gio, GLib, Graphene, Gsk, Gtk, Pango
 
 import mochi_notify
-from mochi_theme import ms
 from mochi_tiles import tile
 
 from . import services
 from .common import (SHADOW, Edge, Layer, LayerShell, Popup, Room, ago, clear, column, context_menu, icon_button,
                      input_area, label_for, layer_window, row, text)
+from .ease import LEAVE, SETTLE, Tween
 
 WIDE = 336
 SHOWN = 4               # cards on screen at once
@@ -201,6 +201,73 @@ class Notes(Popup):
             self.panel.render(st)
 
 
+class Place(Gtk.Widget):
+    """A card's place in the stack, and its way there: the place opens, the cards below glide aside, and the card comes in
+    from the right, whole all the time. (A Gtk.Revealer cuts what it shows while it moves: a card without its round corners,
+    its shadow with hard edges. And a movement from the stylesheet begins again whenever something about the card's style
+    changes: every card that was there blinked when another one came.)"""
+
+    __gtype_name__ = "MochiPlace"
+
+    def __init__(self, card, far):
+        super().__init__()
+        self.card, self.far = card, far
+        self.open, self.here = Tween(0.0), Tween(0.0)       # how much of the place there is, how much the card is there
+        self.size = 0.0
+        self.waiting = {}             # movements that begin with the next picture: a busy PC would skip their first part
+        self.ticking = 0
+        card.set_parent(self)
+
+    def go(self, **ways):
+        """open or here = (to, milliseconds, curve); 0 milliseconds: at once."""
+        for name, (to, millis, _curve) in list(ways.items()):
+            if not millis:
+                getattr(self, name).set(to)
+                del ways[name]
+        self.waiting.update(ways)
+        self._show(GLib.get_monotonic_time())
+        if self.waiting and not self.ticking:
+            self.ticking = self.add_tick_callback(self._tick)
+
+    def _show(self, now):
+        self.card.set_opacity(self.here.at(now))
+        size = self.open.at(now)
+        if size != self.size:
+            self.size = size
+            self.queue_resize()
+        else:
+            self.queue_allocate()
+
+    def _tick(self, *_):
+        now = GLib.get_monotonic_time()
+        for name, (to, millis, curve) in self.waiting.items():
+            getattr(self, name).go(to, millis, now, curve)
+        self.waiting = {}
+        self._show(now)
+        if self.open.busy(now) or self.here.busy(now):
+            return GLib.SOURCE_CONTINUE
+        self.ticking = 0
+        return GLib.SOURCE_REMOVE
+
+    def do_measure(self, orientation, for_size):
+        least, wish, _, _ = self.card.measure(orientation, for_size)
+        if orientation == Gtk.Orientation.VERTICAL:
+            least = wish = round(wish * self.size)
+        return least, wish, -1, -1
+
+    def do_size_allocate(self, width, _height, _baseline):
+        high, way = self.card.measure(Gtk.Orientation.VERTICAL, width)[1], None
+        away = 1 - self.here.at(GLib.get_monotonic_time())
+        if away > 0:
+            smaller = .03 * away                  # around its middle
+            at = Graphene.Point().init(self.far * away + width * smaller / 2, high * smaller / 2)
+            way = Gsk.Transform.new().translate(at).scale(1 - smaller, 1 - smaller)
+        self.card.allocate(width, high, -1, way)
+
+    def let_go(self):
+        self.card.unparent()
+
+
 class Toasts:
     """Cards that slide in from the right, wait, and slide out."""
 
@@ -257,12 +324,10 @@ class Toasts:
         below = self.shell.below(monitor, (monitor.get_geometry().width - 14 - WIDE, self.shell.prefs["bar_height"] + 10, WIDE, 120))
         if below:
             inner.add_css_class(below)
-        if self.shell.moves("notifications"):
-            inner.add_css_class("arriving")
-        # The room opens first, then the card is in it: neighbours glide aside.
-        room = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, child=inner,
-                            transition_duration=self.shell.time(260, "notifications"), overflow=Gtk.Overflow.VISIBLE)
         inner.set_margin_bottom(GAP)
+        time = self.shell.time if self.shell.moves("notifications") else lambda *_: 0
+        room = Place(inner, 60 * self.shell.theme.motion["strength"])
+        room.go(open=(1.0, time(260, "notifications"), SETTLE), here=(1.0, time(380, "notifications"), SETTLE))
         self.stack.prepend(room)
         hover = Gtk.EventControllerMotion()
         hover.connect("enter", lambda *_: self.wait(nid, None))
@@ -275,7 +340,6 @@ class Toasts:
         LayerShell.set_margin(self.win, Edge.TOP, self.shell.prefs["bar_height"] + 10 - SHADOW[0])
         LayerShell.set_margin(self.win, Edge.RIGHT, 14 - SHADOW[1])
         self.win.present()
-        GLib.idle_add(lambda: room.set_reveal_child(True) and False)
         if not critical:
             self.wait(nid, 5000)
         waiting = [i for i in sorted(self.cards) if not self.cards[i]["leaving"]]
@@ -310,19 +374,18 @@ class Toasts:
         if c["source"]:
             GLib.source_remove(c["source"])
             c["source"] = 0
-        out = self.shell.time(220, "notifications")
-        c["box"].remove_css_class("arriving")
-        if out:
-            c["box"].add_css_class("leaving")
+        out, close = self.shell.time(220, "notifications"), self.shell.time(260, "notifications")
+        c["room"].go(here=(0.0, out, LEAVE))
 
         def fold():
-            c["room"].set_reveal_child(False)
-            GLib.timeout_add(self.shell.time(260, "notifications") + 20, gone)
+            c["room"].go(open=(0.0, close, SETTLE))
+            GLib.timeout_add(close + 20, gone)
             return False
 
         def gone():
             self.cards.pop(nid, None)
             self.stack.remove(c["room"])
+            c["room"].let_go()
             if not self.cards:
                 self.win.set_visible(False)
                 self.shell.tidy()
@@ -374,15 +437,3 @@ class Toasts:
         if rects:
             input_area(self.win, rects)
         return False
-
-
-def toast_css(theme):
-    into, out = ms(theme, 380, "notifications"), ms(theme, 220, "notifications")
-    far = round(60 * theme.motion["strength"])
-    return f"""
-.toast.glass.notes {{ padding: 12px; }}
-.toast.arriving {{ animation: toast-in {into}ms cubic-bezier(.32,.72,0,1); }}
-.toast.leaving {{ animation: toast-out {out}ms cubic-bezier(.4,0,1,1) forwards; }}
-@keyframes toast-in {{ from {{ opacity: 0; transform: translateX({far}px) scale(.97); }} to {{ opacity: 1; transform: none; }} }}
-@keyframes toast-out {{ from {{ opacity: 1; transform: none; }} to {{ opacity: 0; transform: translateX({far}px) scale(.97); }} }}
-""" if into else ".toast.glass.notes { padding: 12px; }"
