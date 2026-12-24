@@ -787,6 +787,21 @@ def smooth(t, v):
         t.check(held[2]["all"] - held[1]["all"] < 25, "flights leave nothing behind", held)
 
 
+def long(t, v):
+    """Does anything stay behind when somebody minimises all day? 192 times there and back. Ten minutes, so only when run.json asks for it."""
+    t.prefs(PLAIN)
+    a = new_window(t, EDITOR)
+    t.guest("systemctl --user restart mochi-shell; sleep 30", 60)
+    held, times = [[0, weight(t)]], 0
+    for more in (12, 12, 24, 48, 48, 48):
+        t.guest(f"for i in $(seq {more}); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done; sleep 30", 240)
+        times += more
+        held.append([times, weight(t)])
+    seen(t, f"{v}: memory only the desktop holds, after so many times there and back, MiB", held)
+    if v == "new":
+        t.check(held[-1][1]["all"] - held[3][1]["all"] < 20, "144 more times there and back leave nothing behind", [(n, w["all"]) for n, w in held])
+
+
 PARTS = (("hand", hand), ("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("growing", growing), ("kinds", kinds), ("ways", ways), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
          ("mind", mind), ("corners", corners), ("genie", genie), ("settings", settings), ("scaled", scaled), ("modes", modes), ("smooth", smooth))
 
@@ -798,8 +813,8 @@ def round_of(t, v):
     t.guest("hyprctl eval 'hl.config({ debug = { disable_logs = false } })'")
     t.close_all()
     only = (os.environ.get("PARTS") or json.load(open(os.path.join(HERE, "run.json"))).get("parts", "")).split()
-    for name, fn in PARTS:
-        if not only or name in only:
+    for name, fn in PARTS + (("long", long),):
+        if name in only or not only and name != "long":
             t.key("meta_l-1", .6)
             part(t, f"{v}: {name}", lambda t_, fn=fn: fn(t_, v))
 
