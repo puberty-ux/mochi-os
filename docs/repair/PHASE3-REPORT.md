@@ -16,14 +16,24 @@ virtual PC. There the processor draws what a graphics card would draw, so only c
 The same clicks and keys on both, with the processor drawing, as on a PC without a graphics card: from 63 MB to **251 MB before, 81 MB
 now**. After all of it a second time the new one is at 86 MB. (Those are its own pieces and its share of what programs have in common.)
 
-@@GL@@
+**With OpenGL**, as on a PC with a graphics card, three such days in a row, with every other panel, windows into the dock and the dock at the
+side on top:
+
+| MB | at the start | after the first day | the second | the third |
+|---|---|---|---|---|
+| before | 212 | 837 | 1,131 | 1,292 |
+| now | 176 | 474 | 493 | **500** |
+
+The virtual PC computes OpenGL with its processor, so what would lie in a card's own memory counts here as the program's. The sums are far
+too big for a real PC. What the next day adds is the point: 294 and 161 MB before, 19 and 7 now. The first day brings what every panel
+needs once, its surface and its shaders. That was also a good part of the 660 MB at the end of the film tour, with which B20 began.
 
 The same on the test bench, action by action, and what of each stays behind for good:
 
 | Each time | before | after |
 |---|---|---|
 | A letter typed into the launcher | 362 KB | **about 1 KB** |
-| A step of a slider in Settings, another look, another wallpaper | 160 to 169 KB | **0 to 3 KB** |
+| A step of a slider in Settings, another look, another wallpaper | 160 to 169 KB | **3 to 7 KB** |
 | The launcher, a menu of the bar, new icons on the desktop | 142 to 167 KB | **0** |
 | The list of notifications, Quick Settings | 77 and 27 KB | **0** |
 | A right click on the desktop | 59 KB, less every time | the same: 61 KB, after 200 times 12 KB |
