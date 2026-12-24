@@ -1,1 +1,1 @@
-{"iso": "51508564959", "overlay": true, "scenes": ["tests/vm/repair/phase3_memory.py", "tests/vm/repair/phase3_motion.py"]}
+{"iso": "51508564959", "overlay": true, "scenes": ["tests/vm/repair/phase3_speed.py"]}
