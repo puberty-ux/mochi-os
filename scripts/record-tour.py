@@ -182,13 +182,13 @@ class Tour:
     def button(self, down, button="left"):
         self.vm.q.cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": button}}])
 
-    def move(self, x, y, seconds=0.45):
+    def move(self, x, y, seconds=0.45, at_once=False):
         x0, y0 = self.mouse
         seconds *= self.slow
         n = max(12, round(seconds * 30))
         for i in range(1, n + 1):
             f = i / n
-            f = f * f * (3 - 2 * f)
+            f = f * (2 - f) if at_once else f * f * (3 - 2 * f)
             px, py = x0 + (x - x0) * f, y0 + (y - y0) * f
             self.vm.q.cmd("input-send-event", events=[
                 {"type": "abs", "data": {"axis": "x", "value": int(px * 32767 / 1280)}},
@@ -205,10 +205,12 @@ class Tour:
         self.pause(wait)
 
     def drag(self, x, y, seconds=0.9, wait=0.8):
-        """From where the mouse is to (x, y) with the button held down."""
+        """From where the mouse is to (x, y) with the button held down. It sets off at once, like a hand:
+        whoever rests on a slider for a second gets GTK's fine adjustment, a quarter of the way. A busy
+        virtual PC made that second out of a slow start."""
         self.button(True)
-        self.pause(0.2)
-        self.move(x, y, seconds)
+        self.pause(0.1)
+        self.move(x, y, seconds, at_once=True)
         self.pause(0.2)
         self.button(False)
         self.pause(wait)
@@ -585,7 +587,7 @@ def glass(t):
     clear = t.state()["alpha"]["dock"]
     t.slide("Opacity", 88, 1.6)
     solid = t.state()["alpha"]["dock"]
-    t.check(clear < before < solid, "glass: the dock's opacity follows the slider", (clear, before, solid))
+    t.check(clear < .3 and before < .7 < solid, "glass: the dock's opacity follows the slider", (clear, before, solid))
     t.shot("glass-dock")
     t.set("Everything", 1)
     t.slide("Blur, whole desktop", 5)
