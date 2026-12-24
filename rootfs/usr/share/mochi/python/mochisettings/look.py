@@ -440,7 +440,7 @@ def page_glass(app, page):
         if part == "all":
             s = ui.slider(app.theme.blur, 0, 60, lambda v: app.save(blur=v), lambda v: f"{round(v)} px")
             r = ui.slider_row("Blur, whole desktop", s)
-            state["light"] = ui.label("Less than designed: the open NVIDIA driver can't run this card at full speed", "small", "dim", wrap=True)
+            state["light"] = ui.label("Less than designed: this card\nis slow with its open driver", "small", "dim", wrap=True)
             r.words.append(state["light"])
             rows.insert(1, r)
         else:
@@ -476,7 +476,7 @@ def page_glass(app, page):
         if state.get("note") is not None:
             raised = real["alpha"] > real["wanted"] + .006
             state["note"].set_visible(raised)
-            state["note"].set_label(f"Kept at {round(mochi_theme.solidity(real['alpha']) * 100)}% here, so small text stays readable")
+            state["note"].set_label(f"Kept at {round(mochi_theme.solidity(real['alpha']) * 100)}% here, so small\ntext stays readable")
         if state.get("light") is not None:
             state["light"].set_visible(t.light)
         style.show_value(prefs["glass_style"])
