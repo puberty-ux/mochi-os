@@ -44,18 +44,20 @@ jobs:
   check:
     if: github.ref_name == 'check-download'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 340
     permissions: {}
     steps:
       - name: Like a stranger, without any login
         shell: bash
         run: |
+          set -euo pipefail
           link=https://nightly.link/puberty-ux/mochi-os/actions/runs/51649413011/mochi-os-iso.zip
-          # The service answers with an error now and then: is it this file, or all of them? And try for 50 minutes.
-          curl -sS -o /dev/null -w 'an older one (0.5-test3): answer %{http_code}\n' "${link/51649413011/51598582119}" -r 0-0 -L --max-time 90 || true
-          for turn in $(seq 24); do
+          # The service was down in the night of 24 December. Tried every five minutes, for almost five hours.
+          for turn in $(seq 55); do
               curl -fL --silent --show-error --max-time 1500 -o one.zip -w "try $turn: answer %{http_code}, %{size_download} bytes in %{time_total} s\n" "$link" && break
-              sleep 60
+              rm -f one.zip
+              sleep 240
           done
+          [ -s one.zip ] || { echo "The service never answered."; exit 1; }
           unzip -q one.zip && ls -lR
-          for f in $(find . -name '*.sha256'); do (cd "$(dirname "$f")" && sha256sum -c "$(basename "$f")" && cat "$(basename "$f")"); done
+          echo "231540ef0a24f51ed011f16c8b60bd8595b6d8c9ae47bb303aafacf4dbbfc140  mochi-os-0.5-test4-x86_64.iso" | sha256sum -c
