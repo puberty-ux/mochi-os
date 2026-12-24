@@ -298,13 +298,15 @@ class Sources:
         elif name.startswith("org.freedesktop.UPower") or name == "net.hadess.PowerProfiles":
             self.power()
 
-    def _hypr_event(self, name, _payload):
+    def _hypr_event(self, name, payload):
         if name in ("openwindow", "closewindow", "activewindowv2", "workspacev2", "createworkspacev2",
                     "destroyworkspacev2", "movewindowv2", "windowtitlev2", "focusedmonv2",
                     "monitoraddedv2", "monitorremoved", "changefloatingmode", "fullscreen", "activespecialv2"):
             self.windows()
         elif name == "activelayout":
             self.keymap()
+        elif name == "urgent":
+            self.hub.set("urgent", "0x" + payload)
 
     def watch_usage(self, on):
         """Sample processor and memory every 2 s, only while something shows it."""

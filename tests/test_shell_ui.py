@@ -824,12 +824,13 @@ try:
     check(hypr_asked("dispatch", "hl.dsp.focus", "0x200"), "overview: typing finds a window, Enter goes to it")
     check(not when(lambda s: not s["popups"]["overview"])["popups"]["overview"], "overview: closes after a choice")
     action("minimise")
-    check(hypr_asked("window.move", "special:mochi-minimised"), "minimise: the window goes to the hidden workspace")
+    check(hypr_asked("mochi.away(", "0x200"), "minimise: Hyprland is asked to put the window away")
     s = when(lambda s: any("1 minimised" in d for d in s["docks"][0]))
     check(any("Writer" in d and "1 minimised" in d for d in s["docks"][0]), f"dock: shows it as minimised ({s['docks'][0]})")
     action("test", "dock:libreoffice-writer")
     check(not any("minimised" in d for d in when(lambda s: not any("minimised" in d for d in s["docks"][0]))["docks"][0]),
           "dock: a click brings it back")
+    check(hypr_asked("mochi.back(", "0x200"), "to where Hyprland knows it was")
     for name, words in (("Full screen", ("window.fullscreen",)), ("Float", ("window.float",)), ("Tile left", ("window.move",))):
         action("test", "menu:window")
         when(lambda s: s["popups"]["menu"])

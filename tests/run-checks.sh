@@ -280,6 +280,10 @@ PYEOF
             echo "$(basename "$look"):"; tail -15 <<< "$out"; rc=1
         fi
     done
+    # mochi.lua goes on without this file when something is wrong in it, and says nothing.
+    echo "dofile('/usr/share/mochi/hypr/windows.lua')" > "$home/windows-only.lua"; chmod a+r "$home/windows-only.lua"
+    out=$(runuser -u mochicheck -- env XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c "$home/windows-only.lua" 2>&1)
+    grep -q 'config ok' <<< "$out" || { echo "windows.lua:"; tail -5 <<< "$out"; rc=1; }
     rm -rf "$home"
     return "$rc"
 }
@@ -443,6 +447,8 @@ check "Mochi shell and apps on headless labwc: every panel and menu, Settings ch
     dbus-run-session -- python3 tests/test_shell_ui.py
 check "Mochi shell over time: nothing stays behind, surfaces keep their size, screens come and go" \
     dbus-run-session -- python3 tests/test_shell_life.py
+check "minimised windows come back where they were: thousands of layouts in a pretend Hyprland" python3 tests/test_windows.py
+check "windows fly into the dock and back, whatever happens on the way" dbus-run-session -- python3 tests/test_flight.py
 check "dconf defaults compile (Ptyxis look)" terminal_defaults_valid
 check "safe-session portal config names installed portals" safe_portals_valid
 check "shellcheck the demo's in-VM scripts" demo_guest_scripts_clean

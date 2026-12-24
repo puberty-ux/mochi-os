@@ -6,17 +6,18 @@
 -- when the window is.
 --
 -- mochi-shell calls these through Hyprland's socket (mochi_hypr.py):
---   mochi.away(ADDRESS, FLYING)    put the window away: "ok" or "gone"
---   mochi.back(ADDRESS, FLYING)    back to its place: "x y width height screen", or "gone"
---   mochi.landed(ADDRESS)          the picture is there: show the window
+--   mochi.away(ADDRESS, FLYING)        put the window away: "ok" or "gone"
+--   mochi.unseen(ADDRESS, MS)          a minimised window can't be seen from now on, wherever it is …
+--   mochi.back(ADDRESS, FLYING, MS)    … back to its place: "x y width height screen", or "gone" …
+--   mochi.landed(ADDRESS)              … the picture is there: show the window
 -- FLYING: a picture of the window takes over (mochishell/ghost.py). The window itself vanishes at once, or can't be
--- seen until the picture has landed; without it, it fades. Each of them is done between two pictures of the screen,
--- so nobody sees a window halfway.
+-- seen until the picture has landed, or MS milliseconds are over; without it, it fades. Each of them is done between
+-- two pictures of the screen, so nobody sees a window halfway.
 
 mochi = mochi or {}
 
 local HIDDEN, HOME = "special:mochi-minimised", "mochi-home|"
-local SAFETY = 1500                 -- ms after which a window can be seen again, whatever became of its picture
+local PATIENCE = 1500               -- MS, when nothing else is said
 local dsp, run = hl.dsp, hl.dispatch
 
 hl.window_rule({ name = "mochi-still", match = { tag = "mochi-still" }, no_anim = true })
@@ -45,9 +46,10 @@ local function fullscreen(w, mode, action)
 end
 
 -- What only the latest call for a window may do later: an older one must not end a newer flight.
-local turns = {}
+local turns, count = {}, 0
 local function later(address, ms, what)
-    local turn = (turns[address] or 0) + 1
+    count = count + 1
+    local turn = count
     turns[address] = turn
     hl.timer(function ()
         if turns[address] ~= turn then return end
@@ -57,15 +59,31 @@ local function later(address, ms, what)
     end, { timeout = ms, type = "oneshot" })
 end
 
-local function settle(w) tag(w, "-mochi-still") end
-local function show(address)
+local function show(w)                  -- first it may move again: so it fades in, under its picture
+    turns[w.address] = nil
+    tag(w, "-mochi-still")
+    tag(w, "-mochi-flying")
+end
+
+local function veil(w, ms)              -- it changes at once, and nobody sees it
+    tag(w, "+mochi-still")
+    tag(w, "+mochi-flying")
+    later(w.address, ms or PATIENCE, show)
+end
+
+function mochi.landed(address)
     local w = window(address)
     if not w then return "gone" end
-    tag(w, "-mochi-flying")             -- at once, "still" is still there …
-    later(address, 120, settle)         -- … and only then it moves like any other window
+    show(w)
     return "ok"
 end
-mochi.landed = show
+
+function mochi.unseen(address, ms)
+    local w = window(address)
+    if not w then return "gone" end
+    if away(w) then veil(w, ms) end
+    return "ok"
+end
 
 ---------------------------------------------------------------- the note on the window
 local function note(w, home)
@@ -336,11 +354,11 @@ function mochi.away(address, flying)
     note(w, home)
     run(dsp.window.move({ window = w, workspace = HIDDEN, follow = false }))
     if home.full then fullscreen(w, home.full, "set") end       -- it stays as big as it is, and never notices
-    if flying then later(address, 120, settle) end
+    if flying then later(address, 120, show) else show(w) end   -- there: as good as new
     return "ok"
 end
 
-function mochi.back(address, flying)
+function mochi.back(address, flying, ms)
     local w = window(address)
     if not w then return "gone" end
     if away(w) then
@@ -349,11 +367,7 @@ function mochi.back(address, flying)
             local here = hl.get_active_workspace()
             home = { space = here and here.addressable_name or "1" }
         end
-        if flying then
-            tag(w, "+mochi-still")
-            tag(w, "+mochi-flying")
-            later(address, SAFETY, function (it) show(it.address) end)
-        end
+        if flying then veil(w, ms) end
         -- The screen follows the window. A workspace that is gone comes back on the screen it was on.
         local known = false
         for _, space in ipairs(hl.get_workspaces()) do known = known or space.addressable_name == home.space end
@@ -386,6 +400,7 @@ function mochi.back(address, flying)
         if home.pinned then run(dsp.window.pin({ window = w, action = "on" })) end
         if text then tag(w, "-" .. text) end
     end
+    if not flying then show(w) end                  -- if a picture was on its way: nobody waits for it any more
     run(dsp.focus({ window = w }))
     local b, screen = box(w), w.monitor
     if not screen then return "gone" end

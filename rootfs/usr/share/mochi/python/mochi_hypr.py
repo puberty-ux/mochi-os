@@ -12,8 +12,11 @@ callers can show "not available" instead of a fake state.
 
 import json
 import os
+import re
 import socket
+import sys
 import threading
+import time
 
 TIMEOUT = 2.0
 
@@ -64,7 +67,8 @@ def query(what):
         raise HyprError(f"Unexpected answer to {what}: {text[:80]}") from err
 
 
-# Minimised windows wait on this hidden workspace (Hyprland has no minimise).
+# Minimised windows wait on this hidden workspace (Hyprland has no minimise). Where each one belongs is kept by
+# Hyprland itself, in /usr/share/mochi/hypr/windows.lua.
 MINIMISED = "special:mochi-minimised"
 
 
@@ -81,7 +85,8 @@ def clients():
                     "title": c.get("title", ""), "pid": c.get("pid", 0),
                     "workspace": ws.get("id", 0), "focus": c.get("focusHistoryID", 99),
                     "rect": (x, y, w, h), "floating": bool(c.get("floating")),
-                    "fullscreen": bool(c.get("fullscreen")), "monitor": c.get("monitor", 0),
+                    "fullscreen": bool(c.get("fullscreen")), "full": c.get("fullscreen") or 0,      # 1: maximised, 2: all of the screen
+                    "monitor": c.get("monitor", 0), "pinned": bool(c.get("pinned")),
                     "minimised": MINIMISED in (ws.get("address"), ws.get("name"), f"special:{ws.get('name')}"),
                     "id": c.get("stableId") or ""})
     return out
@@ -182,15 +187,44 @@ def send_to_workspace(address, number, follow=False):
                     f"follow = {'true' if follow else 'false'} }})")
 
 
-def minimise(address):
-    return dispatch(f"hl.dsp.window.move({{ window = {_window(address)}, workspace = {lua_string(MINIMISED)}, "
-                    "follow = false })")
+def _ours(call, good="ok"):
+    """What a function of windows.lua answers. None: it isn't there (somebody's own setup without Mochi's), or it went
+    wrong; then the simple way has to do."""
+    answer = request(f"repl mochi and mochi.away and mochi.{call} or 'none'").strip()
+    if answer == "gone":
+        raise HyprError("That window is gone")
+    if re.fullmatch(good, answer):
+        return answer
+    if answer != "none":
+        print(f"mochi: {call}: {answer or 'no answer'}", file=sys.stderr)
+    return None
 
 
-def restore(address, workspace):
-    """Bring a minimised window back to `workspace` and focus it."""
-    send_to_workspace(address, workspace)
-    return focus_window(address)
+def minimise(address, flying=False):
+    """Put a window away. flying: a picture of it takes over, so it goes at once instead of fading."""
+    if _ours(f"away({lua_string(address)}, {'true' if flying else 'false'})") is None:
+        dispatch(f"hl.dsp.window.move({{ window = {_window(address)}, workspace = {lua_string(MINIMISED)}, follow = false }})")
+
+
+def restore(address, flying=0):
+    """Bring a minimised window back to where it was, and go to it. flying: it can't be seen until landed(), or so many
+    milliseconds are over. Answers (x, y, width, height, screen), measured on that screen; None when it could only be
+    done the simple way: then it is on the workspace that is shown now."""
+    if flying and _ours(f"unseen({lua_string(address)}, {int(flying)})") is not None:
+        time.sleep(.004)                     # its opacity changes with Hyprland's next tick, 1 ms later at the soonest
+    place = _ours(f"back({lua_string(address)}, true, {int(flying)})" if flying else f"back({lua_string(address)})",
+                  r"-?\d+ -?\d+ \d+ \d+ \S.*")
+    if place is None:
+        send_to_workspace(address, active_workspace())
+        focus_window(address)
+        return None
+    x, y, w, h, screen = place.split(" ", 4)
+    return int(x), int(y), int(w), int(h), screen
+
+
+def landed(address):
+    """Its picture is there: from now on the window can be seen."""
+    _ours(f"landed({lua_string(address)})")
 
 
 def snap(address, side):

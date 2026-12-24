@@ -29,6 +29,7 @@ MARK, ACTIVE = 4, 16           # the dot under an app that runs, and how long it
 LINE = 25                      # room the separator takes
 SMALLEST = 36
 SMALL_SCREEN = 800             # px high: icons are a size smaller than chosen
+AGAIN = 400_000                # microseconds: the second half of a double click
 
 
 class Item:
@@ -118,6 +119,7 @@ class Dock:
         self.trash_monitor = None
         self.trash = None                 # how many things are in it (None: not known)
         self.drawn = None                 # what render() showed the last time
+        self.brought, self.brought_at = None, 0          # whose window a click brought here, and when
         self.subs = [("windows", lambda _st: self.render())]
         self._watch_trash()
         self.apply_prefs()
@@ -579,15 +581,20 @@ class Dock:
         ox, oy = self.origin(self.row.get_width(), self.row.get_height())
         return x + ox, y + oy, w, h
 
-    def icon_spot(self, key):
-        """The middle of one icon on its screen (a window shrinks towards it)."""
-        base = self.spot()
-        item = next((i for i in self.items if i.key == key and hasattr(i, "now")), None)
-        if base is None or item is None:
-            return None
-        if self.upright:                 # its surface starts below the bar
-            return base[0] + base[2] / 2, self.origin(self.row.get_width(), self.row.get_height())[1] + item.now
-        return item.now, base[1] + base[3] / 2
+    def landing(self, key):
+        """Where a minimised window flies to: the middle of its icon on this screen, how big that is, and the dock's
+        side. While the dock is hidden: to the edge of the screen, where the icon would be."""
+        known = [i for i in self.items if hasattr(i, "now")]
+        item = next((i for i in known if i.key == key), None) or next((i for i in known if i.key == "more"), None)
+        ox, oy = self.origin(self.row.get_width(), self.row.get_height())
+        x, y, w, h = self.bounds
+        size = self.size * (item.scale if item else 1)
+        along = item.now if item else (y + h / 2 if self.upright else x + w / 2)
+        across = item.top + size / 2 if item else (x + w / 2 if self.upright else y + h / 2)
+        area = self.monitor.get_geometry()
+        if self.upright:
+            return max(0, min(area.width, across + ox)), along + oy, size, self.position
+        return along + ox, min(area.height, across + oy), size, self.position
 
     # ---- dragging: another order, or off the dock
     def _drag_begin(self, gesture, x, y):
@@ -696,20 +703,26 @@ class Dock:
         elif item.key == "more":
             self.menu(item)
         elif item.group:
-            wins = item.group["windows"]
+            wins, now = item.group["windows"], GLib.get_monotonic_time()
+            again = self.brought == item.key and now - self.brought_at < AGAIN
+            self.brought = None
             if item.group["focused"]:
                 away = [w for w in wins if w["minimised"]]
                 ready = [w for w in wins[1:] if not w["minimised"]]
                 if away:
-                    self.shell.show_window(away[0])
+                    self.show(item, away[0])
                 elif ready:
-                    self.shell.show_window(ready[-1])
-                else:
+                    self.show(item, ready[-1])
+                elif not again:                        # (a double click brings it here, and doesn't send it off again)
                     self.shell.minimise(wins[0]["address"])
             else:
-                self.shell.show_window(next((w for w in wins if not w["minimised"]), wins[0]))
+                self.show(item, next((w for w in wins if not w["minimised"]), wins[0]))
         elif item.app:
             self.start(item)
+
+    def show(self, item, window):
+        self.brought, self.brought_at = item.key, GLib.get_monotonic_time()
+        self.shell.show_window(window)
 
     def start(self, item, new=False):
         if self.shell.moves("dock"):

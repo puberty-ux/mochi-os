@@ -41,12 +41,14 @@ from .ghost import Ghost
 from .launcher import Launcher
 from .menus import Menus
 from .notes import Notes, Toasts
-from .overview import Overview, still
+from .overview import Overview
 from .quick import QuickSettings
 from .record import RecordSheet
 from .session import Confirm, SessionMenu, Shortcuts
 
 APP_ID = "org.mochi.Shell"
+# Programs that the desktop starts by their command, and the app each of them opens.
+OPENS = {"mochi-settings": "org.mochi.Settings", "gnome-software": "org.gnome.Software", "ptyxis": "org.gnome.Ptyxis"}
 
 
 class Shell:
@@ -68,6 +70,7 @@ class Shell:
         self.looking = False
         self.look_again = False
         self.wall_timer = 0
+        self.awaited = None, 0               # the app that was asked for last (None: any), and until when it counts
 
     def run(self, argv):
         return self.app.run(argv)
@@ -109,6 +112,7 @@ class Shell:
         self.toasts = Toasts(self)
         self.ghost = Ghost(self)
         self.hub.on("windows", self.overview.on_windows)
+        self.hub.on("urgent", self.wants_front)
 
         for name, fn in (("launcher", lambda: self.launcher.toggle()), ("quick-settings", lambda: self.quick.toggle()),
                          ("notifications", lambda: self.notes.toggle()), ("today", lambda: self.notes.toggle()),
@@ -300,6 +304,7 @@ class Shell:
     def screen_gone(self, monitor):
         """Unplugged. What was on it goes at once: gtk4-layer-shell would put its bar and dock on another
         screen, on top of the ones there, until the next look at the list of screens."""
+        self.ghost.screen_gone(monitor)
         for p in self.popups:
             if p.visible and p.monitor is monitor:
                 p.close()
@@ -520,13 +525,29 @@ class Shell:
         self.set_prefs(favourites=lst + [aid] if fav else lst)
 
     # ---- starting things
+    def expect(self, app_id=None, seconds=10):
+        self.awaited = app_id, GLib.get_monotonic_time() + seconds * 1_000_000
+
+    def wants_front(self, address):
+        """An app wants its window in front. Hyprland only takes note, so nothing pushes itself before what a person
+        does. But when he has just opened this app, and its window is minimised or on another workspace, then he wants
+        to see that window."""
+        app_id, until = self.awaited
+        client = self.client(address)
+        if client and GLib.get_monotonic_time() < until and app_id in (None, self.icon_key(client)):
+            self.awaited = None, 0
+            self.show_window(client)
+
     def spawn(self, argv, name=None):
+        if argv[0] in OPENS:
+            self.expect(OPENS[argv[0]])
         try:
             mochi_apps.start_scoped(argv, name)
         except OSError as err:
             self.say(f"Couldn't start {argv[0]}", str(err))
 
     def launch(self, app):
+        self.expect(app["id"])
         self.prefs = mochi_prefs.update(recent=mochi_prefs.add_recent(dict(self.prefs), app["id"])["recent"])
         try:
             mochi_apps.start(app)
@@ -549,12 +570,14 @@ class Shell:
             self.launch(app)
 
     def launch_action(self, app, action):
+        self.expect(app["id"])
         app["info"].launch_action(action, None)
 
     def app_details(self, app):
         self.spawn(["gnome-software", f"--details={app['id']}.desktop"])
 
     def open_uri(self, uri):
+        self.expect(seconds=5)                # whatever opens it
         try:
             Gio.AppInfo.launch_default_for_uri(uri, None)
         except GLib.Error as err:
@@ -675,39 +698,27 @@ class Shell:
     def go_workspace(self, n):
         self.window("focus_workspace", n)
 
-    def show_window(self, client):
-        """Go to a window; a minimised one comes back to this workspace first."""
-        if not client["minimised"]:
-            self.window("focus_window", client["address"])
-            return
-        st = self.hub.get("windows") or {}
-        workspace = st.get("active_ws", 1)
+    def client(self, address):
+        return next((c for c in (self.hub.get("windows") or {}).get("clients", []) if c["address"] == address), None)
 
-        def back():
-            self.window("restore", client["address"], workspace)
-        kept = self.ghost.stills.pop(client["address"], None)
-        spot = self._icon_spot(client)
-        if kept and spot and self.ghost.possible:
-            texture, rect = kept
-            self.ghost.fly(texture, self.ghost.icon_box(spot, rect), rect, self.monitor_now(), False, back)
+    def show_window(self, client):
+        """Go to a window; a minimised one comes back to its place first."""
+        if client["minimised"] or client["address"] in self.ghost.flights:
+            self.ghost.back(client)
         else:
-            back()
+            self.window("focus_window", client["address"])
 
     def restore_address(self, address):
-        client = next((c for c in (self.hub.get("windows") or {}).get("clients", []) if c["address"] == address), None)
+        client = self.client(address)
         if client:
             self.show_window(client)
+        else:                                 # newer than the desktop's list
+            self.window("restore", address)
 
-    def _icon_spot(self, client):
-        dock = self.dock_on(self.monitor_now())
+    def icon_key(self, client):
+        """Which icon in the dock belongs to this window."""
         app = self.app_for_class(client["class"])
-        if dock is None:
-            return None
-        spot = dock.icon_spot(app["id"] if app else "class:" + client["class"])
-        if spot is None and dock.spot() is None:
-            area = self.monitor_now().get_geometry()
-            return area.width / 2, area.height
-        return spot
+        return app["id"] if app else "class:" + client["class"]
 
     def minimise_active(self):
         """Put the window in front away. Hyprland is asked which one that is: the
@@ -720,24 +731,12 @@ class Shell:
             self.minimise(win["address"])
 
     def minimise(self, address):
-        """Put a window away: a picture of it shrinks into its dock icon."""
-        client = next((c for c in (self.hub.get("windows") or {}).get("clients", []) if c["address"] == address), None)
-        if client is None:
-            return
-        if not self.ghost.possible or not self.full:
+        """Put a window away, into its icon in the dock."""
+        client = self.client(address)
+        if client:
+            self.ghost.away(client)
+        else:                                 # newer than the desktop's list
             self.window("minimise", address)
-            return
-        screen = next((m for m in self.hub.get("windows")["monitors"] if m["focused"]), {"x": 0, "y": 0})
-        x, y, w, h = client["rect"]
-        rect = (x - screen["x"], y - screen["y"], w, h)
-        spot = self._icon_spot(client)
-
-        def done(data, _error):
-            texture = self.ghost.keep(address, data, rect) if data else None
-            if texture and spot:
-                self.ghost.fly(texture, rect, self.ghost.icon_box(spot, rect), self.monitor_now(), True)
-            self.window("minimise", address)
-        services.run_bg(still, client["id"], min(1.0, 900 / max(1, w)), done=done)
 
     def safely(self, fn, *args):
         def done(_r, error):
@@ -866,6 +865,7 @@ class Shell:
                 "dark": self.dark, "look": t.look, "icons": t.icons, "accent": t["acc"], "blur": t.blur_on, "performance": t.performance,
                 "alpha": {k: p["alpha"] for k, p in t.parts.items()}, "motion": t.motion, "prefs": self.prefs,
                 "wallpapers": [m["desktop"].shown[0] if m["desktop"].shown else "" for m in self.per_monitor],
+                "flights": {a: [one.home, round(one.way.at(GLib.get_monotonic_time()), 3), one.drawn] for a, one in self.ghost.flights.items()},
                 "popups": {p.name: p.visible for p in self.popups}, "toasts": len(self.toasts.cards),
                 "at": {p.name: [round(v) for v in p.rect()] for p in self.popups if p.visible and p.room is not None},
                 "on": {p.name: [c for c in ("icons", "over") if any(pane.has_css_class(c) for pane in p.panes())] for p in self.popups if p.visible},

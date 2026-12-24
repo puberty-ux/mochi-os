@@ -79,11 +79,28 @@ def dispatch(expr):
     return "ok"
 
 
+def ours(name, address):
+    """What /usr/share/mochi/hypr/windows.lua does, as the desktop sees it."""
+    w = next((x for x in windows if x["address"] == address), None)
+    if w is None:
+        return "gone"
+    if name == "away" and "home" not in w:
+        w["home"], w["workspace"] = w["workspace"], dict(HIDDEN)
+    elif name == "back":
+        w["workspace"] = w.pop("home", w["workspace"])
+        focus(w)
+    tell("activewindowv2>>x")
+    return "%d %d %d %d %s" % (*w["at"], *w["size"], OUTPUT) if name == "back" else "ok"
+
+
 def answer(text):
     with lock, open(LOG, "a", encoding="utf-8") as fh:
         fh.write(text + "\n")
     if text.startswith("dispatch "):
         return dispatch(text[9:])
+    lua = re.match(r'repl mochi and mochi\.away and mochi\.(\w+)\("(\w+)"', text)
+    if lua:
+        return ours(*lua.groups())
     if text.startswith("eval "):                 # look.lua after a change: only the pointer's line matters here
         path = re.search(r'dofile\("([^"]+)"\)', text)
         if path:

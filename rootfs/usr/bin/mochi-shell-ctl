@@ -37,6 +37,10 @@ case "$action" in
     launcher) pick ;;
     assistant) exec mochi-ai-panel ;;
     record) exec mochi-record toggle ;;
+    # Hyprland keeps minimised windows itself (/usr/share/mochi/hypr/windows.lua): without the desktop they just fade.
+    minimise) exec hyprctl eval 'local w = hl.get_active_window(); if w then mochi.away(w.address) end' > /dev/null ;;
+    minimise-window) exec hyprctl eval "mochi.away('$2')" > /dev/null ;;
+    restore-window) exec hyprctl eval "mochi.back('$2')" > /dev/null ;;
     session)
         choice=$(printf 'Cancel\nLog out\nRestart\nShut down\n' | pick --dmenu --prompt "Session: ") || exit 0
         case "$choice" in

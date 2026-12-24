@@ -1,0 +1,451 @@
+"""Phase 4: windows go into the dock and come back, before and after.
+
+With "overlay" in run.json the first half runs on the ISO as it is, the second with this checkout's
+files, in the same virtual PC. "SEEN" lines say what happened, "PASS" lines what has to be true of the new
+desktop. The flight needs a graphics card, which the virtual PC doesn't have: the processor plays one."""
+import json
+import os
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from phase0 import LOOK, bring_back, new_window, part, put_away, say, seen, share, usage, window  # noqa: E402
+from phase3_motion import watch  # noqa: E402
+
+M = {"old": {}, "new": {}}
+TITLE = {"old": "Before", "new": "After"}
+EDITOR = "env ADW_DEBUG_COLOR_SCHEME=prefer-light gnome-text-editor --new-window"
+PLAIN = LOOK + ', dock_position="bottom", dock_autohide=False, reduced_motion=False, performance="auto"'
+
+
+def keep(t, name):
+    """The pictures of the next step are kept as they are, to be looked at one by one."""
+    cut = t.cut
+
+    def once(i, folder, *rest, **more):
+        t.cut = cut
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-framerate", "12", "-i", os.path.join(folder, "f%06d.png"),
+                        "-c:v", "libx264rgb", "-qp", "0", "-preset", "veryfast", os.path.join(t.out, f"frames-{name}.mkv")], check=False)
+        cut(i, folder, *rest, **more)
+    t.cut = once
+
+
+def where(t):
+    """Every window: workspace, place, size, state."""
+    return {c["address"]: (c["workspace"]["name"], *c["at"], *c["size"], c["floating"], c["fullscreen"]) for c in t.clients()}
+
+
+def off(a, b):
+    """How many px the worst edge is off; text: another workspace or state, or a window is missing."""
+    if set(a) != set(b):
+        return "a window is missing"
+    if any(a[k][0] != b[k][0] or a[k][5:] != b[k][5:] for k in a):
+        return "another workspace or state"
+    return max((abs(x - y) for k in a for x, y in zip(a[k][1:5], b[k][1:5])), default=0)
+
+
+def same(t, v, what, before):
+    after = where(t)
+    how = off(before, after)
+    M[v][what] = how
+    if v == "new":
+        t.check(how == 0, f"{what}: everything is back exactly where it was", f"{how}; {before} -> {after}")
+    else:
+        seen(t, f"{v}: {what}", "back exactly as it was" if how == 0 else f"off by {how}: {before} -> {after}")
+
+
+def dock(t, key):
+    """A real click on an icon of the dock."""
+    spots = {k["key"]: k["at"] for k in t.state()["dock_spots"][0]}
+    t.click(spots[key], 745, 0)
+
+
+def do(t, text):
+    return t.guest("hyprctl dispatch '" + text.replace("'", "'\\''") + "'")
+
+
+# ---------------------------------------------------------------- one window, in detail
+def flight(t, v):
+    t.prefs(PLAIN)
+    a = new_window(t, EDITOR)
+    t.click(640, 300, .5)
+    before = where(t)
+
+    def go():
+        t.key("meta_l-m", .95)
+        dock(t, "org.gnome.TextEditor")
+        t.move(640, 420, .3)
+        t.pause(1)
+    keep(t, v + "-flight")
+    t.step(f"{TITLE[v]}: into the dock and back", "The window stays there as a second picture and fades late" if v == "old" else "Its picture takes over, flies into the icon and back",
+           go, slow=True)
+    time.sleep(1)
+    same(t, v, "one window, by Super + M and a click on its icon", before)
+    # Real speed: how long, and what an app notices.
+    took = {"minimise": [], "restore": []}
+    for _ in range(3):
+        for action, found in took.items():
+            stories, _n = watch(t, 2.4, f"mochi-shell-ctl {action} {a}")
+            ghost = next((s["mochi-ghost"] for s in stories.values() if "mochi-ghost" in s), None)
+            if ghost and len(ghost[-1]) == 1:
+                found.append((ghost[0][0] - 250, ghost[-1][0] - 250))
+    M[v]["ms"] = times = {action: sorted(found)[len(found) // 2] if found else None for action, found in took.items()}
+    seen(t, f"{v}: when its picture lies over the screen, ms after the command (from, to)", times)
+
+
+def glass(t, v):
+    """Settings is a window of glass: does anybody see that its picture takes over?"""
+    t.prefs(PLAIN)
+    before = {c["address"] for c in t.clients()}
+    t.guest("setsid mochi-settings --page motion > /dev/null 2>&1 &")
+    a = t.wait_window(before, 40)["address"]
+    time.sleep(3)
+    t.click(700, 80, .8)
+
+    def go():
+        t.guest(f"mochi-shell-ctl minimise {a}")
+        t.pause(.75)
+        t.guest(f"mochi-shell-ctl restore {a}")
+        t.pause(1.1)
+    keep(t, v + "-glass")
+    t.step(f"{TITLE[v]}: a window of glass", "Mochi Settings, slowed down", go, slow=True)
+
+
+# ---------------------------------------------------------------- tiles
+def tiles(t, v):
+    t.prefs(PLAIN)
+    trio = []
+    for n, command in enumerate((EDITOR, "ptyxis --new-window", "nautilus --new-window")):
+        t.move((640, 1000, 1000)[n], (300, 300, 600)[n], .3)
+        trio.append(new_window(t, command))
+    before = where(t)
+    middle = trio[1]
+
+    def go():
+        t.guest(f"mochi-shell-ctl minimise {middle}")
+        t.pause(1)
+        t.guest(f"mochi-shell-ctl restore {middle}")
+        t.pause(1.1)
+    keep(t, v + "-tiles")
+    t.step(f"{TITLE[v]}: one of three tiled windows", "It comes back in another place" if v == "old" else "The others make room, and it lands where it was", go, slow=True)
+    same(t, v, "one of three tiled windows", before)
+    for n, a in enumerate(trio):
+        before = where(t)
+        t.move((200, 1000, 640)[n], (600, 200, 500)[n], .3)
+        put_away(t, a)
+        gone = where(t)[a]
+        bring_back(t, a)
+        same(t, v, f"tiled window {n + 1} of 3 (minimised as {gone[3]} x {gone[4]})", before)
+    before = where(t)
+
+    def several():
+        for a in trio:
+            t.guest(f"mochi-shell-ctl minimise {a}")
+            t.pause(.55)
+        for a in (trio[1], trio[2], trio[0]):
+            t.guest(f"mochi-shell-ctl restore {a}")
+            t.pause(.7)
+    t.step(f"{TITLE[v]}: three windows, one after the other", "And back in another order", several, slow=True)
+    time.sleep(1)
+    same(t, v, "three tiled windows, all minimised, back in another order", before)
+
+
+def kinds(t, v):
+    t.prefs(PLAIN)
+    a = new_window(t)
+    do(t, f'hl.dsp.window.float({{ window = "address:{a}", action = "enable" }})')
+    do(t, f'hl.dsp.window.resize({{ window = "address:{a}", x = 620, y = 380, relative = false }})')
+    do(t, f'hl.dsp.window.move({{ window = "address:{a}", x = 90, y = 120, relative = false }})')
+    time.sleep(1.2)
+    before = where(t)
+
+    def go():
+        put_away(t, a, .9)
+        bring_back(t, a, 1.2)
+    t.step(f"{TITLE[v]}: a floating window", "Away and back at real speed", go)
+    same(t, v, "a floating window", before)
+    for mode in ("maximized", "fullscreen"):
+        do(t, f'hl.dsp.window.fullscreen({{ window = "address:{a}", mode = "{mode}", action = "set" }})')
+        time.sleep(1.2)
+        before = where(t)
+        put_away(t, a)
+        bring_back(t, a)
+        same(t, v, f"a {mode} window", before)
+        do(t, f'hl.dsp.window.fullscreen({{ window = "address:{a}", mode = "{mode}", action = "unset" }})')
+        time.sleep(1)
+    do(t, f'hl.dsp.window.pin({{ window = "address:{a}", action = "enable" }})')
+    time.sleep(.6)
+    before = where(t)
+    put_away(t, a)
+    gone = where(t)[a][0]
+    bring_back(t, a)
+    same(t, v, f"a pinned window (minimised: it was on {gone})", before)
+
+
+# ---------------------------------------------------------------- workspaces and screens
+def spaces(t, v):
+    t.prefs(PLAIN)
+    a = new_window(t, EDITOR)
+    before = where(t)
+
+    def go():
+        t.key("meta_l-m", 1.1)
+        t.key("meta_l-2", 1.1)
+        dock(t, "org.gnome.TextEditor")
+        t.move(640, 420, .4)
+        time.sleep(1.3)
+    t.step(f"{TITLE[v]}: minimised on workspace 1, brought back from workspace 2", "It lands on workspace 2" if v == "old" else "The screen follows it to where it belongs", go)
+    same(t, v, "minimised on workspace 1, brought back from workspace 2", before)
+    here = json.loads(t.guest("hyprctl activeworkspace -j"))["id"]
+    if v == "new":
+        t.check(here == 1, "and the screen shows its workspace", here)
+    t.key("meta_l-1", 1)
+    t.close_all()
+    pair = []
+    for n in (1, 3):
+        t.key(f"meta_l-{n}", 1)
+        pair += [new_window(t), new_window(t)]
+    before = where(t)
+    for a in pair:
+        put_away(t, a, 1)
+    t.key("meta_l-4", 1)
+    for a in (pair[2], pair[0], pair[3], pair[1]):
+        bring_back(t, a, 1.4)
+    same(t, v, "two on workspace 1 and two on 3, all minimised, brought back from 4", before)
+
+
+def screens(t, v):
+    t.prefs(PLAIN)
+    t.guest("hyprctl output create headless SECOND")
+    time.sleep(6)
+    do(t, 'hl.dsp.focus({ monitor = "SECOND" })')
+    time.sleep(1)
+    a = new_window(t)
+    b = new_window(t)
+    before = where(t)
+    screen = window(t, a)["screen"]
+    put_away(t, a)
+    do(t, "hl.dsp.focus({ workspace = 1 })")
+    time.sleep(1)
+    bring_back(t, a)
+    same(t, v, "minimised on the second screen, brought back from the first", before)
+    if v == "new":
+        t.check(window(t, a)["screen"] == screen, "and on its screen", window(t, a))
+    put_away(t, b)
+    t.guest("hyprctl output remove SECOND")
+    time.sleep(4)
+    bring_back(t, b)
+    now = window(t, b)
+    out = now and (now["at"][0] >= 0 and now["at"][1] >= 0 and now["at"][0] + now["size"][0] <= 1280 and now["at"][1] + now["size"][1] <= 800)
+    seen(t, f"{v}: its screen is unplugged while it is minimised", now)
+    if v == "new":
+        t.check(out and isinstance(now["space"], int), "its screen is unplugged while it is minimised: it comes back in sight on the other one", now)
+
+
+# ---------------------------------------------------------------- everything around it
+def others(t, v):
+    t.prefs(PLAIN)
+    a = new_window(t)
+    b = new_window(t, "gnome-calculator")
+    # Alt + Tab right after minimising.
+    put_away(t, b)
+    t.key("alt-tab", 1.5)
+    front = json.loads(t.guest("hyprctl activewindow -j") or "{}")
+    opened = [m["specialWorkspace"].get("name") for m in json.loads(t.guest("hyprctl monitors -j"))]
+    t.shot(v + "-alt-tab")
+    seen(t, f"{v}: Alt + Tab after minimising the Calculator", f"in front: {front.get('class')}, hidden workspace open: {opened}, the Calculator: {window(t, b)}")
+    if v == "new":
+        t.check(not any(opened) and "minimised" in str(window(t, b)["space"]), "Alt + Tab: the minimised window stays where it is, and the hidden workspace stays closed", opened)
+    else:
+        for name in filter(None, opened):
+            do(t, f'hl.dsp.workspace.toggle_special("{name.removeprefix("special:")}")')
+            time.sleep(1)
+        if window(t, b)["space"] == 1:
+            put_away(t, b)
+    # Opened again from the launcher.
+    t.hook("launch:org.gnome.Calculator")
+    time.sleep(3)
+    here = window(t, b)
+    seen(t, f"{v}: the Calculator is minimised and opened again", f"{here}, windows: {len(t.clients())}")
+    if v == "new":
+        t.check(here["space"] == 1, "a minimised app that is opened again comes back", here)
+    else:
+        bring_back(t, b)
+    t.key("meta_l-3", 1)
+    t.hook("launch:org.gnome.Calculator")
+    time.sleep(2.5)
+    space = json.loads(t.guest("hyprctl activeworkspace -j"))["id"]
+    seen(t, f"{v}: the Calculator is open on workspace 1 and opened again on 3: the screen shows workspace", space)
+    if v == "new":
+        t.check(space == 1, "an app that is open on another workspace and opened again: the screen goes there", space)
+    t.key("meta_l-1", 1)
+    # Closed while it is minimised.
+    put_away(t, b)
+    do(t, f'hl.dsp.window.close({{ window = "address:{b}" }})')
+    time.sleep(1.5)
+    t.check(window(t, b) is None and not any("Calculator" in d for d in t.state()["docks"][0]), f"{v}: a minimised app that closes leaves the dock", t.state()["docks"][0])
+    # The desktop starts anew meanwhile.
+    before = where(t)
+    put_away(t, a)
+    t.guest("systemctl --user restart mochi-shell; sleep 7")
+    t.key("meta_l-2", 1)
+    bring_back(t, a)
+    same(t, v, "minimised, the desktop restarts, brought back from workspace 2", before)
+    t.key("meta_l-1", 1)
+    if v == "new":
+        # Without the desktop.
+        t.guest("systemctl --user stop mochi-shell; sleep 1")
+        t.key("meta_l-m", 1.5)
+        gone = where(t)[a][0]
+        t.guest(f"mochi-shell-ctl restore {a}; sleep 1.5")
+        t.check("minimised" in gone and off(before, where(t)) == 0, "the desktop doesn't run: Super + M and coming back work all the same", [gone, where(t)])
+        t.guest("systemctl --user start mochi-shell; sleep 7")
+        # Hyprland reads its setup again while a window is minimised.
+        put_away(t, a)
+        t.guest("hyprctl reload; sleep 1.5")
+        bring_back(t, a)
+        same(t, v, "minimised, Hyprland reads its setup again, brought back", before)
+
+
+def mind(t, v):
+    """Clicked again while it still flies."""
+    t.prefs(PLAIN)
+    a = new_window(t, EDITOR)
+    before = where(t)
+
+    def go():
+        t.guest(f"mochi-shell-ctl minimise {a}")
+        t.pause(.3)
+        t.guest(f"mochi-shell-ctl restore {a}")
+        t.pause(1.2)
+        t.guest(f"mochi-shell-ctl minimise {a}")
+        t.pause(1)
+        t.guest(f"mochi-shell-ctl restore {a}")
+        t.pause(.16)
+        t.guest(f"mochi-shell-ctl minimise {a}")
+        t.pause(.9)
+        t.guest(f"mochi-shell-ctl restore {a}")
+        t.pause(1)
+    t.step(f"{TITLE[v]}: a change of mind on the way", "It turns round where it is" if v == "new" else "Slowed down", go, slow=True)
+    time.sleep(1)
+    same(t, v, "changes of mind while it flies", before)
+    if v == "new":
+        t.guest(f"for i in 1 2 3 4 5 6 7 8; do mochi-shell-ctl minimise {a}; sleep .1; mochi-shell-ctl restore {a}; sleep .13; done; sleep 2.5")
+        same(t, v, "sixteen changes of mind in two seconds", before)
+        said = json.loads(t.guest("hyprctl clients -j"))[0].get("tags")
+        t.check(not said and not t.state()["flights"], "and nothing stays on the window", said)
+
+
+def corners(t, v):
+    t.prefs(PLAIN)
+    new_window(t)
+
+    def go():
+        for _ in range(2):
+            t.key("meta_l-f", .8)
+            t.key("meta_l-f", 1)
+    keep(t, v + "-corners")
+    t.step(f"{TITLE[v]}: full screen and back", "The wallpaper shows through at the window's corners and edge" if v == "old" else "The corners stay whole", go, slow=True)
+
+
+def genie(t, v):
+    if v == "old":
+        return
+    t.prefs(PLAIN + ', minimise_effect="genie"')
+    a = new_window(t, EDITOR)
+    before = where(t)
+
+    def go():
+        t.guest(f"mochi-shell-ctl minimise {a}")
+        t.pause(.85)
+        t.guest(f"mochi-shell-ctl restore {a}")
+        t.pause(1.2)
+    keep(t, "new-genie")
+    t.step("After: the genie, an experiment", "Settings > Motion > Minimise > Genie. No plugin for Hyprland", go, slow=True)
+    same(t, v, "the genie, there and back", before)
+    for side in ("left", "right"):
+        t.prefs(f'dock_position="{side}"')
+        time.sleep(2)
+        before = where(t)
+        t.step(f"After: the genie, with the dock at the {side}", "Slowed down", go, slow=True)
+        same(t, v, f"the genie with the dock at the {side}", before)
+    t.prefs('dock_position="bottom", dock_autohide=True')
+    time.sleep(2)
+    before = where(t)
+    t.step("After: the genie, with a hidden dock", "It goes to the edge where its icon would be", go, slow=True)
+    same(t, v, "the genie with a hidden dock", before)
+    t.prefs(PLAIN + ', minimise_effect="fly"')
+
+
+def modes(t, v):
+    """Where nothing can fly, the window just goes."""
+    if v == "old":
+        return
+    a = new_window(t)
+    before = where(t)
+    for what, change in (("Low resource", 'performance="low"'), ("Reduce motion", "reduced_motion=True"), ("Windows don't move", 'motion_parts={"windows": False}')):
+        t.prefs(PLAIN + ", " + change)
+        time.sleep(2)
+        put_away(t, a, 1)
+        gone = where(t)[a][0]
+        bring_back(t, a, 1)
+        t.check("minimised" in gone and off(before, where(t)) == 0, f"{what}: goes and comes back", [gone, off(before, where(t))])
+    t.prefs(PLAIN + ", motion_parts={}")
+
+
+def smooth(t, v):
+    """Pictures per second while windows fly, and what 25 flights leave in memory."""
+    t.prefs(PLAIN)
+    share(t, "fps_probe.py")
+    a = new_window(t, EDITOR)
+    for what, prefs in (("fly", ""), ("genie", ', minimise_effect="genie"')) if v == "new" else (("fly", ""),):
+        t.prefs(PLAIN + prefs)
+        got = []
+        for _ in range(2):
+            t.guest("rm -f /tmp/fps.json; GSK_RENDERER=cairo python3 /tmp/fps_probe.py 6 > /tmp/fps.json 2>/dev/null &")
+            time.sleep(.8)
+            t.guest(f"for i in 1 2 3; do mochi-shell-ctl minimise {a}; sleep .85; mochi-shell-ctl restore {a}; sleep .85; done; sleep 1.2")
+            got.append(json.loads(t.guest("cat /tmp/fps.json") or "{}"))
+        M[v].setdefault("fps", {})[what] = got
+        seen(t, f"{v}: {what}: pictures per second while a window goes and comes three times", [(g.get("fps"), g.get("p95_ms"), g.get("worst_ms")) for g in got])
+    t.prefs(PLAIN)
+    time.sleep(6)
+    first = usage(t)["mochi-shell"][1] / 1024
+    t.guest(f"for i in $(seq 12); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done; sleep 8", 60)
+    second = usage(t)["mochi-shell"][1] / 1024
+    t.guest(f"for i in $(seq 12); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done; sleep 8", 60)
+    third = usage(t)["mochi-shell"][1] / 1024
+    M[v]["mib"] = [round(first), round(second), round(third)]
+    seen(t, f"{v}: memory of the desktop before, after 12 and after 24 flights, MiB", M[v]["mib"])
+    if v == "new":
+        t.check(third - second < 12, "flights leave nothing behind", M[v]["mib"])
+
+
+PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("kinds", kinds), ("workspaces", spaces), ("screens", screens), ("others", others), ("mind", mind),
+         ("corners", corners), ("genie", genie), ("modes", modes), ("smooth", smooth))
+
+
+def round_of(t, v):
+    t.share_port = type(t).share.rsplit(":", 1)[1]
+    share(t, "layer_watch.py")
+    t.guest("systemctl --user set-environment GSK_RENDERER=gl; systemctl --user restart mochi-shell; sleep 7")
+    t.close_all()
+    only = os.environ.get("PARTS", "").split()
+    for name, fn in PARTS:
+        if not only or name in only:
+            t.key("meta_l-1", .6)
+            part(t, f"{v}: {name}", lambda t_, fn=fn: fn(t_, v))
+
+
+def BEFORE(t):
+    if os.environ.get("OVERLAY") != "false":
+        round_of(t, "old")
+
+
+def scene(t):
+    ours = "windows.lua" in t.guest("ls /usr/share/mochi/hypr")
+    round_of(t, "new" if ours else "old")
+    print("RESULT " + json.dumps(M), flush=True)
+    say(t, "complaints", "hyprctl configerrors; journalctl --user -b --no-pager -u mochi-shell | grep -v 'Started\\|Stopp' | tail -30; "
+        "hyprctl clients -j | grep -A4 tags")

@@ -26,6 +26,7 @@ from mochi_theme import ms
 
 NOTE = "Written by Mochi from your settings. Changes here are overwritten"
 SHELL_MODE = "mochi-shell"          # mako mode while the shell draws the notifications
+WELCOME = "org.mochi.Welcome"
 
 
 def config(*parts):
@@ -79,8 +80,22 @@ def frost(t):
     return size * math.sqrt((4 ** passes - 1) * 5 / 18), vibrancy(t), CONTRAST, milk
 
 
+APPEAR = 120         # ms: a window that has flown in appears under its picture (mochishell/ghost.py)
+
+
+def frame(t, wm_class="", front=True):
+    """What Hyprland puts around a window: round corners, a fine line, a shadow."""
+    w = t.parts["window"]
+    if t.high_contrast:
+        wide, line = 2, (t["acc"], 1) if front else (t["fg2"], .7)
+    else:
+        wide, line = 1, (mochi_theme.WHITE, min(1, w["line"] * 1.05 + .06) if front else w["line"] * .5)
+    return {"corner": round(30 * t.round) if wm_class == WELCOME else w["r"], "wide": wide, "line": line,
+            "shadow": 0 if t.low else w["sh"] * (.9 if front else .45)}
+
+
 CURVES = {"mochiGlide": ((.22, 1), (.36, 1)), "mochiSettle": ((.32, .72), (0, 1)),
-          "mochiLeave": ((.4, 0), (1, 1)), "mochiSwap": ((.65, 0), (.35, 1))}
+          "mochiLeave": ((.4, 0), (1, 1)), "mochiSwap": ((.65, 0), (.35, 1)), "mochiEven": ((0, 0), (1, 1))}
 # leaf, milliseconds as designed, curve, style, part of the movement settings
 MOVES = [
     ("global", 300, "mochiSettle", None, None),
@@ -88,7 +103,7 @@ MOVES = [
     ("windowsOut", 180, "mochiLeave", "popin {shrink}%", "windows"),
     ("windowsMove", 340, "mochiSettle", None, "windows"),
     ("fadeIn", 260, "mochiGlide", None, "windows"), ("fadeOut", 170, "mochiLeave", None, "windows"),
-    ("fadeSwitch", 200, "mochiGlide", None, "windows"), ("fadeShadow", 200, "mochiGlide", None, "windows"),
+    ("fadeSwitch", APPEAR, "mochiEven", None, "windows"), ("fadeShadow", 200, "mochiGlide", None, "windows"),
     ("fadeDim", 260, "mochiGlide", None, "windows"), ("border", 200, "mochiGlide", None, "windows"),
     ("layers", 300, "mochiSettle", None, "panels"),
     ("layersIn", 300, "mochiSettle", "popin 96%", "panels"),
@@ -109,24 +124,19 @@ def live_overview(t):
 
 def hypr_lua(t, prefs):
     """The Hyprland part of the look, as Lua for this Hyprland version."""
-    line = t.parts["window"]["line"]
     size, passes = blur_steps(t.blur)
-    corner = t.parts["window"]["r"]
     strength = t.motion["strength"]
-    if t.high_contrast:
-        active, idle, wide = f"rgba({hex8(t['acc'], 1)})", f"rgba({hex8(t['fg2'], .7)})", 2
-    else:
-        active, idle, wide = (f"rgba({hex8(mochi_theme.WHITE, min(1, line * 1.05 + .06))})",
-                              f"rgba({hex8(mochi_theme.WHITE, line * .5)})", 1)
+    front, back = frame(t), frame(t, front=False)
+    active, idle = (f"rgba({hex8(*look['line'])})" for look in (front, back))
     # Who draws the pointer: found out at the start (mochi.lua, mochi-graphics) unless a person chose.
     pointer = {"desktop": "1", "card": "0"}.get(prefs["pointer"], 'os.getenv("MOCHI_POINTER") == "desktop" and 1 or 2')
     out = [f"-- {NOTE};", "-- your own Hyprland settings belong in ~/.config/hypr/hyprland.lua.", "hl.config({",
-           f"    general = {{ gaps_in = 7, gaps_out = 14, border_size = {wide},",
+           f"    general = {{ gaps_in = 7, gaps_out = 14, border_size = {front['wide']},",
            f"        col = {{ active_border = \"{active}\", inactive_border = \"{idle}\" }} }},",
-           f"    decoration = {{ rounding = {corner}, rounding_power = 2.4, dim_around = 0.26, dim_special = 0,",
+           f"    decoration = {{ rounding = {front['corner']}, rounding_power = 2.4, dim_around = 0.26, dim_special = 0,",
            f"        shadow = {{ enabled = {_lua(not t.low)}, range = 34, render_power = 3, offset = {{0, 10}}, "
-           f"color = \"rgba({hex8(mochi_theme.BLACK, t.parts['window']['sh'] * .9)})\", "
-           f"color_inactive = \"rgba({hex8(mochi_theme.BLACK, t.parts['window']['sh'] * .45)})\" }},",
+           f"color = \"rgba({hex8(mochi_theme.BLACK, front['shadow'])})\", "
+           f"color_inactive = \"rgba({hex8(mochi_theme.BLACK, back['shadow'])})\" }},",
            # new_optimizations: a tiled window's glass shows the wallpaper, softened once and kept; with xray, all glass does.
            f"        blur = {{ enabled = {_lua(t.blur_on)}, size = {size}, passes = {passes}, new_optimizations = true, xray = {_lua(t.once)}, "
            f"vibrancy = {vibrancy(t):.2f}, contrast = {CONTRAST}, brightness = 1.0, noise = 0.012, "
@@ -185,8 +195,8 @@ def hypr_lua(t, prefs):
     rule("still", "mochi-(catcher|ghost)", no_anim=True)
     rule("overview", "mochi-overview", blur=live_overview(t), animation="fade")
     rule("mako", "notifications", blur=t.blur_on, xray=t.once, ignore_alpha=.3, animation="slide right")
-    out.append("hl.window_rule({ name = \"mochi-welcome\", match = { class = \"^(org.mochi.Welcome)$\" }, "
-               f"rounding = {round(30 * t.round)}, dim_around = true }})")
+    out.append(f"hl.window_rule({{ name = \"mochi-welcome\", match = {{ class = \"^({WELCOME})$\" }}, "
+               f"rounding = {frame(t, WELCOME)['corner']}, dim_around = true }})")
     return "\n".join(out) + "\n"
 
 
@@ -416,6 +426,12 @@ radius={p['r']}
 
 
 # ---------------------------------------------------------------- GTK apps
+# Round corners are for windows that lie free. Of all others an app draws square ones: Hyprland cuts them itself, and
+# while a window grows it repeats the app's last row and column, where a round corner would leave a notch.
+FREE = ":root" + "".join(f":not(.{state})" for state in (
+    "maximized", "fullscreen", "tiled", "tiled-top", "tiled-right", "tiled-bottom", "tiled-left"))
+
+
 def gtk4_css(t):
     """Other GTK 4 apps: the accent, and corners like Mochi's."""
     on_view = mochi_theme.visible_accent(t["acc"], t["onacc"], (30, 30, 32) if t.dark else (250, 250, 250), t.dark)[0]
@@ -424,8 +440,8 @@ def gtk4_css(t):
   --accent-bg-color: {mochi_theme.hexa(t['acc'])};
   --accent-fg-color: {mochi_theme.hexa(t['onacc'])};
   --accent-color: {mochi_theme.hexa(on_view)};
-  --window-radius: {t.parts['window']['r']}px;
 }}
+{FREE} {{ --window-radius: {t.parts['window']['r']}px; }}
 """
 
 
@@ -458,10 +474,11 @@ def app_css(t):
   --popover-bg-color: {css(k['tint'], max(.9, t.parts['menu']['open_alpha']))}; --popover-fg-color: {mochi_theme.hexa(k['fg'])};
   --dialog-bg-color: {solid}; --dialog-fg-color: {mochi_theme.hexa(k['fg'])};
   --accent-bg-color: {mochi_theme.hexa(k['acc'])}; --accent-fg-color: {mochi_theme.hexa(k['onacc'])};
-  --accent-color: {mochi_theme.hexa(k['acc'])}; --window-radius: {w['r']}px;
+  --accent-color: {mochi_theme.hexa(k['acc'])};
   --mochi-track: {css(k['trk'])}; --mochi-soft: {css(k['trk2'])}; --mochi-hair: {hair}; --mochi-dim: {mochi_theme.hexa(k['fg2'])};
   --mochi-group: {group}; --mochi-sheet: {sheet}; --mochi-card: {css(k['card'])};
 }}
+{FREE} {{ --window-radius: {w['r']}px; }}
 window.mochi-app {{ font-family: "Geist", "Vazirmatn", "Noto Sans", sans-serif; {'backdrop-filter: blur(12px);' if w['blur'] else ''} }}
 window.mochi-app .dim-label, window.mochi-app .subtitle, window.mochi-app .caption {{ color: var(--mochi-dim); opacity: 1; }}
 """
