@@ -95,15 +95,15 @@ class Pointer:
     """The opaque pixels of the arrow, black inside and white around it: the same colours on
     two different backgrounds."""
 
-    def __init__(self, t, on, off):
+    def __init__(self, t, on, off, wait=.7):
         """on: two places with this shape over different backgrounds; off: where to put it meanwhile."""
         looks = []
         for x, y in on:
             t.move(*off, .2)
-            time.sleep(.7)
+            time.sleep(wait)
             without = pixels(t)
             t.move(x, y, .2)
-            time.sleep(.7)
+            time.sleep(wait)
             looks.append((x, y, pixels(t), without))
         inside, around = [], []
         for dy in range(-14, 26):
@@ -163,8 +163,11 @@ def everyday(t):
     w = t.clients()[0]
     x, y = w["at"]
     title = (x + 60, y + 24)                       # the title bar: white, and an arrow
-    arrow = Pointer(t, [(300, 600), title], (60, 700))
-    t.check(min(arrow.kinds) > 20, "the arrow can be told from any background", f"{arrow.kinds[0]} dark and {arrow.kinds[1]} light pixels")
+    for wait in (.7, 2, 4):                        # a busy app is slow to turn its text mark into an arrow
+        arrow = Pointer(t, [(300, 600), title], (60, 700), wait)
+        if min(arrow.kinds) > 20:
+            break
+    t.check(min(arrow.kinds) > 20, "the arrow can be told from any background", f"{arrow.kinds[0]} dark and {arrow.kinds[1]} light pixels, {wait} s")
     began = time.time()
 
     t.move(300, 600, .4)

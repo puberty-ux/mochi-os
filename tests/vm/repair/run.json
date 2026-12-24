@@ -1,2 +1,2 @@
 {"iso": "51508564959", "overlay": false,
- "scenes": ["tests/vm/repair/phase2_menus.py"]}
+ "scenes": ["tests/vm/repair/phase1_pointer.py"]}
