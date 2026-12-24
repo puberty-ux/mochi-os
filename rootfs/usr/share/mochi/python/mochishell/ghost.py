@@ -194,7 +194,7 @@ class Flight:
             return True
         self.drawn += 1
         late = min(now - self.last - STRIDE, self.spare)
-        if self.way.busy(now) and late > 0:            # the card was busy (the first flight of the day): go on from there
+        if self.way.busy(self.last) and late > 0:      # the card was busy (the first flight of the day): go on from there
             self.way.began += late
             self.spare = min(self.spare - late, SPARE_TIME)
         self.last = now
