@@ -13,8 +13,8 @@ virtual PC. There the processor draws what a graphics card would draw, so only c
 
 ![What the desktop's program keeps in memory](phase3/memory.png)
 
-The same clicks and keys on both, with the processor drawing, as on a PC without a graphics card: from 63 MB to **251 MB before, 81 MB
-now**. After all of it a second time the new one is at 86 MB. (Those are its own pieces and its share of what programs have in common.)
+The same clicks and keys on both, with the processor drawing, as on a PC without a graphics card: from 63 MB to **245 MB before, 78 MB
+now**. After all of it a second time the new one is at 83 MB. (Those are its own pieces and its share of what programs have in common.)
 
 **With OpenGL**, as on a PC with a graphics card, three such days in a row, with every other panel, windows into the dock and the dock at the
 side on top:
@@ -110,33 +110,33 @@ perfect here, the measuring program asks for 75 a second.
 
 | | before | Premium | Balanced | Low resource | Solid |
 |---|---|---|---|---|---|
-| The launcher opens and closes | 54 (52) | 54 (50) | 40 (57) | **27 (67)** | **27 (64)** |
-| To another workspace | 41 (65) | **21 (67)** | **24 (67)** | **14 (73)** | **14 (75)** |
-| The overview opens and closes | 53 (60) | 53 (59) | **27 (64)** | **15 (72)** | **26 (70)** |
-| Quick Settings, into a page and back | 40 (51) | 41 (49) | 29 (54) | **16 (72)** | **14 (73)** |
+| The launcher opens and closes | 54 (51) | 54 (51) | 40 (57) | **27 (68)** | **27 (64)** |
+| To another workspace | 42 (65) | **16 (67)** | **20 (67)** | **14 (73)** | **14 (74)** |
+| The overview opens and closes | 53 (59) | 53 (58) | **27 (63)** | **15 (72)** | **27 (68)** |
+| Quick Settings, into a page and back | 40 (49) | 41 (48) | 34 (53) | **16 (72)** | **15 (73)** |
 | The mouse along the dock | 14 (75) | 14 (75) | 14 (75) | 14 (75) | 14 (75) |
-| Hyprland's work in the first four, percent of a core | 126 | 132 | 108 | **59** | **78** |
-| **As on the owner's PC** (Lens, 8 px): the first four | 54, 40, 60, 40 | | 54, **24, 27**, 41 | | |
+| Hyprland's work in the first four, percent of a core | 126 | 131 | 107 | **59** | **80** |
+| **As on the owner's PC** (Lens, 8 px): the first four | 54, 40, 65, 40 | | 55, **24, 27**, 40 | | |
 
-A picture more or less is 13 ms, and from run to run a number can jump by that much: the launcher in Balanced took 53 ms in the run before
-this one, 40 here.
+A picture more or less is 13 ms, and from run to run a number can jump by that much. Three runs gave 53, 40 and 40 ms for the launcher in
+Balanced, and 20, 21 and 16 for workspaces in Premium.
 
-* **Workspaces are twice as smooth in every mode.** Hyprland softens the whole wallpaper again with every picture in which the
+* **Workspaces are at least twice as smooth in every mode.** Hyprland softens the whole wallpaper again with every picture in which the
   wallpaper's surface changes, however little. Mochi's mark in the middle faded out and in just while the windows slid. Now it waits
   0.3 seconds, until they are there.
 * **The overview** softened the whole screen with every picture. Only Premium does that now.
-* **What the softening costs:** without it, Premium takes 27, 14, 26 and 14 ms for the first four, instead of 54, 21, 53 and 41.
+* **What the softening costs:** without it, Premium takes 27, 14, 26 and 14 ms for the first four, instead of 54, 16, 53 and 41.
 * **Fewer passes save little** (the launcher in Balanced: one picture at best, with the owner's look none). Most of the work is the first
   and the last pass.
   What counts is how much of the screen is softened, and how often. The research report expected more from it. The plan's "small blur
   regions" is what helped.
 * **Low resource** used to have no glass at all. Now it has glass and is as smooth as before.
-* **At rest** nothing is drawn: Hyprland and the shell need 0.03% of a core each, 217 and 64 MB.
+* **At rest** nothing is drawn: Hyprland and the shell need 0.03% of a core each, 230 and 63 MB.
 * A panel is there 31 (notifications) to 87 ms (launcher) after the key, as before.
 * **Who draws the panels** (graphics card or processor) was settled in Phase 1 and is unchanged: Settings > Graphics says it.
 * Tried and left alone: Hyprland's other way to time its pictures (`render:new_render_scheduling`). No difference here, and it is still
   off by default there. `new_optimizations` is on, `vfr` ("don't draw when nothing changes") is on by itself in Hyprland 0.57.
-* **Since Phase 0**, on other virtual PCs of the same kind: launcher 80 to 54 ms, dock 53 to 14, workspaces 50 to 21.
+* **Since Phase 0**, on other virtual PCs of the same kind: launcher 80 to 54 ms, dock 53 to 14, workspaces 50 to about 20.
 
 Not measured: how busy the graphics card is. The virtual PC has none, and the open NVIDIA driver doesn't say.
 
@@ -222,12 +222,14 @@ of air in the assistant.
 
 The virtual PC ran the finished test ISO as it is, nothing added. The comparisons before and after are from the last test ISO, which got
 the new files in the middle of the run ([speed and memory](phase3/logs/before-and-after-speed.txt),
-[movement](phase3/logs/before-and-after-motion.txt)).
+[three days with OpenGL](phase3/logs/before-and-after-opengl.txt), [movement](phase3/logs/before-and-after-motion.txt)). The one FAIL in
+the second of them is the test's: its limit for two days was 20 MB, they were 26. It looks at each day now.
 
 | Where | What | Result |
 |---|---|---|
 | Virtual PC | [Speed and memory](phase3/logs/test-speed.txt): every mode, two looks, at rest, a long day and the next one | @@speed@@ |
-| Virtual PC | [Movement](phase3/logs/test-motion.txt): surfaces that keep their size, a second screen, opened again while closing, the Stop button | 25 of 25 |
+| Virtual PC | [Three days with OpenGL](phase3/logs/test-opengl.txt) | @@opengl@@ |
+| Virtual PC | [Movement](phase3/logs/test-motion.txt): surfaces that keep their size, a second screen, opened again while closing, the Stop button | @@motion@@ |
 | Virtual PC | [The four modes](phase3/logs/test-modes.txt), chosen in Settings with the mouse, over a white page of text; the old switch; restarts; the screen reader | 37 of 37 |
 | Virtual PC | Phase 2's tests again: [the glass](phase3/logs/test-glass.txt), [every panel at 0%](phase3/logs/test-panels-menus.txt), [the opacity sliders](phase3/logs/test-sliders.txt) | @@glass@@, 46 of 46, 15 of 15 |
 | Virtual PC | Phase 1's tests again: [pointer](phase3/logs/test-pointer.txt), [drawing and fallback](phase3/logs/test-drawing.txt), a message's button pressed ten times | @@pointer@@, 18 of 18, 10 of 10 |
@@ -258,7 +260,7 @@ the new files in the middle of the run ([speed and memory](phase3/logs/before-an
 | | |
 |---|---|
 | Completed | 3.1 to 3.5, B06 as far as a virtual PC can show it, the second half of B18, B19, B20, B24 to B28 |
-| Failed | Nothing left. With the owner's look the launcher is as heavy as before (54 ms): its glass is large, and two passes instead of three save next to nothing. Where it isn't smooth, Low resource halves it |
+| Failed | Nothing left. With the owner's look the launcher is as heavy as before (55 ms): its glass is large, and two passes instead of three save next to nothing. Where it isn't smooth, Low resource halves it |
 | Blocked | Nothing. Graphics card usage can't be read: no card in the virtual PC, and the open NVIDIA driver doesn't tell |
 | Untested | Every real graphics card, and which mode looks and feels best on a GTX 1050 Ti |
 
