@@ -325,6 +325,7 @@ class Toasts:
             self.stack.remove(c["room"])
             if not self.cards:
                 self.win.set_visible(False)
+                self.shell.tidy()
             else:
                 self._make_room()
             return False

@@ -466,6 +466,7 @@ class Popup:
             self.win.set_visible(False)
             self.shell.catch(False)
             self.after_close()
+            self.shell.tidy()
 
     def toggle(self, monitor=None):
         if self.visible:

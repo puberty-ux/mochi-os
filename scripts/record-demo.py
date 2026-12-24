@@ -20,13 +20,16 @@ import argparse
 import http.server
 import json
 import os
+import queue
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zlib
 
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -129,8 +132,22 @@ def read_ppm(path):
     return int(parts[1]), int(parts[2]), data[pos:]
 
 
+def write_png(path, width, height, pixels):
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    row = width * 3
+    rows = b"".join(b"\0" + pixels[y * row:(y + 1) * row] for y in range(height))
+    with open(path, "wb") as fh:
+        fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                 + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
+
+
 class Recorder(threading.Thread):
-    """Screenshots at a fixed rate into the current segment folder, with wall-clock stamps."""
+    """Screenshots at a fixed rate into the current segment folder, with wall-clock stamps.
+
+    They are taken as plain pictures and packed here afterwards. QEMU reads the screen row by row while it packs
+    a PNG, for almost a tenth of a second: whatever changed meanwhile was still old in the upper part of the
+    picture and new in the lower part, like a photo of a passing train."""
 
     def __init__(self, sock, fps):
         super().__init__(daemon=True)
@@ -140,6 +157,19 @@ class Recorder(threading.Thread):
         self.n = 0
         self.lock = threading.Lock()
         self.quit = False
+        self.raw = queue.Queue()
+        for _ in range(2):
+            threading.Thread(target=self.pack, daemon=True).start()
+
+    def pack(self):
+        while True:
+            path = self.raw.get()
+            try:
+                write_png(path[:-4] + ".png", *read_ppm(path))
+                os.unlink(path)
+            except (OSError, ValueError, IndexError) as err:
+                log(f"  a picture of the film is lost: {err!r}")
+            self.raw.task_done()
 
     def start_segment(self, folder):
         os.makedirs(folder, exist_ok=True)
@@ -147,23 +177,25 @@ class Recorder(threading.Thread):
             self.dir, self.n = folder, 0
 
     def stop_segment(self):
+        """All of its pictures are packed afterwards."""
         with self.lock:
             self.dir = None
+        self.raw.join()
 
     def run(self):
         while not self.quit:
             t0 = time.time()
             with self.lock:
-                folder = self.dir
-            if folder:
-                name = f"f{self.n:06d}.png"
-                try:
-                    self.q.shot(os.path.join(folder, name))
-                    with open(os.path.join(folder, "frames.txt"), "a") as log:
-                        log.write(f"{name} {t0:.3f}\n")
-                    self.n += 1
-                except (RuntimeError, EOFError, OSError):
-                    pass
+                if self.dir:
+                    path = os.path.join(self.dir, f"f{self.n:06d}")
+                    try:
+                        self.q.shot(path + ".ppm", fmt="ppm")
+                        with open(os.path.join(self.dir, "frames.txt"), "a") as fh:
+                            fh.write(f"{os.path.basename(path)}.png {t0:.3f}\n")
+                        self.n += 1
+                        self.raw.put(path + ".ppm")
+                    except (RuntimeError, EOFError, OSError):
+                        pass
             time.sleep(max(0.0, self.period - (time.time() - t0)))
 
 

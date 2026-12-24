@@ -6,7 +6,7 @@
 1. Everything people do again and again (open a panel, type, change a setting) is done a dozen times. Afterwards
    no more widgets may be alive than before: a button whose handler holds the button itself never goes away. And what
    happens most often, a letter in the launcher, may not make the program bigger: some things are kept where Python
-   doesn't see them.
+   doesn't see them. What is free goes back to the system a while after the last panel closed, not while one is open.
 2. While a panel is open, its surface keeps its size, whatever happens in it: Hyprland stretches the old picture of a
    surface that gets another size. A card that slides in needs one new size, not one per picture.
 3. A second screen that is plugged in or taken away must not touch the first one, and a screen with another
@@ -36,8 +36,9 @@ def child():
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Gtk4LayerShell", "1.0")
-    from gi.repository import Gdk, GLib, Gtk
+    from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
 
+    import mochi_memory
     from mochishell.app import Shell
     shell = Shell()
 
@@ -220,6 +221,24 @@ def child():
             shell.set_prefs(wallpaper=("eclipse", "silver-forms", "drift-mono", "first-light")[n % 4])
             yield 1100
         say(wallpapers=round((weight() - before) / 1024, 1))
+        given, give = [], mochi_memory.give_back
+        mochi_memory.give_back = lambda: (given.append(1), give())
+        yield 4500
+        given.clear()
+        for wait, act in ((300, shell.launcher.open), (900, shell.launcher.close), (5500, shell.launcher.open)):
+            act()
+            yield wait
+        counts = [len(given)]                               # the launcher is still open
+        shell.launcher.close()
+        for wait in (2500, 2500, 5000):
+            yield wait
+            counts.append(len(given))
+        say(given_back=counts)
+        _ok, picture = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 40, 30).save_to_bufferv("png", [], [])
+        for address in ("0x0", "0x9"):
+            shell.ghost.keep(address, picture, (0, 0, 40, 30))
+        windows(0)                                          # 0x9 was closed
+        say(pictures=list(shell.ghost.stills))
         GLib.timeout_add(8, look)
         for panel in panels:
             yield from watched(*panel)
@@ -315,6 +334,10 @@ def main():
             check(t["letter"] < 9, "a letter typed into the launcher hardly makes the program bigger", f"{t['letter']} KiB each")
         elif "wallpapers" in t:
             check(t["wallpapers"] < 8, "eight other wallpapers: the pictures that are gone don't take room any more", f"{t['wallpapers']} MiB")
+        elif "given_back" in t:
+            check(t["given_back"] == [0, 0, 1, 1], "free memory goes back to the system once, 4 seconds after the last panel closed, and not while one is open", t["given_back"])
+        elif "pictures" in t:
+            check(t["pictures"] == ["0x0"], "the picture of a minimised window goes when the window is closed", t["pictures"])
         elif "surface" in t:
             s = t["sizes"]
             if t["surface"] == "cards":

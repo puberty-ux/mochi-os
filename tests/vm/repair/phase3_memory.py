@@ -59,7 +59,7 @@ def days(t, v):
     for day in range(1, DAYS + 1):
         for what, do in (*GROW, *MORE):
             do(t) if callable(do) else t.guest(do, 100)
-            time.sleep(3)
+            time.sleep(6)                      # 4 seconds after the last panel closed, what is free goes back
             now = usage(t)["mochi-shell"][1] / 1024
             out.setdefault(what, []).append(round(now - last, 1))
             last = now

@@ -123,6 +123,7 @@ class Overview(Popup):
             clear(self.flow)
             clear(self.spaces)
             self.cards = []
+            self.shell.tidy()
 
     # ---- contents
     def fill(self, st):

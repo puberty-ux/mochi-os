@@ -7,7 +7,6 @@ dark it is behind each panel; the theme uses that to keep text readable.
 """
 
 import array
-import ctypes
 import datetime
 import json
 import math
@@ -18,17 +17,10 @@ import gi
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import GdkPixbuf, GLib  # noqa: E402
 
+import mochi_memory  # noqa: E402
 import mochi_theme  # noqa: E402
 
-try:
-    # A freed picture goes straight back to the system. Left to itself, the C library learns from the first one that big
-    # pieces are normal here and keeps up to two of them for the next time, in every arena (there is one per busy
-    # thread): 60 MB after a few other wallpapers.
-    _c = ctypes.CDLL(None)
-    _c.mallopt(-3, 1 << 20)           # M_MMAP_THRESHOLD: from 1 MB on, every piece is on its own
-    _c.mallopt(-1, 4 << 20)           # M_TRIM_THRESHOLD: more than 4 MB free at the end of an arena go back, too
-except (OSError, AttributeError):     # another C library
-    pass
+mochi_memory.settle()                 # a picture that is freed goes straight back to the system
 
 FOLDER = os.environ.get("MOCHI_WALLPAPERS", "/usr/share/mochi/wallpapers")
 DEFAULT = "first-light"
