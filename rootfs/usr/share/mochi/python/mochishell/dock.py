@@ -575,8 +575,8 @@ class Dock:
         item = next((i for i in self.items if i.key == key and hasattr(i, "now")), None)
         if base is None or item is None:
             return None
-        if self.upright:
-            return base[0] + base[2] / 2, item.now
+        if self.upright:                 # its surface starts below the bar
+            return base[0] + base[2] / 2, self.origin(self.row.get_width(), self.row.get_height())[1] + item.now
         return item.now, base[1] + base[3] / 2
 
     # ---- dragging: another order, or off the dock

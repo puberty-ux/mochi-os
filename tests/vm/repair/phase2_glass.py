@@ -138,7 +138,7 @@ def same_design(t):
             diffs = [b - a for a, b in zip(old[place], new[place])]
             means = [sum(diffs[c::3]) / len(diffs[c::3]) for c in range(3)]
             worst = max(map(abs, diffs))
-            t.check(len(old[place]) == len(new[place]) and max(map(abs, means)) < 3 and worst < 14, f"the look {name}: the {place} looks as it was designed",
+            t.check(len(old[place]) == len(new[place]) and max(map(abs, means)) < 2 and worst < 12, f"the look {name}: the {place} looks as it was designed",
                     f"red, green, blue on average {', '.join(f'{m:+.1f}' for m in means)} of 255, at most {worst}")
 
 
@@ -156,8 +156,8 @@ def see_through(t, v):
                 t.press("Mochi menu", 1.8)
                 p = pixels(t)
                 t.shot(f"{v}-menu-{name}{amount}")
-                # Between "About this PC" and "Settings", in front of the first icon of the desktop.
-                out[name, amount] = {"menu": sharpest(p, 20, 110, 72, 82), "bar": sharpest(p, 300, 480, 4, 34)}
+                # Between the words "About this PC" and "Settings", in front of the first icon of the desktop.
+                out[name, amount] = {"menu": sharpest(p, 20, 150, 84, 94), "bar": sharpest(p, 300, 480, 4, 34)}
                 if v == "new":
                     s = t.state()
                     out[name, amount].update(on=s["on"].get("menu"), alpha=s["alpha"])
@@ -458,6 +458,7 @@ def verdict(t):
 
 def round_of(t, v):
     t.share_port = type(t).share.rsplit(":", 1)[1]
+    t.guest("gsettings set org.gnome.TextEditor restore-session false")       # an empty window stays an empty window
     t.close_all()
     only = os.environ.get("PARTS", "").split()
     for name, fn in (("strip", strip), ("design", design), ("through", see_through), ("settings", settings), ("panels", panels), ("surfaces", surfaces)):

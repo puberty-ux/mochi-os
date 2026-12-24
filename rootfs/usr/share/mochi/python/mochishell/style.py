@@ -114,8 +114,6 @@ flowbox, flowboxchild {{ padding: 0; background: none; outline: none; }}
 .line {{ min-height: 1px; background-color: {line2}; }}
 .avatar {{ border-radius: 99px; background-color: {acc}; color: {onacc}; }}
 .avatar picture {{ border-radius: 99px; }}
-/* The wallpaper as the bar and the dock show it: the same colours as Hyprland gives the other glass. */
-.frost {{ filter: saturate({1 + max(0, k['sat'] - 1) * .6:.2f}); }}
 .frost.dock {{ border-radius: {dock['r']}px; }}
 
 /* ---- top bar */

@@ -14,6 +14,7 @@ gtk.css); those only load the generated one first.
 """
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -60,6 +61,21 @@ def blur_steps(px):
     return max(1, round(px / (0.42 * 2 ** passes))), passes
 
 
+CONTRAST = .95
+
+
+def vibrancy(t):
+    return max(0, min(.6, (t["sat"] - 1) * .6))
+
+
+def frost(t):
+    """(width, vibrancy, contrast) for mochi_wallpaper.soft(): the bar's and the dock's glass looks as if
+    Hyprland had softened it. The width of its blur follows from where blur1.glsl and blur2.glsl take
+    their samples: each pass adds 5/6 of (size x 2^pass) squared."""
+    size, passes = blur_steps(t.soft)
+    return size * math.sqrt((4 ** passes - 1) * 5 / 18), vibrancy(t), CONTRAST
+
+
 CURVES = {"mochiGlide": ((.22, 1), (.36, 1)), "mochiSettle": ((.32, .72), (0, 1)),
           "mochiLeave": ((.4, 0), (1, 1)), "mochiSwap": ((.65, 0), (.35, 1))}
 # leaf, milliseconds as designed, curve, style, part of the movement settings
@@ -103,7 +119,7 @@ def hypr_lua(t, prefs):
            f"color = \"rgba({hex8(mochi_theme.BLACK, t.parts['window']['sh'] * .9)})\", "
            f"color_inactive = \"rgba({hex8(mochi_theme.BLACK, t.parts['window']['sh'] * .45)})\" }},",
            f"        blur = {{ enabled = {_lua(t.blur_on)}, size = {size}, passes = {passes}, "
-           f"vibrancy = {max(0, min(.6, (t['sat'] - 1) * .6)):.2f}, contrast = 0.95, brightness = 1.0, noise = 0.012, "
+           f"vibrancy = {vibrancy(t):.2f}, contrast = {CONTRAST}, brightness = 1.0, noise = 0.012, "
            f"popups = true, popups_ignorealpha = 0.35, variant = \"{'acrylic' if t.lens else 'kawase'}\""
            + (", acrylic = { refraction = 18, bulb = 30, clarity = 0, aberration = 0.02 }" if t.lens else "") + " },",
            "    },",
@@ -126,26 +142,27 @@ def hypr_lua(t, prefs):
         out.append(f"hl.layer_rule({{ name = \"mochi-{name}\", match = {{ namespace = \"^({match})$\" }}, {body} }})")
     grow = round(100 - 4 * strength)
 
-    def clear(part, usual):
+    def clear(usual, *parts):
         """ignore_alpha: what is more see-through than this isn't blurred. GTK marks exactly the glass for
         blurring, but Hyprland doesn't scale that mark while a panel grows: then this keeps its shadow out.
         However thin a person makes the glass, it has to stay above the limit, or its frosting is gone."""
-        p = t.parts[part]
-        return round(max(.05, min(usual, min(p["alpha"], p["open_alpha"]) - .03)), 2)
+        thinnest = min(t.parts[part][at] for part in parts for at in ("alpha", "open_alpha"))
+        return round(max(.05, min(usual, thinnest - .03)), 2)
 
     def live(part):
         return t.parts[part]["blur"] and not t.parts[part]["own"]
-    for name, spaces, part in (("menus", "mochi-menu", "menu"), ("quick", "mochi-(quick|calendar|assistant)", "quick"),
-                               ("notes", "mochi-notes", "notifications")):
-        rule(name, spaces, blur=True, blur_popups=True, ignore_alpha=clear(part, .45), animation=f"popin {grow}%")
-    rule("launcher", "mochi-launcher", blur=True, blur_popups=True, ignore_alpha=clear("launcher", .45),
+    for name, spaces, parts in (("menus", "mochi-menu", ("menu",)), ("notes", "mochi-notes", ("notifications",)),
+                                # The notifications are part of the same surface as Quick Settings.
+                                ("quick", "mochi-(quick|calendar|assistant)", ("quick", "notifications"))):
+        rule(name, spaces, blur=True, blur_popups=True, ignore_alpha=clear(.45, *parts), animation=f"popin {grow}%")
+    rule("launcher", "mochi-launcher", blur=True, blur_popups=True, ignore_alpha=clear(.45, "launcher"),
          animation=f"popin {shrink}%", dim_around=True)
-    rule("sheets", "mochi-(session|confirm|shortcuts)", blur=True, ignore_alpha=clear("menu", .45),
+    rule("sheets", "mochi-(session|confirm|shortcuts)", blur=True, ignore_alpha=clear(.45, "menu"),
          animation=f"popin {grow}%", dim_around=True)
     # These two show the soft wallpaper themselves; what they don't, Hyprland does.
-    rule("bar", "mochi-bar", blur=live("bar"), blur_popups=True, ignore_alpha=clear("bar", .1), animation="fade")
-    rule("dock", "mochi-dock", blur=live("dock"), blur_popups=True, ignore_alpha=clear("dock", .12), animation="fade")
-    rule("toasts", "mochi-toasts", blur=True, ignore_alpha=clear("notifications", .3), no_anim=True)
+    rule("bar", "mochi-bar", blur=live("bar"), blur_popups=True, ignore_alpha=clear(.1, "bar"), animation="fade")
+    rule("dock", "mochi-dock", blur=live("dock"), blur_popups=True, ignore_alpha=clear(.12, "dock"), animation="fade")
+    rule("toasts", "mochi-toasts", blur=True, ignore_alpha=clear(.3, "notifications"), no_anim=True)
     rule("desktop", "mochi-desktop", blur_popups=True, animation="fade")
     rule("still", "mochi-(catcher|ghost)", no_anim=True)
     rule("overview", "mochi-overview", blur=True, animation="fade")

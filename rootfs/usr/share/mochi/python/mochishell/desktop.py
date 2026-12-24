@@ -9,6 +9,7 @@ import os
 
 from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk
 
+import mochi_look
 import mochi_wallpaper
 from mochi_tiles import tile
 
@@ -206,7 +207,7 @@ class Desktop:
         want = (mochi_wallpaper.file_for(choice), look, size)
         dim = prefs["wallpaper_dim"] / 100
         if want == self.wanted:
-            if self.picture.now is not None and (dim != self.picture.dim or self.softness != self.shell.theme.soft):
+            if self.picture.now is not None and (dim != self.picture.dim or self.softness != mochi_look.frost(self.shell.theme)):
                 self.picture.show(self.picture.now[0], self._soft(), dim, 0)
             return
         self.wanted = want
@@ -231,9 +232,9 @@ class Desktop:
         services.run_bg(work, done=done)
 
     def _soft(self):
-        """The soft copy of the picture on screen, for the blur the look asks for."""
-        self.softness = self.shell.theme.soft
-        return Gdk.Texture.new_for_pixbuf(mochi_wallpaper.soft(self.small, self.softness * self.monitor.get_scale()))
+        """The soft copy of the picture on screen, for the blur and the colours the look asks for."""
+        self.softness = mochi_look.frost(self.shell.theme)
+        return Gdk.Texture.new_for_pixbuf(mochi_wallpaper.soft(self.small, *self.softness))
 
     # ---- the rest
     def apply_prefs(self):
