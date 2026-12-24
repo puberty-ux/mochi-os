@@ -530,8 +530,8 @@ class Shell:
 
     def wants_front(self, address):
         """An app wants its window in front. Hyprland only takes note, so nothing pushes itself before what a person
-        does. But when he has just opened this app, and its window is minimised or on another workspace, then he wants
-        to see that window."""
+        does. But when this app has just been opened here, and its window is minimised or on another workspace, then
+        that window is what the person wants to see."""
         app_id, until = self.awaited
         client = self.client(address)
         if client and GLib.get_monotonic_time() < until and app_id in (None, self.icon_key(client)):

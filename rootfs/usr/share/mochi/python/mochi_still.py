@@ -19,6 +19,7 @@ from pywayland.protocol.wayland import WlShm
 
 # What a Wayland format is called in GTK (Gdk.MemoryFormat), the best first.
 FORMATS = ((WlShm.format.argb8888.value, "B8G8R8A8_PREMULTIPLIED"), (WlShm.format.xrgb8888.value, "B8G8R8X8"))
+REASONS = {0: "for no reason", 1: "another size by now", 2: "it is gone"}
 WANTED = {i.name: i for i in (WlShm, ExtForeignToplevelListV1, ExtForeignToplevelImageCaptureSourceManagerV1, ExtImageCopyCaptureManagerV1)}
 
 
@@ -76,14 +77,15 @@ class Camera:
         handle = self.windows.get(window)
         if handle is None:
             raise NoPicture(f"no window has the id {window}")
-        for _ in range(4):
-            found = self._sit(handle)
+        refused = []
+        while time.monotonic() < self.until:
+            found = self._sit(handle, refused)
             if found is not None:
                 return found
-        raise NoPicture("the window doesn't keep still")
+        raise NoPicture(f"refused {len(refused)} times: {', '.join(refused[:3])} … {refused[-1]}")
 
-    def _sit(self, handle):
-        """One try: None when it was refused because the window has another size by now."""
+    def _sit(self, handle, refused):
+        """One try: None when it was refused, for example because the window has another size by now."""
         source = self.parts[ExtForeignToplevelImageCaptureSourceManagerV1.name].create_source(handle)
         session = self.parts[ExtImageCopyCaptureManagerV1.name].create_session(source, 0)
         size, formats, news = [0, 0], [], []
@@ -100,26 +102,29 @@ class Camera:
         data = self._shoot(session, wide, high, form[0])
         session.destroy()
         source.destroy()
-        return data and (wide, high, wide * 4, form[1], data)
+        if isinstance(data, bytes):
+            return wide, high, wide * 4, form[1], data
+        refused.append(f"{wide}x{high} {REASONS.get(data, data)}")
+        return None
 
     def _shoot(self, session, wide, high, number):
-        """The bytes, or None when they were refused."""
+        """The bytes, or why they were refused."""
         fd = os.memfd_create("mochi-still", os.MFD_CLOEXEC)
         try:
             os.ftruncate(fd, wide * high * 4)
             pool = self.parts[WlShm.name].create_pool(fd, wide * high * 4)
             buffer = pool.create_buffer(0, wide, high, wide * 4, number)
             frame, end = session.create_frame(), []
-            frame.dispatcher["ready"] = lambda _f: end.append(True)
-            frame.dispatcher["failed"] = lambda _f, reason: end.append(False)
+            frame.dispatcher["ready"] = lambda _f: end.append(None)
+            frame.dispatcher["failed"] = lambda _f, reason: end.append(int(reason))
             frame.attach_buffer(buffer)
             frame.damage_buffer(0, 0, wide, high)
             frame.capture()
             self._wait(lambda: end)
             for thing in (frame, buffer, pool):
                 thing.destroy()
-            if not end[0]:
-                return None
+            if end[0] is not None:
+                return end[0]
             with mmap.mmap(fd, wide * high * 4, prot=mmap.PROT_READ) as room:
                 return room[:]
         finally:

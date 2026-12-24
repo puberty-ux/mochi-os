@@ -11,7 +11,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from phase0 import LOOK, bring_back, new_window, part, put_away, say, seen, share, usage, window  # noqa: E402
+from phase0 import LOOK, bring_back, new_window, part, put_away, say, seen, share, window  # noqa: E402
 from phase3_motion import watch  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -205,6 +205,37 @@ def kinds(t, v):
     gone = where(t)[a][0]
     bring_back(t, a)
     same(t, v, f"a pinned window (minimised: it was on {gone})", before)
+
+
+def ways(t, v):
+    """The other ways to minimise: a click on the icon of the window in front, and an app that asks for it itself."""
+    t.prefs(PLAIN)
+    a = new_window(t, EDITOR)
+    before = where(t)
+    dock(t, "org.gnome.TextEditor")
+    time.sleep(1.6)
+    gone = where(t)[a][0]
+    dock(t, "org.gnome.TextEditor")
+    time.sleep(1.8)
+    t.move(640, 300, .4)
+    if v == "new":
+        t.check("minimised" in gone, "a click on the icon of the window in front minimises it", gone)
+    else:
+        seen(t, f"{v}: a click on the icon of the window in front", gone)
+    same(t, v, "minimised and brought back by clicks on its icon", before)
+    dock(t, "org.gnome.TextEditor")
+    time.sleep(.12)
+    dock(t, "org.gnome.TextEditor")
+    time.sleep(2)
+    seen(t, f"{v}: a double click on the icon of the window in front: it is on", where(t)[a][0])
+    if "minimised" in where(t)[a][0]:
+        bring_back(t, a)
+    t.guest("printf '%s\\n' 'import gi; gi.require_version(\"Gtk\", \"4.0\")' 'from gi.repository import GLib, Gtk' "
+            "'app = Gtk.Application(application_id=\"org.example.Asks\")' 'def on(app):' ' w = Gtk.ApplicationWindow(application=app, title=\"Asks\"); w.present()' "
+            "' GLib.timeout_add(2500, w.minimize)' 'app.connect(\"activate\", on); app.run()' > /tmp/asks.py")
+    b = new_window(t, "python3 /tmp/asks.py")
+    time.sleep(4)
+    seen(t, f"{v}: an app asks Hyprland by itself to be minimised (Hyprland 0.57 drops this): it is on", where(t)[b][0])
 
 
 # ---------------------------------------------------------------- workspaces and screens
@@ -468,6 +499,30 @@ def genie(t, v):
     t.prefs(PLAIN + ', minimise_effect="fly"')
 
 
+def scaled(t, v):
+    """Everything a quarter bigger, as on a sharp screen: does the picture still lie exactly over the window?"""
+    if v == "old":
+        return
+    t.prefs(PLAIN)
+    name = json.loads(t.guest("hyprctl monitors -j"))[0]["name"]
+    t.guest(f"hyprctl eval 'hl.monitor({{ output = \"{name}\", mode = \"preferred\", position = \"auto\", scale = 1.25 }})'; sleep 5")
+    seen(t, "the screen now", [(m["name"], m["width"], m["height"], m["scale"]) for m in json.loads(t.guest("hyprctl monitors -j"))])
+    a = new_window(t)
+    b = new_window(t, EDITOR)
+    before = where(t)
+
+    def go():
+        t.guest(f"mochi-shell-ctl minimise {b}")
+        t.pause(.8)
+        t.guest(f"mochi-shell-ctl restore {b}")
+        t.pause(1.1)
+    keep(t, "new-scaled")
+    t.step("After: on a screen where everything is a quarter bigger", "Slowed down", go, slow=True)
+    same(t, v, "a screen with scale 1.25", before)
+    t.guest(f"hyprctl eval 'hl.monitor({{ output = \"{name}\", mode = \"preferred\", position = \"auto\", scale = 1 }})'; sleep 5")
+    del a
+
+
 def modes(t, v):
     """Where nothing can fly, the window just goes."""
     if v == "old":
@@ -483,6 +538,11 @@ def modes(t, v):
         bring_back(t, a, 1)
         t.check("minimised" in gone and off(before, where(t)) == 0, f"{what}: goes and comes back", [gone, off(before, where(t))])
     t.prefs(PLAIN + ", motion_parts={}")
+
+
+def weight(t):
+    """MiB that only the desktop holds (with everything OpenGL keeps: this PC has no graphics memory of its own)."""
+    return round(int(t.guest("awk '/^Private_|^Swap:/{n += $2} END{print n}' /proc/$(pgrep -f '(^|/)mochi-shell( |$)' | head -1)/smaps_rollup")) / 1024)
 
 
 def smooth(t, v):
@@ -501,28 +561,30 @@ def smooth(t, v):
         M[v].setdefault("fps", {})[what] = got
         seen(t, f"{v}: {what}: pictures per second while a window goes and comes three times", [(g.get("fps"), g.get("p95_ms"), g.get("worst_ms")) for g in got])
     t.prefs(PLAIN)
-    time.sleep(6)
-    first = usage(t)["mochi-shell"][1] / 1024
-    t.guest(f"for i in $(seq 12); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done; sleep 8", 60)
-    second = usage(t)["mochi-shell"][1] / 1024
-    t.guest(f"for i in $(seq 12); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done; sleep 8", 60)
-    third = usage(t)["mochi-shell"][1] / 1024
-    M[v]["mib"] = [round(first), round(second), round(third)]
-    seen(t, f"{v}: memory of the desktop before, after 12 and after 24 flights, MiB", M[v]["mib"])
+    # A desktop that has just started, so that both versions begin alike; what only this program holds, so that it
+    # doesn't matter which other programs use the same libraries. 14 seconds: the sheet of a flight goes after 10.
+    t.guest("systemctl --user restart mochi-shell; sleep 14", 40)
+    held = [weight(t)]
+    for _ in range(2):
+        t.guest(f"for i in $(seq 12); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done; sleep 14", 60)
+        held.append(weight(t))
+    M[v]["mib"] = held
+    seen(t, f"{v}: memory only the desktop holds, just started, after 12 and after 24 flights, MiB", held)
     if v == "new":
-        t.check(third - second < 12, "flights leave nothing behind", M[v]["mib"])
+        t.check(held[2] - held[1] < 12, "flights leave nothing behind", held)
 
 
-PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("kinds", kinds), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
-         ("mind", mind), ("corners", corners), ("genie", genie), ("settings", settings), ("modes", modes), ("smooth", smooth))
+PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("kinds", kinds), ("ways", ways), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
+         ("mind", mind), ("corners", corners), ("genie", genie), ("settings", settings), ("scaled", scaled), ("modes", modes), ("smooth", smooth))
 
 
 def round_of(t, v):
     t.share_port = type(t).share.rsplit(":", 1)[1]
     share(t, "layer_watch.py")
     t.guest("systemctl --user set-environment GSK_RENDERER=gl; systemctl --user restart mochi-shell; sleep 7")
+    t.guest("hyprctl eval 'hl.config({ debug = { disable_logs = false } })'")
     t.close_all()
-    only = os.environ.get("PARTS", "").split()
+    only = (os.environ.get("PARTS") or json.load(open(os.path.join(HERE, "run.json"))).get("parts", "")).split()
     for name, fn in PARTS:
         if not only or name in only:
             t.key("meta_l-1", .6)
@@ -540,6 +602,7 @@ def scene(t):
     print("RESULT " + json.dumps(M), flush=True)
     said = say(t, "complaints", "hyprctl configerrors; journalctl --user -b --no-pager -u mochi-shell | grep -v 'Started\\|Stopp' | tail -30; "
                "hyprctl clients -j | grep -A4 tags")
+    say(t, "what Hyprland says about pictures", "grep -i 'copy\\|sharing\\|screenshare' $XDG_RUNTIME_DIR/hypr/*/hyprland.log | grep -v TRACE | sort | uniq -c | tail -30")
     crashed = t.guest("coredumpctl list --no-pager 2>/dev/null | grep -c 'grim\\|mochi\\|Hyprland'").strip()
     seen(t, "programs of the desktop that crashed", crashed)
     if ours:

@@ -116,7 +116,7 @@ off. *Automatic* style is dark from 19:00 to 07:00.
 
 ## Minimised windows
 
-Hyprland has no minimise. Three files do it together:
+Hyprland has no minimise. Four files do it together:
 
 * `hypr/windows.lua` runs inside Hyprland. It puts a window on the hidden
   workspace `special:mochi-minimised` and writes on the window, as a tag, where it
@@ -124,13 +124,15 @@ Hyprland has no minimise. Three files do it together:
   screen, pinned. So it is still known when the desktop or Hyprland's setup starts
   anew, and it is gone when the window is. A tiled window keeps its size while it
   is away: the app inside notices nothing.
-* `mochishell/ghost.py` lets a picture of the window fly (taken with grim, about 40
-  ms). *Away:* the picture lies down exactly over the window; when it is on the
-  screen the window goes, and the picture flies into the icon (380 ms). *Back:* the
-  window goes to its place first, unseen, so the others make room; the picture
-  flies there (360 ms); the window appears under it. A change of mind turns the
-  picture round where it is. No picture, no graphics card, movement off, Low
-  resource: the window just fades.
+* `mochi_still.py` takes a picture of the window: straight from Hyprland over
+  Wayland's `ext-image-copy-capture`, in a few milliseconds. If that fails, grim
+  is asked.
+* `mochishell/ghost.py` lets the picture fly. *Away:* it lies down exactly over the
+  window; when it is on the screen the window goes, and the picture flies into the
+  icon (380 ms). *Back:* the window goes to its place, unseen, so the others make
+  room; the picture flies there (360 ms); the window appears under it. A change of
+  mind turns the picture round where it is. No picture, no graphics card, movement
+  off, Low resource: the window just fades.
 * `mochishell/flight.py` draws the way. *Fly* is what everybody gets. *Genie*
   (Settings → Motion → Minimise) is an experiment: the same picture, cut into 48
   strips that are bent into a funnel. It is **not** a plugin for Hyprland, so

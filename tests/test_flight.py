@@ -424,6 +424,43 @@ def camera():
     print(json.dumps(told))
 
 
+# ================================================================ the genie's geometry
+def worst_corner():
+    """Every strip has to reach from one line of the funnel to the next one: how far is a corner off, in px?"""
+    sys.path.insert(0, PYDIR)
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gsk", "4.0")
+    from gi.repository import Gsk
+    # (Not through the package: that would need a screen.)
+    import importlib.util
+    import types
+    package = sys.modules["mochishell"] = types.ModuleType("mochishell")
+    package.__path__ = [os.path.join(PYDIR, "mochishell")]
+    from mochishell import flight
+    del importlib, sys.modules["mochishell"]
+    worst = 0
+    for side, icon in (("bottom", (900, 760, 52)), ("left", (40, 300, 52)), ("right", (1240, 500, 44))):
+        box, flat = (120, 90, 1000, 560), side != "bottom"
+        wide, high = box[2:]
+        for p in (.0001, .1, .35, .6, .85, .99):
+            line = flight.funnel(box, icon, p, side)
+            for i in range(flight.STRIPS):
+                a, b = i / flight.STRIPS, (i + 1) / flight.STRIPS
+                begins, ends = (1 - b, 1 - a) if side == "left" else (a, b)            # the left dock's strips run backwards
+                m = flight._bent(side, wide, high, begins, ends, line(begins), line(ends)).to_matrix()
+                for u in (begins, ends):
+                    at, low, up = line(u)
+                    for v, across in ((0, low), (1, up)):
+                        x, y = (((1 - u) if side == "left" else u) * wide, v * high) if flat else (v * wide, u * high)
+                        x, y, w = (x * m.get_value(0, c) + y * m.get_value(1, c) + m.get_value(3, c) for c in (0, 1, 3))
+                        x, y = x / w, y / w
+                        goal = {"bottom": (across, at), "right": (at, across), "left": (-at, across)}[side]
+                        worst = max(worst, abs(x - goal[0]), abs(y - goal[1]))
+    assert Gsk
+    return worst
+
+
 # ================================================================ the test around it
 def main():
     out = tempfile.mkdtemp(prefix="mochi-flight-")
@@ -450,6 +487,8 @@ def main():
         print(("  ok    " if ok else "  FAIL  ") + what + (f" ({detail})" if detail and (not ok or "-v" in sys.argv) else ""), flush=True)
         if not ok:
             failures.append(what)
+    off = worst_corner()
+    check(off < .5, "the genie: every strip ends where the next one begins, at all three sides", f"{off:.3f} px")
     helpers = [subprocess.Popen(["labwc", "-C", out], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
     try:
         for _ in range(100):

@@ -208,8 +208,8 @@ hl.window_rule({
 })
 hl.window_rule({ name = "mochi-calculator", match = { class = "^(org.gnome.Calculator)$" }, float = true })
 
--- An app that asks to be minimised (its own title bar button) goes the same way
--- as Super + M: the shell puts it away and brings it back.
+-- A window list that asks for a window to be minimised: it goes the same way as Super + M. (An app that asks for
+-- itself isn't heard: Hyprland 0.57 drops that request, which is why apps show no minimise button here.)
 pcall(hl.on, "window.minimize", function (window, away)
     if window then
         hl.exec_cmd("mochi-shell-ctl " .. (away and "minimise" or "restore") .. " " .. tostring(window.address or ""))
