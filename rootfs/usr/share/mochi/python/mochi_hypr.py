@@ -200,6 +200,11 @@ def _ours(call, good="ok"):
     return None
 
 
+def hold(address):
+    """A window that is still growing has its new size at once. Before that Hyprland gives no picture of it."""
+    _ours(f"hold({lua_string(address)})")
+
+
 def minimise(address, flying=False):
     """Put a window away. flying: a picture of it takes over, so it goes at once instead of fading."""
     if _ours(f"away({lua_string(address)}, {'true' if flying else 'false'})") is None:

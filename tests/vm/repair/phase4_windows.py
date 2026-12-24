@@ -175,6 +175,67 @@ def quickly(t, v):
     same(t, v, "the same at real speed", before)
 
 
+# Runs in the virtual PC: how often is a picture of a window refused while the window still grows?
+GROWING = """
+import json, sys, time
+sys.path.insert(0, "/usr/share/mochi/python")
+import mochi_hypr, mochi_still
+one, other = sys.argv[1:3]
+window = next(c["id"] for c in mochi_hypr.clients() if c["address"] == one)
+sit, refused, found = mochi_still.Camera._sit, [], {"asked again": [], "and told to hold still": []}
+def noted(self, handle, said):
+    got = sit(self, handle, said)
+    refused[:] = said
+    return got
+mochi_still.Camera._sit = noted
+for n in range(12):
+    mochi_hypr.float_window(other)
+    time.sleep(.04)
+    began, hold = time.monotonic(), (lambda: mochi_hypr.hold(one)) if n % 2 else None
+    del refused[:]
+    try:
+        size = mochi_still.take(window, 2, hold)[:2]
+    except Exception as err:
+        size = repr(err)
+    found[list(found)[n % 2]].append([round((time.monotonic() - began) * 1000), len(refused), size, refused[:1]])
+    time.sleep(1.2)
+print(json.dumps(found))
+"""
+
+
+def growing(t, v):
+    """A window is minimised while it still grows into the place of one that has just gone."""
+    if v == "old":
+        return
+    t.prefs(PLAIN)
+    a, b = new_window(t, EDITOR), new_window(t)
+    with open(os.path.join(t.serve, "growing.py"), "w", encoding="utf-8") as fh:
+        fh.write(GROWING)
+    t.guest(f"curl -s -o /tmp/growing.py http://10.0.2.2:{t.share_port}/growing.py")
+    found = json.loads(t.guest(f"python3 /tmp/growing.py {a} {b}", 60) or "{}")
+    for how, tries in found.items():
+        seen(t, f"a picture of a window that is still growing, {how}: milliseconds, refusals, size", tries)
+    M[v]["growing"] = found
+    if any(c["floating"] for c in t.clients()):
+        do(t, f'hl.dsp.window.float({{ window = "address:{b}", action = "disable" }})')
+        time.sleep(1)
+    before = where(t)
+
+    def go():
+        t.guest(f"mochi-shell-ctl minimise {b}")
+        t.pause(.2)
+        t.guest(f"mochi-shell-ctl minimise {a}")
+        t.pause(1)
+        for address in (a, b):
+            t.guest(f"mochi-shell-ctl restore {address}")
+            t.pause(.2)
+        t.pause(1)
+    keep(t, "new-growing")
+    t.step("After: minimised while it still grows", "It holds still for its picture", go, slow=True)
+    time.sleep(1)
+    same(t, v, "minimised while it still grows", before)
+
+
 def kinds(t, v):
     t.prefs(PLAIN)
     a = new_window(t)
@@ -574,7 +635,7 @@ def smooth(t, v):
         t.check(held[2] - held[1] < 12, "flights leave nothing behind", held)
 
 
-PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("kinds", kinds), ("ways", ways), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
+PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("growing", growing), ("kinds", kinds), ("ways", ways), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
          ("mind", mind), ("corners", corners), ("genie", genie), ("settings", settings), ("scaled", scaled), ("modes", modes), ("smooth", smooth))
 
 

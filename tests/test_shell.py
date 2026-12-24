@@ -329,6 +329,7 @@ class HyprTests(unittest.TestCase):
             self.assertEqual(asked(mochi_hypr.restore, "0x4", 1500)[:2],
                              ((-3, 54, 900, 700, "DP-1 of the left"), ['mochi.unseen("0x4", 1500)', 'mochi.back("0x4", true, 1500)']))
             self.assertEqual(asked(mochi_hypr.landed, "0x4"), (None, ['mochi.landed("0x4")'], ""))
+            self.assertEqual(asked(mochi_hypr.hold, "0x4"), (None, ['mochi.hold("0x4")'], ""))
             # A fault in it, or a Hyprland that doesn't know it: said, and done the simple way.
             for fault in ("error: [string]:1: oh", "unknown request", ""):
                 self.fake.lua = {"away": fault, "unseen": fault, "back": fault}

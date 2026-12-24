@@ -57,6 +57,7 @@ def child():
         return ours(call, *good)
 
     def flown(s, card, box, icon, p, there=1.0, dress=1.0):
+        time.sleep(mood.pop("programs", 0))              # the graphics card's programs are loaded
         seen.append((ms(), "fly", round(p, 3), tuple(round(v) for v in box), tuple(round(v) for v in icon), round(there, 2), round(dress, 2)))
         fly(s, card, box, icon, p, there, dress)
 
@@ -69,12 +70,16 @@ def child():
     mochi_hypr._ours, flight.fly, flight.genie = noted, flown, bent
     _ok, png = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 300, 200).save_to_bufferv("png", [], [])
 
-    def take(_window):
+    def take(_window, hold=None):
         """The compositor of this test doesn't know the pretend Hyprland's windows."""
         if mood["still"] == "late":
             time.sleep(1.4)
-        if mood["still"] not in ("good", "late"):
+        if mood["still"] == "growing":
+            hold()
+        elif mood["still"] == "none":
             raise mochi_still.NoPicture("not today")
+        elif mood["still"] in ("grim", "junk"):
+            raise ImportError("no pywayland here")
         return 300, 200, 1200, "B8G8R8A8_PREMULTIPLIED", bytes([200, 180, 160, 255]) * 60000
     mochi_still.take = take
     ghost.still = lambda _window, _scale: {"grim": bytes(png), "junk": b"no picture at all"}.get(mood["still"])
@@ -244,7 +249,30 @@ def child():
         yield 1500
         check(place(A) == 1 and quiet() and calls()[-1] == f"landed({A})", "and back", calls())
         clear()
+        mood["still"] = "growing"
+        shell.minimise(A)
+        yield 1200
+        check(place(A) == "away" and calls() == [f"hold({A})", f"away({A}, true)"] and seen[-1][2] > .8, "a window that is still growing holds still for its picture, and flies", calls())
+        shell.show_window(client(A))
+        yield 1500
+        check(place(A) == 1 and quiet() and calls()[-1] == f"landed({A})", "and back", calls())
+        clear()
         mood["still"] = "good"
+        for wait in (.95, 1.6):
+            mood["programs"] = wait
+            shell.minimise(A)
+            yield 2900
+            check(place(A) == "away" and quiet() and calls() == [f"away({A}, true)"] and turns([s[2] for s in seen]) == 0 and seen[-1][2] > .8,
+                  f"the first drawing takes {wait} seconds: it flies all the same", [calls(), [s[2] for s in seen]])
+            clear()
+            mood["programs"] = wait
+            shell.show_window(client(A))
+            yield 3600
+            ps = [s[2] for s in seen]
+            check(place(A) == 1 and quiet() and calls()[-1] == f"landed({A})" and ps[-1] == 0, "and on the way back", calls())
+            if wait < 1:
+                check(turns(ps) == 0 and sum(0 < p < .97 for p in ps) >= 5, "without skipping the way", ps)
+            clear()
         mood["slow"] = .22
         shell.minimise(A)
         yield 1500
@@ -410,9 +438,9 @@ def camera():
     def refused(self, session, wide, high, number):
         tries.append(1)
         return shoot(self, session, wide - 8 if len(tries) == 1 else wide, high, number)
-    mochi_still.Camera._shoot = refused
-    again = mochi_still.take(window)
-    told["again"] = [len(tries), list(again[:2]), again[4] == data]
+    mochi_still.Camera._shoot, held = refused, []
+    again = mochi_still.take(window, hold=lambda: held.append(len(tries)))
+    told["again"] = [len(tries), list(again[:2]), again[4] == data, held]
     try:
         mochi_still.take("nobody")
     except mochi_still.NoPicture as err:
@@ -506,7 +534,7 @@ def main():
         got = json.loads(shot.stdout) if shot.stdout.startswith("{") else {}
         wide, high = got.get("size", (0, 0))
         check(wide > 200 and high > 100 and got["bytes"] == wide * high * 4 and got["middle"] == [0x40, 0xc0, 0], "a picture of a real window, without starting a program", got or shot.stderr[-600:])
-        check(got.get("again") == [2, [wide, high], True], "refused because the window has another size now: asked again", got.get("again"))
+        check(got.get("again") == [2, [wide, high], True, [1]], "refused because the window has another size now: it is told to keep still, and asked again", got.get("again"))
         check("nobody" in got.get("nobody", "") and got.get("files") == 0, "a window that isn't there: said, and nothing stays open", [got.get("nobody"), got.get("files")])
         helpers.append(subprocess.Popen([sys.executable, HERE + "/fake_hyprland.py", runtime, "flight", "1280", "800", "HEADLESS-1", out + "/hypr.log"], env=env))
         for _ in range(50):

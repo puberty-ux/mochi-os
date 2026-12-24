@@ -27,9 +27,10 @@ from .overview import still
 
 SHOW = mochi_look.APPEAR                  # ms: so long Hyprland takes to show a window that has arrived
 SPARE, GO = 34, 50                        # two pictures later its picture goes
-PATIENCE = 700                            # a picture that isn't there by then won't be waited for
+PATIENCE = 700                            # ms: a picture that isn't there by then won't be waited for
 IDLE = 10                                 # seconds that the sheet over the screen is kept for the next flight
-FRAME, STRIDE, SPARE_TIME = 16_000, 40_000, 250_000        # microseconds: one picture, what one may skip, what a flight waits in all
+FRAME, STRIDE = 16_000, 40_000            # microseconds: one picture, and what one may skip of the way
+LOADING, SPARE_TIME = 1_000_000, 250_000  # a flight waits for late pictures: so long for the first, so long for all the others
 
 
 def look(address):
@@ -38,18 +39,22 @@ def look(address):
     screen = client and next((m for m in mochi_hypr.monitors() if m["id"] == client["monitor"]), None)
     if screen is None:
         raise mochi_hypr.HyprError("That window is gone")
-    return client, screen, photo(client["id"], screen["scale"])
+    return client, screen, photo(client, screen["scale"])
 
 
-def photo(window, scale):
+def photo(client, scale):
     """The picture (a Gdk.Texture), or None."""
     try:
         import mochi_still                  # not before the first window is minimised: it takes room
-        wide, high, row, form, data = mochi_still.take(window)
+        try:
+            wide, high, row, form, data = mochi_still.take(client["id"], hold=lambda: mochi_hypr.hold(client["address"]))
+        except (mochi_still.NoPicture, mochi_hypr.HyprError) as err:       # there is none (grim would get none either, and crash)
+            print(f"mochi-shell: no picture of a window: {err}", file=sys.stderr)
+            return None
         return Gdk.MemoryTexture.new(wide, high, getattr(Gdk.MemoryFormat, form), GLib.Bytes.new(data), row)
     except Exception as err:  # noqa: BLE001 - whatever it is, there is another way
         print(f"mochi-shell: no picture of a window: {err!r}; asking grim", file=sys.stderr)
-    data = still(window, scale)
+    data = still(client["id"], scale)
     return Gdk.Texture.new_from_bytes(GLib.Bytes.new(data)) if data else None
 
 
@@ -68,8 +73,9 @@ class Flight:
         self.before = None                  # when that changes on the way: the old one, and how far it was then
         self.client = self.texture = self.card = None
         self.failed = False                 # there won't be a picture
+        self.overtime = False               # it is here, but being drawn for the first time takes long
         self.drawn = 0                      # how many pictures of it have been on the screen
-        self.last, self.spare = 0, SPARE_TIME                # when the one before was drawn; how much longer it may take
+        self.last, self.spare = 0, LOADING  # when the one before was drawn; how much longer it may take
         self.bare = not home                # the window itself can be seen under its picture
         self.landing, self.down = False, 0  # it is at its place; since then the window appears
         self.sky = None
@@ -99,8 +105,13 @@ class Flight:
         self.texture = self.card = None
 
     def _impatient(self):
+        """Its picture has to be here by now. Until it is on the screen it may take as long again: the first flight of
+        a session has to load the graphics card's programs."""
         self.guard = 0
-        if self.card is None or self.drawn < 2:
+        if self.card is not None and self.drawn < 2 and not self.overtime:
+            self.overtime = True
+            self.guard = GLib.timeout_add(PATIENCE, self._impatient)
+        elif self.card is None or self.drawn < 2:
             self.give_up()
         return False
 
@@ -185,7 +196,7 @@ class Flight:
         late = min(now - self.last - STRIDE, self.spare)
         if self.way.busy(now) and late > 0:            # the card was busy (the first flight of the day): go on from there
             self.way.began += late
-            self.spare -= late
+            self.spare = min(self.spare - late, SPARE_TIME)
         self.last = now
         if self.starts:
             self.starts, goal = False, 0.0 if self.home else 1.0

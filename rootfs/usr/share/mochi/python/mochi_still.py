@@ -1,8 +1,8 @@
 """A picture of one window, as its app drew it (no round corners, shadow or glass), also when nobody can see it.
 
 The compositor gives it through Wayland's ext-image-copy-capture. This module asks for it itself, over a small
-connection of its own: that takes half as long as starting grim and unpacking what it says. And a window that is
-growing just now is asked again with its new size; grim 1.5 crashes there.
+connection of its own: that takes half as long as starting grim and unpacking what it says. And when it is refused
+because the window has another size by now, it is asked again; grim 1.5 crashes there.
 
 Meant for a worker thread. take(ID) needs the window's stable id (hyprctl clients: stableId)."""
 
@@ -72,7 +72,7 @@ class Camera:
         self._wait(lambda: said)
 
     # ---- the picture
-    def picture(self, window):
+    def picture(self, window, hold=None):
         """(width, height, bytes in a row, Gdk.MemoryFormat's name, the bytes)"""
         handle = self.windows.get(window)
         if handle is None:
@@ -82,6 +82,8 @@ class Camera:
             found = self._sit(handle, refused)
             if found is not None:
                 return found
+            if hold and len(refused) == 1:
+                hold()
         raise NoPicture(f"refused {len(refused)} times: {', '.join(refused[:3])} … {refused[-1]}")
 
     def _sit(self, handle, refused):
@@ -134,9 +136,10 @@ class Camera:
         self.display.disconnect()
 
 
-def take(window, patience=.4):
+def take(window, patience=.4, hold=None):
+    """hold(): called after the first refusal. Whoever can do something against a window that keeps growing does it there."""
     camera = Camera(patience)
     try:
-        return camera.picture(window)
+        return camera.picture(window, hold)
     finally:
         camera.close()

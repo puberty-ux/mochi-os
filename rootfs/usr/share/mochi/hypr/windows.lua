@@ -6,6 +6,7 @@
 -- when the window is.
 --
 -- mochi-shell calls these through Hyprland's socket (mochi_hypr.py):
+--   mochi.hold(ADDRESS)                a window that is still growing has its new size at once (for its picture)
 --   mochi.away(ADDRESS, FLYING)        put the window away: "ok" or "gone"
 --   mochi.unseen(ADDRESS, MS)          a minimised window can't be seen from now on, wherever it is …
 --   mochi.back(ADDRESS, FLYING, MS)    … back to its place: "x y width height screen", or "gone" …
@@ -83,6 +84,14 @@ function mochi.landed(address)
     if not w then return "gone" end
     show(w)
     if refused[address] then front(w, true) end
+    return "ok"
+end
+
+function mochi.hold(address)
+    local w = window(address)
+    if not w then return "gone" end
+    tag(w, "+mochi-still")
+    later(address, PATIENCE, show)          -- if nothing comes of it
     return "ok"
 end
 
