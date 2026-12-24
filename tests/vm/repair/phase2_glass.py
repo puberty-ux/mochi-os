@@ -400,7 +400,7 @@ def light(t):
     t.prefs('glass_style="lens"')
     time.sleep(2)
     asked = t.guest("for o in variant acrylic:clarity acrylic:tint; do hyprctl getoption decoration:blur:$o | head -1; done; hyprctl configerrors")
-    t.check("acrylic" in asked and "error" not in asked.lower(), "Lens: Hyprland takes its values", asked)
+    t.check(asked.split() == ["int:", "8", "float:", "0.000000", "int:", str(0x14EEF5FF)], "Lens: Hyprland takes its values, and has nothing to complain about", asked)
     t.guest("systemctl --user unset-environment MOCHI_GLASS; systemctl --user restart mochi-shell")
     time.sleep(8)
     t.prefs(PLAIN)
