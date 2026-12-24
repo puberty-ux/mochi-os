@@ -155,6 +155,21 @@ def second(t, v):
     t.close_all()
 
 
+# ---------------------------------------------------------------- windows move, the wallpaper keeps still
+def spaces(t, v):
+    """To an empty workspace and back: when does the wallpaper's surface get new pictures? With each of them Hyprland
+    softens all of it again for the glass over it."""
+    t.prefs(LOOK)
+    new_window(t)
+
+    def go():
+        for key in ("2", "1", "2", "1"):
+            t.key("meta_l-" + key, 1.1)
+    t.step(f"{TITLE[v]}: to an empty workspace and back", "Mochi's mark fades while the window moves" if v == "old"
+           else "The window first, then Mochi's mark", go, slow=True)
+    t.close_all()
+
+
 # ---------------------------------------------------------------- opened again while it closes
 def again(t, v):
     t.prefs(LOOK)
@@ -199,7 +214,7 @@ def round_of(t, v):
     share(t, "layer_watch.py")
     t.close_all()
     only = os.environ.get("PARTS", "").split()
-    for name, fn in (("panels", stretching), ("second screen", second), ("again", again), ("latency", latency), ("stop button", stop_button)):
+    for name, fn in (("panels", stretching), ("second screen", second), ("workspaces", spaces), ("again", again), ("latency", latency), ("stop button", stop_button)):
         if not only or name in only:
             part(t, f"{v}: {name}", lambda t_, fn=fn: fn(t_, v))
 
