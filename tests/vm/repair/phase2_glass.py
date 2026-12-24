@@ -144,7 +144,7 @@ def design(t, v):
 
 def same_design(t):
     for name, new in M["new"]["design"].items():
-        old = M["old"]["design"].get(name)
+        old = M["old"].get("design", {}).get(name)
         for place in ("bar", "dock") if old else ():
             diffs = [b - a for a, b in zip(old[place], new[place])]
             means = [sum(diffs[c::3]) / len(diffs[c::3]) for c in range(3)]
