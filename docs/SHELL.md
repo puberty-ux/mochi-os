@@ -125,8 +125,9 @@ Hyprland has no minimise. Four files do it together:
   anew, and it is gone when the window is. A tiled window keeps its size while it
   is away: the app inside notices nothing.
 * `mochi_still.py` takes a picture of the window: straight from Hyprland over
-  Wayland's `ext-image-copy-capture`, in a few milliseconds. If that fails, grim
-  is asked.
+  Wayland's `ext-image-copy-capture`, in a few milliseconds. Hyprland refuses it as
+  long as the window's size changes; then `mochi.hold` gives the window its new
+  size at once, and it is asked again. Where Wayland can't be asked directly, grim is.
 * `mochishell/ghost.py` lets the picture fly. *Away:* it lies down exactly over the
   window; when it is on the screen the window goes, and the picture flies into the
   icon (380 ms). *Back:* the window goes to its place, unseen, so the others make
@@ -146,10 +147,15 @@ another workspace, comes to the front. A double click on the icon of a minimised
 app brings it and doesn't send it off again. If the desktop isn't running, Super
 + M and `mochi-shell-ctl restore` still work, without the flight.
 
-One limit: up to four tiled windows come back exactly where they were (with four
-whose sizes were changed by hand: 398 of 400). Of five or six on one workspace
-about every fourth comes back beside another neighbour, because Hyprland can put
-a window only beside one other window, not beside a group of them.
+Two limits:
+
+* Up to four tiled windows come back exactly where they were (with four whose sizes
+  were changed by hand: 398 of 400). Of five or six on one workspace about every
+  fourth comes back beside another neighbour, because Hyprland can put a window
+  only beside one other window, not beside a group of them.
+* An app that draws a minimise button of its own can't be helped: Hyprland 0.57
+  drops its request (`CWindow::onUpdateState`). That is why GTK apps show only
+  Close here, and Mochi's own apps ask the desktop instead.
 
 ## Five rules for whoever changes the shell
 
