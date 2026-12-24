@@ -4,9 +4,8 @@ import os
 import sys
 
 sys.path.insert(0, os.environ["MOCHI_PYDIR"])
-import mochishell.common  # noqa: E402, F401  (chooses the versions of GTK and its friends)
+from mochishell.desktop import Backdrop, Frost  # noqa: E402  (first: it chooses the versions of GTK and its friends)
 from gi.repository import Gdk, GdkPixbuf, GLib, Gtk  # noqa: E402
-from mochishell.desktop import Backdrop, Frost  # noqa: E402
 
 
 def plain(colour):

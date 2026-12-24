@@ -440,9 +440,10 @@ try:
     s = when(lambda s: s["frost"] == [[False, False]] and s["wallpapers"][0].endswith("eclipse.jpg"))
     check(s["frost"] == [[False, False]], "blur off: nothing is softened")
     settings("{'blur_off': False}")
-    s = when(lambda s: s["frost"] == [[True, True]] and s["dock_hidden"][0] == 0)
+    when(lambda s: s["frost"] == [[True, True]] and s["dock_hidden"][0] == 0)
     time.sleep(1.5)
     shot("glass-thin")
+    s = state()                             # asked now, when the dock has stopped sliding
     dx, dy, dw, _dh = s["dock_at"][0]
     pieces = {"bar": (330, 4, 300, 30), "dock": (dx + 26, dy + 3, dw - 52, 4), "bare": (330, 60, 300, 400)}
     seen = {k: round(sharpest(picture("glass-thin", *place)), 1) for k, place in pieces.items()}
