@@ -203,17 +203,28 @@ def child():
         yield 900
         check(calls() == [f"away({A}, true)"] and place(A) == "away", "minimised three times: once is enough", calls())
         yield settled(True)
+        name = {client(A)["rect"]: "A", client(B)["rect"]: "B"}
+
+        def layers():
+            """What is drawn now, from back to front."""
+            before = len(seen)
+            next(iter(shell.ghost.skies.values())).do_snapshot(Gtk.Snapshot())
+            return "".join(name.get(s[3], "?") for s in seen[before:])
         shell.minimise(A)
         shell.minimise(B)
         yield 200
-        both = len(shell.ghost.flights)
+        both, order = len(shell.ghost.flights), layers()
         yield 1300
         check(both == 2 and place(A) == place(B) == "away" and quiet(), "two windows at once", both)
+        check(order == "BA", "the second one was behind the first, and flies behind it", order)
         clear()
         shell.show_window(client(B))
         shell.show_window(client(A))
+        yield 330
+        order = layers()
         yield 1700
         check(place(A) == place(B) == 1 and quiet(), "and both back", calls())
+        check(order == "BA", "the last one comes in front", order)
 
         # ---- a double click on the icon brings the window, and doesn't send it off again
         shell.minimise(A)

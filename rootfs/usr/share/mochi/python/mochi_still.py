@@ -78,13 +78,15 @@ class Camera:
         if handle is None:
             raise NoPicture(f"no window has the id {window}")
         refused = []
-        while time.monotonic() < self.until:
+        while True:
             found = self._sit(handle, refused)
             if found is not None:
                 return found
+            if time.monotonic() > self.until:
+                raise NoPicture(f"refused {len(refused)} times: {', '.join(refused[:3])} … {refused[-1]}")
             if hold and len(refused) == 1:
                 hold()
-        raise NoPicture(f"refused {len(refused)} times: {', '.join(refused[:3])} … {refused[-1]}")
+            time.sleep(.004)
 
     def _sit(self, handle, refused):
         """One try: None when it was refused, for example because the window has another size by now."""

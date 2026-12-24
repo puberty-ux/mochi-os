@@ -71,8 +71,8 @@ What was inspected:
 | B04 | Bright bar halo | **Yes** | **Confirmed**: light of the window below, doubled by the Lens style ([3.3](#33-b04-and-b11-the-strip-and-the-sharp-text)) | [Phase 2](PHASE2-REPORT.md): repaired |
 | B05 | Glass transparency issue | **Yes**, as described | **Confirmed**: the frosting switches off below 45% ([3.4](#34-b05-seeing-through)) | [Phase 2](PHASE2-REPORT.md): repaired |
 | B06 | GPU performance | Virtual PC only | Blur is by far the largest cost ([7](#7-speed-the-numbers-to-beat)) | [Phase 2](PHASE2-REPORT.md#7-what-it-costs) took the largest part away, [Phase 3](PHASE3-REPORT.md) added four modes. Needs the real PC |
-| B07 | Genie animation | Doesn't exist yet | Today the window mostly fades | Phase 4 |
-| B08 | Window restoration | **Yes** | **Confirmed**: comes back where you are, not where it was ([3.5](#35-b08-windows)) | Phase 4 |
+| B07 | Genie animation | Didn't exist | The window mostly faded | [Phase 4](PHASE4-REPORT.md): windows fly into their icon and out of it. The genie is there as an experiment, without a plugin |
+| B08 | Window restoration | **Yes** | **Confirmed**: comes back where you are, not where it was ([3.5](#35-b08-windows)); one of several tiled windows comes back in another tile even on the same workspace | [Phase 4](PHASE4-REPORT.md): repaired |
 
 Found on the way:
 
@@ -98,7 +98,11 @@ Found on the way:
 | B26 | The screen reader doesn't hear which result of the launcher is chosen. Found in Phase 3 | **Yes** | **Confirmed**: GTK's Linux code ignores the relation Mochi used for it | [Phase 3](PHASE3-REPORT.md): it is announced now |
 | B27 | With every new notification the cards that are there disappear for a moment and come in again. Found in Phase 3 | **Yes**, in the film of every tour | **Confirmed**: their movement was in the stylesheet, and GTK starts it anew when a card's style changes | [Phase 3](PHASE3-REPORT.md): repaired |
 | B28 | While a notification moves it is cut to a rectangle: no round corners, a shadow with hard edges. Found in Phase 3 | **Yes**, in the film of every tour | **Confirmed**: `Gtk.Revealer` cuts what it shows while it moves | [Phase 3](PHASE3-REPORT.md): repaired |
-| B29 | While a tiled window gets another size, its lower corners have notches for a moment (0.2 seconds). Found in Phase 3 | **Yes**, in the film of every tour | **Likely**: the app has drawn its smaller picture already, with round corners of its own, and Hyprland continues that picture's last line down to where the window still is | Phase 4, with the rest of the windows |
+| B29 | While a tiled window gets another size, its lower corners have notches for a moment (0.2 seconds). Found in Phase 3 | **Yes**, in the film of every tour | **Confirmed** in Phase 4: Mochi's stylesheet told GTK apps to round their own corners in tiles, too; the app has drawn its smaller picture already, and Hyprland continues that picture's last line down to where the window still is | [Phase 4](PHASE4-REPORT.md): repaired |
+| B30 | A window on its way into the dock is seen twice: its picture flies off while the window itself still stands there and fades. Found in Phase 4 | **Yes** | **Confirmed**: the picture and Hyprland's fading knew nothing of each other | [Phase 4](PHASE4-REPORT.md): repaired |
+| B31 | Alt + Tab after minimising opens the hidden workspace with the minimised windows over everything. Found in Phase 4 | **Yes** | **Confirmed**: Hyprland's "window before this one" can be a minimised one, and it opens the workspace that one is on | [Phase 4](PHASE4-REPORT.md): repaired |
+| B32 | An app with a single window (Settings) that is opened again while it is minimised or on another workspace: nothing seems to happen. Found in Phase 4 | **Yes** | **Confirmed**: the app asks to be in front, Hyprland only marks it as urgent, and nobody listened | [Phase 4](PHASE4-REPORT.md): it comes to the front |
+| B33 | grim, the program that takes the pictures of windows, crashes when a window changes its size just then. Three or four crash reports in every test run, and the window goes without its picture. Found in Phase 4 | **Yes** | **Confirmed**: grim 1.5 doesn't survive Hyprland's "no" (`ext_image_copy_capture_frame_handle_failed`) | [Phase 4](PHASE4-REPORT.md): the desktop takes the picture itself. The overview still uses grim |
 
 Known since Phase 4 and still open: text login screen, plain boot menu, the welcome guide appears before the
 wallpaper on the first start, the installer's last page sends feedback to Fedora, the guide opens at every login in
@@ -181,6 +185,9 @@ glass at all. The default look is not affected. GTK already limits frosting to t
 `show_window()` brings a window to the workspace and the screen you are on; it never stored where the window was. That
 was a decision, not an accident (macOS does the same); the repair plan asks for the original place. A tiled window
 from a second screen also comes back in the other screen's size.
+
+**Since Phase 4** the place is written on the window itself (workspace, screen, place, size, tile, full screen, pinned):
+[the report](PHASE4-REPORT.md).
 
 ### 3.6 B09, B10, B12, B13, B15
 

@@ -132,7 +132,7 @@ class Flight:
             return                          # it is over
         self.client, screen, self.texture = found or (None, None, None)
         if self.texture is None:
-            print(f"mochi-shell: a window goes without its picture: {error or 'grim gave none'}", file=sys.stderr)
+            print(f"mochi-shell: a window goes without its picture{f': {error}' if error else ''}", file=sys.stderr)
             self.give_up()
         elif self.home:
             self.ask()                      # to its place: then we know where that is
@@ -315,7 +315,9 @@ class Sky(Gtk.Widget):
 
     def do_snapshot(self, s):
         now = self.now()
-        for one in self.flights:
+        # What goes after another one was behind it; what comes back lands in front.
+        going, coming = [one for one in reversed(self.flights) if not one.home], [one for one in self.flights if one.home]
+        for one in going + coming:
             one.draw(s, now, self.ghost.icon(self.monitor, one.key))
 
     def finish(self):

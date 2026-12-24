@@ -198,7 +198,7 @@ for n in range(12):
     except Exception as err:
         size = repr(err)
     found[list(found)[n % 2]].append([round((time.monotonic() - began) * 1000), len(refused), size, refused[:1]])
-    time.sleep(1.2)
+    time.sleep(1.8)                         # mochi.hold lasts 1.5 seconds
 print(json.dumps(found))
 """
 
@@ -266,6 +266,17 @@ def kinds(t, v):
     gone = where(t)[a][0]
     bring_back(t, a)
     same(t, v, f"a pinned window (minimised: it was on {gone})", before)
+    # An older app, one for X11 (as Windows programs will be).
+    t.guest("(env GDK_BACKEND=x11 gnome-calculator > /tmp/x11.txt 2>&1 &); sleep 6")
+    x11 = next((c for c in t.clients() if c.get("xwayland")), None)
+    if x11 is None:
+        seen(t, f"{v}: no X11 window here", t.guest("tail -3 /tmp/x11.txt"))
+        return
+    before = where(t)
+    put_away(t, x11["address"])
+    gone = where(t)[x11["address"]][0]
+    bring_back(t, x11["address"])
+    same(t, v, f"an X11 window (minimised: it was on {gone})", before)
 
 
 def ways(t, v):
