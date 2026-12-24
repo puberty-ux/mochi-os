@@ -1,4 +1,4 @@
-"""How this PC's graphics card draws the desktop, and the two choices that follow.
+"""How this PC's graphics card draws the desktop, and the three choices that follow.
 
 pointer   who draws the mouse pointer: the graphics card ("card") or Hyprland
           ("desktop"). Most drivers take all changes of the screen in one go
@@ -9,6 +9,8 @@ drawing   how GTK programs draw: with the card, through Vulkan ("vulkan") or Ope
           ("gl"), or with the processor ("cairo"). GTK chooses by itself unless
           GSK_RENDERER says otherwise. Mochi only interferes where a way is known, or
           was found, to go wrong.
+glass     how strongly Hyprland softens what is behind panels and windows: as designed, or
+          "light" where the driver can't run the card at full speed (mochi_theme.py).
 
 mochi-session asks before the desktop starts (`mochi-graphics start`), every time,
 because an update can change the answer. A person's choice in Mochi Settings, Graphics
@@ -39,7 +41,9 @@ LIBS = os.environ.get("MOCHI_LIB_DIR", "/usr/lib64")
 WAYS = ("vulkan", "gl", "cairo")
 NAMES = {"vulkan": "Vulkan", "gl": "OpenGL", "cairo": "the processor"}
 POINTERS = ("card", "desktop")
+CHOICES = ("pointer", "drawing", "glass")
 NVIDIA, TURING = 0x10de, 0x1e00      # NVIDIA counts its chips up: Turing (GTX 16, RTX 20) starts at 1e00
+USUAL = "the usual way"
 CRASHES = ("SEGV", "ABRT", "BUS", "ILL", "TRAP", "FPE", "SYS")
 IN_A_ROW = 120                       # seconds between two crashes that belong together
 
@@ -196,34 +200,38 @@ def wishes():
 
 
 def decide(found, state, wish):
-    """{"pointer": (choice, why), "drawing": (choice or "" for GTK's own, why), "known": is
-    this a card with a known fault}"""
+    """{"pointer": (choice, why), "drawing": (choice or "" for GTK's own, why), "glass": ("light"
+    or "", why), "known": is this a card with a known fault}"""
     old = [c for c in ([c for c in found if c["screens"]] or found) if c["atomic"] is False]
     if wish.get("pointer"):
         pointer = wish["pointer"], "you chose this"
     elif old:
         pointer = "desktop", f"this graphics driver ({old[0]['driver'] or 'unknown'}) would make its own pointer flicker"
     else:
-        pointer = "card", "the usual way"
+        pointer = "card", USUAL
 
     main = found[0] if found else {"driver": "", "vendor": 0, "device": 0}
     known = main["driver"] == "nouveau" and main["vendor"] == NVIDIA and main["device"] < TURING
+    # The same cards: nouveau can only raise the clock from Turing on (its page "PowerManagement").
+    glass = ("light", "the open NVIDIA driver can't run a card of this age at full speed") if known else ("", USUAL)
     order = ("gl", "cairo") if known else ("", "gl", "cairo")
     if wish.get("drawing"):
-        return {"pointer": pointer, "drawing": (wish["drawing"], "you chose this"), "known": known}
+        return {"pointer": pointer, "drawing": (wish["drawing"], "you chose this"), "glass": glass, "known": known}
     way = next((w for w in order if (w or "vulkan") not in state["crashed"]), "cairo")
     if way != order[0]:
         why = f"{NAMES[order[0] or 'vulkan']} is left out: {state['crashed'][order[0] or 'vulkan']}"
     elif known:
         why = "the open NVIDIA driver drew broken rings and shadows on a card of this age"
     else:
-        why = "the usual way"
-    return {"pointer": pointer, "drawing": (way, why), "known": known}
+        why = USUAL
+    return {"pointer": pointer, "drawing": (way, why), "glass": glass, "known": known}
 
 
 def in_words(what, choice, why):
     if what == "pointer":
         return f"Pointer drawn by the {'desktop' if choice == 'desktop' else 'graphics card'}: {why}."
+    if what == "glass":
+        return f"Glass softened lightly: {why}." if choice else "Glass softened as designed."
     if not choice:
         return "Apps and panels drawn the usual way."
     return f"Apps and panels drawn {'by the processor' if choice == 'cairo' else 'with ' + NAMES[choice]}: {why}."
@@ -246,10 +254,10 @@ def start():
                     _note(state, "Another driver or toolkit version: the ways of drawing that were left out get a new try.")
                 state.update({"for": have, "crashes": [], "crashed": {}, "tests": {}})
             choice = decide(found, state, wishes())
-            for what in ("pointer", "drawing"):
-                if state["last"].get(what) != list(choice[what]):
+            for what, first in (("pointer", None), ("drawing", None), ("glass", ["", USUAL])):
+                if state["last"].get(what, first) != list(choice[what]):
                     _note(state, in_words(what, *choice[what]))
-            state["last"] = {what: list(choice[what]) for what in ("pointer", "drawing")}
+            state["last"] = {what: list(choice[what]) for what in CHOICES}
     except OSError as err:                       # a full or read-only disk: decide without a memory
         print(f"can't write {_file()}: {err}", file=sys.stderr)
         choice = choice or decide(found, state, wishes())
@@ -257,11 +265,13 @@ def start():
         print(f"{c['name']}: {c['driver'] or 'no driver'} [{c['vendor']:04x}:{c['device']:04x}], changes "
               f"{ {True: 'in one go', False: 'one by one', None: 'unknown'}[c['atomic']]}, screens: {', '.join(c['screens']) or 'none'}",
               file=sys.stderr)
-    for what in ("pointer", "drawing"):
+    for what in CHOICES:
         print(in_words(what, *choice[what]), file=sys.stderr)
     # What this card needs, not what the person chose: a choice is written in look.lua, and
     # going back to "Automatic" has to work without a new login.
     print(f"MOCHI_POINTER={decide(found, state, {})['pointer'][0]}")
+    if choice["glass"][0]:
+        print(f"MOCHI_GLASS={choice['glass'][0]}")
     if choice["drawing"][0]:
         print(f"GSK_RENDERER={choice['drawing'][0]}")
 
