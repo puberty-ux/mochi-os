@@ -346,6 +346,7 @@ hl = {
     dispatch = function (fn) assert(type(fn) == "function", "dispatch needs what hl.dsp gave"); fn() end,
     get_window = function (what) return HL_WINDOW(lookup(what)) end,
     get_windows = function () local out = {}; for i, w in ipairs(world.windows) do out[i] = HL_WINDOW(w) end return out end,
+    get_cursor_pos = function () return { x = world.cursor.x, y = world.cursor.y } end,
     get_active_window = function () return HL_WINDOW(world.active) end,
     get_active_workspace = function () return HL_SPACE(world.focused.active) end,
     get_workspaces = function () clean(); local out = {}; for i, s in ipairs(world.spaces) do out[i] = HL_SPACE(s) end return out end,
@@ -355,6 +356,18 @@ hl = {
     exec_cmd = function (text) world.ran[#world.ran + 1] = text end,
 }
 hl.dsp = {
+    cursor = { move = function (a)
+        return function ()                   -- and the window under the pointer takes the keyboard
+            world.cursor = { x = a.x, y = a.y }
+            local found
+            for _, w in ipairs(world.windows) do
+                local b = w.box
+                if visible(w.space) and a.x >= b.x and a.y >= b.y and a.x < b.x + b.w and a.y < b.y + b.h
+                    and (not found or w.floating or w.full > 0) then found = w end
+            end
+            if found and found ~= world.active then focus(found) end
+        end
+    end },
     layout = function (text) return function () layout_message(text) end end,
     focus = function (a)
         return function ()
@@ -755,9 +768,38 @@ function run(path, seed)
     check(world.active == one and world.ran[1] and world.ran[1]:match("^mochi%-shell%-ctl restore 0x"), "Alt + Tab with only minimised others: brings one back", world.ran[1])
     check(world.screens[1].open == nil, "the hidden workspace is never opened")
 
+    -- The pointer stays where the hand left it, unless another window lies under it.
+    start({ { name = "ONE", x = 0, y = 0, width = 1920, height = 1080 }, { name = "TWO", x = 1920, y = 0, width = 1920, height = 1080 } }, path)
+    local left, right = open("1"), open("1"); draw()
+    local function pointer(x, y, address, what)          -- where it is after what() went to that window
+        world.cursor = { x = x, y = y }
+        what()
+        local at = world.cursor
+        return world.active and world.active.address == address and (at.x == x and at.y == y and "stays" or "jumps") or "the keyboard is elsewhere"
+    end
+    local function returns(w) return function () mochi.back(w.address, true); mochi.landed(w.address) end end
+    local function goes(w) return function () focus(w == left and right or left); mochi.front(w.address) end end
+    for name, how in pairs({ ["comes back"] = function (w) mochi.away(w.address, true); advance(500); return returns(w) end, ["gets the keyboard"] = goes }) do
+        check(pointer(900, 1050, right.address, how(right)) == "stays", "a window " .. name .. ", the pointer is on the dock: it stays there", world.cursor.x)
+        check(pointer(right.box.x + 90, 500, right.address, how(right)) == "stays", "a window " .. name .. " under the pointer: the pointer stays")
+        check(pointer(left.box.x + 90, 500, right.address, how(right)) == "jumps", "a window " .. name .. ", the pointer is over another one: it goes along, as Hyprland does it")
+        check(pointer(3000, 500, right.address, how(right)) == "jumps", "a window " .. name .. ", the pointer is on another screen: it goes along")
+    end
+    local small = open("1", { x = 1000, y = 200, w = 600, h = 400 }); draw()
+    mochi.away(small.address, true); advance(500)
+    check(pointer(1100, 300, small.address, returns(small)) == "stays", "a floating window comes back under the pointer, over a tile: the pointer stays")
+    mochi.away(left.address, true); advance(500)
+    check(pointer(1100, 300, left.address, returns(left)) == "jumps", "a tile comes back, the pointer is over a floating window: it goes along")
+    FULL(right, 2); mochi.away(right.address, true); advance(500)
+    check(pointer(300, 500, right.address, returns(right)) == "stays", "a full screen comes back: the pointer stays")
+    check(mochi.front("0x1") == "gone", "a window that is gone can't get the keyboard: says so")
+
     -- Something else goes to a minimised window.
+    start(nil, path)
+    two_ = open("1"); one = open("1"); draw()
+    mochi.away(two_.address, false)
     focus(two_)
     advance(5)
-    check(world.screens[1].open == nil and world.ran[2] == "mochi-shell-ctl restore " .. two_.address, "something opens the hidden workspace: it closes, and that window comes back", world.ran[2])
+    check(world.screens[1].open == nil and world.ran[1] == "mochi-shell-ctl restore " .. two_.address, "something opens the hidden workspace: it closes, and that window comes back", world.ran[1])
     return table.concat(report, "\n")
 end

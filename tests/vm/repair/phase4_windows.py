@@ -315,27 +315,53 @@ def kinds(t, v):
     same(t, v, f"an X11 window (minimised: it was on {gone})", before)
 
 
-def first(t, v):
-    """The first click on an icon after the desktop has started."""
-    t.prefs(PLAIN)
-    a = new_window(t, EDITOR)
+def pointer(t):
+    at = json.loads(t.guest("hyprctl cursorpos -j"))
+    return round(at["x"]), round(at["y"])
 
-    def told(when):
-        s = t.state()
-        icon = next((k for k in s["dock_spots"][0] if k["key"] == "org.gnome.TextEditor"), None)
-        seen(t, f"{v}: {when}", [next((d for d in s["docks"][0] if d.startswith("Text")), None), icon, s.get("flights"), t.mouse, where(t).get(a),
-                                 json.loads(t.guest("hyprctl activewindow -j") or "{}").get("class")])
-    told("before the first click")
+
+def hand(t, v):
+    """The pointer belongs to the hand: does it stay on the dock when a click there brings a window?"""
+    t.prefs(PLAIN)
+    a, b = new_window(t, EDITOR), new_window(t)
+    for what, away in (("minimised", lambda: put_away(t, a)), ("behind", lambda: do(t, f'hl.dsp.focus({{ window = "address:{b}" }})')),
+                       ("on workspace 1, seen from 2", lambda: t.key("meta_l-2", 1))):
+        away()
+        t.move(300, 400, .3)                        # somewhere else first: the virtual mouse only reports what changes
+        dock(t, "org.gnome.TextEditor")
+        clicked = t.mouse
+        time.sleep(1.6)
+        now, front = pointer(t), json.loads(t.guest("hyprctl activewindow -j") or "{}").get("address")
+        off = max(abs(x - y) for x, y in zip(now, clicked))
+        seen(t, f"{v}: a click on the dock brings a window that was {what}: the pointer jumped by (px)", [off, clicked, now, front == a])
+        if v == "new":
+            t.check(off <= 2 and front == a, f"a click on the dock brings a window that was {what}: it has the keyboard, and the pointer stays", [off, front == a])
+        t.key("meta_l-1", .8)
+    # And the next click there arrives, without moving the mouse.
+    put_away(t, a)
+    t.move(300, 400, .3)
     dock(t, "org.gnome.TextEditor")
-    for n in range(4):
-        told(f"after the first click, {n + 1}")
-        if n == 0:
-            t.shot(v + "-first-click")
-        time.sleep(.4)
-    dock(t, "org.gnome.TextEditor")
-    for n in range(3):
-        told(f"after the second click, {n + 1}")
-        time.sleep(.4)
+    time.sleep(1.8)
+    here = where(t)[a][0]
+    again(t)
+    time.sleep(1.6)
+    gone = where(t)[a][0]
+    if v == "new":
+        t.check(here == "1" and "minimised" in gone, "clicked again two seconds later without moving the mouse: it goes", [here, gone])
+    else:
+        seen(t, f"{v}: clicked again two seconds later without moving the mouse: it is on", gone)
+    if "minimised" in gone:
+        bring_back(t, a)
+    # Over another window it has to go along, or that window would take the keyboard back.
+    put_away(t, a)
+    x, y = 640, 300
+    t.move(x, y, .4)
+    bring_back(t, a)
+    box = where(t)[a]
+    now, front = pointer(t), json.loads(t.guest("hyprctl activewindow -j") or "{}").get("address")
+    on_it = box[1] <= now[0] < box[1] + box[3] and box[2] <= now[1] < box[2] + box[4]
+    (t.check(on_it and front == a, "a window comes back while the pointer is over another one: it has the keyboard, and the pointer", [now, box, front == a]) if v == "new"
+     else seen(t, f"{v}: a window comes back while the pointer is over another one: pointer, its place, has it the keyboard?", [now, box, front == a]))
 
 
 def ways(t, v):
@@ -343,10 +369,12 @@ def ways(t, v):
     t.prefs(PLAIN)
     a = new_window(t, EDITOR)
     before = where(t)
+    t.move(300, 400, .3)
     dock(t, "org.gnome.TextEditor")
     went = story(t, a)
     gone = where(t)[a][0]
     seen(t, f"{v}: a click on the icon of the window in front, milliseconds and workspace", went)
+    t.move(300, 400, .3)
     dock(t, "org.gnome.TextEditor")
     came = story(t, a)
     seen(t, f"{v}: and one more", came)
@@ -356,6 +384,7 @@ def ways(t, v):
     else:
         seen(t, f"{v}: a click on the icon of the window in front", gone)
     same(t, v, "minimised and brought back by clicks on its icon", before)
+    t.move(300, 400, .3)
     dock(t, "org.gnome.TextEditor")
     again(t)
     time.sleep(2)
@@ -366,6 +395,7 @@ def ways(t, v):
     for pause in (.0, .08, .16):
         if "minimised" not in where(t)[a][0]:
             put_away(t, a)
+        t.move(300, 400, .3)
         dock(t, "org.gnome.TextEditor")
         time.sleep(pause)
         again(t)
@@ -379,9 +409,10 @@ def ways(t, v):
     if "minimised" in where(t)[a][0]:
         bring_back(t, a)
     for key, name in (("org.gnome.Nautilus", "Files"), ("org.gnome.Ptyxis", "the terminal")):
+        t.move(300, 400, .3)
         dock(t, key)
         again(t)
-        time.sleep(6)
+        time.sleep(8)
         windows = sum(c["class"] == key for c in t.clients())
         if v == "new":
             t.check(windows == 1, f"a double click on an app that isn't running, {name}: it opens once", windows)
@@ -741,7 +772,7 @@ def smooth(t, v):
         t.check(held[2]["all"] - held[1]["all"] < 12, "flights leave nothing behind", held)
 
 
-PARTS = (("first", first), ("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("growing", growing), ("kinds", kinds), ("ways", ways), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
+PARTS = (("hand", hand), ("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("growing", growing), ("kinds", kinds), ("ways", ways), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
          ("mind", mind), ("corners", corners), ("genie", genie), ("settings", settings), ("scaled", scaled), ("modes", modes), ("smooth", smooth))
 
 

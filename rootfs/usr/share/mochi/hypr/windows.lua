@@ -11,6 +11,7 @@
 --   mochi.unseen(ADDRESS, MS)          a minimised window can't be seen from now on, wherever it is …
 --   mochi.back(ADDRESS, FLYING, MS)    … back to its place: "x y width height screen", or "gone" …
 --   mochi.landed(ADDRESS)              … the picture is there: show the window
+--   mochi.front(ADDRESS)               go to a window that isn't minimised: "ok" or "gone"
 -- FLYING: a picture of the window takes over (mochishell/ghost.py). The window itself vanishes at once, or can't be
 -- seen until the picture has landed, or MS milliseconds are over; without it, it fades. Each of them is done between
 -- two pictures of the screen, so nobody sees a window halfway.
@@ -72,18 +73,44 @@ local function veil(w, ms)              -- it changes at once, and nobody sees i
     later(w.address, ms or PATIENCE, show)
 end
 
+-- Hyprland puts the pointer into the middle of a window that gets the keyboard. It has to where the pointer lies over
+-- another window, because that one would take the keyboard back with the next movement. Elsewhere the pointer stays where
+-- the hand left it: on the dock, for example, so that a second click there arrives, too.
+local function inside(p, x, y, wide, high) return p.x >= x and p.y >= y and p.x < x + wide and p.y < y + high end
+
+local function may_stay(p, w)
+    local screen = w.monitor
+    if not screen or not inside(p, screen.x, screen.y, extent(screen)) then return false end
+    if w.fullscreen > 0 then return true end
+    local on_it = inside(p, w.at.x, w.at.y, w.size.x, w.size.y)
+    for _, o in ipairs(hl.get_windows()) do
+        if o.address ~= w.address and not o.hidden and o.workspace and o.workspace.addressable_name == w.workspace.addressable_name
+            and inside(p, o.at.x, o.at.y, o.size.x, o.size.y) and not (on_it and w.floating and not o.floating) then return false end
+    end
+    return true
+end
+
 -- A panel that is just closing still holds the keyboard: then Hyprland refuses the window, and it gets it a moment later.
 local refused = {}
-local function front(w, again)
+local function front(w, p, again)       -- p: where the pointer was before anything moved
+    p = p or hl.get_cursor_pos()
     run(dsp.focus({ window = w }))
     refused[w.address] = not again and not w.active or nil
+    if p and w.active and may_stay(p, w) then run(dsp.cursor.move({ x = p.x, y = p.y })) end
 end
 
 function mochi.landed(address)
     local w = window(address)
     if not w then return "gone" end
     show(w)
-    if refused[address] then front(w, true) end
+    if refused[address] then front(w, nil, true) end
+    return "ok"
+end
+
+function mochi.front(address)
+    local w = window(address)
+    if not w then return "gone" end
+    front(w)
     return "ok"
 end
 
@@ -379,7 +406,7 @@ function mochi.away(address, flying)
 end
 
 function mochi.back(address, flying, ms)
-    local w = window(address)
+    local w, pointer = window(address), hl.get_cursor_pos()
     if not w then return "gone" end
     if away(w) then
         local home, text = read(w)
@@ -420,7 +447,7 @@ function mochi.back(address, flying, ms)
         if home.pinned then run(dsp.window.pin({ window = w, action = "on" })) end
         if text then tag(w, "-" .. text) end
     end
-    front(w)
+    front(w, pointer)
     if not flying then
         show(w)                                     -- if a picture was on its way: nobody waits for it any more
         if refused[address] then later(address, 250, function (it) mochi.landed(it.address) end) end

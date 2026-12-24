@@ -89,6 +89,8 @@ def ours(name, address):
     elif name == "back":
         w["workspace"] = w.pop("home", w["workspace"])
         focus(w)
+    elif name == "front":
+        focus(w)
     tell("activewindowv2>>x")
     return "%d %d %d %d %s" % (*w["at"], *w["size"], OUTPUT) if name == "back" else "ok"
 

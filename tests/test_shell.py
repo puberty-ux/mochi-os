@@ -321,7 +321,7 @@ class HyprTests(unittest.TestCase):
                 self.fake.requests.clear()
                 answer = fn(*args)
                 return answer, [r.removeprefix("repl mochi and mochi.away and ").removesuffix(" or 'none'") for r in self.fake.requests], said.getvalue()
-        self.fake.lua = {"away": "ok", "unseen": "ok", "back": "-3 54 900 700 DP-1 of the left", "landed": "ok"}
+        self.fake.lua = {"away": "ok", "unseen": "ok", "back": "-3 54 900 700 DP-1 of the left", "landed": "ok", "hold": "ok", "front": "ok"}
         try:
             self.assertEqual(asked(mochi_hypr.minimise, "0x1"), (None, ['mochi.away("0x1", false)'], ""))
             self.assertEqual(asked(mochi_hypr.minimise, "0x1", True), (None, ['mochi.away("0x1", true)'], ""))
@@ -330,6 +330,7 @@ class HyprTests(unittest.TestCase):
                              ((-3, 54, 900, 700, "DP-1 of the left"), ['mochi.unseen("0x4", 1500)', 'mochi.back("0x4", true, 1500)']))
             self.assertEqual(asked(mochi_hypr.landed, "0x4"), (None, ['mochi.landed("0x4")'], ""))
             self.assertEqual(asked(mochi_hypr.hold, "0x4"), (None, ['mochi.hold("0x4")'], ""))
+            self.assertEqual(asked(mochi_hypr.focus_window, "0x4")[1:], (['mochi.front("0x4")'], ""))
             # A fault in it, or a Hyprland that doesn't know it: said, and done the simple way.
             for fault in ("error: [string]:1: oh", "unknown request", ""):
                 self.fake.lua = {"away": fault, "unseen": fault, "back": fault}

@@ -156,7 +156,8 @@ def _window(address):
 
 
 def focus_window(address):
-    return dispatch(f"hl.dsp.focus({{ window = {_window(address)} }})")
+    """Go to a window. The pointer stays where it is, unless it would take the keyboard away again (windows.lua)."""
+    return _ours(f"front({lua_string(address)})") or dispatch(f"hl.dsp.focus({{ window = {_window(address)} }})")
 
 
 def close_window(address):

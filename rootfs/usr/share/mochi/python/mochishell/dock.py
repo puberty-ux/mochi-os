@@ -29,7 +29,7 @@ MARK, ACTIVE = 4, 16           # the dot under an app that runs, and how long it
 LINE = 25                      # room the separator takes
 SMALLEST = 36
 SMALL_SCREEN = 800             # px high: icons are a size smaller than chosen
-AGAIN = 400_000                # microseconds: the second half of a double click
+AGAIN = 400                    # ms: the second half of a double click
 
 
 class Item:
@@ -120,6 +120,7 @@ class Dock:
         self.trash = None                 # how many things are in it (None: not known)
         self.drawn = None                 # what render() showed the last time
         self.clicked = None, 0, None                     # which icon last, when, and the window that this minimised
+        self.tapped = 0                                  # when the button went down, says the mouse (ms)
         self.subs = [("windows", lambda _st: self.render())]
         self._watch_trash()
         self.apply_prefs()
@@ -598,6 +599,7 @@ class Dock:
 
     # ---- dragging: another order, or off the dock
     def _drag_begin(self, gesture, x, y):
+        self.tapped = gesture.get_current_event_time()
         at = y if self.upright else x
         item = next((i for i in self.items if abs(getattr(i, "now", 1e9) - at) < self.size * i.scale / 2), None)
         self.grabbed = item if item is not None and item.app and (item.pinned or item.group) else None
@@ -694,9 +696,11 @@ class Dock:
             return
         if LayerShell.get_keyboard_mode(self.win) != Keyboard.NONE:
             self.release()       # came here with Super + D: give the keyboard back
-        now, (key, at, gone) = GLib.get_monotonic_time(), self.clicked
-        self.clicked = item.key, now, None
-        if key == item.key and now - at < AGAIN:
+        now = GLib.get_monotonic_time() // 1000
+        if 0 <= now - self.tapped < 3000:
+            now = self.tapped    # by the mouse's own clock: this program may have been busy
+        (key, at, gone), self.clicked = self.clicked, (item.key, now, None)
+        if key == item.key and 0 <= now - at < AGAIN:
             # The second half of a double click. It starts nothing twice, and afterwards the app is there.
             window = gone and self.shell.client(gone)
             if window:

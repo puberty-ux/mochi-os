@@ -821,7 +821,7 @@ try:
     time.sleep(.6)
     shot("overview-search")
     run("wtype", "-k", "Return", env=env)
-    check(hypr_asked("dispatch", "hl.dsp.focus", "0x200"), "overview: typing finds a window, Enter goes to it")
+    check(hypr_asked("mochi.front(", "0x200"), "overview: typing finds a window, Enter goes to it")
     check(not when(lambda s: not s["popups"]["overview"])["popups"]["overview"], "overview: closes after a choice")
     action("minimise")
     check(hypr_asked("mochi.away(", "0x200"), "minimise: Hyprland is asked to put the window away")
