@@ -58,9 +58,12 @@ def same(t, v, what, before):
 
 
 def dock(t, key):
-    """A real click on an icon of the dock."""
-    spots = {k["key"]: k["at"] for k in t.state()["dock_spots"][0]}
-    t.click(spots[key], 745, 0)
+    """A real click on an icon of the dock. The icons step aside for the pointer: so go there, and look again."""
+    def spot():
+        return {k["key"]: k["at"] for k in t.state()["dock_spots"][0]}[key]
+    t.move(spot(), 745, .35)
+    t.pause(.2)
+    t.click(spot(), 745, 0)
 
 
 def again(t):
