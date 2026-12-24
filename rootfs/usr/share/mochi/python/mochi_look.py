@@ -62,6 +62,7 @@ def blur_steps(px):
 
 
 CONTRAST = .95
+MILK = "#eef5ff", 20 / 255      # Lens: a thin layer of icy white in the glass
 
 
 def vibrancy(t):
@@ -69,11 +70,13 @@ def vibrancy(t):
 
 
 def frost(t):
-    """(width, vibrancy, contrast) for mochi_wallpaper.soft(): the bar's and the dock's glass looks as if
-    Hyprland had softened it. The width of its blur follows from where blur1.glsl and blur2.glsl take
-    their samples: each pass adds 5/6 of (size x 2^pass) squared."""
+    """(width, vibrancy, contrast, milk) for mochi_wallpaper.soft(): the bar's and the dock's glass looks as
+    if Hyprland had softened it. The width of its blur follows from where blur1.glsl and blur2.glsl
+    take their samples: each pass adds 5/6 of (size x 2^pass) squared. The milk: acrylicfinish.frag
+    takes .34 of its thickness everywhere but at the edges of a surface."""
     size, passes = blur_steps(t.soft)
-    return size * math.sqrt((4 ** passes - 1) * 5 / 18), vibrancy(t), CONTRAST
+    milk = (MILK[0], 1 - (1 - MILK[1]) ** .34) if t.lens else None
+    return size * math.sqrt((4 ** passes - 1) * 5 / 18), vibrancy(t), CONTRAST, milk
 
 
 CURVES = {"mochiGlide": ((.22, 1), (.36, 1)), "mochiSettle": ((.32, .72), (0, 1)),
@@ -121,7 +124,8 @@ def hypr_lua(t, prefs):
            f"        blur = {{ enabled = {_lua(t.blur_on)}, size = {size}, passes = {passes}, "
            f"vibrancy = {vibrancy(t):.2f}, contrast = {CONTRAST}, brightness = 1.0, noise = 0.012, "
            f"popups = true, popups_ignorealpha = 0.35, variant = \"{'acrylic' if t.lens else 'kawase'}\""
-           + (", acrylic = { refraction = 18, bulb = 30, clarity = 0, aberration = 0.02 }" if t.lens else "") + " },",
+           + (f", acrylic = {{ refraction = 18, bulb = 30, clarity = 0, aberration = 0.02, tint = \"rgba({hex8(*MILK)})\" }}"
+              if t.lens else "") + " },",
            "    },",
            f"    animations = {{ enabled = {_lua(t.motion['on'])} }},",
            f"    cursor = {{ zoom_factor = {1.0 if not prefs['magnifier'] else 2.0}, no_hardware_cursors = {pointer} }},",

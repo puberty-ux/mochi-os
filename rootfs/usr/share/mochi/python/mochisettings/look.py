@@ -391,7 +391,7 @@ def page_glass(app, page):
     solid = ui.switch(app.prefs["reduce_transparency"], lambda on: app.save(reduce_transparency=on))
     flat = ui.switch(app.prefs["blur_off"], lambda on: app.save(blur_off=on))
     page.append(ui.group(
-        ui.row("Glass style", style, sub="Lens bends what is behind Mochi's windows at their edges. It needs a real graphics card."),
+        ui.row("Glass style", style, sub="Lens is lighter, like milk glass, and bends the edges of Mochi's windows. It needs a real graphics card."),
         ui.row("Reduce transparency", solid, sub="Panels become almost solid"),
         ui.row("Turn blur off", flat, sub="Saves graphics power on older PCs")))
     grids = {}

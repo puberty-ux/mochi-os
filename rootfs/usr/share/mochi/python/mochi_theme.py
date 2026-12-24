@@ -53,11 +53,17 @@ def mix(a, b, part):
     return tuple(x + (y - x) * part for x, y in zip(a, b))
 
 
+def light_of(value):
+    """How much light a colour value (0 to 1) stands for."""
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def value_of(light):
+    return light * 12.92 if light <= 0.0031308 else 1.055 * light ** (1 / 2.4) - 0.055
+
+
 def luminance(colour):
-    def lin(c):
-        c /= 255
-        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-    r, g, b = (lin(max(0, min(255, c))) for c in (colour if not isinstance(colour, str) else rgb(colour))[:3])
+    r, g, b = (light_of(max(0, min(255, c)) / 255) for c in (colour if not isinstance(colour, str) else rgb(colour))[:3])
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 

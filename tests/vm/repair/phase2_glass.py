@@ -128,6 +128,17 @@ def design(t, v):
         t.shot(f"{v}-design-{name}")
         x, y, w, h = dock_place(t)
         M[v]["design"][name] = {"bar": colours(p, 300, 500, 3, 36), "dock": colours(p, x + 30, x + w - 30, y + 3, y + 7) + colours(p, x + 4, x + 14, y + 20, y + h - 20)}
+    # Lens: the middle of the bar and the upper half of the dock; at their edges it used to glow.
+    M[v]["lens"] = {}
+    for name, prefs in (LOOKS[0], LOOKS[2]):
+        for style in ("frosted", "lens"):
+            t.prefs(f'{prefs}, {PLAIN}, glass_style="{style}"'.replace('glass_style="frosted", ', "", 1))
+            time.sleep(4)
+            p = pixels(t)
+            t.shot(f"{v}-style-{name}-{style}")
+            x, y, w, h = dock_place(t)
+            M[v]["lens"][name, style] = [round(sum(c) / len(c), 1) for c in (colours(p, 300, 500, 17, 23), colours(p, x + 4, x + 14, y + 14, y + 34))]
+    seen(t, f"{v}: Frosted and Lens, how light the bar and the dock are", M[v]["lens"])
     t.prefs(f"{LOOK}, {PLAIN}")
 
 
@@ -140,6 +151,17 @@ def same_design(t):
             worst = max(map(abs, diffs))
             t.check(len(old[place]) == len(new[place]) and max(map(abs, means)) < 2 and worst < 12, f"the look {name}: the {place} looks as it was designed",
                     f"red, green, blue on average {', '.join(f'{m:+.1f}' for m in means)} of 255, at most {worst}")
+
+
+def same_lens(t):
+    new, old = M["new"]["lens"], M["old"].get("lens")
+    for name in ("custom", "pure"):
+        lighter = [round(b - a, 1) for a, b in zip(new[name, "frosted"], new[name, "lens"])]
+        was = [round(b - a, 1) for a, b in zip(old[name, "frosted"], old[name, "lens"])] if old else None
+        t.check(all(v > (6 if name == "custom" else .5) for v in lighter), f"Lens isn't just another word for Frosted: {name}", f"lighter by {lighter} of 255; before: {was}")
+        if old:
+            t.check(all(abs(a - b) < 5 for a, b in zip(new[name, "lens"], old[name, "lens"])), f"Lens looks as it did: {name}, bar and dock",
+                    f"{new[name, 'lens']}, before {old[name, 'lens']}")
 
 
 # ---------------------------------------------------------------- B05: seeing through
@@ -244,7 +266,8 @@ def panels(t, v):
             t.click(*t.where(words), 1.6)
             if v == "new":
                 out[name] = t.state()["page"]
-            t.key("esc", 1)
+            t.key("esc", .4)                  # back to the main page
+            t.key("esc", 1)                   # and closed: the next one opens anew
     t.move(640, 500, .3)
     t.step(f"{TITLE[v]}: a page of Quick Settings opened from the bar", "Sound, then the network, slowed down", page, slow=True)
     for key, value in out.items():
@@ -374,6 +397,10 @@ def light(t):
     time.sleep(2)
     asked = t.guest("for o in size passes; do hyprctl getoption decoration:blur:$o | head -1; done")
     t.check("int: 9" in asked and "int: 3" in asked, "light glass: a person's own choice in Settings wins", asked)
+    t.prefs('glass_style="lens"')
+    time.sleep(2)
+    asked = t.guest("for o in variant acrylic:clarity acrylic:tint; do hyprctl getoption decoration:blur:$o | head -1; done; hyprctl configerrors")
+    t.check("acrylic" in asked and "error" not in asked.lower(), "Lens: Hyprland takes its values", asked)
     t.guest("systemctl --user unset-environment MOCHI_GLASS; systemctl --user restart mochi-shell")
     time.sleep(8)
     t.prefs(PLAIN)
@@ -437,6 +464,7 @@ def verdict(t):
         t.check(glow["bar"] <= 2 and glow["dock"] <= 2 and abs(glow["rim"]) <= 6,
                 f"no bright strip: {style}, {'15%' if thin else 'as designed'}", f"{glow}; before: {old.get('strip', {}).get((style, thin))}")
     same_design(t)
+    same_lens(t)
     for (name, amount), got in new["through"].items():
         t.check(got["menu"] < 14 and got["bar"] < 4 and got["on"] == ["icons"], f"nothing sharp behind the glass: {name}, opacity {amount}",
                 f"menu {got['menu']}, bar {got['bar']}; before: {old.get('through', {}).get((name, amount))}")

@@ -457,7 +457,7 @@ class WallpaperTests(unittest.TestCase):
             self.assertEqual(mochi_look.blur_steps(px), (size, passes))
             # Where the shader looks: going down, half of it 1 pixel x size away; coming up, 1/3 of that all together.
             spread = sum((.5 + 1 / 3) * (size * 2 ** step) ** 2 for step in range(passes)) ** .5
-            width, _vibrancy, _contrast = mochi_look.frost(T.resolve(prefs(blur=px)))
+            width = mochi_look.frost(T.resolve(prefs(blur=px)))[0]
             self.assertAlmostEqual(width, spread, 6)
             soft = W.soft(W.small(stripe), width)
             w, row = soft.get_width(), soft.get_pixels()[soft.get_height() // 2 * soft.get_rowstride():]
@@ -484,12 +484,28 @@ class WallpaperTests(unittest.TestCase):
         self.assertAlmostEqual(colourful(after(40, 24, 24)), colourful((40, 24, 24)), delta=.05)
         self.assertGreater(colourful(after(220, 150, 100)), colourful((220, 150, 100)) + .1)
         self.assertAlmostEqual(colourful(after(220, 150, 100, 0)), colourful((220, 150, 100)), delta=.03)
-        table = W._Vivid(.6, mochi_look.CONTRAST)
-        steps = range(0, 256, 4)
-        for word in (r | g << 8 | b << 16 | 255 << 24 for r in steps for g in steps for b in steps):         # every colour there is
-            out = table[word]
-            if out >> 24 != 255 or max(out & 255, out >> 8 & 255, out >> 16 & 255) > 252:
-                self.fail(f"{word:x} becomes {out:x}: no room for the two lowest bits that come back later")
+        milk = mochi_look.frost(T.resolve(prefs(glass_style="lens")))[3]
+        self.assertIsNone(mochi_look.frost(T.resolve(prefs()))[3])
+        for table in (W._Vivid(.6, mochi_look.CONTRAST), W._Vivid(.33, mochi_look.CONTRAST, milk)):
+            steps = range(0, 256, 4)
+            for word in (r | g << 8 | b << 16 | 255 << 24 for r in steps for g in steps for b in steps):     # every colour there is
+                out = table[word]
+                if out >> 24 != 255 or max(out & 255, out >> 8 & 255, out >> 16 & 255) > 252:
+                    self.fail(f"{word:x} becomes {out:x}: no room for the two lowest bits that come back later")
+
+    def test_lens_is_milk_glass(self):
+        """Lens differs from Frosted in every panel, the bar and the dock included, without a sharp picture in it."""
+        looks = [T.resolve(prefs(glass_style=style, mode="dark", look_dark="custom")) for style in ("frosted", "lens")]
+        dark = 24 | 24 << 8 | 24 << 16 | 255 << 24
+        plain, lens = (W._Vivid(*mochi_look.frost(t)[1:])[dark] & 255 for t in looks)
+        self.assertAlmostEqual(lens - plain, 24, delta=3, msg="what the pictures of Hyprland's own Lens show on a dark wallpaper")
+        white = 252 | 252 << 8 | 252 << 16 | 255 << 24
+        self.assertAlmostEqual(*(W._Vivid(*mochi_look.frost(t)[1:])[white] & 255 for t in looks), delta=2, msg="white stays white")
+        text = mochi_look.hypr_lua(looks[1], prefs(glass_style="lens"))
+        self.assertIn('variant = "acrylic", acrylic = { refraction = 18, bulb = 30, clarity = 0, aberration = 0.02, tint = "rgba(eef5ff14)" }', text)
+        self.assertNotIn("acrylic", mochi_look.hypr_lua(looks[0], prefs()))
+        for t in (T.resolve(prefs(glass_style="lens", blur_off=True)), T.resolve(prefs(glass_style="lens"), safe=True)):
+            self.assertFalse(t.lens)
 
     def test_who_shows_what(self):
         p = prefs(wallpaper="drift", wallpaper_screens={"DP-1": "eclipse"}, wallpaper_spaces={"2": "descent"})

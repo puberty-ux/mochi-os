@@ -155,13 +155,16 @@ def small(pix):
 
 class _Vivid(dict):
     """What Hyprland's blur does to a colour besides softening it (blurprepare.glsl, blur1.glsl): a little
-    contrast, and more colour where something is bright or colourful, not where it is dark. Looked up by
-    colour, because a soft picture has few: the lowest two bits of red, green and blue are left out."""
+    contrast, and more colour where something is bright or colourful, not where it is dark. For the Lens
+    style also some milk, (colour, share), mixed in as light, not as numbers (acrylicfinish.frag). Looked up
+    by colour, because a soft picture has few: the lowest two bits of red, green and blue are left out."""
     HIGH, LOW = 0xFFFCFCFC, 0x00030303
 
-    def __init__(self, vibrancy, contrast):
+    def __init__(self, vibrancy, contrast, milk=None):
         super().__init__()
         self.vibrancy, self.contrast = vibrancy, contrast
+        colour, self.share = milk or ("#000000", 0)
+        self.milk = [mochi_theme.light_of(v / 255) for v in mochi_theme.rgb(colour)]
 
     def __missing__(self, word):
         def gain(v):
@@ -180,13 +183,16 @@ class _Vivid(dict):
             at = max(0, min(1, (at + .22) / .66))
             more = min(1, colour + at * at * (3 - 2 * at) * self.vibrancy) / colour
         out = word & 0xFF000000
-        for s, v in zip((0, 8, 16), rgb):
-            out |= max(0, min(252, round(255 * (light + (v - light) * more)))) << s
+        for s, v, white in zip((0, 8, 16), rgb, self.milk):
+            v = max(0, light + (v - light) * more)
+            if self.share:
+                v = mochi_theme.value_of(mochi_theme.light_of(v) * (1 - self.share) + white * self.share)
+            out |= max(0, min(252, round(255 * v))) << s
         self[word] = out
         return out
 
 
-def soft(copy, width, vibrancy=0.0, contrast=1.0):
+def soft(copy, width, vibrancy=0.0, contrast=1.0, milk=None):
     """The picture as Hyprland's blur shows it behind glass: softened like a Gaussian blur of `width` px on
     the screen, its colours changed the same way. Still small: drawn as big as the screen, any part
     of it fits what is behind a piece of glass there."""
@@ -198,7 +204,7 @@ def soft(copy, width, vibrancy=0.0, contrast=1.0):
     for part in (1, .8, .6):             # smaller and bigger again, three times; together the Gaussian's width
         copy = copy.scale_simple(*sized(math.sqrt(2) * width * part)).scale_simple(*sized(width * FINE))
     w, h = copy.get_width(), copy.get_height()
-    vivid, words = _Vivid(vibrancy, contrast), memoryview(copy.add_alpha(False, 0, 0, 0).get_pixels()).cast("I")
+    vivid, words = _Vivid(vibrancy, contrast, milk), memoryview(copy.add_alpha(False, 0, 0, 0).get_pixels()).cast("I")
     out = array.array("I", [vivid[c & _Vivid.HIGH] + (c & _Vivid.LOW) for c in words])
     return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(out.tobytes()), GdkPixbuf.Colorspace.RGB, True, 8, w, h, w * 4)
 
