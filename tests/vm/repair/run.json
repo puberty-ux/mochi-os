@@ -1,4 +1,1 @@
-{"iso": "51598582119", "overlay": false,
- "scenes": ["tests/vm/repair/phase3_speed.py", "tests/vm/repair/phase3_memory.py", "tests/vm/repair/phase3_motion.py", "tests/vm/repair/phase3_modes.py",
-            "tests/vm/repair/phase2_glass.py", "tests/vm/repair/phase2_menus.py", "tests/vm/repair/phase2_sliders.py", "tests/vm/repair/phase1_pointer.py",
-            "tests/vm/repair/phase1_drawing.py", "tests/vm/repair/press_often.py", "tests/vm/repair/at_rest.py"]}
+{"iso": "51598582119", "overlay": true, "scenes": ["tests/vm/repair/phase4_windows.py"]}

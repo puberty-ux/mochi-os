@@ -3,5 +3,5 @@
   --accent-bg-color: #1b1c1f;
   --accent-fg-color: #ffffff;
   --accent-color: #1b1c1f;
-  --window-radius: 18px;
 }
+:root:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top):not(.tiled-right):not(.tiled-bottom):not(.tiled-left) { --window-radius: 18px; }

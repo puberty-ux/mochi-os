@@ -12,7 +12,8 @@ PLAN.json:
                   {"clip": "new.mp4", "from": 7, "x": 100, "label": "After"}],
          "seconds": 8, "speed": 1, "title": "…", "note": "…"},      two halves in real size, cut at x;
                                                           "labels_at": 380 puts the labels in that row,
-                                                          "zoom": 2 enlarges the piece that starts at x (and "y")
+                                                          "zoom": 2 enlarges the piece that starts at x (and "y"),
+                                                          "whole": true shows both whole screens, half as big
         {"picture": "screenshot.png", "seconds": 4, "title": "…", "note": "…"}]}
 
 Recordings of record-tour.py are 1280x880: the screen and 80 rows of caption. The old
@@ -48,12 +49,14 @@ def caption(part, stamp, tag):
 
 
 def halves(part, stamp, tag):
-    """Two recordings next to each other: from each a piece half a screen wide, not made smaller."""
-    out, half, y, zoom = [], W // 2, part.get("labels_at", H - 54), part.get("zoom", 1)
+    """Two recordings next to each other: from each a piece half a screen wide, not made smaller, or both whole."""
+    whole = part.get("whole")
+    out, half, y, zoom = [], W // 2, part.get("labels_at", H // 4 - 54 if whole else H - 54), part.get("zoom", 1)
     bigger = f"scale={half}:{H}:flags=lanczos," if zoom != 1 else ""
     for n, clip in enumerate(part["pair"]):
-        chain = (f"[{n}:v]setpts=(PTS-STARTPTS)/{part.get('speed', 1)},fps=30,"
-                 f"crop={round(half / zoom)}:{round(H / zoom)}:{clip.get('x', 0)}:{clip.get('y', 0)},{bigger}"
+        piece = (f"crop={W}:{H}:0:0,scale={half}:{H // 2}:flags=lanczos,pad={half}:{H}:0:{H // 4}:color={INK}," if whole else
+                 f"crop={round(half / zoom)}:{round(H / zoom)}:{clip.get('x', 0)}:{clip.get('y', 0)},{bigger}")
+        chain = (f"[{n}:v]setpts=(PTS-STARTPTS)/{part.get('speed', 1)},fps=30,{piece}"
                  f"drawbox=0:{y}:{half}:54:{INK}@0.72:fill,"
                  + write(clip["label"], 24, "0xffb3b3" if n == 0 else "0xa8f0c2", 20, y + 14, BOLD))
         out.append(chain + (f",drawbox={half - 2}:0:2:{H}:white:fill" if n == 0 else "") + f"[side{n}]")

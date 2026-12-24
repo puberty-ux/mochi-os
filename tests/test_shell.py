@@ -14,8 +14,11 @@ and Commands, each against fakes of the real services:
 (The look itself, its settings and wallpapers: tests/test_look.py.)
 """
 
+import contextlib
+import io
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -194,6 +197,7 @@ class FakeHyprland:
         self.dir = os.path.join(self.runtime, "hypr", "SIG")
         os.makedirs(self.dir)
         self.requests = []
+        self.lua = {}                 # what the functions of windows.lua answer (nothing: they aren't there)
         self.answers = {
             "j/clients": json.dumps([
                 {"address": "0x1", "class": "firefox", "title": "Mochi", "pid": 11, "mapped": True,
@@ -230,6 +234,8 @@ class FakeHyprland:
                 ans = self.answers[req]
             elif req.startswith(("dispatch ", "eval ")):
                 ans = "bad dispatcher" if "explode" in req else "ok"
+            elif req.startswith("repl mochi and "):
+                ans = self.lua.get(re.search(r"mochi\.(\w+)\(", req)[1], "none")
             else:
                 ans = "unknown request"
             conn.sendall(ans.encode())
@@ -293,10 +299,11 @@ class HyprTests(unittest.TestCase):
                 self.fake.requests.clear()
                 fn(*args)
                 return [r[9:] for r in self.fake.requests if r.startswith("dispatch ")]
+        # Somebody's own setup, without Mochi's windows.lua: the simple way.
         self.assertEqual(sent(mochi_hypr.minimise, "0x1"), [
             'hl.dsp.window.move({ window = "address:0x1", workspace = "special:mochi-minimised", follow = false })'])
-        self.assertEqual(sent(mochi_hypr.restore, "0x4", 3), [
-            'hl.dsp.window.move({ window = "address:0x4", workspace = 3, follow = false })',
+        self.assertEqual(sent(mochi_hypr.restore, "0x4"), [
+            'hl.dsp.window.move({ window = "address:0x4", workspace = 1, follow = false })',
             'hl.dsp.focus({ window = "address:0x4" })'])
         self.assertEqual(sent(mochi_hypr.fullscreen, "0x1"), [
             'hl.dsp.window.fullscreen({ window = "address:0x1", mode = "fullscreen", action = "toggle" })'])
@@ -307,6 +314,37 @@ class HyprTests(unittest.TestCase):
             'hl.dsp.window.float({ window = "address:0x1", action = "enable" })',
             'hl.dsp.window.resize({ window = "address:0x1", x = 779, y = 742, relative = false })',
             'hl.dsp.window.move({ window = "address:0x1", x = 807, y = 54, relative = false })'])
+
+    def test_minimise_with_windows_lua(self):
+        def asked(fn, *args):
+            with self.env(), contextlib.redirect_stderr(io.StringIO()) as said:
+                self.fake.requests.clear()
+                answer = fn(*args)
+                return answer, [r.removeprefix("repl mochi and mochi.away and ").removesuffix(" or 'none'") for r in self.fake.requests], said.getvalue()
+        self.fake.lua = {"away": "ok", "unseen": "ok", "back": "-3 54 900 700 DP-1 of the left", "landed": "ok", "hold": "ok", "front": "ok"}
+        try:
+            self.assertEqual(asked(mochi_hypr.minimise, "0x1"), (None, ['mochi.away("0x1", false)'], ""))
+            self.assertEqual(asked(mochi_hypr.minimise, "0x1", True), (None, ['mochi.away("0x1", true)'], ""))
+            self.assertEqual(asked(mochi_hypr.restore, "0x4"), ((-3, 54, 900, 700, "DP-1 of the left"), ['mochi.back("0x4")'], ""))
+            self.assertEqual(asked(mochi_hypr.restore, "0x4", 1500)[:2],
+                             ((-3, 54, 900, 700, "DP-1 of the left"), ['mochi.unseen("0x4", 1500)', 'mochi.back("0x4", true, 1500)']))
+            self.assertEqual(asked(mochi_hypr.landed, "0x4"), (None, ['mochi.landed("0x4")'], ""))
+            self.assertEqual(asked(mochi_hypr.hold, "0x4"), (None, ['mochi.hold("0x4")'], ""))
+            self.assertEqual(asked(mochi_hypr.focus_window, "0x4")[1:], (['mochi.front("0x4")'], ""))
+            # A fault in it, or a Hyprland that doesn't know it: said, and done the simple way.
+            for fault in ("error: [string]:1: oh", "unknown request", ""):
+                self.fake.lua = {"away": fault, "unseen": fault, "back": fault}
+                for fn, args, last in ((mochi_hypr.minimise, ("0x1", True), "dispatch hl.dsp.window.move"), (mochi_hypr.restore, ("0x4", 900), "dispatch hl.dsp.focus")):
+                    answer, requests, said = asked(fn, *args)
+                    self.assertIsNone(answer)
+                    self.assertTrue(requests[-1].startswith(last), requests)
+                    self.assertIn(fault or "no answer", said)
+            self.fake.lua = {"away": "gone", "unseen": "gone", "back": "gone"}
+            for fn, args in ((mochi_hypr.minimise, ("0x1",)), (mochi_hypr.restore, ("0x4", 900))):
+                with self.env(), self.assertRaises(mochi_hypr.HyprError):
+                    fn(*args)
+        finally:
+            self.fake.lua = {}
 
     def test_errors_are_reported(self):
         with self.env(), self.assertRaises(mochi_hypr.HyprError):

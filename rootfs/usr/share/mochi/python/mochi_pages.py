@@ -13,7 +13,7 @@ PAGES = [
     ("icons", "Icons", "squares-four", "icon theme symbol app picture"),
     ("topbar", "Top bar", "app-window", "panel menu bar clock date workspaces modules status"),
     ("dock", "Dock", "tray", "taskbar pinned apps hide size magnification position"),
-    ("motion", "Motion", "play", "animation animations speed effects transitions reduce"),
+    ("motion", "Motion", "play", "animation animations speed effects transitions reduce minimise genie"),
     ("access", "Accessibility", "person-arms-spread", "text size big contrast magnifier zoom screen reader pointer "
      "cursor low resource"),
     ("network", "Network", "wifi-high", "wifi wi-fi internet ethernet cable vpn phone tethering"),

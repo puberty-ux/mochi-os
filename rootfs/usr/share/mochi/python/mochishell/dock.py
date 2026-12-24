@@ -29,6 +29,7 @@ MARK, ACTIVE = 4, 16           # the dot under an app that runs, and how long it
 LINE = 25                      # room the separator takes
 SMALLEST = 36
 SMALL_SCREEN = 800             # px high: icons are a size smaller than chosen
+AGAIN = 400                    # ms: the second half of a double click
 
 
 class Item:
@@ -118,6 +119,8 @@ class Dock:
         self.trash_monitor = None
         self.trash = None                 # how many things are in it (None: not known)
         self.drawn = None                 # what render() showed the last time
+        self.clicked = None, 0, None                     # which icon last, when, and the window that this minimised
+        self.tapped = 0                                  # when the button went down, says the mouse (ms)
         self.subs = [("windows", lambda _st: self.render())]
         self._watch_trash()
         self.apply_prefs()
@@ -579,18 +582,24 @@ class Dock:
         ox, oy = self.origin(self.row.get_width(), self.row.get_height())
         return x + ox, y + oy, w, h
 
-    def icon_spot(self, key):
-        """The middle of one icon on its screen (a window shrinks towards it)."""
-        base = self.spot()
-        item = next((i for i in self.items if i.key == key and hasattr(i, "now")), None)
-        if base is None or item is None:
-            return None
-        if self.upright:                 # its surface starts below the bar
-            return base[0] + base[2] / 2, self.origin(self.row.get_width(), self.row.get_height())[1] + item.now
-        return item.now, base[1] + base[3] / 2
+    def landing(self, key):
+        """Where a minimised window flies to: the middle of its icon on this screen, how big that is, and the dock's
+        side. While the dock is hidden: to the edge of the screen, where the icon would be."""
+        known = [i for i in self.items if hasattr(i, "now")]
+        item = next((i for i in known if i.key == key), None) or next((i for i in known if i.key == "more"), None)
+        ox, oy = self.origin(self.row.get_width(), self.row.get_height())
+        x, y, w, h = self.bounds
+        size = self.size * (item.scale if item else 1)
+        along = item.now if item else (y + h / 2 if self.upright else x + w / 2)
+        across = item.top + size / 2 if item else (x + w / 2 if self.upright else y + h / 2)
+        area = self.monitor.get_geometry()
+        if self.upright:
+            return max(0, min(area.width, across + ox)), along + oy, size, self.position
+        return along + ox, min(area.height, across + oy), size, self.position
 
     # ---- dragging: another order, or off the dock
     def _drag_begin(self, gesture, x, y):
+        self.tapped = gesture.get_current_event_time()
         at = y if self.upright else x
         item = next((i for i in self.items if abs(getattr(i, "now", 1e9) - at) < self.size * i.scale / 2), None)
         self.grabbed = item if item is not None and item.app and (item.pinned or item.group) else None
@@ -687,6 +696,16 @@ class Dock:
             return
         if LayerShell.get_keyboard_mode(self.win) != Keyboard.NONE:
             self.release()       # came here with Super + D: give the keyboard back
+        now = GLib.get_monotonic_time() // 1000
+        if 0 <= now - self.tapped < 3000:
+            now = self.tapped    # by the mouse's own clock: this program may have been busy
+        (key, at, gone), self.clicked = self.clicked, (item.key, now, None)
+        if key == item.key and 0 <= now - at < AGAIN:
+            # The second half of a double click. It starts nothing twice, and afterwards the app is there.
+            window = gone and self.shell.client(gone)
+            if window:
+                self.shell.ghost.back(window)
+            return
         if item.key == "launcher":
             self.shell.launcher.toggle(self.monitor)
             return
@@ -705,6 +724,7 @@ class Dock:
                 elif ready:
                     self.shell.show_window(ready[-1])
                 else:
+                    self.clicked = item.key, now, wins[0]["address"]
                     self.shell.minimise(wins[0]["address"])
             else:
                 self.shell.show_window(next((w for w in wins if not w["minimised"]), wins[0]))

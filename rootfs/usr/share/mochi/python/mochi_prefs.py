@@ -174,6 +174,7 @@ SCHEMA = {
     "motion_speed": (1.0, _number(0.25, 3), "motion"),
     "motion_strength": (100, _whole(0, 150), "motion"),
     "motion_parts": ({}, _switches(MOTION_PARTS), "motion"),
+    "minimise_effect": ("fly", _one_of("fly", "genie"), "motion"),           # genie: an experiment
     # accessibility
     "high_contrast": (False, _bool, "access"),
     "magnifier": (False, _bool, "access"),

@@ -154,7 +154,8 @@ for colour changes.
 | Dock magnify | 90 | Up to +45% over 2.4 icons |
 | App start | 520 | The icon lifts 13 px once; the window follows after 180 |
 | Window open / close | 320 / 180 | From and to 94% |
-| Minimise, restore | 340 | Shrinks and fades towards the dock |
+| Minimise, restore | 380 / 360 | A picture of the window flies into its dock icon and back; whole until it is nearly there |
+| Genie (an experiment, Settings → Motion) | 440 | The same picture, bent into a funnel |
 | Workspace | 420 | Slides |
 | Look change | 500 | Everything fades together; text stays readable |
 | Settings page | 260 | 14 px slide |
@@ -175,7 +176,7 @@ These limits were shown to the owner and approved with the design.
 | File, Edit, View menus in the bar | Most apps don't share their menus | Window, Go and Help menus that work with every app |
 | A different blur strength per panel | Hyprland has one | One strength; per part on/off, opacity, tint, border |
 | Glass that bends light | Hyprland 0.57 has a lens effect, untested on a real graphics card | Optional "Lens" style for what is behind windows, Frosted by default |
-| Minimise into the dock | Hyprland has no minimise | The window goes to a side space, with a shrink-and-fade picture of it |
+| Minimise into the dock | Hyprland has no minimise | The window goes to a side space; a picture of it flies into the dock, or pours into it like a genie |
 | Live previews in the overview | Too heavy | Fresh still pictures |
 | Glass inside every app | Apps draw themselves | They follow light or dark, accent and corners |
 | All of this without a graphics card | Blur is too slow | The safe session gets the same bar and dock as solid panels |

@@ -85,6 +85,11 @@ hl.config({
 settings_file("input.lua")
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 
+---------------------------------------------------------------- minimised windows
+-- Hyprland has no minimise. windows.lua puts windows away and brings them back to where they were.
+local ok, why = pcall(dofile, "/usr/share/mochi/hypr/windows.lua")
+if not ok then print("mochi: windows.lua: " .. tostring(why)) end
+
 ---------------------------------------------------------------- keys
 local super = "SUPER"
 local function run(keys, command, flags) hl.bind(keys, hl.dsp.exec_cmd(command), flags) end
@@ -118,7 +123,9 @@ hl.bind(super .. " + Q", hl.dsp.window.close())
 hl.bind(super .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(super .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
 hl.bind(super .. " + J", hl.dsp.layout("togglesplit"))
-hl.bind("ALT + Tab", hl.dsp.focus({ last = true }))
+hl.bind("ALT + Tab", function ()                 -- to the window before this one (not to one that is minimised)
+    if mochi and mochi.last then mochi.last() else hl.dispatch(hl.dsp.focus({ last = true })) end
+end)
 for _, d in ipairs({ "left", "right", "up", "down" }) do
     hl.bind(super .. " + " .. d, hl.dsp.focus({ direction = d }))
     hl.bind(super .. " + SHIFT + " .. d, hl.dsp.window.move({ direction = d }))
@@ -201,8 +208,8 @@ hl.window_rule({
 })
 hl.window_rule({ name = "mochi-calculator", match = { class = "^(org.gnome.Calculator)$" }, float = true })
 
--- An app that asks to be minimised (its own title bar button) goes the same way
--- as Super + M: the shell puts it away and brings it back.
+-- A window list that asks for a window to be minimised: it goes the same way as Super + M. (An app that asks for
+-- itself isn't heard: Hyprland 0.57 drops that request, which is why apps show no minimise button here.)
 pcall(hl.on, "window.minimize", function (window, away)
     if window then
         hl.exec_cmd("mochi-shell-ctl " .. (away and "minimise" or "restore") .. " " .. tostring(window.address or ""))

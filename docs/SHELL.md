@@ -64,7 +64,7 @@ changed is left alone and wins.
 | AI Boost | `mochi-lowram on/off` (polkit) |
 | Screen recording | `wf-recorder` through `mochi-record`; saved to Videos/Recordings; the bar shows a red stop button while it runs, also when it was started in a terminal (`mochi-record` tells the shell) |
 | Dock marks | The real window list, matched to desktop entries |
-| Minimise (Hyprland has none) | The window moves to a hidden workspace; the dock shows it and brings it back |
+| Minimise (Hyprland has none) | The window waits on a hidden workspace; the dock shows it and brings it back to its place ([below](#minimised-windows)) |
 | Trash in the dock and on the desktop | The Trash of the home folder; "Empty" asks first |
 | Overview | Fresh still pictures, taken with grim when it opens |
 | Mochi AI at hand | The local engine (Ollama) of the Mochi AI app; Stop ends the answer and the engine's work |
@@ -114,6 +114,56 @@ resource* and *Solid* decide how much the desktop asks of the graphics card
 ([GRAPHICS.md](GRAPHICS.md)). The safe session is always solid, with movement
 off. *Automatic* style is dark from 19:00 to 07:00.
 
+## Minimised windows
+
+Hyprland has no minimise. Four files do it together:
+
+* `hypr/windows.lua` runs inside Hyprland. It puts a window on the hidden
+  workspace `special:mochi-minimised` and writes on the window, as a tag, where it
+  belongs: workspace, screen, place, size, tiled beside which windows, full
+  screen, pinned. So it is still known when the desktop or Hyprland's setup starts
+  anew, and it is gone when the window is. A tiled window keeps its size while it
+  is away: the app inside notices nothing.
+* `mochi_still.py` takes a picture of the window: straight from Hyprland over
+  Wayland's `ext-image-copy-capture`, without starting a program. Hyprland refuses it as
+  long as the window's size changes; then `mochi.hold` gives the window its new
+  size at once, and it is asked again. Where Wayland can't be asked directly, grim is.
+* `mochishell/ghost.py` lets the picture fly. *Away:* it lies down exactly over the
+  window; when it is on the screen the window goes, and the picture flies into the
+  icon (380 ms). *Back:* the window goes to its place, unseen, so the others make
+  room; the picture flies there (360 ms); the window appears under it. A change of
+  mind turns the picture round where it is. No picture, no graphics card, movement
+  off, Low resource: the window just fades.
+* `mochishell/flight.py` draws the way. *Fly* is what everybody gets. *Genie*
+  (Settings → Motion → Minimise) is an experiment: the same picture, cut into 48
+  strips that are bent into a funnel. It is **not** a plugin for Hyprland, so
+  there is nothing that has to match Hyprland's version. If it ever fails, windows
+  fly the plain way.
+
+What follows from it: Super + M, the dock, the Window menu and Mochi apps' own
+button all go this way. Alt + Tab leaves minimised windows alone while there is
+another window. An app that is opened again while its window is minimised, or on
+another workspace, comes to the front. After a double click on an icon the app is
+there, whatever it was before: the second half within 0.4 seconds starts nothing
+and sends nothing away. If the desktop isn't running, Super + M and
+`mochi-shell-ctl restore` still work, without the flight.
+
+Hyprland puts the pointer into the middle of a window that gets the keyboard.
+`mochi.front` and `mochi.back` put it back to where the hand left it, for example
+on the dock. Only when it would lie over another window it goes along: that one
+would take the keyboard back with the next movement (`follow_mouse`). Alt + Tab
+is Hyprland's own.
+
+Two limits:
+
+* Up to four tiled windows come back exactly where they were (with four whose sizes
+  were changed by hand: 398 of 400). Of five or six on one workspace about every
+  fourth comes back beside another neighbour, because Hyprland can put a window
+  only beside one other window, not beside a group of them.
+* An app that draws a minimise button of its own can't be helped: Hyprland 0.57
+  drops its request (`CWindow::onUpdateState`). That is why GTK apps show only
+  Close here, and Mochi's own apps ask the desktop instead.
+
 ## Five rules for whoever changes the shell
 
 * **A panel's surface keeps its size while it is shown.** Hyprland stretches the
@@ -162,6 +212,11 @@ off. *Automatic* style is dark from 19:00 to 07:00.
 * `tests/test_shell_life.py`: the shell driven from inside: nothing stays behind,
   surfaces keep their size, screens come, go and change without the others
   noticing.
+* `tests/test_windows.py`: `windows.lua` in a pretend Hyprland with the same tiles
+  (`windows_sim.lua`): thousands of random layouts, minimised and brought back.
+* `tests/test_flight.py`: the flight in the real shell: changes of mind, no
+  picture, a late picture, a slow Hyprland, a window or a screen that goes
+  meanwhile, the genie. `test_flight.py gl` draws it with OpenGL.
 * `tests/test_shell_ui.py`: the real shell and the real Settings window on
   headless labwc: every panel and menu opens and closes, tiles change the real
   service, notifications, windows, minimise, wallpapers, looks, dock and bar

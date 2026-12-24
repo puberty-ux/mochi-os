@@ -37,7 +37,7 @@ def child():
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Gtk4LayerShell", "1.0")
-    from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+    from gi.repository import Gdk, GLib, Gtk
 
     import mochi_memory
     from mochishell.app import Shell
@@ -243,11 +243,6 @@ def child():
             yield wait
             counts.append(len(given))
         say(given_back=counts)
-        _ok, picture = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 40, 30).save_to_bufferv("png", [], [])
-        for address in ("0x0", "0x9"):
-            shell.ghost.keep(address, picture, (0, 0, 40, 30))
-        windows(0)                                          # 0x9 was closed
-        say(pictures=list(shell.ghost.stills))
         shell.toasts.show(note(80001))
         yield 900
         first, looks = shell.toasts.cards[80001]["box"], []
@@ -371,8 +366,6 @@ def main():
             check(t["wallpapers"] < 8, "eight other wallpapers: the pictures that are gone don't take room any more", f"{t['wallpapers']} MiB")
         elif "given_back" in t:
             check(t["given_back"] == [0, 0, 1, 1], "free memory goes back to the system once, 4 seconds after the last panel closed, and not while one is open", t["given_back"])
-        elif "pictures" in t:
-            check(t["pictures"] == ["0x0"], "the picture of a minimised window goes when the window is closed", t["pictures"])
         elif "beside" in t:
             there, coming = t["beside"], [c for c in t["arriving"] if c and c[3]]         # (before its first picture it has no size)
             check(all(there) and {(a, x) for a, x, _y, _h in there} == {(1.0, there[0][1])}, "a card that is there keeps still when another one comes: it doesn't blink", there)

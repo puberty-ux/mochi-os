@@ -58,6 +58,17 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
 - [ ] **After a day**: Task Manager (Ctrl + Shift + Esc), "mochi-shell". Write down its memory three times: after the start, after every
       panel was open once, and in the evening. The last two should be about the same.
 
+## Repair plan, Phase 4: windows (0.5-test4)
+
+- [ ] **Super + M** puts the window in front into the dock: it gets smaller, flies into its icon and is gone there. Smooth, a
+      bit jerky, or slow? Does anything flash?
+- [ ] A **click on its icon** brings it back, to exactly the same place. Try it with three windows side by side, the one in the middle.
+- [ ] Minimise a window on workspace 1, go to workspace 2 (Super + 2), click its icon: the screen goes back to 1, and there it is.
+- [ ] **Quick hands**: Super + M three times in a row, then click all three icons. Minimise one and click its icon while it still flies.
+- [ ] **Settings > Motion > Minimise > Genie**, then Super + M. Smooth? Which one do you keep, Fly or Genie?
+- [ ] **Super + F twice** with a window next to another one: no gap and no notch at its corners while it shrinks.
+- [ ] Two screens: a window minimised on the second one comes back there.
+
 ## Step 2: live USB, display, RAM
 
 - [ ] USB boots on **UEFI** (most PCs since ~2012) and shows the Mochi boot menu.

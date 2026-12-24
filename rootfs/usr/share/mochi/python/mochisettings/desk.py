@@ -11,6 +11,7 @@ import mochi_theme
 import mochi_ui as ui
 import mochi_wallpaper as walls
 from mochi_tiles import tile
+from mochishell import flight
 from mochishell.ease import LEAVE, SETTLE
 
 from .look import Picture, pictures, rect, rgba, with_glass, glass_amount, glass_base
@@ -269,16 +270,18 @@ PARTS = (("windows", "Windows", "Open, close, minimise, tile"), ("workspaces", "
          ("panels", "Menus and panels", "Open from the place you clicked"), ("notifications", "Notifications", "Slide in and out"))
 
 
+MINIMISE = (("fly", "Fly"), ("genie", "Genie"))
+
+
 class MotionStage(Picture):
     """A small desktop where a window opens, shrinks into the dock and comes back,
     with the speed and strength chosen here."""
 
     __gtype_name__ = "MochiMotionStage"
-    TURNS = (("open", 320), ("rest", 500), ("away", 340), ("rest", 350), ("back", 340), ("rest", 500), ("close", 180))
-
     def __init__(self):
         super().__init__(150, 16, 300)
         self.theme = None
+        self.bent = False
         self.began = 0
         self.ticking = 0
         self.connect("unmap", lambda w: w._stop())
@@ -296,7 +299,9 @@ class MotionStage(Picture):
 
     def _spans(self):
         still = not self.theme.motion["on"] or not self.theme.motion["parts"]["windows"]
-        return [(name, base if name == "rest" else 1 if still else mochi_theme.ms(self.theme, base)) for name, base in self.TURNS]
+        turns = (("open", 320), ("rest", 500), ("away", flight.way(False, self.bent)[0]), ("rest", 350),
+                 ("back", flight.way(True, self.bent)[0]), ("rest", 500), ("close", 180))
+        return [(name, base if name == "rest" else 1 if still else mochi_theme.ms(self.theme, base)) for name, base in turns]
 
     def _tick(self, *_):
         self.queue_draw()
@@ -329,27 +334,36 @@ class MotionStage(Picture):
             p = min(1.0, max(0.0, now / length))
             if name != "rest":
                 where = name
-                shown = {"open": SETTLE(p), "away": 1 - p, "back": min(1, .25 + p), "close": 1 - LEAVE(p)}[name]
-                away = {"away": SETTLE(p), "back": 1 - SETTLE(p)}.get(name, 0.0)
+                away = {"away": flight.way(False, self.bent)[1](p), "back": 1 - flight.way(True, self.bent)[1](p)}.get(name, 0.0)
+                shown = {"open": SETTLE(p), "close": 1 - LEAVE(p)}.get(name, flight.opacity(away))
             if now < length:
                 break
             now -= length
         if not self.began:
             shown, away, where = 1.0, 0.0, "open"
         win = (w / 2 - 95, 20, 190, 88)
+
+        def window(shown):
+            shape(0, 0, 190, 88, 9, t["wtint"], .94 * shown)
+            shape(14, 16, 60, 6, 3, t["fg"], .85 * shown)
+            shape(14, 30, 120, 6, 3, t["fg"], .35 * shown)
+            shape(14, 44, 96, 6, 3, t["acc"], .8 * shown)
+        if self.bent and away > 0:
+            if shown > 0:
+                outer, s = s, Gtk.Snapshot()              # the same window, drawn aside and bent
+                window(1.0)
+                flight.pour(outer, flight.strips(s.to_node(), 190, 88), 190, 88, win, (*spot, 12), away, alpha=shown)
+            return
         small = 1 - (1 - shown) * .06 * t.motion["strength"] if where in ("open", "close") else 1
         x, y, ww, wh = win
         cx, cy = x + ww / 2, y + wh / 2
-        size = small * (1 - away) + .12 * away
+        size = small * (1 - away) + 12 / 190 * away
         cx, cy = cx + (spot[0] - cx) * away, cy + (spot[1] - cy) * away
         s.save()
         s.translate(Graphene.Point().init(cx, cy))
         s.scale(size, size)
         s.translate(Graphene.Point().init(-ww / 2, -wh / 2))
-        shape(0, 0, ww, wh, 9, t["wtint"], .94 * shown)
-        shape(14, 16, 60, 6, 3, t["fg"], .85 * shown)
-        shape(14, 30, 120, 6, 3, t["fg"], .35 * shown)
-        shape(14, 44, 96, 6, 3, t["acc"], .8 * shown)
+        window(shown)
         s.restore()
 
 
@@ -374,6 +388,10 @@ def page_motion(app, page):
         switches[key] = ui.switch(True, lambda on, k=key: app.save(motion_parts={
             **{a: b for a, b in app.prefs["motion_parts"].items() if a != k}, **({} if on else {k: False})}))
         rows.append(ui.row(title, switches[key], sub=sub))
+        if key == "windows":
+            effect = ui.segments(MINIMISE, app.prefs["minimise_effect"], lambda v: app.save(minimise_effect=v), "Minimise")
+            rows.append(ui.row("Minimise", effect, sub="Fly: it gets smaller and flies into its icon. Genie: it bends and "
+                               "pours into it, an experiment"))
     parts = ui.group(*rows)
     page.append(parts)
 
@@ -382,10 +400,14 @@ def page_motion(app, page):
         for key, s in switches.items():
             ui.set_switch(s, prefs["motion_parts"].get(key, True))
         parts.set_sensitive(not prefs["reduced_motion"])
+        effect.show_value(prefs["minimise_effect"])
+        effect.set_sensitive(bool(t.motion["parts"]["windows"]) and not t.low and mochi_hypr.available())
+        stage.bent = prefs["minimise_effect"] == "genie" and not t.low
         speed.set_sensitive(not prefs["reduced_motion"])
         strength.set_sensitive(not prefs["reduced_motion"])
         pictures.get(walls.file_for(walls.chosen(prefs)), stage.show)
-        key = (prefs["motion_speed"], prefs["motion_strength"], prefs["reduced_motion"], repr(prefs["motion_parts"]))
+        key = (prefs["motion_speed"], prefs["motion_strength"], prefs["reduced_motion"], repr(prefs["motion_parts"]),
+               prefs["minimise_effect"])
         stage.theme = t
         if key != getattr(show, "key", None):
             if hasattr(show, "key"):

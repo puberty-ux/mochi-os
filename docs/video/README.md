@@ -1,5 +1,38 @@
 # Films of Mochi OS
 
+## Repair plan, Phase 3: speed, memory, movement
+
+| | |
+|---|---|
+| File | [`mochi-os-repair-phase3_build-13ad37e_2026-12-24_speed.mp4`](mochi-os-repair-phase3_build-13ad37e_2026-12-24_speed.mp4), 2:55, 1280 x 880, 8.3 MB |
+| Build | Right halves and single pictures: test ISO `mochi-os-0.5-test3-x86_64.iso`, commit `13ad37e`, run 51598582119, as it is. Left halves: the last test ISO, `0.5-test2`, commit `482d2ae`, as it is |
+| Recorded | 2026-12-24. Right: between 14:30 and 14:40 UTC, run 51604857933. Left: between 13:53 and 14:00 UTC, run 51598539783. In full: artifacts `mochi-preview-phase3_motion` and `mochi-preview-phase3_modes`, 14 days |
+| Machine | Virtual PC (QEMU/KVM), the processor draws. **Not a real PC** |
+| How | Real key presses and mouse moves, the same steps in both, cut with `scripts/phase-film.py`. The speed is written on the picture. The answer of the assistant comes from a pretend AI that always says the same |
+| Calculated | The two charts: runs 51589382073 (smoothness, memory) and 51588782507 (three days with OpenGL), before and after in the same virtual PC |
+| Not shown | Which mode is smooth enough on a GTX 1050 Ti: needs that card |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:07 | B18 Into a page of Quick Settings and back | Half speed. Before, the letters are squashed on the way back |
+| 0:18 | B18 The same, picture by picture | 0 to 267 ms |
+| 0:25 | The assistant's Stop button | Before, it moves down with every line |
+| 0:38 | B19 A second screen is plugged in | A quarter of the speed: before, the first screen loses wallpaper, bar and dock |
+| 0:45 | B19 And taken away again | A quarter of the speed: before, two bars and two docks for a moment |
+| 0:52 | B19 The same, picture by picture | The emptiest moment of each |
+| 0:59 | To an empty workspace and back | Half speed: first the window, then Mochi's mark |
+| 1:07 | B27, B28 A second notification | Half speed: before, the first card blinks and the second one is cut |
+| 1:16 | B27, B28 The same, picture by picture | 0 to 67 ms |
+| 1:23 | Opened again while it closes | The launcher, then Quick Settings: open afterwards, before and after |
+| 1:29 | Premium | One click in Settings, then Quick Settings, launcher and overview over a white page of text |
+| 1:42 | Balanced | One click in Settings, then the same |
+| 1:55 | Low resource | One click in Settings, then the same |
+| 2:08 | Solid | One click in Settings, then the same |
+| 2:21 | The four modes side by side |  |
+| 2:30 | How smooth it is | Before and after, every mode |
+| 2:39 | B20 What the desktop's own program keeps in memory | One long day, before and after |
+| 2:48 | Only the real PC can answer |  |
+
 ## Repair plan, Phase 2: the glass
 
 | | |
