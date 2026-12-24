@@ -11,7 +11,7 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from phase0 import LOOK, bring_back, new_window, part, put_away, say, seen, share, window  # noqa: E402
+from phase0 import LOOK, bring_back, new_window, part, put_away, say, seen, share, usage, window  # noqa: E402
 from phase3_motion import watch  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -183,9 +183,9 @@ def quickly(t, v):
     same(t, v, "the same at real speed", before)
 
 
-# Runs in the virtual PC: how often is a picture of a window refused while the window still grows?
+# Runs in the virtual PC: how long does a picture of a window take, and how often is it refused while the window still grows?
 GROWING = """
-import json, sys, time
+import json, subprocess, sys, time
 sys.path.insert(0, "/usr/share/mochi/python")
 import mochi_hypr, mochi_still
 one, other = sys.argv[1:3]
@@ -196,6 +196,15 @@ def noted(self, handle, said):
     refused[:] = said
     return got
 mochi_still.Camera._sit = noted
+rest = {"the shell itself": [], "grim": []}
+for n in range(24):
+    began = time.monotonic()
+    if n % 2:
+        subprocess.run(["grim", "-T", window, "-s", "1.000", "-l", "0", "-"], capture_output=True)
+    else:
+        mochi_still.take(window)
+    rest[list(rest)[n % 2]].append(round((time.monotonic() - began) * 1000, 1))
+    time.sleep(.15)
 for n in range(12):
     mochi_hypr.float_window(other)
     time.sleep(.04)
@@ -207,7 +216,7 @@ for n in range(12):
         size = repr(err)
     found[list(found)[n % 2]].append([round((time.monotonic() - began) * 1000), len(refused), size, refused[:1]])
     time.sleep(1.8)                         # mochi.hold lasts 1.5 seconds
-print(json.dumps(found))
+print(json.dumps({"rest": rest, "found": found}))
 """
 
 
@@ -220,10 +229,12 @@ def growing(t, v):
     with open(os.path.join(t.serve, "growing.py"), "w", encoding="utf-8") as fh:
         fh.write(GROWING)
     t.guest(f"curl -s -o /tmp/growing.py http://10.0.2.2:{t.share_port}/growing.py")
-    found = json.loads(t.guest(f"python3 /tmp/growing.py {a} {b}", 60) or "{}")
+    told = json.loads(t.guest(f"python3 /tmp/growing.py {a} {b}", 90) or "{}")
+    rest, found = told.get("rest", {}), told.get("found", {})
+    seen(t, "a picture of a window at rest, milliseconds (half of them took less)", {who: sorted(took)[len(took) // 2] for who, took in rest.items()})
     for how, tries in found.items():
         seen(t, f"a picture of a window that is still growing, {how}: milliseconds, refusals, size", tries)
-    M[v]["growing"] = found
+    M[v]["growing"], M[v]["picture ms"] = found, rest
     if any(c["floating"] for c in t.clients()):
         do(t, f'hl.dsp.window.float({{ window = "address:{b}", action = "disable" }})')
         time.sleep(1)
@@ -644,12 +655,16 @@ def smooth(t, v):
     # A desktop that has just started, so that both versions begin alike; what only this program holds, so that it
     # doesn't matter which other programs use the same libraries. 14 seconds: the sheet of a flight goes after 10.
     t.guest("systemctl --user restart mochi-shell; sleep 14", 40)
-    held = [weight(t)]
+    held, worked = [weight(t)], []
     for _ in range(2):
+        before = usage(t)
         t.guest(f"for i in $(seq 12); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done; sleep 14", 60)
+        now = usage(t)
+        worked.append({name: round((now[name][0] - before[name][0]) * 10 / 24) for name in before if name in now})     # a tick is 10 ms
         held.append(weight(t))
-    M[v]["mib"] = held
-    seen(t, f"{v}: memory only the desktop holds, just started, after 12 and after 24 flights, MiB", held)
+    M[v]["mib"], M[v]["work"] = held, worked
+    seen(t, f"{v}: memory only the desktop holds, just started, after 12 and after 24 times there and back, MiB", held)
+    seen(t, f"{v}: work for one flight, milliseconds of a processor core", worked)
     if v == "new":
         t.check(held[2] - held[1] < 12, "flights leave nothing behind", held)
 
