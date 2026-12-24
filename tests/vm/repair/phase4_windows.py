@@ -631,9 +631,14 @@ def modes(t, v):
     t.prefs(PLAIN + ", motion_parts={}")
 
 
+WEIGHT = r"""awk '/^[0-9a-f]+-[0-9a-f]+ /{kind = $6 == "" || $6 == "[heap]" ? "own" : $6 ~ /memfd|dmabuf|dev.dri/ ? "pictures" : "programs"}
+/^Private_|^Swap:/{n[kind] += $2; all += $2} END{printf "{\"all\": %d", all / 1024; for (k in n) printf ", \"%s\": %d", k, n[k] / 1024; print "}"}' \
+/proc/$(pgrep -f '(^|/)mochi-shell( |$)' | head -1)/smaps"""
+
+
 def weight(t):
     """MiB that only the desktop holds (with everything OpenGL keeps: this PC has no graphics memory of its own)."""
-    return round(int(t.guest("awk '/^Private_|^Swap:/{n += $2} END{print n}' /proc/$(pgrep -f '(^|/)mochi-shell( |$)' | head -1)/smaps_rollup")) / 1024)
+    return json.loads(t.guest(WEIGHT))
 
 
 def smooth(t, v):
@@ -653,12 +658,13 @@ def smooth(t, v):
         seen(t, f"{v}: {what}: pictures per second while a window goes and comes three times", [(g.get("fps"), g.get("p95_ms"), g.get("worst_ms")) for g in got])
     t.prefs(PLAIN)
     # A desktop that has just started, so that both versions begin alike; what only this program holds, so that it
-    # doesn't matter which other programs use the same libraries. 14 seconds: the sheet of a flight goes after 10.
-    t.guest("systemctl --user restart mochi-shell; sleep 14", 40)
+    # doesn't matter which other programs use the same libraries. Half a minute of rest: the sheet of a flight goes
+    # after 10 seconds, what GTK keeps for the next picture after 15, and free memory goes back 4 seconds later.
+    t.guest("systemctl --user restart mochi-shell; sleep 30", 60)
     held, worked = [weight(t)], []
     for _ in range(2):
         before = usage(t)
-        t.guest(f"for i in $(seq 12); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done; sleep 14", 60)
+        t.guest(f"for i in $(seq 12); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done; sleep 30", 90)
         now = usage(t)
         worked.append({name: round((now[name][0] - before[name][0]) * 10 / 24) for name in before if name in now})     # a tick is 10 ms
         held.append(weight(t))
@@ -666,7 +672,7 @@ def smooth(t, v):
     seen(t, f"{v}: memory only the desktop holds, just started, after 12 and after 24 times there and back, MiB", held)
     seen(t, f"{v}: work for one flight, milliseconds of a processor core", worked)
     if v == "new":
-        t.check(held[2] - held[1] < 12, "flights leave nothing behind", held)
+        t.check(held[2]["all"] - held[1]["all"] < 12, "flights leave nothing behind", held)
 
 
 PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("growing", growing), ("kinds", kinds), ("ways", ways), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
