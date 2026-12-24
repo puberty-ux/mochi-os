@@ -4,7 +4,9 @@
   tests/test_shell_life.py      (run inside dbus-run-session)
 
 1. Everything people do again and again (open a panel, type, change a setting) is done a dozen times. Afterwards
-   no more widgets may be alive than before: a button whose handler holds the button itself never goes away.
+   no more widgets may be alive than before: a button whose handler holds the button itself never goes away. And what
+   happens most often, a letter in the launcher, may not make the program bigger: some things are kept where Python
+   doesn't see them.
 2. While a panel is open, its surface keeps its size, whatever happens in it: Hyprland stretches the old picture of a
    surface that gets another size. A card that slides in needs one new size, not one per picture.
 3. A second screen that is plugged in or taken away must not touch the first one, and a screen with another
@@ -22,7 +24,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PYDIR = os.path.join(ROOT, "rootfs/usr/share/mochi/python")
-TIMES = 12
+TIMES, LETTERS = 12, 90
 
 
 # ================================================================ the shell, driven from inside
@@ -49,6 +51,13 @@ def child():
             if isinstance(o, (Gtk.Widget, Gtk.EventController)):
                 found[type(o).__name__] = found.get(type(o).__name__, 0) + 1
         return found
+
+    def weight():
+        """KiB of memory that is this program's alone, after what is free was given back."""
+        gc.collect()
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+        with open("/proc/self/smaps_rollup") as fh:
+            return next(int(line.split()[1]) for line in fh if line.startswith("Private_Dirty:"))
 
     # ---- 1. what people do all day
     def windows(n):
@@ -187,6 +196,16 @@ def child():
             yield 700
             after = alive()
             say(did=name, left={k: v - before.get(k, 0) for k, v in after.items() if v - before.get(k, 0) >= TIMES / 3})
+        weighed = []
+        for n in range(LETTERS * 2):                        # the first half fills what GTK keeps for the next time
+            if n == LETTERS:
+                weighed.append(weight())
+            typing(n)
+            yield 45
+        weighed.append(weight())
+        say(letter=round((weighed[1] - weighed[0]) / LETTERS, 1))
+        shell.close_popups()
+        yield 500
         GLib.timeout_add(8, look)
         for panel in panels:
             yield from watched(*panel)
@@ -269,6 +288,8 @@ def main():
     for t in told:
         if "did" in t:
             check(not t["left"], f"{t['did']}, {TIMES} times: nothing stays behind", t["left"] or "")
+        elif "letter" in t:
+            check(t["letter"] < 9, "a letter typed into the launcher hardly makes the program bigger", f"{t['letter']} KiB each")
         elif "surface" in t:
             s = t["sizes"]
             if t["surface"] == "cards":
