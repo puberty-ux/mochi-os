@@ -11,7 +11,8 @@ PLAN.json:
         {"pair": [{"clip": "old.mp4", "from": 3.5, "x": 100, "label": "Before"},
                   {"clip": "new.mp4", "from": 7, "x": 100, "label": "After"}],
          "seconds": 8, "speed": 1, "title": "…", "note": "…"},      two halves in real size, cut at x;
-                                                          "labels_at": 380 puts the labels in that row
+                                                          "labels_at": 380 puts the labels in that row,
+                                                          "zoom": 2 enlarges the piece that starts at x (and "y")
         {"picture": "screenshot.png", "seconds": 4, "title": "…", "note": "…"}]}
 
 Recordings of record-tour.py are 1280x880: the screen and 80 rows of caption. The old
@@ -42,15 +43,17 @@ def write(text, size, colour, x, y, font=PLAIN):
 def caption(part, stamp, tag):
     return ",".join([f"pad={W}:{H + FOOT}:0:0:color={INK}",
                      write(part["title"], 26, "white", 24, H + 12, BOLD), write(part.get("note", ""), 18, "0xc6c9ce", 24, H + 47),
-                     write(tag, 15, "0xffe278" if tag != "real speed" else "0xc6c9ce", "w-tw-24", H + 10),
+                     write(tag, 15, "0xffe278" if not tag.startswith("real speed") else "0xc6c9ce", "w-tw-24", H + 10),
                      write(stamp, 12, "0x8b8f96", "w-tw-24", H + 30)])
 
 
 def halves(part, stamp, tag):
     """Two recordings next to each other: from each a piece half a screen wide, not made smaller."""
-    out, half, y = [], W // 2, part.get("labels_at", H - 54)
+    out, half, y, zoom = [], W // 2, part.get("labels_at", H - 54), part.get("zoom", 1)
+    bigger = f"scale={half}:{H}:flags=lanczos," if zoom != 1 else ""
     for n, clip in enumerate(part["pair"]):
-        chain = (f"[{n}:v]setpts=(PTS-STARTPTS)/{part.get('speed', 1)},fps=30,crop={half}:{H}:{clip.get('x', 0)}:0,"
+        chain = (f"[{n}:v]setpts=(PTS-STARTPTS)/{part.get('speed', 1)},fps=30,"
+                 f"crop={round(half / zoom)}:{round(H / zoom)}:{clip.get('x', 0)}:{clip.get('y', 0)},{bigger}"
                  f"drawbox=0:{y}:{half}:54:{INK}@0.72:fill,"
                  + write(clip["label"], 24, "0xffb3b3" if n == 0 else "0xa8f0c2", 20, y + 14, BOLD))
         out.append(chain + (f",drawbox={half - 2}:0:2:{H}:white:fill" if n == 0 else "") + f"[side{n}]")
@@ -71,7 +74,7 @@ def build(plan, out):
         for i, part in enumerate(plan["parts"]):
             piece = os.path.join(tmp, f"{i:03d}.mp4")
             speed = part.get("speed", 1)
-            tag = f"{speed:g}x speed" if speed != 1 else "real speed"
+            tag = (f"{speed:g}x speed" if speed != 1 else "real speed") + (f", {part['zoom']:g}x bigger" if part.get("zoom", 1) != 1 else "")
             if "pair" in part:
                 source = [arg for clip in part["pair"] for arg in ("-ss", str(clip["from"]), "-t", str(part["seconds"] * speed), "-i", clip["clip"])]
                 seconds, vf, name = part["seconds"], halves(part, plan["stamp"], tag), part["title"]
