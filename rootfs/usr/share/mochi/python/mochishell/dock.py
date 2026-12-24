@@ -119,7 +119,7 @@ class Dock:
         self.trash_monitor = None
         self.trash = None                 # how many things are in it (None: not known)
         self.drawn = None                 # what render() showed the last time
-        self.brought, self.brought_at = None, 0          # whose window a click brought here, and when
+        self.clicked = None, 0, None                     # which icon last, when, and the window that this minimised
         self.subs = [("windows", lambda _st: self.render())]
         self._watch_trash()
         self.apply_prefs()
@@ -694,6 +694,14 @@ class Dock:
             return
         if LayerShell.get_keyboard_mode(self.win) != Keyboard.NONE:
             self.release()       # came here with Super + D: give the keyboard back
+        now, (key, at, gone) = GLib.get_monotonic_time(), self.clicked
+        self.clicked = item.key, now, None
+        if key == item.key and now - at < AGAIN:
+            # The second half of a double click. It starts nothing twice, and afterwards the app is there.
+            window = gone and self.shell.client(gone)
+            if window:
+                self.shell.ghost.back(window)
+            return
         if item.key == "launcher":
             self.shell.launcher.toggle(self.monitor)
             return
@@ -703,26 +711,21 @@ class Dock:
         elif item.key == "more":
             self.menu(item)
         elif item.group:
-            wins, now = item.group["windows"], GLib.get_monotonic_time()
-            again = self.brought == item.key and now - self.brought_at < AGAIN
-            self.brought = None
+            wins = item.group["windows"]
             if item.group["focused"]:
                 away = [w for w in wins if w["minimised"]]
                 ready = [w for w in wins[1:] if not w["minimised"]]
                 if away:
-                    self.show(item, away[0])
+                    self.shell.show_window(away[0])
                 elif ready:
-                    self.show(item, ready[-1])
-                elif not again:                        # (a double click brings it here, and doesn't send it off again)
+                    self.shell.show_window(ready[-1])
+                else:
+                    self.clicked = item.key, now, wins[0]["address"]
                     self.shell.minimise(wins[0]["address"])
             else:
-                self.show(item, next((w for w in wins if not w["minimised"]), wins[0]))
+                self.shell.show_window(next((w for w in wins if not w["minimised"]), wins[0]))
         elif item.app:
             self.start(item)
-
-    def show(self, item, window):
-        self.brought, self.brought_at = item.key, GLib.get_monotonic_time()
-        self.shell.show_window(window)
 
     def start(self, item, new=False):
         if self.shell.moves("dock"):

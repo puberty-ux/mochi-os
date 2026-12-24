@@ -315,6 +315,29 @@ def kinds(t, v):
     same(t, v, f"an X11 window (minimised: it was on {gone})", before)
 
 
+def first(t, v):
+    """The first click on an icon after the desktop has started."""
+    t.prefs(PLAIN)
+    a = new_window(t, EDITOR)
+
+    def told(when):
+        s = t.state()
+        icon = next((k for k in s["dock_spots"][0] if k["key"] == "org.gnome.TextEditor"), None)
+        seen(t, f"{v}: {when}", [next((d for d in s["docks"][0] if d.startswith("Text")), None), icon, s.get("flights"), t.mouse, where(t).get(a),
+                                 json.loads(t.guest("hyprctl activewindow -j") or "{}").get("class")])
+    told("before the first click")
+    dock(t, "org.gnome.TextEditor")
+    for n in range(4):
+        told(f"after the first click, {n + 1}")
+        if n == 0:
+            t.shot(v + "-first-click")
+        time.sleep(.4)
+    dock(t, "org.gnome.TextEditor")
+    for n in range(3):
+        told(f"after the second click, {n + 1}")
+        time.sleep(.4)
+
+
 def ways(t, v):
     """The other ways to minimise: a click on the icon of the window in front, and an app that asks for it itself."""
     t.prefs(PLAIN)
@@ -706,7 +729,7 @@ def smooth(t, v):
         t.check(held[2]["all"] - held[1]["all"] < 12, "flights leave nothing behind", held)
 
 
-PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("growing", growing), ("kinds", kinds), ("ways", ways), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
+PARTS = (("first", first), ("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("growing", growing), ("kinds", kinds), ("ways", ways), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
          ("mind", mind), ("corners", corners), ("genie", genie), ("settings", settings), ("scaled", scaled), ("modes", modes), ("smooth", smooth))
 
 

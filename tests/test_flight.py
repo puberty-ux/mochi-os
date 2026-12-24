@@ -226,19 +226,42 @@ def child():
         check(place(A) == place(B) == 1 and quiet(), "and both back", calls())
         check(order == "BA", "the last one comes in front", order)
 
-        # ---- a double click on the icon brings the window, and doesn't send it off again
+        # ---- after a double click on an icon the app is there, whatever it was before
+        def click(key="org.gnome.Ptyxis"):
+            dock.activate(next(i for i in dock.items if i.key == key))
         shell.minimise(A)
         yield 1000
-        item = next(i for i in dock.items if i.key == "org.gnome.Ptyxis")
-        dock.activate(item)
-        yield 220
-        dock.activate(next(i for i in dock.items if i.key == "org.gnome.Ptyxis"))
+        for pause in (90, 220, 330):
+            click()
+            yield pause
+            click()
+            yield 1500
+            check(place(A) == 1 and quiet(), f"a double click on the icon of a minimised window ({pause} ms): it is there", place(A))
+            clear()
+            click()
+            yield 1100
+            check(place(A) == "away", "a single click: it goes", place(A))
+            clear()
+        click()
         yield 1500
-        check(place(A) == 1 and quiet(), "a double click on the icon of a minimised window: it is there", place(A))
-        clear()
-        dock.activate(next(i for i in dock.items if i.key == "org.gnome.Ptyxis"))
-        yield 1000
-        check(place(A) == "away", "one more click: it goes", place(A))
+        for pause in (30, 120, 220, 330):
+            clear()
+            click()
+            yield pause
+            click()
+            yield 1700
+            check(place(A) == 1 and quiet(), f"a double click on the icon of the window in front ({pause} ms): it is still there", calls())
+        started, launch = [], shell.launch
+        shell.launch = lambda app: started.append(app["id"])
+        idle = next(i.key for i in dock.items if i.app and not i.group)
+        for _ in range(3):
+            click(idle)
+            yield 150
+        yield 500
+        check(started == [idle], "three quick clicks on an app that isn't running start it once", started)
+        click(idle)
+        check(started == [idle] * 2, "a click later on starts it again", started)
+        shell.launch = launch
         yield settled(True)
 
         # ---- no picture
