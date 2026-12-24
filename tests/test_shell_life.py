@@ -214,6 +214,12 @@ def child():
         say(letter=round((weighed[1] - weighed[0]) / LETTERS, 1))
         shell.close_popups()
         yield 500
+        for n in range(2 + 8):
+            if n == 2:
+                before = weight()
+            shell.set_prefs(wallpaper=("eclipse", "silver-forms", "drift-mono", "first-light")[n % 4])
+            yield 1100
+        say(wallpapers=round((weight() - before) / 1024, 1))
         GLib.timeout_add(8, look)
         for panel in panels:
             yield from watched(*panel)
@@ -307,6 +313,8 @@ def main():
             check(not t["left"], f"{t['did']}, {t.get('times', TIMES)} times: nothing stays behind", t["left"] or "")
         elif "letter" in t:
             check(t["letter"] < 9, "a letter typed into the launcher hardly makes the program bigger", f"{t['letter']} KiB each")
+        elif "wallpapers" in t:
+            check(t["wallpapers"] < 8, "eight other wallpapers: the pictures that are gone don't take room any more", f"{t['wallpapers']} MiB")
         elif "surface" in t:
             s = t["sizes"]
             if t["surface"] == "cards":

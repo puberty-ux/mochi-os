@@ -477,6 +477,36 @@ class WallpaperTests(unittest.TestCase):
                 pix = W.render(path, *size, fit=fit, x=20, y=80, zoom=180, blur=6 if fit == "fill" else 0)
                 self.assertEqual((pix.get_width(), pix.get_height()), size, fit)
 
+    def test_freed_pictures_go_back(self):
+        """Eight threads that each draw two wallpapers, six times: the C library doesn't keep room for the next ones."""
+        code = """
+import gc, sys, threading
+sys.path.insert(0, sys.argv[1])
+import mochi_wallpaper as W
+def mib():
+    gc.collect()
+    with open("/proc/self/smaps_rollup") as fh:
+        return next(int(line.split()[1]) for line in fh if line.startswith("Private_Dirty:")) / 1024
+path, gate, most = W.file_for("eclipse"), threading.Barrier(8), 0
+W.render(path, 1920, 1080)
+def work():
+    pictures = []
+    for _ in range(2):
+        gate.wait()
+        pictures.append(W.render(path, 1920, 1080))
+    gate.wait()
+before = mib()
+for _ in range(6):
+    threads = [threading.Thread(target=work) for _ in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    most = max(most, mib() - before)
+print(most)
+"""
+        res = subprocess.run([sys.executable, "-c", code, os.path.join(ROOT, "rootfs/usr/share/mochi/python")], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertLess(float(res.stdout), 8, "MiB; 2 with the fixed limit, 13 to 31 without")
+
     def test_fit_leaves_bars_and_fill_does_not(self):
         path = W.file_for("mochi-light")          # a bright one
         fit, fill = (W.cells(W.render(path, 300, 500, fit=f), 3, 9) for f in ("fit", "fill"))
