@@ -64,6 +64,8 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
       bit jerky, or slow? Does anything flash?
 - [ ] A **click on its icon** brings it back, to exactly the same place. Try it with three windows side by side, the one in the middle.
 - [ ] Minimise a window on workspace 1, go to workspace 2 (Super + 2), click its icon: the screen goes back to 1, and there it is.
+- [ ] The **mouse pointer** stays on the dock when a click there brings a window. (It used to jump into the window.) A double click on an
+      icon opens the app once, not twice.
 - [ ] **Quick hands**: Super + M three times in a row, then click all three icons. Minimise one and click its icon while it still flies.
 - [ ] **Settings > Motion > Minimise > Genie**, then Super + M. Smooth? Which one do you keep, Fly or Genie?
 - [ ] **Super + F twice** with a window next to another one: no gap and no notch at its corners while it shrinks.
