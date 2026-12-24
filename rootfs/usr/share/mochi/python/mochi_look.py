@@ -105,7 +105,7 @@ def hypr_lua(t, prefs):
            f"        blur = {{ enabled = {_lua(t.blur_on)}, size = {size}, passes = {passes}, "
            f"vibrancy = {max(0, min(.6, (t['sat'] - 1) * .6)):.2f}, contrast = 0.95, brightness = 1.0, noise = 0.012, "
            f"popups = true, popups_ignorealpha = 0.35, variant = \"{'acrylic' if t.lens else 'kawase'}\""
-           + (", acrylic = { refraction = 18, bulb = 30, clarity = 0.35, aberration = 0.02 }" if t.lens else "") + " },",
+           + (", acrylic = { refraction = 18, bulb = 30, clarity = 0, aberration = 0.02 }" if t.lens else "") + " },",
            "    },",
            f"    animations = {{ enabled = {_lua(t.motion['on'])} }},",
            f"    cursor = {{ zoom_factor = {1.0 if not prefs['magnifier'] else 2.0}, no_hardware_cursors = {pointer} }},",
@@ -125,16 +125,27 @@ def hypr_lua(t, prefs):
         body = ", ".join(f"{k} = {_lua(v)}" for k, v in effects.items())
         out.append(f"hl.layer_rule({{ name = \"mochi-{name}\", match = {{ namespace = \"^({match})$\" }}, {body} }})")
     grow = round(100 - 4 * strength)
-    # What GTK marks for blurring is blurred; ignore_alpha keeps shadows out of it while a panel scales.
-    rule("panels", "mochi-(menu|quick|notes|calendar|assistant)", blur=True, blur_popups=True, ignore_alpha=.45,
-         animation=f"popin {grow}%")
-    rule("launcher", "mochi-launcher", blur=True, blur_popups=True, ignore_alpha=.45, animation=f"popin {shrink}%",
-         dim_around=True)
-    rule("sheets", "mochi-(session|confirm|shortcuts)", blur=True, ignore_alpha=.45, animation=f"popin {grow}%",
-         dim_around=True)
-    rule("bar", "mochi-bar", blur=True, blur_popups=True, ignore_alpha=.1, animation="fade")
-    rule("dock", "mochi-dock", blur=True, blur_popups=True, ignore_alpha=.12, animation="fade")
-    rule("toasts", "mochi-toasts", blur=True, ignore_alpha=.3, no_anim=True)
+
+    def clear(part, usual):
+        """ignore_alpha: what is more see-through than this isn't blurred. GTK marks exactly the glass for
+        blurring, but Hyprland doesn't scale that mark while a panel grows: then this keeps its shadow out.
+        However thin a person makes the glass, it has to stay above the limit, or its frosting is gone."""
+        p = t.parts[part]
+        return round(max(.05, min(usual, min(p["alpha"], p["open_alpha"]) - .03)), 2)
+
+    def live(part):
+        return t.parts[part]["blur"] and not t.parts[part]["own"]
+    for name, spaces, part in (("menus", "mochi-menu", "menu"), ("quick", "mochi-(quick|calendar|assistant)", "quick"),
+                               ("notes", "mochi-notes", "notifications")):
+        rule(name, spaces, blur=True, blur_popups=True, ignore_alpha=clear(part, .45), animation=f"popin {grow}%")
+    rule("launcher", "mochi-launcher", blur=True, blur_popups=True, ignore_alpha=clear("launcher", .45),
+         animation=f"popin {shrink}%", dim_around=True)
+    rule("sheets", "mochi-(session|confirm|shortcuts)", blur=True, ignore_alpha=clear("menu", .45),
+         animation=f"popin {grow}%", dim_around=True)
+    # These two show the soft wallpaper themselves; what they don't, Hyprland does.
+    rule("bar", "mochi-bar", blur=live("bar"), blur_popups=True, ignore_alpha=clear("bar", .1), animation="fade")
+    rule("dock", "mochi-dock", blur=live("dock"), blur_popups=True, ignore_alpha=clear("dock", .12), animation="fade")
+    rule("toasts", "mochi-toasts", blur=True, ignore_alpha=clear("notifications", .3), no_anim=True)
     rule("desktop", "mochi-desktop", blur_popups=True, animation="fade")
     rule("still", "mochi-(catcher|ghost)", no_anim=True)
     rule("overview", "mochi-overview", blur=True, animation="fade")

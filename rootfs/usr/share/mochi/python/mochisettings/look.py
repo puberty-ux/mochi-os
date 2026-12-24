@@ -342,9 +342,9 @@ GLASS_ROWS = (("opacity", "Opacity"), ("border", "Border"), ("highlight", "Highl
 
 
 def glass_base(raw, part, key):
-    """The look's own value of one glass setting (0-1)."""
+    """The look's own value of one glass setting (0-1). Opacity: 0 is the thinnest glass, not none."""
     if key == "opacity":
-        return raw[{"bar": "ba", "dock": "da"}.get(part, "pa")]
+        return mochi_theme.solidity(raw[{"bar": "ba", "dock": "da"}.get(part, "pa")])
     return raw[{"border": "line", "highlight": "hl", "reflection": "hl", "shadow": "sh"}[key]]
 
 
@@ -391,7 +391,7 @@ def page_glass(app, page):
     solid = ui.switch(app.prefs["reduce_transparency"], lambda on: app.save(reduce_transparency=on))
     flat = ui.switch(app.prefs["blur_off"], lambda on: app.save(blur_off=on))
     page.append(ui.group(
-        ui.row("Glass style", style, sub="Lens bends the picture at the edges. It needs a real graphics card."),
+        ui.row("Glass style", style, sub="Lens bends what is behind Mochi's windows at their edges. It needs a real graphics card."),
         ui.row("Reduce transparency", solid, sub="Panels become almost solid"),
         ui.row("Turn blur off", flat, sub="Saves graphics power on older PCs")))
     grids = {}
@@ -420,7 +420,7 @@ def page_glass(app, page):
         part, prefs = state["part"], app.prefs
         raw = mochi_theme.tokens_for(app.theme.look, prefs)
         glass = prefs["glass"]
-        state["note"] = None
+        state["note"] = state["light"] = None
 
         def percent(v):
             return f"{round(v)}%"
@@ -439,7 +439,10 @@ def page_glass(app, page):
             rows.append(r)
         if part == "all":
             s = ui.slider(app.theme.blur, 0, 60, lambda v: app.save(blur=v), lambda v: f"{round(v)} px")
-            rows.insert(1, ui.slider_row("Blur, whole desktop", s))
+            r = ui.slider_row("Blur, whole desktop", s)
+            state["light"] = ui.label("Less than designed: the open NVIDIA driver can't run this card at full speed", "small", "dim", wrap=True)
+            r.words.append(state["light"])
+            rows.insert(1, r)
         else:
             own = ui.switch(glass.get(part, {}).get("blur", True), lambda on: change("blur", on))
             rows.insert(1, ui.row("Blur what is behind it", own))
@@ -473,7 +476,9 @@ def page_glass(app, page):
         if state.get("note") is not None:
             raised = real["alpha"] > real["wanted"] + .006
             state["note"].set_visible(raised)
-            state["note"].set_label(f"Kept at {round(real['alpha'] * 100)}% here, so small text stays readable")
+            state["note"].set_label(f"Kept at {round(mochi_theme.solidity(real['alpha']) * 100)}% here, so small text stays readable")
+        if state.get("light") is not None:
+            state["light"].set_visible(t.light)
         style.show_value(prefs["glass_style"])
         ui.set_switch(solid, prefs["reduce_transparency"])
         ui.set_switch(flat, prefs["blur_off"])

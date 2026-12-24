@@ -13,6 +13,7 @@ import mochi_power
 
 from .common import (Edge, Layer, LayerShell, button, children, clear, icon, label_for, layer_window, row,
                      set_icon, text)
+from .desktop import Frost
 
 CLOCK_SCHEMA = "org.gnome.desktop.interface"
 NARROW = 1180        # below this the Window, Go and Help menus live in the app menu
@@ -123,7 +124,7 @@ class Clock:
 
 
 class Bar:
-    def __init__(self, shell, monitor):
+    def __init__(self, shell, monitor, picture):
         self.shell = shell
         self.monitor = monitor
         self.win = layer_window(shell.app, "mochi-bar", Layer.TOP, [Edge.TOP, Edge.LEFT, Edge.RIGHT],
@@ -133,7 +134,11 @@ class Bar:
         away = Gtk.GestureClick()        # a click on the empty bar closes an open panel
         away.connect("released", lambda *_: shell.close_popups())
         self.root.add_controller(away)
-        self.win.set_child(self.root)
+        self.frost = Frost(picture)
+        glass = Gtk.Overlay(child=self.frost)
+        glass.add_overlay(self.root)
+        glass.set_measure_overlay(self.root, True)
+        self.win.set_child(glass)
         self.clock = Clock(self._render_clock)
         self.ticking = 0
         self.parts = {}
@@ -155,6 +160,7 @@ class Bar:
                   p["workspace_names"])
         self.win.set_default_size(-1, p["bar_height"])
         LayerShell.set_exclusive_zone(self.win, p["bar_height"])
+        self.frost.set_visible(self.shell.theme.parts["bar"]["own"])
         if layout == self.layout:
             self._render_clock()
             return

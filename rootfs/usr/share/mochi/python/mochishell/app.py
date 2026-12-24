@@ -34,7 +34,7 @@ from .assistant import Assistant
 from .bar import Bar
 from .calendar import CalendarPanel
 from .common import Catcher, children
-from .desktop import Desktop
+from .desktop import Backdrop, Desktop
 from .dock import Dock, empty_trash
 from .ghost import Ghost
 from .launcher import Launcher
@@ -274,9 +274,9 @@ class Shell:
         self.per_monitor, self.catchers = [], []
         monitors = Gdk.Display.get_default().get_monitors()
         for i in range(monitors.get_n_items()):
-            mon = monitors.get_item(i)
-            self.per_monitor.append({"bar": Bar(self, mon), "dock": Dock(self, mon)})
-            self.per_monitor[-1]["desktop"] = Desktop(self, mon)
+            mon, picture = monitors.get_item(i), Backdrop()
+            self.per_monitor.append({"bar": Bar(self, mon, picture), "dock": Dock(self, mon, picture)})
+            self.per_monitor[-1]["desktop"] = Desktop(self, mon, picture)
             self.catchers.append(Catcher(self, mon))
         return False
 
@@ -337,8 +337,15 @@ class Shell:
             spots.append(dock.spot())
         return spots + self.toasts.spots(monitor)
 
+    def below(self, monitor, rect):
+        """What is under this place: "over" (a window), "icons" (something on the desktop) or "" (only
+        the wallpaper). Panels get more solid where their text needs it."""
+        if self.over_windows(monitor, rect):
+            return "over"
+        desk = self.desk_on(monitor)
+        return "icons" if desk and desk.holds(rect) else ""
+
     def over_windows(self, monitor, rect):
-        """Is there a window under this place? (Then panels get a little more solid.)"""
         st = self.hub.get("windows") or {}
         name = monitor.get_connector() if monitor else ""
         screen = next((m for m in st.get("monitors") or [] if m["name"] == name), None)
@@ -805,11 +812,15 @@ class Shell:
         return {"monitors": len(self.per_monitor), "bars": bars, "docks": docks, "dock_spots": spots, "quick": quick,
                 "session_buttons": {k: b.get_sensitive() for k, b in getattr(self.session, "buttons", {}).items()},
                 "dock_bounds": [[round(v) for v in m["dock"].bounds] for m in self.per_monitor],
+                "dock_at": [[round(v) for v in m["dock"].spot() or ()] for m in self.per_monitor],
                 "dock_hidden": [m["dock"].hidden.end for m in self.per_monitor],
                 "dark": self.dark, "look": t.look, "icons": t.icons, "accent": t["acc"], "blur": t.blur_on,
                 "alpha": {k: p["alpha"] for k, p in t.parts.items()}, "motion": t.motion, "prefs": self.prefs,
                 "wallpapers": [m["desktop"].shown[0] if m["desktop"].shown else "" for m in self.per_monitor],
                 "popups": {p.name: p.visible for p in self.popups}, "toasts": len(self.toasts.cards),
+                "on": {p.name: [c for c in ("icons", "over") if any(pane.has_css_class(c) for pane in p.panes())] for p in self.popups if p.visible},
+                "frost": [[m["bar"].frost.get_mapped(), m["dock"].row.frost.get_mapped()] for m in self.per_monitor],
+                "page": [self.quick.stack.get_visible_child_name(), self.quick.stack.get_transition_running()],
                 "launcher": self.launcher.describe(), "assistant": self.assistant.describe(), "spot": self.spot,
                 "apps": len(self.apps)}
 

@@ -137,6 +137,26 @@ def shot(name):
     run("grim", "-s", "1", os.path.join(OUT, name + ".png"), env=env)
 
 
+def picture(name, x, y, w, h):
+    """A piece of a picture shot() took: rows of brightness, 0 to 255."""
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+    p = GdkPixbuf.Pixbuf.new_from_file(os.path.join(OUT, name + ".png"))
+    data, n, line = p.get_pixels(), p.get_n_channels(), p.get_rowstride()
+    return [[sum(data[r * line + c * n:r * line + c * n + 3]) / 3 for c in range(x, x + w)] for r in range(y, y + h)]
+
+
+def sharpest(rows):
+    """The biggest step between two pixels next to each other."""
+    return max(abs(a - b) for row in rows for a, b in zip(row, row[1:]))
+
+
+def differs(a, b, by=6):
+    """How many pixels of two pieces are clearly not the same."""
+    return sum(abs(p - q) > by for r, s in zip(a, b) for p, q in zip(r, s))
+
+
 def modes():
     return run("makoctl", "mode", env=env).stdout.split()
 
@@ -398,6 +418,77 @@ try:
     settings("{'dock_autohide': False, 'dock_size': 52}")
     check(when(lambda s: s["dock_hidden"][0] == 0)["dock_hidden"][0] == 0, "and comes back")
 
+    # The glass of the bar and the dock, as thin as it gets, on a wallpaper full of small stars. There is no
+    # compositor here that softens anything: the shell shows the soft wallpaper itself.
+    check(s["frost"] == [[True, True]], f"the bar and the dock soften the wallpaper themselves ({s['frost']})")
+    settings("{'dock_autohide': True}")
+    check(when(lambda s: s["frost"] == [[True, False]])["frost"] == [[True, False]], "a dock that hides comes out over windows: not there")
+    settings("{'dock_autohide': False, 'blur_off': True, 'wallpaper': 'eclipse', 'glass': {'all': {'opacity': -100}}}")
+    s = when(lambda s: s["frost"] == [[False, False]] and s["wallpapers"][0].endswith("eclipse.jpg"))
+    check(s["frost"] == [[False, False]], "blur off: nothing is softened")
+    settings("{'blur_off': False}")
+    s = when(lambda s: s["frost"] == [[True, True]] and s["dock_hidden"][0] == 0)
+    time.sleep(1.5)
+    shot("glass-thin")
+    dx, dy, dw, _dh = s["dock_at"][0]
+    pieces = {"bar": (330, 4, 300, 30), "dock": (dx + 26, dy + 3, dw - 52, 4), "bare": (330, 60, 300, 400)}
+    seen = {k: round(sharpest(picture("glass-thin", *place)), 1) for k, place in pieces.items()}
+    check(seen["bare"] > 25 and seen["bar"] < 4 and seen["dock"] < 4, f"0%: thin, but frosted; no star is sharp behind the glass ({seen})")
+    check(abs(s["alpha"]["dock"] - .15) < .001 and s["alpha"]["bar"] >= .15, f"0% is the thinnest glass, not none ({s['alpha']})")
+    action("test", "menu:mochi")
+    s = when(lambda s: s["popups"]["menu"])
+    time.sleep(.6)
+    shot("menu-over-icons")
+    check(s["on"]["menu"] == ["over"], f"where nobody says what is behind a menu (no Hyprland here), it takes the more solid glass ({s['on']})")
+    action("test", "menu:mochi")
+    when(lambda s: not s["popups"]["menu"])
+    settings("{'wallpaper': 'first-light', 'glass': {}}")
+    when(lambda s: s["wallpapers"][0].endswith("first-light.jpg") and s["alpha"]["dock"] > .2)
+
+    # A page of Quick Settings opened from the bar is simply there; it doesn't slide in over the main page.
+    for page in ("sound-out", "wifi"):
+        action("test", "page:" + page)
+        s = state()
+        check(s["popups"]["quick"] and s["page"] == [page, False], f"bar: opens the {page} page directly ({s['page']})")
+        time.sleep(.4)
+        action("quick-settings")
+        when(lambda s: not s["popups"]["quick"])
+    action("quick-settings")
+    check(when(lambda s: s["popups"]["quick"])["page"] == ["main", False], "Quick Settings: opens with its main page again")
+    action("quick-settings")
+    when(lambda s: not s["popups"]["quick"])
+
+    # A bar icon's hint goes away when a panel opens: it would lie on the panel's title.
+    def title(name):
+        return picture(name, 1240, 44, 340, 60)
+
+    def hover(x, y):
+        run("wlrctl", "pointer", "move", "-4000", "-4000", env=env)
+        run("wlrctl", "pointer", "move", str(x), str(y), env=env)
+    action("test", "where:Notifications")
+    bell = state()["spot"]
+    hover(800, 600)
+    time.sleep(1)
+    shot("hint-none")
+    action("notifications")
+    when(lambda s: s["popups"]["notifications"])
+    time.sleep(1)
+    shot("hint-panel")
+    action("notifications")
+    when(lambda s: not s["popups"]["notifications"])
+    hover(*bell)
+    time.sleep(1.6)
+    shot("hint-shown")
+    action("notifications")
+    when(lambda s: s["popups"]["notifications"])
+    time.sleep(1.2)
+    shot("hint-gone")
+    there, left = differs(title("hint-none"), title("hint-shown")), differs(title("hint-panel"), title("hint-gone"))
+    check(there > 300 and left < 20, f"a bar icon's hint shows, and makes way for a panel ({there} pixels, then {left})")
+    action("notifications")
+    when(lambda s: not s["popups"]["notifications"])
+    hover(800, 600)
+
     settings("{'bar_right': ['clock', 'search', 'quick'], 'bar_left': ['menu', 'app'], 'bar_height': 48}")
     s = when(lambda s: "quick" in s["bars"][0]["modules"])
     time.sleep(.4)
@@ -533,6 +624,10 @@ try:
         check(got["page"] == page and len(got["says"]) > 1, f"Settings: the {page} page opens and says something")
         if page in ("home", "about", "keyboard"):
             shot("settings-" + page)
+    # On a small screen the window shrinks after it has opened: the open page (now the last one) stays in sight.
+    do("size:900=480", 1)
+    top, foot, high = do("chosen:")["value"]
+    check(top >= 0 and foot <= high < 480, f"Settings: a smaller window doesn't cut the open page off in the list ({top}-{foot} of {high})")
     do("done:")
     check(wait_for(lambda: window.poll() is not None), "Settings: closes")
     log_is_clean("settings.log", "Settings")

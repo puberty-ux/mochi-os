@@ -9,6 +9,8 @@ match. Nothing here needs GTK, which keeps it easy to test.
 """
 
 import datetime
+import math
+import os
 
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 MIN_TEXT = 4.5       # WCAG AA for small text
@@ -150,6 +152,8 @@ PART_NAMES = {"all": "Everything", "bar": "Top bar", "dock": "Dock", "launcher":
               "quick": "Quick Settings", "notifications": "Notifications", "widgets": "Widgets"}
 # -100 … 100: how far from the look's own value towards none or full.
 SHIFTS = ("opacity", "border", "highlight", "reflection", "shadow")
+THINNEST = .15       # opacity of glass at 0%: any thinner, and what lies behind it reads like part of it
+LIGHT = 8            # px of blur for cards that can't run at full speed: two passes (with one, text shows through)
 SOLID = {"panel": .97, "bar": .95, "dock": .92, "window": .99}
 NO_BLUR = {"panel": .90, "bar": .84, "dock": .80, "window": .97}
 
@@ -166,6 +170,22 @@ def unshift(base, value):
     if value >= base:
         return round(100 * (value - base) / (1 - base)) if base < 1 else 0
     return round(100 * (value / base - 1)) if base > 0 else 0
+
+
+def left_of_icon(blur, size=54):
+    """How much of a desktop icon's colour is left in its middle after a blur of `blur` px."""
+    return math.erf(size / 2 / (blur * math.sqrt(2))) ** 2 if blur > 0 else 1.0
+
+
+def solidity(alpha):
+    """Where an opacity stands between the thinnest glass (0) and none of it see-through (1):
+    what the opacity sliders show."""
+    return max(0.0, min(1.0, (alpha - THINNEST) / (1 - THINNEST)))
+
+
+def opacity(base, amount):
+    """The opacity `amount` (-100…100) away from the look's own: there is always some glass."""
+    return THINNEST + (1 - THINNEST) * shift(solidity(base), amount)
 
 
 def dark_hours(now=None):
@@ -250,12 +270,13 @@ def tokens_for(look, prefs):
     return custom_tokens(prefs["custom"]) if look == "custom" else dict(LOOKS[look])
 
 
-def resolve(prefs, now=None, wall=None, safe=False, look=None):
+def resolve(prefs, now=None, wall=None, safe=False, look=None, light=None):
     """The Theme for these preferences.
 
     wall(part) gives the darkest and brightest colour of the wallpaper behind
     a part (None: assume the worst, black and white). safe: the safe-graphics
-    session, where every panel is solid."""
+    session, where every panel is solid. light: this graphics card needs less
+    blur (None: what mochi-graphics found out at the start)."""
     look = look or look_now(prefs, now)
     tok = tokens_for(look, prefs)
     t = Theme(look, tok, prefs)
@@ -267,7 +288,11 @@ def resolve(prefs, now=None, wall=None, safe=False, look=None):
     t.solid = prefs["reduce_transparency"] or t.high_contrast or safe
     glass = prefs["glass"]
     common = glass.get("all", {})
-    t.blur = prefs["blur"] if prefs["blur"] is not None else tok["blur"]
+    # soft: what the shell softens itself, once per wallpaper. blur: what Hyprland softens, with every picture.
+    t.soft = t.blur = prefs["blur"] if prefs["blur"] is not None else tok["blur"]
+    t.light = prefs["blur"] is None and (os.environ.get("MOCHI_GLASS") == "light" if light is None else light)
+    if t.light:
+        t.blur = min(t.blur, LIGHT)
     if t.blur <= 0:
         t.blur_on = False
     radius = common.get("radius")
@@ -285,7 +310,7 @@ def resolve(prefs, now=None, wall=None, safe=False, look=None):
         def value(key, base, own=own):
             return shift(base, own.get(key, common.get(key, 0)))
         blur = t.blur_on and own.get("blur", True)
-        want = value("opacity", tok[alpha]) if part != "window" else tok[alpha]
+        want = opacity(tok[alpha], own.get("opacity", common.get("opacity", 0))) if part != "window" else tok[alpha]
         if not blur:
             want = max(want, NO_BLUR[kind])
         if t.solid:
@@ -293,21 +318,30 @@ def resolve(prefs, now=None, wall=None, safe=False, look=None):
         if safe:
             want = 1.0
         # A darker or lighter wallpaper can wash small text out: raise the
-        # opacity until it reads. `open_alpha` is for panels over windows,
-        # which can be any colour.
+        # opacity until it reads. `icon_alpha` is for panels over the desktop's
+        # icons, `open_alpha` for panels over windows, which can be any colour.
         small = tok[fg2] if fg2 else None
         hl = 0 if part == "bar" else value("highlight", tok["hl"])
         shine = value("reflection", tok["hl"]) * .30 if part not in ("bar", "window") else 0
         behind = list(wall(part)) if wall else backs
-        low = readable_alpha(tok[tint], want, small, behind, shine if t.dark else 0) if small and want < 1 else want
-        high = readable_alpha(tok[tint], want, small, backs, shine if t.dark else 0) if small and want < 1 else want
+        share = left_of_icon(t.blur if blur else 0)
+        icons = [mix(b, c, share) for b in behind for c in backs]
+
+        def readable(colours, want=want, small=small, shine=shine):
+            return readable_alpha(tok[tint], want, small, colours, shine if t.dark else 0) if small and want < 1 else want
+        low, middle, high = readable(behind), readable(icons), readable(backs)
         line = value("border", tok["line"])
         t.parts[part] = {
             "tint": tok[tint], "fg": tok[fg], "fg2": tok[fg2] if fg2 else tok[fg], "wanted": round(want, 3),
-            "alpha": low, "open_alpha": high, "blur": blur, "line": line, "hl": hl, "rf": shine,
+            "alpha": low, "icon_alpha": max(low, middle), "open_alpha": high, "blur": blur, "own": False,
+            "line": line, "hl": hl, "rf": shine,
             "sh": 0 if t.low else value("shadow", tok["sh"]),
             "r": round((own.get("radius", corner * t.round) if corner else 0)),
         }
+    # Behind the bar and the dock is only the wallpaper: the shell shows it to them itself, already soft
+    # (Frost in mochishell/desktop.py). A dock that hides comes out over windows: that takes Hyprland.
+    for part, alone in (("bar", True), ("dock", not prefs["dock_autohide"])):
+        t.parts[part]["own"] = t.parts[part]["blur"] and alone
     if t.high_contrast:
         for p in t.parts.values():
             p["line"], p["hard"] = .9, True

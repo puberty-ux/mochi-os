@@ -22,6 +22,7 @@ DEFAULT = "first-light"
 KINDS = ("Monochrome", "Colourful", "Original")
 YOURS = "Yours"
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".jxl", ".bmp", ".tif", ".tiff", ".gif", ".svg")
+SMALL = 4            # soft() works on a copy this many times smaller: enough for something without edges
 
 # Where each panel sits on the screen (left, top, right, bottom, as fractions).
 SPOTS = {"bar": (0, 0, 1, .06), "dock": (.18, .86, .82, 1), "launcher": (.05, .15, .56, .90),
@@ -141,6 +142,18 @@ def render(path, width, height, fit="fill", x=50, y=50, zoom=130, blur=0):
     if x1 > x0 and y1 > y0:
         pix.composite(out, x0, y0, x1 - x0, y1 - y0, left, top, 1, 1, GdkPixbuf.InterpType.NEAREST, 255)
     return _soften(out, blur) if blur else out
+
+
+def small(pix):
+    """The copy that soft() starts from."""
+    return pix.scale_simple(max(2, round(pix.get_width() / SMALL)), max(2, round(pix.get_height() / SMALL)),
+                            GdkPixbuf.InterpType.BILINEAR)
+
+
+def soft(copy, radius):
+    """The picture as it looks through frosted glass (`radius` px on the screen), still small:
+    drawn as big as the screen, any part of it fits what is behind a piece of glass there."""
+    return _soften(copy, radius / SMALL) if radius else copy
 
 
 def cells(pix, across=32, down=18):

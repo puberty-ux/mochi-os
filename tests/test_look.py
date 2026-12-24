@@ -32,6 +32,7 @@ os.environ["MOCHI_WALLPAPERS"] = os.path.join(SHARE, "wallpapers")
 TMP = tempfile.mkdtemp(prefix="mochi-look-")
 for key in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{key}_HOME"] = os.path.join(TMP, key.lower())
+os.environ.pop("MOCHI_GLASS", None)      # what this PC's graphics card needs doesn't matter here
 
 import mochi_calendar  # noqa: E402
 import mochi_files  # noqa: E402
@@ -133,6 +134,64 @@ class ThemeTests(unittest.TestCase):
         t = T.resolve(prefs(glass={"all": {"radius": 8}}))
         self.assertLess(t.parts["quick"]["r"], plain.parts["quick"]["r"])
         self.assertLess(t.parts["window"]["r"], plain.parts["window"]["r"])
+
+    def test_there_is_always_some_glass(self):
+        """0% on a slider is the thinnest glass, not none; the looks themselves stay as designed."""
+        base = {"bar": "ba", "dock": "da"}
+        for name, p in every_look():
+            tok = T.tokens_for(T.look_now(p), p)
+            for part in T.PARTS:
+                got = [T.resolve(dict(p, glass={"all": {"opacity": a}})).parts[part]["wanted"] for a in (-100, -50, 0, 50, 100)]
+                self.assertEqual(got[0], T.THINNEST, f"{name}: {part} at 0%")
+                self.assertAlmostEqual(got[2], tok[base.get(part, "pa")], 3, f"{name}: {part} untouched")
+                self.assertEqual(got[4], 1, f"{name}: {part} at 100%")
+                self.assertEqual(got, sorted(got), f"{name}: {part}: more is more")
+        for alpha, shown in ((T.THINNEST, 0), (.05, 0), (1, 1)):
+            self.assertEqual(T.solidity(alpha), shown)
+
+    def test_light_glass(self):
+        """A graphics card that can't run at full speed: less for Hyprland to soften, the shell's own part stays."""
+        wall = W.backdrop([W.cells(W.render(W.file_for("eclipse"), 320, 180))])
+        for name, p in every_look():
+            full, light = (T.resolve(p, wall=wall, light=x) for x in (False, True))
+            self.assertEqual((full.blur, light.blur, light.soft), (full.soft, T.LIGHT, full.soft), name)
+            for part, was in full.parts.items():
+                now = light.parts[part]
+                self.assertEqual((now["alpha"], now["open_alpha"], now["own"]), (was["alpha"], was["open_alpha"], was["own"]), f"{name}: {part}")
+                self.assertGreaterEqual(now["icon_alpha"], was["icon_alpha"], f"{name}: {part}: icons shine through more")
+            with mock.patch.dict(os.environ, MOCHI_GLASS="light"):
+                self.assertTrue(T.resolve(p).light)
+            with mock.patch.dict(os.environ, MOCHI_GLASS="something else"):
+                self.assertFalse(T.resolve(p).light)
+        for chosen in (0, 5, 40):
+            t = T.resolve(prefs(blur=chosen), light=True)
+            self.assertEqual((t.blur, t.soft, t.light), (chosen, chosen, False), "a person's own choice wins")
+
+    def test_who_softens_what(self):
+        """The bar and the dock show the soft wallpaper themselves; a dock that hides comes out over windows."""
+        def own(**changes):
+            t = T.resolve(prefs(**changes))
+            return {part for part, p in t.parts.items() if p["own"]}
+        self.assertEqual(own(), {"bar", "dock"})
+        self.assertEqual(own(dock_autohide=True), {"bar"})
+        self.assertEqual(own(glass={"bar": {"blur": False}}), {"dock"})
+        for off in ({"blur_off": True}, {"blur": 0}, {"low_resource": True}):
+            self.assertEqual(own(**off), set(), off)
+
+    def test_panels_over_icons(self):
+        """Never thinner than over the wallpaper alone, never more solid than over a window."""
+        wall = W.backdrop([W.cells(W.render(W.file_for("eclipse"), 320, 180))])
+        for name, p in every_look():
+            for amount in (-100, 0):
+                for blur in (None, 0, 4):
+                    t = T.resolve(dict(p, blur=blur, glass={"all": {"opacity": amount}}), wall=wall)
+                    for part, q in t.parts.items():
+                        self.assertLessEqual(q["alpha"], q["icon_alpha"], f"{name}: {part}")
+                        self.assertLessEqual(q["icon_alpha"], q["open_alpha"], f"{name}: {part}")
+        shares = [T.left_of_icon(px) for px in (0, 4, 8, 16, 30, 60)]
+        self.assertEqual(shares, sorted(shares, reverse=True))
+        self.assertEqual(shares[0], 1)
+        self.assertLess(T.left_of_icon(30), .5)
 
     def test_one_part_alone(self):
         plain = T.resolve(prefs())
@@ -364,6 +423,26 @@ class WallpaperTests(unittest.TestCase):
         self.assertLess(T.luminance(fit[0][1]), .02)
         self.assertGreater(T.luminance(fill[0][1]), .1)
 
+    def test_the_soft_copy(self):
+        """What the bar and the dock show: small, the same colours, without edges."""
+        pix = W.render(W.file_for("first-light"), 960, 540)
+        copy = W.small(pix)
+        self.assertEqual((copy.get_width(), copy.get_height()), (240, 135))
+        self.assertIs(W.soft(copy, 0), copy)
+
+        def steps(p):
+            """The biggest step of brightness between two pixels next to each other, and the average brightness."""
+            data, n, line = p.get_pixels(), p.get_n_channels(), p.get_rowstride()
+            rows = [[sum(data[y * line + x * n:y * line + x * n + 3]) / 3 for x in range(p.get_width())] for y in range(p.get_height())]
+            return (max(abs(a - b) for r in rows for a, b in zip(r, r[1:])),
+                    sum(map(sum, rows)) / (p.get_width() * p.get_height()))
+        soft = W.soft(copy, 30)
+        self.assertEqual((soft.get_width(), soft.get_height()), (240, 135))
+        (sharp, light), (smooth, same) = steps(copy), steps(soft)
+        self.assertGreater(sharp, 60)
+        self.assertLess(smooth, 15, "black next to white, softened by 30 px, is 13.6 a step here")
+        self.assertAlmostEqual(light, same, delta=2)
+
     def test_who_shows_what(self):
         p = prefs(wallpaper="drift", wallpaper_screens={"DP-1": "eclipse"}, wallpaper_spaces={"2": "descent"})
         self.assertEqual(W.for_screen(p, "HDMI-1", 1), "drift")
@@ -426,6 +505,31 @@ class LookFileTests(unittest.TestCase):
         half = mochi_look.hypr_lua(T.resolve(prefs(motion_parts={"workspaces": False})), prefs())
         self.assertIn('leaf = "workspaces", enabled = false', half)
 
+    def test_frosting_never_switches_itself_off(self):
+        """Hyprland leaves out what is more see-through than ignore_alpha: glass must stay above that."""
+        spaces = {"bar": "bar", "dock": "dock", "launcher": "launcher", "quick": "quick", "calendar": "quick", "assistant": "quick",
+                  "notes": "notifications", "toasts": "notifications", "menu": "menu", "session": "menu", "confirm": "menu", "shortcuts": "menu"}
+        dark = W.backdrop([W.cells(W.render(W.file_for("eclipse"), 320, 180))])
+        for name, p in every_look():
+            for amount in (-100, -60, 0, 60):
+                for wall in (None, dark):
+                    t = T.resolve(dict(p, glass={"all": {"opacity": amount}}), wall=wall)
+                    rules = re.findall(r'layer_rule\(\{ name = "[^"]+", match = \{ namespace = "\^\((.*?)\)\$" \}, (.*?) \}\)', mochi_look.hypr_lua(t, p))
+                    limits = {space: float(m.group(1)) for space in spaces for match, body in rules if re.fullmatch(match, "mochi-" + space)
+                              for m in [re.search(r"ignore_alpha = ([\d.]+)", body)] if m}
+                    self.assertEqual(set(limits), set(spaces))
+                    for space, part in spaces.items():
+                        thin = min(t.parts[part]["alpha"], t.parts[part]["open_alpha"])
+                        self.assertLess(limits[space], thin - .01, f"{name} at {amount}: {space}")
+
+    def test_hyprland_leaves_the_bar_and_the_dock_alone(self):
+        """What the shell softens itself isn't softened again with every picture."""
+        def blurred(**changes):
+            text = mochi_look.hypr_lua(T.resolve(prefs(**changes)), prefs(**changes))
+            return [re.search(rf'name = "mochi-{part}", .*?blur = (true|false)', text).group(1) for part in ("bar", "dock", "menus", "launcher")]
+        self.assertEqual(blurred(), ["false", "false", "true", "true"])
+        self.assertEqual(blurred(dock_autohide=True), ["false", "true", "true", "true"])
+
     def test_who_draws_the_pointer(self):
         """Found out before the start unless a person chose; the same words before look.lua exists."""
         rule = 'no_hardware_cursors = os.getenv("MOCHI_POINTER") == "desktop" and 1 or 2 }'
@@ -440,6 +544,7 @@ class LookFileTests(unittest.TestCase):
         sizes = [mochi_look.blur_steps(px) for px in (2, 10, 28, 60)]
         self.assertEqual([p for _s, p in sizes], [1, 2, 3, 4])
         self.assertTrue(all(1 <= s <= 20 for s, _p in sizes))
+        self.assertEqual(mochi_look.blur_steps(T.LIGHT), (5, 2), "with one pass, text shows through the glass")
 
     def test_do_not_disturb_and_the_shells_own_cards(self):
         conf = mochi_look.mako_conf(T.resolve(prefs()))

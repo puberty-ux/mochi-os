@@ -18,6 +18,7 @@ from mochi_theme import ms
 from mochi_tiles import tile
 
 from .common import Edge, Keyboard, Layer, LayerShell, context_menu, input_area, label_for, layer_window
+from .desktop import Frost
 from .ease import GLIDE, LEAVE, SETTLE, Tween
 
 TRASH = "trash:///"
@@ -52,10 +53,12 @@ class Row(Gtk.Widget):
     def __init__(self, dock):
         super().__init__()
         self.dock = dock
+        self.frost = Frost(dock.picture, "dock")
         self.glass = Gtk.Box()
         self.glass.add_css_class("dock-glass")
-        self.glass.set_parent(self)
-        self.parts = [self.glass]
+        self.parts = []
+        self.add(self.frost)
+        self.add(self.glass)
 
     def add(self, widget):
         widget.set_parent(self)
@@ -90,9 +93,10 @@ class Row(Gtk.Widget):
 
 
 class Dock:
-    def __init__(self, shell, monitor):
+    def __init__(self, shell, monitor, picture):
         self.shell = shell
         self.monitor = monitor
+        self.picture = picture            # the wallpaper behind the glass
         self.win = None
         self.items = []
         self.size = 52
@@ -132,6 +136,7 @@ class Dock:
             self.upright = position != "bottom"
             self._make_window()
         self.win.set_visible(self.shown_here)
+        self.row.frost.set_visible(self.shell.theme.parts["dock"]["own"])
         self.render()
         self._reserve()
         if self.prefs["dock_autohide"]:
@@ -401,6 +406,9 @@ class Dock:
             box = (base - depth, origin, depth, total)
         self.bounds = box
         self.row.place(self.row.glass, *box)
+        self.row.place(self.row.frost, *box)
+        ox, oy = self.origin(width, height)
+        self.row.frost.put(ox + box[0], oy + box[1])
         self.line_shift = 0
         for item, spot, size in places:
             along_at = origin + spot + item.shift.at(now)
@@ -443,6 +451,11 @@ class Dock:
         else:
             self.row.place(self.tip, base + depth + 10 if self.position == "left" else base - depth - w - 10,
                            item.now - h / 2, w, h)
+
+    def origin(self, width, height):
+        """Where this surface starts on its screen: it reaches the lower edge, and the right one unless it is on the left."""
+        area = self.monitor.get_geometry()
+        return (area.width - width if self.position == "right" else 0), area.height - height
 
     def _lift(self, item, now):
         """An app that starts: its icon hops 13 px, once."""
@@ -553,12 +566,8 @@ class Dock:
         if self.win is None or not self.shown_here or self.hidden.end:
             return None
         x, y, w, h = self.bounds
-        area = self.monitor.get_geometry()
-        if self.position == "bottom":
-            y += area.height - self.row.get_height()
-        elif self.position == "right":
-            x += area.width - self.row.get_width()
-        return x, y, w, h
+        ox, oy = self.origin(self.row.get_width(), self.row.get_height())
+        return x + ox, y + oy, w, h
 
     def icon_spot(self, key):
         """The middle of one icon on its screen (a window shrinks towards it)."""
