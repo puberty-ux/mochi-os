@@ -229,6 +229,14 @@ def child():
             screens(what)
             if what in ("1366 x 768", "1024 x 700"):
                 yield from watched(*(low if what.startswith("1366") else menu))
+        before = alive()
+        for _ in range(4):
+            randr("--output", "HEADLESS-2", "--on")
+            yield 1300
+            randr("--output", "HEADLESS-2", "--off")
+            yield 900
+        after = alive()
+        say(did="a second screen, plugged in and taken away", times=4, left={k: v - before.get(k, 0) for k, v in after.items() if v - before.get(k, 0) >= 3})
         say(done=True)
         os._exit(0)
     steps = script()
@@ -296,7 +304,7 @@ def main():
     check(any(t.get("done") for t in told), "the desktop did everything it was asked to", next((t["error"] for t in told if "error" in t), ""))
     for t in told:
         if "did" in t:
-            check(not t["left"], f"{t['did']}, {TIMES} times: nothing stays behind", t["left"] or "")
+            check(not t["left"], f"{t['did']}, {t.get('times', TIMES)} times: nothing stays behind", t["left"] or "")
         elif "letter" in t:
             check(t["letter"] < 9, "a letter typed into the launcher hardly makes the program bigger", f"{t['letter']} KiB each")
         elif "surface" in t:

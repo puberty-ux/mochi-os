@@ -25,10 +25,8 @@ NEW = (("Premium", 'performance="premium"'), ("Premium, Lens", 'performance="pre
        ("Balanced, Lens, 8 px", 'performance="balanced", glass_style="lens", blur=8'),
        ("Low resource", 'performance="low"'), ("Solid", 'performance="solid"'),
        # What the softening alone costs: the same as Premium, without it.
-       ("Premium, no blur", 'performance="premium", blur_off=True'),
-       # Hyprland's other way to time its pictures, off by default: would it help here?
-       ("Premium, other timing", 'performance="premium"'))
-TIMING = "hyprctl eval 'hl.config({ render = { new_render_scheduling = %s } })'"
+       ("Premium, no blur", 'performance="premium", blur_off=True'))
+# (Hyprland's other way to time its pictures, render:new_render_scheduling, made no difference here: run 51560296728.)
 
 
 # ---------------------------------------------------------------- pictures per second, and who works for them
@@ -87,9 +85,6 @@ def speed(t, v):
         if prefs:
             t.prefs(prefs)
         time.sleep(3)
-        if "timing" in name:
-            say(t, "Hyprland's other timing", TIMING % "true" + "; hyprctl getoption render:new_render_scheduling; "
-                "grep -a 'explicit sync' $XDG_RUNTIME_DIR/hypr/*/hyprland.log | head -3")
         if not t.clients():
             new_window(t)
         for what, fn in WORK:
@@ -107,7 +102,6 @@ def speed(t, v):
             hypr, shell, fps, slow, worst = (round(sum(g[i] for g in got) / len(got), 1) for i in range(5))
             out.setdefault(name, {})[what] = {"fps": fps, "slowest_5_percent_ms": slow, "worst_ms": worst, "hyprland": hypr, "shell": shell}
             seen(t, f"{v}, {name}, {what}", f"{fps:.1f} pictures/s, slowest 5% {slow:.0f} ms, worst {worst:.0f} ms, Hyprland {hypr:.0f}% of a core, shell {shell:.0f}%")
-    t.guest(TIMING % "false")
     t.prefs(f"{LOOK}, {PLAIN[v]}")
     t.close_all()
 
@@ -154,6 +148,12 @@ def growth(t, v):
         out[what] = round(now - last, 1)
         last = now
     out["at the end"] = round(last)
+    if v == "new":                       # what is kept for the next time comes once, what is forgotten comes again
+        for _what, command in GROW:
+            t.guest(command, 100)
+            time.sleep(2)
+        time.sleep(4)
+        out["after all of it again"] = round(usage(t)["mochi-shell"][1] / 1024)
     t.guest("makoctl dismiss -a")
     M[v]["memory"] = out
     seen(t, f"{v}: memory of the desktop's program, MiB", out)
@@ -185,8 +185,10 @@ def scene(t):
 def verdict(t):
     got = M["new"]
     grown = got["memory"]
-    t.check(grown["at the end"] - grown["at the start"] < 60, "a long day at the desktop makes it a little bigger, not three times", grown)
-    s = got["speed"]
+    t.check(grown["at the end"] - grown["at the start"] < 60, "a long day at the desktop makes it a little bigger, not four times", grown)
+    t.check(grown["after all of it again"] - grown["at the end"] < 25, "and the next day hardly any more",
+            (grown["at the end"], grown["after all of it again"]))
+    s, before = got["speed"], M["old"].get("speed", {}).get("low resource")
     moving = ("launcher", "workspaces", "overview", "pages")          # where glass has something to do
     work = {n: round(sum(w[what]["hyprland"] for what in moving)) for n, w in s.items()}
     slow = {n: round(sum(w[what]["slowest_5_percent_ms"] for what in moving) / len(moving)) for n, w in s.items()}
@@ -194,3 +196,6 @@ def verdict(t):
             "each mode asks for less work than the one above it", work)
     t.check(slow["Low resource"] < slow["Premium"] and slow["Balanced"] < slow["Premium"] and slow["Solid"] < slow["Premium"],
             "and moves more smoothly", slow)
+    if before:
+        t.check(slow["Low resource"] <= sum(before[what]["slowest_5_percent_ms"] for what in moving) / len(moving) + 5,
+                "Low resource with its glass is as smooth as it was without", (slow["Low resource"], before))

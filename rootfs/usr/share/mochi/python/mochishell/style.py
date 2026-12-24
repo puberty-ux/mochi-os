@@ -268,7 +268,7 @@ button.power:hover, button.power:focus {{ background-color: {acc}; color: {onacc
 .desk-icon {{ padding: 6px 4px; border-radius: {r(14)}px; font-size: 12.5px; font-weight: 500; color: #ffffff; text-shadow: 0 1px 5px rgba(0,0,0,.75); }}
 .desk-icon:hover {{ background-color: rgba(255,255,255,.12); }}
 .desk-mark {{ color: #ffffff; text-shadow: 0 2px 14px rgba(0,0,0,.35); -gtk-icon-shadow: 0 2px 14px rgba(0,0,0,.30);
-  transition: {move('opacity', 420, GLIDE)}; }}
+  transition: {move('opacity', 300, GLIDE) if not t.low else 'none'}; }}
 .desk-mark .word {{ font-size: 42px; font-weight: 500; letter-spacing: -.5px; }}
 .desk-mark .line-two {{ font-size: 16px; }}
 .desk-mark.away {{ opacity: 0; }}

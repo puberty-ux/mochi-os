@@ -165,7 +165,10 @@ def hypr_lua(t, prefs):
         return t.parts[part]["blur"] and not t.parts[part]["own"]
 
     def glass(name, match, *parts, limit=.45, popups=True, **effects):
-        rule(name, match, blur=any(live(p) for p in parts), xray=t.once, blur_popups=popups and not t.once,
+        # xray only with blur: a surface that asks for the kept wallpaper makes Hyprland soften it anew with every
+        # change of the wallpaper's surface, whether it has glass or not.
+        blur = any(live(p) for p in parts)
+        rule(name, match, blur=blur, xray=t.once and blur, blur_popups=popups and not t.once,
              ignore_alpha=clear(limit, *parts), **effects)
     dim = not t.low                             # darkening the whole screen is work for the whole screen
     for name, spaces, parts in (("menus", "mochi-menu", ("menu",)), ("notes", "mochi-notes", ("notifications",)),

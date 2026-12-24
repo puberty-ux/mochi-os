@@ -207,7 +207,10 @@ class ThemeTests(unittest.TestCase):
             self.assertIn("popups = false", text["low"])
             self.assertIn("shadow = { enabled = false", text["low"])
             self.assertNotIn("dim_around = true, ", text["low"].replace("rounding = 30, dim_around = true", ""))
-            self.assertEqual([m for m in re.findall(r"xray = (\w+), blur_popups", text["low"]) if m != "true"], [])
+            # The kept picture only where there is glass: every surface that asks for it makes Hyprland renew it.
+            pairs = re.findall(r"\}, blur = (\w+), xray = (\w+)", text["low"])
+            self.assertEqual({("true", "true"), ("false", "false")}, set(pairs), pairs)
+            self.assertNotIn("xray = true", text["premium"] + text["balanced"] + text["solid"])
             self.assertIn("variant = \"kawase\"", lua(T.resolve(dict(p, performance="low", glass_style="lens")), p))
             # Solid: nothing to soften at all.
             self.assertFalse(solid.blur_on)

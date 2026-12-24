@@ -798,6 +798,8 @@ class Dock:
             self.trash_monitor.cancel()
         if self.hide_source:
             GLib.source_remove(self.hide_source)
+        for item in self.items:
+            self._discard(item)               # an icon's gestures know the icon, and the icon its button
         self.row.finish()
         self.win.destroy()
         forget(self)

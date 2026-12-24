@@ -199,7 +199,8 @@ class Desktop:
         self.grid = None             # its light and dark, for readable panels
         self.small = None            # a small copy, for the glass
         self.softness = None         # how much that is softened now
-        self.workspace = None
+        self.workspace = self.busy = None      # which one is shown here, and whether it has windows
+        self.fading = 0
         self.folder_monitor = None
         self.refill = services.Debounce(150, self.fill_icons)
         self.icons_for = self.widgets_for = None         # the settings they were built for
@@ -292,11 +293,23 @@ class Desktop:
         screen = next((m for m in st.get("monitors") or [] if m["name"] == name), None)
         workspace = screen["workspace"] if screen else st.get("active_ws", 1)
         busy = any(c["workspace"] == workspace and not c["minimised"] for c in st.get("clients", []))
-        (self.mark.add_css_class if busy else self.mark.remove_css_class)("away")
+        if busy != self.busy:
+            # The mark waits until the windows are where they go. With every picture in which the wallpaper changes,
+            # Hyprland softens all of it again for the glass over it: too much to do while windows move.
+            wait = 0 if self.busy is None else self.shell.time(300, "workspaces")
+            self.busy = busy
+            if self.fading:
+                GLib.source_remove(self.fading)
+            self.fading = GLib.timeout_add(wait, self._show_mark)
         if workspace != self.workspace:
             self.workspace = workspace
             if self.shell.prefs["wallpaper_spaces"]:
                 self.show_wallpaper()
+
+    def _show_mark(self):
+        self.fading = 0
+        (self.mark.add_css_class if self.busy else self.mark.remove_css_class)("away")
+        return False
 
     # ---- icons
     def holds(self, rect):
@@ -495,5 +508,7 @@ class Desktop:
             self.shell.hub.off(key, cb)
         if self.folder_monitor:
             self.folder_monitor.cancel()
+        if self.fading:
+            GLib.source_remove(self.fading)
         self.win.destroy()
         forget(self)

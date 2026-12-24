@@ -295,6 +295,8 @@ class QuickSettings(Popup):
             self.notes.box.set_visible(False)
         self.first = "main"
         self.stack.set_transition_duration(self.shell.time(300, "panels"))
+        # The glass glides to the other page's height only where there is power to spare; else it has it at once.
+        self.stack.set_interpolate_size(self.shell.theme.performance == "premium")
         self.refresh_extra()
         self.shell.sources.power()
 

@@ -32,7 +32,7 @@ def css(t):
 
 
 MODES = (("auto", "Automatic", "…"), ("premium", "Premium", "Everything as designed. For a card with power to spare"),
-         ("balanced", "Balanced", "The glass softens half as far, for half the work. Everything still moves"),
+         ("balanced", "Balanced", "Half as much blur, and only the wallpaper behind the overview. Everything still moves"),
          ("low", "Low resource", "The glass shows only the wallpaper. Short animations, no shadows. For slow or old PCs"),
          ("solid", "Solid", "Hardly see-through, so there is nothing to soften"))
 
