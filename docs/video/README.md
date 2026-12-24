@@ -1,5 +1,32 @@
 # Films of Mochi OS
 
+## Repair plan, Phase 1: pointer, drawing, fallback
+
+| | |
+|---|---|
+| File | [`mochi-os-repair-phase1_build-459735d_2026-12-23_pointer-graphics.mp4`](mochi-os-repair-phase1_build-459735d_2026-12-23_pointer-graphics.mp4), 2:31, 1280 x 880, 3.5 MB |
+| Build | Test ISO `mochi-os-0.5-test1-x86_64.iso`, commit `459735d`, run 51407768739, as it is. The left halves marked "0.4" are 0.4 (commit `10fc5d0`), from the recordings of Phase 0 |
+| Recorded | 2026-12-23, 19:12 to 19:17 UTC, run 51414428569 (both recordings in full: artifacts `mochi-preview-phase1_pointer` and `mochi-preview-phase1_drawing`, 14 days) |
+| Machine | Virtual PC (QEMU/KVM) with a virtio graphics card. For the pointer its driver answers "no" to the question about the new display method, as the open NVIDIA driver does. **Not a real PC** |
+| How | Real key presses and mouse moves on the booted ISO, cut with `scripts/phase-film.py`. The speed is written on the picture, cuts are named |
+| Drawn into the picture | Where the card draws the pointer (left halves), the arrow and the label "pointer chip" come from the virtual card's own log. Everywhere else the arrow is Hyprland's own |
+| Done on purpose | One chapter puts the owner's fault into the OpenGL pictures, one lets the desktop crash twice; the film says so |
+| Not shown | Whether OpenGL cures the rings and shadows on a GTX 1050 Ti: needs that card |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:08 | B01 Slow movement over the desktop | 0.4: erased 3.3 times a second. Now: 0 times |
+| 0:18 | B01 Right-click without moving the mouse | 0.4: the menu opens, the pointer is gone. Now: it stays |
+| 0:23 | B01 Everything a mouse does | Launcher, menu, hint, calendar, dock, workspaces, text mark, another size |
+| 0:50 | B01 The setting turned back by hand | The fault is back at once, and gone again with "Automatic" |
+| 0:58 | B02, B03 The same rings drawn three ways | A still picture, enlarged |
+| 1:06 | Settings, Graphics: the picture test | Who draws what and why, three pictures compared |
+| 1:26 | Another way of drawing | "Switch now", without a new login |
+| 1:35 | A fault put in on purpose | The test names it, one click takes a way that is right |
+| 1:58 | The desktop crashes twice while drawing | It comes back, drawn by the processor, and says so |
+| 2:11 | The message stays until you react | Its button opens Settings |
+| 2:23 | Only the real PC can answer | |
+
 ## Repair plan, Phase 0: the bugs
 
 | | |

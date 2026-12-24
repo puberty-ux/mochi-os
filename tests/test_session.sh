@@ -11,7 +11,7 @@ mkdir -p "$work/bin" "$work/dri-yes" "$work/dri-no"
 : > "$work/dri-yes/renderD128"
 cat > "$work/bin/start-hyprland" << 'EOF'
 #!/bin/sh
-echo "hyprland${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}${MOCHI_POINTER:+ pointer=$MOCHI_POINTER}" >> "$OUT"
+echo "hyprland${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}${MOCHI_POINTER:+ pointer=$MOCHI_POINTER}${MOCHI_GLASS:+ glass=$MOCHI_GLASS}" >> "$OUT"
 exit "${FAKE_HYPR_RC:-0}"
 EOF
 cat > "$work/bin/labwc" << 'EOF'
@@ -93,8 +93,8 @@ with_tool() {  # like run_case, with mochi-graphics and a fresh memory
     [ -z "${prefs:-}" ] || printf '%s' "$prefs" > "$work/home/.config/mochi/shell.json"
     PATH="$PWD/rootfs/usr/bin:$PATH" MOCHI_PYDIR="$PWD/rootfs/usr/share/mochi/python" run_case "$@"
 }
-with_tool "GTX 1050 Ti, open driver -> Hyprland draws the pointer, OpenGL the apps" \
-    "quiet" dri-yes 0 "hyprland gsk=gl pointer=desktop" sys-1050ti
+with_tool "GTX 1050 Ti, open driver -> Hyprland draws the pointer, OpenGL the apps, light glass" \
+    "quiet" dri-yes 0 "hyprland gsk=gl pointer=desktop glass=light" sys-1050ti
 if grep -q "Pointer drawn by the desktop: this graphics driver (nouveau)" "$work/state/mochi/session.log" &&
         grep -q "Apps and panels drawn with OpenGL: the open NVIDIA driver" "$work/state/mochi/session.log"; then
     pass=$((pass + 1)); echo "ok   both reasons are in the log"
@@ -112,9 +112,9 @@ with_tool "no 3D driver, Hyprland anyway -> the processor draws" \
 # A chosen pointer is in look.lua, which Hyprland reads last (tests/test_look.py). Here comes what the
 # card needs, so that "Automatic" is right again without a new login.
 prefs='{"version": 2, "drawing": "cairo", "pointer": "card"}' with_tool "a person's own choice wins; what the card needs is still known" \
-    "quiet" dri-yes 0 "hyprland gsk=cairo pointer=desktop" sys-1050ti
+    "quiet" dri-yes 0 "hyprland gsk=cairo pointer=desktop glass=light" sys-1050ti
 with_tool "Hyprland crashes at once -> the safe session draws with the processor" \
-    "quiet" dri-yes 1 "hyprland gsk=gl pointer=desktop|labwc reason=Hyprland could not start (exit 1 after 0s) renderer=pixman gsk=cairo" sys-1050ti
+    "quiet" dri-yes 1 "hyprland gsk=gl pointer=desktop glass=light|labwc reason=Hyprland could not start (exit 1 after 0s) renderer=pixman gsk=cairo" sys-1050ti
 with_tool "safe graphics -> nothing is asked" \
     "nomodeset" dri-yes 0 "labwc reason=nomodeset was set at boot renderer=pixman gsk=cairo" sys-1050ti
 cat > "$work/bin/mochi-graphics" << 'EOF2'

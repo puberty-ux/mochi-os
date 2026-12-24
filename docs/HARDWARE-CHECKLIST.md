@@ -36,6 +36,17 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
 - [ ] If OpenGL isn't right either: "Use this" under "The processor", then "Switch now". Better?
 - [ ] `mochi-graphics` in the terminal (Super + Enter): take a photo.
 
+## Repair plan, Phase 2: glass (0.5-test2)
+
+- [ ] **No bright strip**: open a white window (e.g. a text), then Settings > Glass, "Top bar", Opacity to 0%. The bar's foot
+      is as dark as its middle. The same with "Lens".
+- [ ] **No seeing through**: "Everything", Opacity to 0%, then click the hand. The words of the menu are easy to read,
+      the desktop's icons behind them aren't.
+- [ ] **GTX 750 to GTX 10 with the open driver**: Settings > Glass says "Blur, whole desktop 8 px" and why.
+- [ ] **Speed**: open the launcher, move along the dock. Then set the blur to 30 px and do it again. Is it slower? Is it
+      prettier? Which one do you keep?
+- [ ] Rest the mouse on the bell until its hint appears, then click: the hint goes away.
+
 ## Step 2: live USB, display, RAM
 
 - [ ] USB boots on **UEFI** (most PCs since ~2012) and shows the Mochi boot menu.

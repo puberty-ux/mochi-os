@@ -16,6 +16,7 @@ import datetime
 import importlib.machinery
 import importlib.util
 import json
+import math
 import os
 import re
 import subprocess
@@ -32,6 +33,7 @@ os.environ["MOCHI_WALLPAPERS"] = os.path.join(SHARE, "wallpapers")
 TMP = tempfile.mkdtemp(prefix="mochi-look-")
 for key in ("CONFIG", "DATA", "CACHE"):
     os.environ[f"XDG_{key}_HOME"] = os.path.join(TMP, key.lower())
+os.environ.pop("MOCHI_GLASS", None)      # what this PC's graphics card needs doesn't matter here
 
 import mochi_calendar  # noqa: E402
 import mochi_files  # noqa: E402
@@ -133,6 +135,64 @@ class ThemeTests(unittest.TestCase):
         t = T.resolve(prefs(glass={"all": {"radius": 8}}))
         self.assertLess(t.parts["quick"]["r"], plain.parts["quick"]["r"])
         self.assertLess(t.parts["window"]["r"], plain.parts["window"]["r"])
+
+    def test_there_is_always_some_glass(self):
+        """0% on a slider is the thinnest glass, not none; the looks themselves stay as designed."""
+        base = {"bar": "ba", "dock": "da"}
+        for name, p in every_look():
+            tok = T.tokens_for(T.look_now(p), p)
+            for part in T.PARTS:
+                got = [T.resolve(dict(p, glass={"all": {"opacity": a}})).parts[part]["wanted"] for a in (-100, -50, 0, 50, 100)]
+                self.assertEqual(got[0], T.THINNEST, f"{name}: {part} at 0%")
+                self.assertAlmostEqual(got[2], tok[base.get(part, "pa")], 3, f"{name}: {part} untouched")
+                self.assertEqual(got[4], 1, f"{name}: {part} at 100%")
+                self.assertEqual(got, sorted(got), f"{name}: {part}: more is more")
+        for alpha, shown in ((T.THINNEST, 0), (.05, 0), (1, 1)):
+            self.assertEqual(T.solidity(alpha), shown)
+
+    def test_light_glass(self):
+        """A graphics card that can't run at full speed: less for Hyprland to soften, the shell's own part stays."""
+        wall = W.backdrop([W.cells(W.render(W.file_for("eclipse"), 320, 180))])
+        for name, p in every_look():
+            full, light = (T.resolve(p, wall=wall, light=x) for x in (False, True))
+            self.assertEqual((full.blur, light.blur, light.soft), (full.soft, T.LIGHT, full.soft), name)
+            for part, was in full.parts.items():
+                now = light.parts[part]
+                self.assertEqual((now["alpha"], now["open_alpha"], now["own"]), (was["alpha"], was["open_alpha"], was["own"]), f"{name}: {part}")
+                self.assertGreaterEqual(now["icon_alpha"], was["icon_alpha"], f"{name}: {part}: icons shine through more")
+            with mock.patch.dict(os.environ, MOCHI_GLASS="light"):
+                self.assertTrue(T.resolve(p).light)
+            with mock.patch.dict(os.environ, MOCHI_GLASS="something else"):
+                self.assertFalse(T.resolve(p).light)
+        for chosen in (0, 5, 40):
+            t = T.resolve(prefs(blur=chosen), light=True)
+            self.assertEqual((t.blur, t.soft, t.light), (chosen, chosen, False), "a person's own choice wins")
+
+    def test_who_softens_what(self):
+        """The bar and the dock show the soft wallpaper themselves; a dock that hides comes out over windows."""
+        def own(**changes):
+            t = T.resolve(prefs(**changes))
+            return {part for part, p in t.parts.items() if p["own"]}
+        self.assertEqual(own(), {"bar", "dock"})
+        self.assertEqual(own(dock_autohide=True), {"bar"})
+        self.assertEqual(own(glass={"bar": {"blur": False}}), {"dock"})
+        for off in ({"blur_off": True}, {"blur": 0}, {"low_resource": True}):
+            self.assertEqual(own(**off), set(), off)
+
+    def test_panels_over_icons(self):
+        """Never thinner than over the wallpaper alone, never more solid than over a window."""
+        wall = W.backdrop([W.cells(W.render(W.file_for("eclipse"), 320, 180))])
+        for name, p in every_look():
+            for amount in (-100, 0):
+                for blur in (None, 0, 4):
+                    t = T.resolve(dict(p, blur=blur, glass={"all": {"opacity": amount}}), wall=wall)
+                    for part, q in t.parts.items():
+                        self.assertLessEqual(q["alpha"], q["icon_alpha"], f"{name}: {part}")
+                        self.assertLessEqual(q["icon_alpha"], q["open_alpha"], f"{name}: {part}")
+        shares = [T.left_of_icon(px) for px in (0, 4, 8, 16, 30, 60)]
+        self.assertEqual(shares, sorted(shares, reverse=True))
+        self.assertEqual(shares[0], 1)
+        self.assertLess(T.left_of_icon(30), .5)
 
     def test_one_part_alone(self):
         plain = T.resolve(prefs())
@@ -364,6 +424,89 @@ class WallpaperTests(unittest.TestCase):
         self.assertLess(T.luminance(fit[0][1]), .02)
         self.assertGreater(T.luminance(fill[0][1]), .1)
 
+    def test_the_soft_copy(self):
+        """What the bar and the dock show: small, no edges, as light as the picture itself."""
+        def seen(p):
+            """The biggest step of brightness between two pixels next to each other, and the average brightness."""
+            data, n, line = p.get_pixels(), p.get_n_channels(), p.get_rowstride()
+            rows = [[sum(data[y * line + x * n:y * line + x * n + 3]) / 3 for x in range(p.get_width())] for y in range(p.get_height())]
+            return (max(abs(a - b) for r in rows for a, b in zip(r, r[1:])),
+                    sum(map(sum, rows)) / (p.get_width() * p.get_height()))
+        copy = W.small(W.render(W.file_for("first-light"), 1920, 1080))
+        self.assertEqual((copy.get_width(), copy.get_height()), (480, 270))
+        sharp, light = seen(copy)
+        self.assertGreater(sharp, 60)
+        size = 480
+        for width in (4, 12, 37.6, 80):
+            soft = W.soft(copy, width)
+            self.assertLessEqual(soft.get_width(), size, "the softer, the smaller")
+            size = soft.get_width()
+            step, same = seen(soft)
+            self.assertAlmostEqual(light, same, delta=1.2)
+            if width > 12:                 # black next to white, softened like this, changes by so much from pixel to pixel
+                self.assertLess(step, 255 * (1920 / size) / (width * 2.507) + 4)
+        self.assertLess(size, 120)
+
+    def test_the_soft_copy_is_as_wide_as_hyprlands_blur(self):
+        """A light stripe, softened: its brightness follows the curve that the numbers of Hyprland's shader give."""
+        from gi.repository import GdkPixbuf
+        stripe = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, 1920, 1080)
+        stripe.fill(0x3c3c3cff)                                          # 60, and 220 for 120 px in the middle
+        stripe.new_subpixbuf(900, 0, 120, 1080).fill(0xdcdcdcff)
+        for px, (size, passes) in ((28, (8, 3)), (30, (9, 3)), (32, (10, 3)), (12, (7, 2))):
+            self.assertEqual(mochi_look.blur_steps(px), (size, passes))
+            # Where the shader looks: going down, half of it 1 pixel x size away; coming up, 1/3 of that all together.
+            spread = sum((.5 + 1 / 3) * (size * 2 ** step) ** 2 for step in range(passes)) ** .5
+            width = mochi_look.frost(T.resolve(prefs(blur=px)))[0]
+            self.assertAlmostEqual(width, spread, 6)
+            soft = W.soft(W.small(stripe), width)
+            w, row = soft.get_width(), soft.get_pixels()[soft.get_height() // 2 * soft.get_rowstride():]
+            off = []
+            for x in range(w):
+                at = (x + .5) * 1920 / w - 960
+                want = 60 + 80 * (math.erf((at + 60) / (spread * 2 ** .5)) - math.erf((at - 60) / (spread * 2 ** .5)))
+                off.append(abs(row[x * 4] - want))
+            self.assertLess(max(off), 20, f"{px} px: {max(off):.1f} of 160 levels beside the curve")
+            too_weak = W._soften(stripe.scale_simple(w, soft.get_height(), GdkPixbuf.InterpType.BILINEAR), px * w / 1920)
+            self.assertGreater(max(abs(too_weak.get_pixels()[x * 3] - row[x * 4]) for x in range(w)), 40, "the limit means something")
+
+    def test_colours_behind_the_glass(self):
+        """As Hyprland's blur changes them: grey stays grey, dark stays as it is, bright colours get stronger."""
+        def after(r, g, b, vibrancy=.33):
+            word = W._Vivid(vibrancy, 1.0)[(r | g << 8 | b << 16 | 255 << 24) & W._Vivid.HIGH]
+            return [word >> s & 255 for s in (0, 8, 16)]
+
+        def colourful(rgb):
+            top, low = max(rgb) / 255, min(rgb) / 255
+            return (top - low) / (1 - abs(top + low - 1))
+        for v in (0, 40, 128, 200, 252):
+            self.assertEqual(len(set(after(v, v, v))), 1)
+        self.assertAlmostEqual(colourful(after(40, 24, 24)), colourful((40, 24, 24)), delta=.05)
+        self.assertGreater(colourful(after(220, 150, 100)), colourful((220, 150, 100)) + .1)
+        self.assertAlmostEqual(colourful(after(220, 150, 100, 0)), colourful((220, 150, 100)), delta=.03)
+        milk = mochi_look.frost(T.resolve(prefs(glass_style="lens")))[3]
+        self.assertIsNone(mochi_look.frost(T.resolve(prefs()))[3])
+        for table in (W._Vivid(.6, mochi_look.CONTRAST), W._Vivid(.33, mochi_look.CONTRAST, milk)):
+            steps = range(0, 256, 4)
+            for word in (r | g << 8 | b << 16 | 255 << 24 for r in steps for g in steps for b in steps):     # every colour there is
+                out = table[word]
+                if out >> 24 != 255 or max(out & 255, out >> 8 & 255, out >> 16 & 255) > 252:
+                    self.fail(f"{word:x} becomes {out:x}: no room for the two lowest bits that come back later")
+
+    def test_lens_is_milk_glass(self):
+        """Lens differs from Frosted in every panel, the bar and the dock included, without a sharp picture in it."""
+        looks = [T.resolve(prefs(glass_style=style, mode="dark", look_dark="custom")) for style in ("frosted", "lens")]
+        dark = 24 | 24 << 8 | 24 << 16 | 255 << 24
+        plain, lens = (W._Vivid(*mochi_look.frost(t)[1:])[dark] & 255 for t in looks)
+        self.assertAlmostEqual(lens - plain, 24, delta=3, msg="what the pictures of Hyprland's own Lens show on a dark wallpaper")
+        white = 252 | 252 << 8 | 252 << 16 | 255 << 24
+        self.assertAlmostEqual(*(W._Vivid(*mochi_look.frost(t)[1:])[white] & 255 for t in looks), delta=2, msg="white stays white")
+        text = mochi_look.hypr_lua(looks[1], prefs(glass_style="lens"))
+        self.assertIn('variant = "acrylic", acrylic = { refraction = 18, bulb = 30, clarity = 0, aberration = 0.02, tint = "rgba(eef5ff14)" }', text)
+        self.assertNotIn("acrylic", mochi_look.hypr_lua(looks[0], prefs()))
+        for t in (T.resolve(prefs(glass_style="lens", blur_off=True)), T.resolve(prefs(glass_style="lens"), safe=True)):
+            self.assertFalse(t.lens)
+
     def test_who_shows_what(self):
         p = prefs(wallpaper="drift", wallpaper_screens={"DP-1": "eclipse"}, wallpaper_spaces={"2": "descent"})
         self.assertEqual(W.for_screen(p, "HDMI-1", 1), "drift")
@@ -426,6 +569,32 @@ class LookFileTests(unittest.TestCase):
         half = mochi_look.hypr_lua(T.resolve(prefs(motion_parts={"workspaces": False})), prefs())
         self.assertIn('leaf = "workspaces", enabled = false', half)
 
+    def test_frosting_never_switches_itself_off(self):
+        """Hyprland leaves out what is more see-through than ignore_alpha: glass must stay above that."""
+        spaces = {"bar": ["bar"], "dock": ["dock"], "launcher": ["launcher"], "quick": ["quick", "notifications"], "calendar": ["quick"],
+                  "assistant": ["quick"], "notes": ["notifications"], "toasts": ["notifications"], "menu": ["menu"], "session": ["menu"],
+                  "confirm": ["menu"], "shortcuts": ["menu"]}
+        dark = W.backdrop([W.cells(W.render(W.file_for("eclipse"), 320, 180))])
+        for name, p in every_look():
+            for glass in (*({"all": {"opacity": amount}} for amount in (-100, -60, 0, 60)), *({part: {"opacity": -100}} for part in T.PARTS)):
+                for wall in (None, dark):
+                    t = T.resolve(dict(p, glass=glass), wall=wall)
+                    rules = re.findall(r'layer_rule\(\{ name = "[^"]+", match = \{ namespace = "\^\((.*?)\)\$" \}, (.*?) \}\)', mochi_look.hypr_lua(t, p))
+                    limits = {space: float(m.group(1)) for space in spaces for match, body in rules if re.fullmatch(match, "mochi-" + space)
+                              for m in [re.search(r"ignore_alpha = ([\d.]+)", body)] if m}
+                    self.assertEqual(set(limits), set(spaces))
+                    for space, parts in spaces.items():
+                        thin = min(t.parts[part][at] for part in parts for at in ("alpha", "open_alpha"))
+                        self.assertLess(limits[space], thin - .01, f"{name} with {glass}: {space}")
+
+    def test_hyprland_leaves_the_bar_and_the_dock_alone(self):
+        """What the shell softens itself isn't softened again with every picture."""
+        def blurred(**changes):
+            text = mochi_look.hypr_lua(T.resolve(prefs(**changes)), prefs(**changes))
+            return [re.search(rf'name = "mochi-{part}", .*?blur = (true|false)', text).group(1) for part in ("bar", "dock", "menus", "launcher")]
+        self.assertEqual(blurred(), ["false", "false", "true", "true"])
+        self.assertEqual(blurred(dock_autohide=True), ["false", "true", "true", "true"])
+
     def test_who_draws_the_pointer(self):
         """Found out before the start unless a person chose; the same words before look.lua exists."""
         rule = 'no_hardware_cursors = os.getenv("MOCHI_POINTER") == "desktop" and 1 or 2 }'
@@ -440,6 +609,7 @@ class LookFileTests(unittest.TestCase):
         sizes = [mochi_look.blur_steps(px) for px in (2, 10, 28, 60)]
         self.assertEqual([p for _s, p in sizes], [1, 2, 3, 4])
         self.assertTrue(all(1 <= s <= 20 for s, _p in sizes))
+        self.assertEqual(mochi_look.blur_steps(T.LIGHT), (5, 2), "with one pass, text shows through the glass")
 
     def test_do_not_disturb_and_the_shells_own_cards(self):
         conf = mochi_look.mako_conf(T.resolve(prefs()))

@@ -25,6 +25,10 @@ IN_ONE_GO = {"amdgpu": True, "i915": True, "xe": True, "nvidia": True, "virtio_g
              "nouveau": False, "radeon": False}
 
 
+# What mochi-session hears on the owner's PC (GTX 1050 Ti, nouveau).
+OWNERS = ["MOCHI_POINTER=desktop", "MOCHI_GLASS=light", "GSK_RENDERER=gl"]
+
+
 class PC:
     """A temporary /sys, /dev/dri, home and library folder."""
 
@@ -100,11 +104,12 @@ class Graphics(unittest.TestCase):
 
     # ---- which card gets what
     def test_the_owners_pc(self):
-        """GTX 1050 Ti with the open driver: Hyprland draws the pointer, OpenGL draws the apps."""
+        """GTX 1050 Ti with the open driver: Hyprland draws the pointer, OpenGL the apps, and there is less to soften."""
         self.pc.card("nouveau")
         self.assertEqual(self.choice(), ("desktop", "gl"))
         self.assertIn("nouveau", g.now()["pointer"][1])
         self.assertIn("rings and shadows", g.now()["drawing"][1])
+        self.assertEqual(g.now()["glass"], ("light", "the open NVIDIA driver can't run a card of this age at full speed"))
 
     def test_everyone_else_keeps_the_usual_way(self):
         for driver, vendor, device in (("nvidia", 0x10de, 0x1c82), ("nvidia", 0x10de, 0x2684), ("amdgpu", 0x1002, 0x73bf),
@@ -114,6 +119,7 @@ class Graphics(unittest.TestCase):
                 with mock.patch.object(g, "SYSFS", self.pc.env["MOCHI_SYSFS"]):
                     self.assertEqual(self.choice(), ("card", ""))
                     self.assertFalse(g.now()["known"])
+                    self.assertEqual(g.now()["glass"][0], "")
 
     def test_old_amd_only_gets_the_pointer(self):
         self.pc.card("radeon", 0x1002, 0x6798)
@@ -122,6 +128,7 @@ class Graphics(unittest.TestCase):
     def test_newer_nvidia_with_the_open_driver_keeps_vulkan(self):
         self.pc.card("nouveau", 0x10de, 0x2684)
         self.assertEqual(self.choice(), ("desktop", ""))
+        self.assertEqual(g.now()["glass"][0], "", "from Turing on this driver runs a card at full speed")
 
     def test_a_later_kernel_changes_the_pointer_by_itself(self):
         self.pc.card("nouveau")
@@ -203,14 +210,14 @@ class Graphics(unittest.TestCase):
     def test_start(self):
         self.pc.card("nouveau")
         out, err = self.start()
-        self.assertEqual(out, ["MOCHI_POINTER=desktop", "GSK_RENDERER=gl"])
+        self.assertEqual(out, OWNERS)
         self.assertIn("card0: nouveau [10de:1c82], changes one by one, screens: HDMI-A-1", err)
         self.assertIn("Pointer drawn by the desktop: this graphics driver (nouveau) would make its own pointer flicker.", err)
-        self.assertEqual(len(g.remembered()["history"]), 2)
+        self.assertEqual(len(g.remembered()["history"]), 3)
         self.start()
-        self.assertEqual(len(g.remembered()["history"]), 2, "nothing new, nothing written down")
+        self.assertEqual(len(g.remembered()["history"]), 3, "nothing new, nothing written down")
         self.pc.settings(drawing="cairo")
-        self.assertEqual(self.start()[0], ["MOCHI_POINTER=desktop", "GSK_RENDERER=cairo"])
+        self.assertEqual(self.start()[0], [*OWNERS[:2], "GSK_RENDERER=cairo"])
         self.assertIn("by the processor: you chose this", g.remembered()["history"][-1][1])
 
     def test_a_chosen_pointer_does_not_hide_what_the_card_needs(self):
@@ -231,18 +238,19 @@ class Graphics(unittest.TestCase):
     def test_start_on_an_ordinary_pc(self):
         self.pc.card("amdgpu", 0x1002, 0x73bf)
         self.assertEqual(self.start()[0], ["MOCHI_POINTER=card"])
+        self.assertFalse(any("Glass" in what for _when, what in g.remembered()["history"]), "nothing to say about the glass here")
 
     def test_start_without_a_place_to_write(self):
         self.pc.card("nouveau").put("home/.local", "a file where the folder should be")
         out, err = self.start()
-        self.assertEqual(out, ["MOCHI_POINTER=desktop", "GSK_RENDERER=gl"])
+        self.assertEqual(out, OWNERS)
         self.assertIn("can't write", err)
 
     def test_start_with_a_broken_memory(self):
         self.pc.card("nouveau").put("home/.local/state/mochi/graphics.json", '{"crashed": [], "history": 7, "crashes": null')
-        self.assertEqual(self.start()[0], ["MOCHI_POINTER=desktop", "GSK_RENDERER=gl"])
+        self.assertEqual(self.start()[0], OWNERS)
         self.pc.put("home/.local/state/mochi/graphics.json", '{"crashed": [], "history": 7, "crashes": null, "for": 3}')
-        self.assertEqual(self.start()[0], ["MOCHI_POINTER=desktop", "GSK_RENDERER=gl"])
+        self.assertEqual(self.start()[0], OWNERS)
 
     # ---- crashes
     def test_two_crashes_in_a_row(self):
@@ -374,8 +382,9 @@ class Graphics(unittest.TestCase):
 
     def test_the_command(self):
         self.pc.card("nouveau")
-        self.assertEqual(self.tool("start").stdout, "MOCHI_POINTER=desktop\nGSK_RENDERER=gl\n")
+        self.assertEqual(self.tool("start").stdout.split(), OWNERS)
         shown = self.tool().stdout
+        self.assertIn("Glass     Glass softened lightly", shown)
         self.assertIn("nouveau [10de:1c82]", shown)
         self.assertIn("From the next login on", shown)
         self.assertNotIn("From the next login on", self.tool(GSK_RENDERER="gl").stdout)

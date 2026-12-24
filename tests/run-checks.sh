@@ -396,7 +396,7 @@ dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-g
     libxml2 desktop-file-utils grub2-tools nodejs polkit fuzzel systemd python3-dbusmock dbus-daemon \
     pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils \
     labwc grim wl-clipboard cliphist dconf gtk4-layer-shell python3-psutil mako libnotify wtype xkeyboard-config \
-    util-linux dbus-tools foot wlr-randr wlrctl swaylock python3-pywayland python3-cairo vercel-geist-vf-fonts \
+    util-linux dbus-tools foot wlr-randr swaylock python3-pywayland python3-cairo vercel-geist-vf-fonts \
     adwaita-icon-theme procps-ng >/dev/null
 dnf -y -q copr enable sdegler/hyprland >/dev/null
 # Mochi ships RPM Fusion (codecs): the kickstart checks need its packages too.

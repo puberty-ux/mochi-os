@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """mochi-graphics: what draws the screen of this PC, and why.
 
-    mochi-graphics              the card, its driver, who draws the pointer and the apps
+    mochi-graphics              the card, its driver, who draws the pointer and the apps, and the glass
     mochi-graphics test [WAY…]  draw a test picture with Vulkan, OpenGL and the processor,
                                 and compare (WAY: vulkan, gl, cairo)
 
@@ -38,6 +38,7 @@ def show():
     used = g.in_use()
     if used != choice["drawing"][0]:
         print(f"          (From the next login on, or after `mochi-graphics switch`. Now: {g.NAMES.get(used, 'the usual way')}.)")
+    print("Glass     " + g.in_words("glass", *choice["glass"]))
     print("Versions  " + g.installed(found))
     for when, what in state["history"][-8:]:
         print(f"{when}  {what}")

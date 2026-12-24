@@ -212,7 +212,7 @@ class Overview(Popup):
         desk = self.shell.desk_on(self.monitor)
         back = Still(*THUMB, centred=True)
         if desk and desk.picture.now:
-            back.set_paintable(desk.picture.now)
+            back.set_paintable(desk.picture.now[0])
         fixed = Gtk.Fixed(overflow=Gtk.Overflow.HIDDEN)
         fixed.set_size_request(*THUMB)
         origin = next((m for m in (self.shell.hub.get("windows") or {}).get("monitors", [])

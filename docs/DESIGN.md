@@ -50,14 +50,27 @@ main text, `fg2` small text, `sel` the selected item, `trk` slider tracks.
 
 One recipe for every surface: a soft light from the top edge that fades out at
 38% of the height, over the tint; a 1 px border; a 1 px inner highlight on the
-top edge; one wide soft shadow and one close one. Hyprland blurs what is
-behind it. Each part (top bar, dock, launcher, Quick Settings, notifications,
-widgets) can have its own opacity, border, highlight, reflection, shadow and
-corner, and can switch blur off. Blur strength is one value for the screen.
+top edge; one wide soft shadow and one close one. Each part (top bar, dock,
+launcher, Quick Settings, notifications, widgets) can have its own opacity,
+border, highlight, reflection, shadow and corner, and can switch blur off.
+Blur strength is one value for the screen.
+
+**Who softens what.** Hyprland blurs what is behind windows and panels. Behind
+the top bar and the dock there is only the wallpaper, so the shell shows it in
+them itself, softened once per wallpaper: no bright window can shine in, and the
+graphics card has less to do. (A dock that hides comes out over windows; there
+Hyprland does it.) Cards that their driver can't run at full speed get 8 px of
+blur instead of the look's own, unless a person chose a value; the bar and the
+dock keep the full softness ([GRAPHICS.md](GRAPHICS.md)).
+
+**0% is the thinnest glass**, not none: 15% solid. 100% is a solid panel. Thinner,
+and what lies behind the glass would read like a part of it.
 
 **Readability.** Small text needs 4.5:1 against the panel over the brightest or
 darkest part of the wallpaper behind it. Mochi measures the wallpaper and
-raises the opacity when the chosen value would fail. The lowest values on the
+raises the opacity when the chosen value would fail, for panels over the
+desktop's icons and over windows by as much more as their text needs. The lowest
+values on the
 worst wallpaper are 73% (Pure), 76% (Silver), 77% (Graphite), 75% (Colourful).
 
 ## Sizes (px at 100%)
@@ -153,7 +166,7 @@ These limits were shown to the owner and approved with the design.
 |---|---|---|
 | File, Edit, View menus in the bar | Most apps don't share their menus | Window, Go and Help menus that work with every app |
 | A different blur strength per panel | Hyprland has one | One strength; per part on/off, opacity, tint, border |
-| Glass that bends light | Hyprland 0.57 has a lens effect, untested on a real graphics card | Optional "Lens" style, Frosted by default |
+| Glass that bends light | Hyprland 0.57 has a lens effect, untested on a real graphics card | Optional "Lens" style for what is behind windows, Frosted by default |
 | Minimise into the dock | Hyprland has no minimise | The window goes to a side space, with a shrink-and-fade picture of it |
 | Live previews in the overview | Too heavy | Fresh still pictures |
 | Glass inside every app | Apps draw themselves | They follow light or dark, accent and corners |

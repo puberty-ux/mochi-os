@@ -250,6 +250,10 @@ class Toasts:
         inner.add_css_class("toast")
         inner.add_css_class("glass")
         inner.add_css_class("notes")
+        monitor = self.shell.monitor_now()
+        below = self.shell.below(monitor, (monitor.get_geometry().width - 14 - WIDE, self.shell.prefs["bar_height"] + 10, WIDE, 120))
+        if below:
+            inner.add_css_class(below)
         if self.shell.moves("notifications"):
             inner.add_css_class("arriving")
         # The room opens first, then the card is in it: neighbours glide aside.
@@ -263,7 +267,7 @@ class Toasts:
         inner.add_controller(hover)
         self.cards[nid] = {"room": room, "box": inner, "note": note, "source": 0, "leaving": False}
         LayerShell.set_layer(self.win, Layer.OVERLAY if critical else Layer.TOP)
-        LayerShell.set_monitor(self.win, self.shell.monitor_now())
+        LayerShell.set_monitor(self.win, monitor)
         LayerShell.set_margin(self.win, Edge.TOP, self.shell.prefs["bar_height"] + 10 - SHADOW[0])
         LayerShell.set_margin(self.win, Edge.RIGHT, 14 - SHADOW[1])
         self.win.present()

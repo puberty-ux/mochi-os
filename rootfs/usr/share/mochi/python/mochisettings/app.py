@@ -83,6 +83,8 @@ class Settings(Adw.Application):
         pages = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
         pages.set_child(ui.box(self.list, self.nothing, vertical=True))
         self.pages = pages
+        # The window gets its real size after it has opened (smaller on a small screen): look again then.
+        pages.get_vadjustment().connect("notify::page-size", lambda *_: GLib.idle_add(self.show_chosen))
         side = ui.box(self.find, pages, vertical=True, spacing=8, css=("side",))
         side.set_size_request(224, -1)
         self.side = side
@@ -151,7 +153,7 @@ class Settings(Adw.Application):
         same, self.current = key == self.current, key
         for k, btn in self.nav.items():
             (btn.add_css_class if k == key else btn.remove_css_class)("on")
-        GLib.idle_add(lambda: self.pages.get_child().scroll_to(self.nav[key], None) and False)
+        GLib.idle_add(self.show_chosen)
         title = "Settings" if key == "home" else dict((p[0], p[1]) for p in PAGES)[key]
         head = ui.box(ui.label(title, "page-title", hexpand=True))
         head.set_size_request(-1, 34)
@@ -175,6 +177,12 @@ class Settings(Adw.Application):
             at = old.get_vadjustment().get_value()
             GLib.idle_add(lambda: scroller.get_vadjustment().set_value(at) and False)
         self.scroller = scroller
+
+    def show_chosen(self):
+        """The open page's name in the list, never cut off at its end."""
+        if self.current in self.nav:
+            self.pages.get_child().scroll_to(self.nav[self.current], None)
+        return False
 
     def refresh(self):
         self.show_page(self.current)
