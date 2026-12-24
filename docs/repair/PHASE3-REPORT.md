@@ -1,0 +1,237 @@
+# Phase 3: speed, memory and movement
+
+24 December 2026. Approved by the owner. Test version `0.5-test3`, branch `repair`, from commit `dd6643c` on. `main` is untouched.
+The way back: `31dc3a1` (before this phase), `checkpoint-before-repair` (0.4 as published).
+
+**In one sentence:** the desktop's program no longer grows all day, letters aren't squashed any more, a second screen leaves the
+first one alone, and four modes from Premium to Solid decide how much work the desktop is for the graphics card.
+
+"Before" is always the last test version (`0.5-test2`), "after" the new one, the same steps one after the other in the same
+virtual PC. There the processor draws what a graphics card would draw, so only comparisons count.
+
+## 1. The desktop grew all day (B20)
+
+![What the desktop's program keeps in memory](phase3/memory.png)
+
+@@MEMORY@@
+
+The same on the test bench, action by action, and what of each stays behind for good:
+
+| Each time | before | after |
+|---|---|---|
+| A letter typed into the launcher | 362 KB | **about 1 KB** |
+| A step of a slider in Settings, another look, another wallpaper | 160 to 169 KB | **0 to 3 KB** |
+| The launcher, a menu of the bar, new icons on the desktop | 142 to 167 KB | **0** |
+| The list of notifications, Quick Settings | 77 and 27 KB | **0** |
+| A right click on the desktop | 59 KB, less every time | the same: 61 KB, after 200 times 12 KB |
+| All bars, docks and desktops built anew (another screen, the shell's restart from Settings) | 7,604 KB | **0** |
+| A walk through all 24 pages of Settings | 63 controls, 3 MB | **no control**, 1 MB, less every time |
+
+**Why it happened.** Five things together:
+
+1. A button whose own handler mentions the button is never freed. GTK keeps the handler until the button goes, and the handler keeps
+   the button. Rows, menu items, dock icons, sliders and the squares of the overview were made that way.
+2. Every changed setting built all icons and widgets on the desktop anew, with every step of a slider.
+3. The launcher told GTK which result is chosen, for screen readers. The library between Python and GTK (PyGObject 3.58) keeps
+   everything it hands over that way: the chosen result with its icon, for every letter. And GTK never passed it on to the screen
+   reader anyway (B26, below).
+4. A screen that went away left its dock behind, wallpaper and all.
+5. Pictures, as Phase 1 supposed, but not Mochi's: freed ones. The C library learns from the first big picture that such pieces are
+   normal, and keeps up to two of them for the next time, once for every busy thread. 60 MB after a few other wallpapers.
+
+**What changed.** Handlers ask for their button instead of holding it. Only what a setting really changes is built anew. What belongs
+to a screen or a page of Settings lets go of everything when it goes. Pieces from 1 MB on go straight back to the system.
+
+## 2. Squashed letters, and a button that ran away (B18)
+
+![Back from a page of Quick Settings, picture by picture](phase3/b18-squashed-letters.jpg)
+
+Hyprland animates a panel that changes its size: for 0.3 seconds it stretches the *old picture* to the new size, letters and all. So
+a panel's surface may not change its size while it is shown. Now a panel says how big it can become, its surface has that size from
+the start, and only the glass inside grows and shrinks. What is empty lets clicks through.
+
+| How often a surface got another size while it was shown | before | after |
+|---|---|---|
+| Quick Settings, into two pages and back | 4 | **0** |
+| Three notifications come and go | 34 | **@@SIZE_toasts@@**, one for each card |
+| A menu and its submenu | 2 | **0** |
+| The power menu: Restart, then Cancel | 2 | **0** |
+| An answer of the assistant | 3 to 9 | **0** |
+| The calendar, two months on | 0 | 0 |
+
+![The assistant's Stop button while an answer comes in](phase3/stop-button.jpg)
+
+The assistant takes its full height with the first question. Its Stop button used to move down with every line: nine looks within two
+seconds found it in nine places. Now they find it in one.
+
+A panel that is opened again while it still closes was open afterwards in all 10 tries, before and after.
+
+## 3. A second screen, another resolution (B19, B24)
+
+![The first screen while a second one is plugged in and taken away](phase3/b19-second-screen.jpg)
+
+| The first screen is without its wallpaper, bar and dock for | before | after |
+|---|---|---|
+| when a second one is plugged in | 0.4 seconds | **not at all** |
+| when it is taken away | 0.2 seconds | **not at all** |
+
+Every change in the list of screens used to build all of them again. Now the ones that stay keep theirs. On the way another thing came
+to light: the library that puts the bar on the screen moves the bar and the dock of a screen that is gone to *another* screen. The first one
+had two bars and two docks for a moment, and its windows jumped. They are taken away now before that happens.
+
+**B24, new:** after another resolution or scale the wallpaper kept its old size, the dock the old size of its icons and the bar its
+menus. All three follow now.
+
+## 4. How smooth it is
+
+![How long the slowest twentieth of the pictures takes](phase3/smoothness.png)
+
+Each number: 2 x 6 seconds, the slowest twentieth of the pictures in milliseconds, and pictures a second in brackets. 14 (75) is
+perfect here, the measuring program asks for 75 a second.
+
+| | before | Premium | Balanced | Low resource | Solid |
+|---|---|---|---|---|---|
+| The launcher opens and closes | 54 (48) | 54 (50) | 53 (55) | **27 (68)** | **27 (64)** |
+| To another workspace | 41 (65) | **20 (67)** | **24 (67)** | **14 (73)** | **14 (75)** |
+| The overview opens and closes | 53 (59) | 53 (58) | **27 (64)** | **14 (72)** | **26 (69)** |
+| Quick Settings, into a page and back | 40 (51) | 41 (48) | 34 (53) | **17 (72)** | **14 (73)** |
+| The mouse along the dock | 14 (75) | 14 (75) | 14 (75) | 14 (75) | 14 (75) |
+| Hyprland's work in the first four, percent of a core | 128 | 133 | 107 | **60** | **78** |
+| **As on the owner's PC** (Lens, 8 px): the first four | 55, 40, 60, 40 | | **55, 17, 26, 40** | | |
+
+* **Workspaces are twice as smooth in every mode.** Hyprland softens the whole wallpaper again with every picture in which the
+  wallpaper's surface changes, however little. Mochi's mark in the middle faded out and in just while the windows slid. Now it waits
+  0.3 seconds, until they are there.
+* **The overview** softened the whole screen with every picture. Only Premium does that now.
+* **What the softening costs:** without it, Premium takes 27, 14, 27 and 15 ms for the first four, instead of 54, 20, 53 and 41.
+* **Fewer passes save next to nothing** (the launcher in Balanced: 53 instead of 54). Most of the work is the first and the last pass.
+  What counts is how much of the screen is softened, and how often. The research report expected more from it. The plan's "small blur
+  regions" is what helped.
+* **Low resource** used to have no glass at all. Now it has glass and is as smooth as before.
+* **At rest** nothing is drawn: Hyprland and the shell need 0.03% of a core each, 221 and 63 MB.
+* A panel is there 31 (notifications) to 84 ms (launcher) after the key, as before.
+* **Who draws the panels** (graphics card or processor) was settled in Phase 1 and is unchanged: Settings > Graphics says it.
+* Tried and left alone: Hyprland's other way to time its pictures (`render:new_render_scheduling`). No difference here, and it is still
+  off by default there. `new_optimizations` is on, `vfr` ("don't draw when nothing changes") is on by itself in Hyprland 0.57.
+* **Since Phase 0**, on other virtual PCs of the same kind: launcher 80 to 54 ms, dock 53 to 14, workspaces 50 to 20.
+
+Not measured: how busy the graphics card is. The virtual PC has none, and the open NVIDIA driver doesn't say.
+
+## 5. Four modes
+
+![Premium, Balanced, Low resource and Solid over the same white page](phase3/four-modes.jpg)
+
+**Settings > Graphics > Speed and effects.** One click, and the whole desktop follows.
+
+| | Premium | Balanced | Low resource | Solid |
+|---|---|---|---|---|
+| Glass | what is behind it, 28 to 32 px in three passes | what is behind it, 14 px in two passes (8 px where the driver can't run the card at full speed) | only the wallpaper, softened once and kept | hardly see-through |
+| The same in Hyprland's own numbers: size, passes | 8 to 10, 3 | 8, 2 (5, 2) | as Premium, but once per wallpaper | none |
+| Overview | over the windows, softened live | over the shell's own soft wallpaper | same | dark |
+| Movement | everything | everything | short and small, dock icons keep their size | everything |
+| Shadows | yes | yes | no | yes |
+
+* **Premium is the design**, bit by bit as before. Colours, shapes and places are the same in all four.
+* **Automatic** picks Balanced for NVIDIA cards before the GTX 16 series with the open driver, Premium for the others, and says so with
+  the reason. That is the "more conservative profile" for nouveau: 8 px, two passes, and the overview without live softening.
+* The old **Low-resource switch** on the Accessibility page is the third mode now. It used to switch the glass off; now it keeps it, for the
+  same work. Whoever had it on gets the new mode.
+* The Glass page says what a mode takes away ("Balanced mode (see Graphics): less than designed"), and greys out what has no effect.
+
+![The page in Settings](phase3/settings-graphics.jpg)
+
+Tested in the virtual PC, chosen with the mouse, over a white page of text:
+
+| | Premium | Balanced | Low resource | Solid |
+|---|---|---|---|---|
+| How much brighter the white page makes the glass of Quick Settings (0 to 255) | +36 | +37 | **0** | +5 |
+| Text behind it, steps of brightness from row to row (0: nothing) | 0.1 | 0.1 | 0.2 | 0.3 |
+| What Hyprland itself says: blur, passes, kept picture, shadows | on, 3, no, on | on, 2, no, on | on, 3, **yes**, off | **off** |
+
+A mode stays when the desktop's program and Hyprland start again. It is written into the same file as every other setting.
+
+## 6. Who moves what
+
+| | Moved by | Meanwhile |
+|---|---|---|
+| Panels come and go | Hyprland | the shell only draws them, once |
+| What happens inside a panel | the shell | the surface keeps its size |
+| Notification cards, the window that flies into the dock | the shell | Hyprland is told to keep out of it (`no_anim`) |
+| The dock: icons that grow, move aside, hop, hide; the dots under them | the shell | its surface keeps its size |
+| Windows and workspaces | Hyprland | the shell keeps the wallpaper still |
+
+Nothing is moved by both. Widths, heights and margins aren't animated with every picture any more, with two exceptions: the glass of
+Quick Settings in Premium, inside its fixed surface, and the dots of the workspaces in the top bar, if someone chose that style (measured:
+1.6 ms per picture, the same as the numbers). The dots under the dock's icons are moved by the dock itself now; until today only getting
+shorter was animated, getting longer was a jump.
+
+The plan prefers `Adw.TimedAnimation` and `Adw.SpringAnimation`. The shell has had a small clock of its own from the start
+(`mochishell/ease.py`): a curve, run by GTK's frame clock, which is what those two are. Swapping them would change nothing one can see,
+so it stayed.
+
+Panels built in advance: Quick Settings is, for its tiles. The others take 5 to 28 ms the first time (test bench), so keeping them ready
+all day would cost more memory than it saves time.
+
+## 7. Found on the way
+
+* **B25, new:** one notification with a long title made all cards twice as wide. Repaired.
+* **B26, new:** a screen reader never heard which result of the launcher is chosen. It does now: typing "cal" says "Calculator", the
+  down arrow says the next one.
+* The power menu lost its live note ("on the USB stick nothing is saved") after Cancel. Repaired.
+* On a low screen (1366 x 768) the second notification under Quick Settings was cut off. It is whole now.
+* The system monitor widget on the desktop lost its curve with every changed setting. Repaired.
+
+## 8. The design stays
+
+Every panel and menu, 13 of them, at 1920 x 1080, 1366 x 768 and 1024 x 700, compared pixel by pixel with `0.5-test2`: the same, apart
+from clocks, memory figures and the notification that is no longer cut off. One difference was found that way and taken back: nine pixels
+of air in the assistant.
+
+## 9. Tests
+
+The virtual PC ran the finished test ISO as it is, nothing added. The comparisons before and after are from the last test ISO, which got
+the new files in the middle of the run ([speed and memory](phase3/logs/before-and-after-speed.txt),
+[movement](phase3/logs/before-and-after-motion.txt)).
+
+| Where | What | Result |
+|---|---|---|
+| Virtual PC | [Speed and memory](phase3/logs/test-speed.txt): every mode, two looks, at rest, a long day and the next one | @@speed@@ |
+| Virtual PC | [Movement](phase3/logs/test-motion.txt): surfaces that keep their size, a second screen, opened again while closing, the Stop button | @@motion@@ |
+| Virtual PC | [The four modes](phase3/logs/test-modes.txt), chosen in Settings with the mouse, over a white page of text; the old switch; restarts; the screen reader | @@modes@@ |
+| Virtual PC | Phase 2's tests again: [the glass](phase3/logs/test-glass.txt), [every panel at 0%](phase3/logs/test-panels-menus.txt), [the opacity sliders](phase3/logs/test-sliders.txt) | @@glass@@, @@menus@@, @@sliders@@ |
+| Virtual PC | Phase 1's tests again: [pointer](phase3/logs/test-pointer.txt), [drawing and fallback](phase3/logs/test-drawing.txt), a message's button pressed ten times | @@pointer@@, @@drawing@@, @@press@@ |
+| Virtual PC | [The big tour through the whole desktop](phase3/logs/tour.txt), 56 checks | @@tour@@ |
+| Virtual PC | Starts from the ISO with BIOS and with UEFI | @@boot@@ |
+| Internet | The ISO downloaded without a login, checksum compared | @@download@@ |
+| Container and GitHub | The whole check suite, 89 checks. New in it: a day in the life of the desktop's program, 37 checks of what it forgets. The interface test has 258 steps now, with a real mouse pointer | all passed |
+
+**On a real PC: nothing yet.**
+
+Three wrong turns, each found by measuring again: "Low resource" was slower than before at first (the kept wallpaper was softened anew
+whenever Mochi's mark moved); a docked bar and dock appeared twice when a screen went away; and the first explanation for the memory a
+second screen left behind (Hyprland not giving pictures back) was wrong. A laboratory scene on real Hyprland showed that it was the C
+library. Phase 2's panel test failed six times on the way: it took a panel's surface for the panel. It asks the desktop now.
+
+## 10. Result
+
+| | |
+|---|---|
+| Completed | 3.1 to 3.5, B06 as far as a virtual PC can show it, the second half of B18, B19, B20, B24, B25, B26 |
+| Failed | Nothing left. The launcher is as heavy in Balanced as before (53 instead of 54 ms): its glass is large, and two passes save next to nothing. On a card where it isn't smooth, Low resource halves it |
+| Blocked | Nothing. Graphics card usage can't be read: no card in the virtual PC, and the open NVIDIA driver doesn't tell |
+| Untested | Every real graphics card, and which mode looks and feels best on a GTX 1050 Ti |
+
+**Test ISO** `mochi-os-0.5-test3-x86_64.iso`, @@size@@, commit `bf36407`:
+[download without login](https://nightly.link/puberty-ux/mochi-os/actions/runs/51578596680/mochi-os-iso.zip) (a zip, until
+7 January 2027), SHA-256 of the ISO `@@sha@@`. @@packages@@
+
+## 11. For the owner: five minutes at the PC
+
+1. Copy the ISO onto the Ventoy stick, start it like the last one.
+2. Settings > Graphics, "Speed and effects". What does Automatic say? It should be "Balanced on this PC", with the reason.
+3. Click Premium, open the launcher and the overview (Super + Tab), move along the dock. The same with Balanced, Low resource and
+   Solid. Which is the prettiest one that still feels smooth?
+4. Quick Settings, the arrow next to the volume, then Escape. Are the letters whole all the way?
+5. If there is a second screen: plug it in while everything runs. Does the first one keep its wallpaper, bar and dock?
+6. Still open from Phase 1: is the ring around the chosen colour in Settings > Appearance whole? Settings > Graphics, "Draw it":
+   a photo, please.
