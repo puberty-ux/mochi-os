@@ -9,7 +9,7 @@ that takes no clicks:
          flies there; the window appears under it, and the picture goes
 
 What is wanted can change at any moment: the picture turns round where it is. And whatever happens to the picture,
-the window does what was wanted: without one (no grim, no graphics card, movement off) it just fades.
+the window does what was wanted: without one (it can't be taken, no graphics card, movement off) it just fades.
 """
 
 import sys
@@ -38,7 +38,19 @@ def look(address):
     screen = client and next((m for m in mochi_hypr.monitors() if m["id"] == client["monitor"]), None)
     if screen is None:
         raise mochi_hypr.HyprError("That window is gone")
-    return client, screen, still(client["id"], screen["scale"])
+    return client, screen, photo(client["id"], screen["scale"])
+
+
+def photo(window, scale):
+    """The picture (a Gdk.Texture), or None."""
+    try:
+        import mochi_still                  # not before the first window is minimised: it takes room
+        wide, high, row, form, data = mochi_still.take(window)
+        return Gdk.MemoryTexture.new(wide, high, getattr(Gdk.MemoryFormat, form), GLib.Bytes.new(data), row)
+    except Exception as err:  # noqa: BLE001 - whatever it is, there is another way
+        print(f"mochi-shell: no picture of a window: {err!r}; asking grim", file=sys.stderr)
+    data = still(window, scale)
+    return Gdk.Texture.new_from_bytes(GLib.Bytes.new(data)) if data else None
 
 
 class Flight:
@@ -70,7 +82,7 @@ class Flight:
         self.home = home
         self.bare = self.bare or bool(self.down)
         self.landing, self.down = False, 0
-        if home and self.card is None and self.told and not self.asking:
+        if self.card is None and not self.asking and home == self.told:
             self.finish()                   # nothing has happened yet
 
     def finish(self):
@@ -107,25 +119,19 @@ class Flight:
     def pictured(self, found, error):
         if self.sky is None:
             return                          # it is over
-        client, screen, data = found or (None, None, None)
-        try:
-            self.texture = Gdk.Texture.new_from_bytes(GLib.Bytes.new(data)) if data else None
-        except GLib.Error as err:
-            error = err
+        self.client, screen, self.texture = found or (None, None, None)
         if self.texture is None:
-            print(f"mochi-shell: no picture of a window: {error or 'grim gave none'}", file=sys.stderr)
+            print(f"mochi-shell: a window goes without its picture: {error or 'grim gave none'}", file=sys.stderr)
             self.give_up()
-            return
-        self.client = client
-        if self.box is None and self.told:
-            x, y, w, h = client["rect"]
+        elif self.home:
+            self.ask()                      # to its place: then we know where that is
+        else:
+            x, y, w, h = self.client["rect"]
             self.box = x - screen["x"], y - screen["y"], w, h
-        self.ready()
+            self.ready()
 
     def ready(self):
         """Its picture and its place: both are here."""
-        if self.box is None or self.texture is None:
-            return
         self.card = self.ghost.card(self)
         self.texture = None
         self.starts = self.told and self.home
@@ -343,8 +349,7 @@ class Ghost:
         if monitor is None:
             self.shell.window("minimise", client["address"])
             return
-        one = self._start(client, monitor, home=False)
-        services.run_bg(look, one.address, done=one.pictured)
+        self._start(client, monitor, home=False)
 
     def back(self, client):
         """And out of it again, to its place."""
@@ -356,14 +361,12 @@ class Ghost:
         if monitor is None:
             self.shell.window("restore", client["address"])
             return
-        one = self._start(client, monitor, home=True)
-        one.ask()
-        services.run_bg(look, one.address, done=one.pictured)
+        self._start(client, monitor, home=True)
 
     def _start(self, client, monitor, home):
         one = self.flights[client["address"]] = Flight(self, client, home)
         self.sky(monitor).add(one)
-        return one
+        services.run_bg(look, one.address, done=one.pictured)
 
     # ---- screens
     def screen(self, number):

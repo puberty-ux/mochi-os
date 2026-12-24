@@ -35,6 +35,7 @@ def child():
     from gi.repository import GdkPixbuf, GLib, Gtk
 
     import mochi_hypr
+    import mochi_still
     from mochishell import flight, ghost
     from mochishell.app import Shell
     shell = Shell()
@@ -68,12 +69,15 @@ def child():
     mochi_hypr._ours, flight.fly, flight.genie = noted, flown, bent
     _ok, png = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, True, 8, 300, 200).save_to_bufferv("png", [], [])
 
-    def still(_window, _scale):
-        kind = mood["still"]
-        if kind == "late":
+    def take(_window):
+        """The compositor of this test doesn't know the pretend Hyprland's windows."""
+        if mood["still"] == "late":
             time.sleep(1.4)
-        return None if kind == "none" else b"no picture at all" if kind == "junk" else bytes(png)
-    ghost.still = still
+        if mood["still"] not in ("good", "late"):
+            raise mochi_still.NoPicture("not today")
+        return 300, 200, 1200, "B8G8R8A8_PREMULTIPLIED", bytes([200, 180, 160, 255]) * 60000
+    mochi_still.take = take
+    ghost.still = lambda _window, _scale: {"grim": bytes(png), "junk": b"no picture at all"}.get(mood["still"])
 
     def client(address):
         return shell.client(address)
@@ -230,8 +234,16 @@ def child():
             clear()
             shell.show_window(client(A))
             yield wait
-            check(place(A) == 1 and quiet() and calls()[-1] == f"back({A})", f"no picture ({kind}): it comes back all the same, and can be seen", calls())
+            check(place(A) == 1 and quiet() and calls() == [f"back({A})"], f"no picture ({kind}): it comes back all the same, and can be seen", calls())
             clear()
+        mood["still"] = "grim"
+        shell.minimise(A)
+        yield 1200
+        check(place(A) == "away" and calls() == [f"away({A}, true)"], "the shell can't take the picture itself, grim does: it flies", calls())
+        shell.show_window(client(A))
+        yield 1500
+        check(place(A) == 1 and quiet() and calls()[-1] == f"landed({A})", "and back", calls())
+        clear()
         mood["still"] = "good"
         mood["slow"] = .22
         shell.minimise(A)
@@ -381,6 +393,37 @@ def child():
     shell.run(["mochi-shell"])
 
 
+# ================================================================ a picture of a real window
+def camera():
+    """mochi_still.py takes a picture of the only window here, a terminal with a green field."""
+    sys.path.insert(0, PYDIR)
+    import mochi_still
+    look = mochi_still.Camera(2)
+    (window,) = look.windows
+    look.close()
+    wide, high, row, form, data = mochi_still.take(window)
+    middle = (high // 2) * row + (wide // 2) * 4
+    told = {"size": [wide, high], "form": form, "bytes": len(data), "middle": list(data[middle:middle + 3])}
+    # Refused once, as if the window had grown meanwhile: it is asked again, and nothing breaks.
+    shoot, tries = mochi_still.Camera._shoot, []
+
+    def refused(self, session, wide, high, number):
+        tries.append(1)
+        return shoot(self, session, wide - 8 if len(tries) == 1 else wide, high, number)
+    mochi_still.Camera._shoot = refused
+    again = mochi_still.take(window)
+    told["again"] = [len(tries), list(again[:2]), again[4] == data]
+    try:
+        mochi_still.take("nobody")
+    except mochi_still.NoPicture as err:
+        told["nobody"] = str(err)
+    files = len(os.listdir("/proc/self/fd"))
+    for _ in range(20):
+        mochi_still.take(window)
+    told["files"] = len(os.listdir("/proc/self/fd")) - files
+    print(json.dumps(told))
+
+
 # ================================================================ the test around it
 def main():
     out = tempfile.mkdtemp(prefix="mochi-flight-")
@@ -417,6 +460,15 @@ def main():
         env["WAYLAND_DISPLAY"] = found[0]
         time.sleep(.5)
         subprocess.run(["wlr-randr", "--output", "HEADLESS-1", "--custom-mode", "1280x800"], env=env, check=True)
+        foot = subprocess.Popen(["foot", "-o", "colors-dark.background=00c040", "-o", "colors.background=00c040", "sh", "-c", "sleep 60"], env=env, stderr=subprocess.DEVNULL)
+        time.sleep(2)
+        shot = subprocess.run([sys.executable, os.path.abspath(__file__), "camera"], env=env, capture_output=True, text=True, timeout=60)
+        foot.kill()
+        got = json.loads(shot.stdout) if shot.stdout.startswith("{") else {}
+        wide, high = got.get("size", (0, 0))
+        check(wide > 200 and high > 100 and got["bytes"] == wide * high * 4 and got["middle"] == [0x40, 0xc0, 0], "a picture of a real window, without starting a program", got or shot.stderr[-600:])
+        check(got.get("again") == [2, [wide, high], True], "refused because the window has another size now: asked again", got.get("again"))
+        check("nobody" in got.get("nobody", "") and got.get("files") == 0, "a window that isn't there: said, and nothing stays open", [got.get("nobody"), got.get("files")])
         helpers.append(subprocess.Popen([sys.executable, HERE + "/fake_hyprland.py", runtime, "flight", "1280", "800", "HEADLESS-1", out + "/hypr.log"], env=env))
         for _ in range(50):
             if os.path.exists(f"{runtime}/hypr/flight/.socket.sock"):
@@ -445,4 +497,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(child() if sys.argv[1:] == ["child"] else main())
+    sys.exit(child() if sys.argv[1:] == ["child"] else camera() if sys.argv[1:] == ["camera"] else main())

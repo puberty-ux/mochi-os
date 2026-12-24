@@ -153,6 +153,28 @@ def tiles(t, v):
     same(t, v, "three tiled windows, all minimised, back in another order", before)
 
 
+def quickly(t, v):
+    """Super + M three times in half a second, as people clear a desk; and all back."""
+    t.prefs(PLAIN)
+    trio = [new_window(t, command) for command in (EDITOR, "ptyxis --new-window", "nautilus --new-window")]
+    before = where(t)
+
+    def go():
+        for _ in range(3):
+            t.key("meta_l-m", .16)
+        t.pause(1)
+        for a in trio:
+            t.guest(f"mochi-shell-ctl restore {a}")
+            t.pause(.1)
+        t.pause(1.1)
+    keep(t, v + "-quickly")
+    t.step(f"{TITLE[v]}: Super + M three times, quickly", "And all three back at once", go, slow=True)
+    time.sleep(1)
+    same(t, v, "three windows minimised in half a second, and all back at once", before)
+    t.guest("sleep 1; " + "; ".join(f"mochi-shell-ctl minimise {a}; sleep .08" for a in trio) + "; sleep 1.5; " + "; ".join(f"mochi-shell-ctl restore {a}; sleep .08" for a in trio) + "; sleep 2")
+    same(t, v, "the same at real speed", before)
+
+
 def kinds(t, v):
     t.prefs(PLAIN)
     a = new_window(t)
@@ -491,7 +513,7 @@ def smooth(t, v):
         t.check(third - second < 12, "flights leave nothing behind", M[v]["mib"])
 
 
-PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("kinds", kinds), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
+PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("kinds", kinds), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
          ("mind", mind), ("corners", corners), ("genie", genie), ("settings", settings), ("modes", modes), ("smooth", smooth))
 
 
@@ -516,5 +538,9 @@ def scene(t):
     ours = "windows.lua" in t.guest("ls /usr/share/mochi/hypr")
     round_of(t, "new" if ours else "old")
     print("RESULT " + json.dumps(M), flush=True)
-    say(t, "complaints", "hyprctl configerrors; journalctl --user -b --no-pager -u mochi-shell | grep -v 'Started\\|Stopp' | tail -30; "
-        "hyprctl clients -j | grep -A4 tags")
+    said = say(t, "complaints", "hyprctl configerrors; journalctl --user -b --no-pager -u mochi-shell | grep -v 'Started\\|Stopp' | tail -30; "
+               "hyprctl clients -j | grep -A4 tags")
+    crashed = t.guest("coredumpctl list --no-pager 2>/dev/null | grep -c 'grim\\|mochi\\|Hyprland'").strip()
+    seen(t, "programs of the desktop that crashed", crashed)
+    if ours:
+        t.check("asking grim" not in said and "without its picture" not in said, "every picture was taken without grim", said[-300:])
