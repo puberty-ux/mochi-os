@@ -167,6 +167,7 @@ def strength(t):
 
 # ---------------------------------------------------------------- what it costs
 def cost(t):
+    t.share_port = type(t).share.rsplit(":", 1)[1]
     share(t, "fps_probe.py")
 
     def launcher():
@@ -220,10 +221,32 @@ def cost(t):
     as_delivered(t)
 
 
+# ---------------------------------------------------------------- over the desktop's icons
+def icons(t):
+    """The Mochi menu over the icons, with the thinnest glass and the look's own, at several strengths of blur."""
+    for name, prefs in (("dark", LOOK), ("light", 'mode="light", look_light="pure", wallpaper="first-light"')):
+        t.prefs(prefs)
+        for thin in (0, -76):
+            t.prefs(f'glass={{"all": {{"opacity": {thin}}}}}')
+            time.sleep(2.5)
+            print("opacity:", t.state()["alpha"], flush=True)
+            for size, passes in ((9, 3), (4, 3), (6, 2), (4, 2), (3, 1)):
+                blur(t, size, passes)
+                rule(t, "panels", PANELS, ignore_alpha=.1)
+                t.press("Mochi menu", 1.4)
+                t.shot(f"icons-{name}-{'thin' if thin else 'normal'}-{size}x{passes}")
+                t.key("esc", .7)
+    t.prefs("glass={}")
+    as_delivered(t)
+
+
 def scene(t):
     t.close_all()
     say(t, "blur in use", "for o in size passes variant new_optimizations xray vibrancy contrast noise; do echo \"$o: $(hyprctl getoption decoration:blur:$o | tr '\\n' ' ')\"; done; "
         "cat ~/.config/mochi/look.lua | head -20")
-    for name, fn in (("strip", strip), ("limits", limits), ("strength", strength), ("cost", cost)):
+    want = os.environ.get("LAB", "icons cost").split()
+    for name, fn in (("strip", strip), ("limits", limits), ("strength", strength), ("icons", icons), ("cost", cost)):
+        if name not in want:
+            continue
         part(t, name, fn)
     say(t, "complaints", "hyprctl configerrors; journalctl --user -b --no-pager -u mochi-shell | tail -20")
