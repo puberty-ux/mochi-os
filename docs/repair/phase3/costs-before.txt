@@ -1,0 +1,20 @@
+START 44.1 MiB
+{"action": "nothing", "mib": [43.1, 43.1, 43.1, 43.2, 43.2], "left": {}, "kib_each": 1.4, "ms_median": 0.0, "ms_worst": 0.1}
+{"action": "prefs", "mib": [43.2, 47.2, 51.1, 54.9, 58.9], "left": {"Box": 9.0}, "kib_each": 159.7, "ms_median": 19.2, "ms_worst": 30.3}
+{"action": "look", "mib": [58.9, 65.0, 68.7, 1.7, 77.4], "left": {"Box": 9.0}, "kib_each": 169.3, "ms_median": 23.7, "ms_worst": 39.6}
+{"action": "wallpaper", "mib": [77.4, 153.6, 156.7, 161.6, 166.0], "left": {"Box": 9.0}, "kib_each": 169.3, "ms_median": 15.8, "ms_worst": 30.0}
+{"action": "launcher", "mib": [166.1, 171.3, 174.8, 178.7, 182.4], "left": {"Button": 7.64}, "kib_each": 151.6, "ms_median": 5.0, "ms_worst": 23.5}
+{"action": "typing", "mib": [182.4, 192.6, 1.5, 210.1, 219.1], "left": {"Button": 21.42}, "kib_each": 361.8, "ms_median": 6.1, "ms_worst": 11.8}
+{"action": "quick", "mib": [219.1, 220.4, 221.0, 221.7, 222.4], "left": {"Box": 0.5}, "kib_each": 27.3, "ms_median": 2.8, "ms_worst": 24.0}
+{"action": "page", "mib": [222.4, 223.0, 223.4, 223.9, 224.3], "left": {"Box": 0.34}, "kib_each": 17.7, "ms_median": 0.9, "ms_worst": 8.6}
+{"action": "calendar", "mib": [224.3, 225.2, 225.3, 225.3, 225.4], "left": {}, "kib_each": 2.7, "ms_median": 8.7, "ms_worst": 22.9}
+{"action": "notes", "mib": [225.4, 226.9, 228.7, 230.7, 232.5], "left": {"Box": 1.5}, "kib_each": 76.5, "ms_median": 3.6, "ms_worst": 6.5}
+{"action": "menu", "mib": [232.5, 236.2, 1.5, 243.1, 246.6], "left": {"Button": 6.0}, "kib_each": 142.0, "ms_median": 8.4, "ms_worst": 16.7}
+{"action": "assistant", "mib": [246.6, 247.4, 247.4, 247.4, 247.4], "left": {}, "kib_each": 0.0, "ms_median": 2.0, "ms_worst": 13.5}
+{"action": "icons", "mib": [247.4, 251.4, 255.6, 259.6, 263.6], "left": {"Box": 9.0}, "kib_each": 166.6, "ms_median": 1.9, "ms_worst": 3.9}
+{"action": "dock", "mib": [263.6, 263.6, 263.7, 263.7, 1.5], "left": {}, "kib_each": -3578.5, "ms_median": 1.7, "ms_worst": 3.7}
+{"action": "windows", "mib": [263.7, 263.8, 263.9, 263.9, 263.9], "left": {}, "kib_each": 1.4, "ms_median": 1.7, "ms_worst": 6.6}
+{"action": "desktopmenu", "mib": [263.9, 268.1, 270.3, 271.6, 272.4], "left": {}, "kib_each": 58.7, "ms_median": 5.1, "ms_worst": 24.1}
+{"action": "toast", "mib": [272.4, 273.5, 273.6, 273.7, 273.9], "left": {"Box": 1.01}, "kib_each": 5.5, "ms_median": 1.2, "ms_worst": 7.0}
+{"action": "screens", "mib": [273.9, 391.8, 578.4, 763.6, 948.7], "left": {"Box": 31.0, "Frost": 2.0, "Label": 5.0, "Image": 2.0, "Button": 28.0, "CenterBox": 1.0, "Window": 3.0, "Row": 1.0, "Overlay": 1.0, "Backdrop": 1.0, "MemoryTexture": 2.0, "FlowBox": 1.0}, "kib_each": 7603.5, "ms_median": 21.0, "ms_worst": 46.5}
+DONE
