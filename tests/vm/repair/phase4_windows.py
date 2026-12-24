@@ -359,8 +359,11 @@ def ways(t, v):
     dock(t, "org.gnome.TextEditor")
     again(t)
     time.sleep(2)
-    seen(t, f"{v}: a double click on the icon of the window in front: it is on", where(t)[a][0])
-    for pause in (.0, .1, .2):
+    now = where(t)[a][0]
+    seen(t, f"{v}: a double click on the icon of the window in front: it is on", now)
+    if v == "new":
+        t.check(now == "1", "a double click on the icon of the window in front: it is still there", now)
+    for pause in (.0, .08, .16):
         if "minimised" not in where(t)[a][0]:
             put_away(t, a)
         dock(t, "org.gnome.TextEditor")
@@ -375,6 +378,15 @@ def ways(t, v):
             seen(t, f"{v}: a double click on the icon of a minimised app ({pause} s between the clicks): it is on", now)
     if "minimised" in where(t)[a][0]:
         bring_back(t, a)
+    for key, name in (("org.gnome.Nautilus", "Files"), ("org.gnome.Ptyxis", "the terminal")):
+        dock(t, key)
+        again(t)
+        time.sleep(6)
+        windows = sum(c["class"] == key for c in t.clients())
+        if v == "new":
+            t.check(windows == 1, f"a double click on an app that isn't running, {name}: it opens once", windows)
+        else:
+            seen(t, f"{v}: a double click on an app that isn't running, {name}: windows", windows)
     t.guest("printf '%s\\n' 'import gi; gi.require_version(\"Gtk\", \"4.0\")' 'from gi.repository import GLib, Gtk' "
             "'app = Gtk.Application(application_id=\"org.example.Asks\")' 'def on(app):' ' w = Gtk.ApplicationWindow(application=app, title=\"Asks\"); w.present()' "
             "' GLib.timeout_add(2500, w.minimize)' 'app.connect(\"activate\", on); app.run()' > /tmp/asks.py")
