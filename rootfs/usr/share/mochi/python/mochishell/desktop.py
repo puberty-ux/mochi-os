@@ -48,6 +48,9 @@ class Backdrop(Gtk.Widget):
         for w in (self, *self.glass):
             w.queue_draw()
 
+    def do_size_allocate(self, *_size):
+        self._redraw()          # the glass measures itself against this picture, which may get its size after it
+
     def _tick(self, *_):
         self._redraw()
         if self.fade.busy(GLib.get_monotonic_time()):
@@ -268,10 +271,10 @@ class Desktop:
 
     # ---- icons
     def holds(self, rect):
-        """Is there an icon or a widget in this place on the screen?"""
+        """Is there an icon, a widget or a piece of Mochi's mark in this place on the screen?"""
         x, y, w, h = rect
-        for box in (self.icons, self.widgets):
-            for item in children(box) if box.get_visible() else ():
+        for box in (self.icons, self.widgets, self.mark):
+            for item in children(box) if box.get_visible() and not box.has_css_class("away") else ():
                 ok, at = item.compute_bounds(self.win)
                 if ok and at.get_x() < x + w and x < at.get_x() + at.get_width() and \
                         at.get_y() < y + h and y < at.get_y() + at.get_height():

@@ -935,6 +935,10 @@ for prog, kind in (("mochi-settings", "settings"), ("mochi-taskmanager", "taskma
     check(ok, f"{prog}: every page builds with no services running")
     if not ok:
         print((res.stdout + res.stderr)[-3000:])
+res = subprocess.run([sys.executable, os.path.join(HERE, "late_wallpaper.py")], env=env, capture_output=True, text=True, timeout=60)
+said = res.stdout.split("\n")
+check(said[:2] == ["width of the picture until now: 0", "the glass shows 255 0 0"],
+      f"a slow start: glass that was there before the wallpaper fills itself ({said or res.stderr[-300:]})")
 for p in procs:
     if p.poll() is None:
         p.terminate()
