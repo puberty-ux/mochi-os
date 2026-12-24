@@ -63,6 +63,23 @@ def dock(t, key):
     t.click(spots[key], 745, 0)
 
 
+def again(t):
+    """The second half of a double click: where the pointer is, and nothing is asked meanwhile."""
+    for down in (True, False):
+        t.button(down)
+        time.sleep(.05)
+
+
+def story(t, address, seconds=3.0):
+    """On which workspace the window is, from moment to moment: [milliseconds, workspace], whenever it changes."""
+    found, began = [], time.time()
+    while time.time() - began < seconds:
+        space = where(t)[address][0]
+        if not found or found[-1][1] != space:
+            found.append([round((time.time() - began) * 1000), space])
+    return found
+
+
 def do(t, text):
     return t.guest("hyprctl dispatch '" + text.replace("'", "'\\''") + "'")
 
@@ -304,10 +321,12 @@ def ways(t, v):
     a = new_window(t, EDITOR)
     before = where(t)
     dock(t, "org.gnome.TextEditor")
-    time.sleep(1.6)
+    went = story(t, a)
     gone = where(t)[a][0]
+    seen(t, f"{v}: a click on the icon of the window in front, milliseconds and workspace", went)
     dock(t, "org.gnome.TextEditor")
-    time.sleep(1.8)
+    came = story(t, a)
+    seen(t, f"{v}: and one more", came)
     t.move(640, 300, .4)
     if v == "new":
         t.check("minimised" in gone, "a click on the icon of the window in front minimises it", gone)
@@ -315,18 +334,18 @@ def ways(t, v):
         seen(t, f"{v}: a click on the icon of the window in front", gone)
     same(t, v, "minimised and brought back by clicks on its icon", before)
     dock(t, "org.gnome.TextEditor")
-    time.sleep(.12)
-    dock(t, "org.gnome.TextEditor")
+    again(t)
     time.sleep(2)
     seen(t, f"{v}: a double click on the icon of the window in front: it is on", where(t)[a][0])
-    for pause in (.12, .25):
+    for pause in (.0, .1, .2):
         if "minimised" not in where(t)[a][0]:
             put_away(t, a)
         dock(t, "org.gnome.TextEditor")
         time.sleep(pause)
-        dock(t, "org.gnome.TextEditor")
+        again(t)
         time.sleep(2)
         now = where(t)[a][0]
+        pause = round(pause + .16, 2)                   # from one press to the next
         if v == "new":
             t.check(now == "1", f"a double click on the icon of a minimised app ({pause} s between the clicks): it is there", now)
         else:
