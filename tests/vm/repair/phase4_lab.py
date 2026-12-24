@@ -243,7 +243,7 @@ def corners(t):
     a = new_window(t)
     for name, css in (("today", None), ("only when it floats", "s/:root {/window.csd:not(.maximized):not(.fullscreen):not(.tiled):not(.tiled-top) {/")):
         if css:
-            say(t, "gtk.css", f"sed -i 's/--window-radius: 18px;//' ~/.config/gtk-4.0/mochi.css; cat ~/.config/gtk-4.0/mochi.css; pkill ptyxis; sleep 1")
+            say(t, "gtk.css", "sed -i 's/--window-radius: 18px;//' ~/.config/gtk-4.0/mochi.css; cat ~/.config/gtk-4.0/mochi.css; pkill ptyxis; sleep 1")
             a = new_window(t)
 
         def go():
