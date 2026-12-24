@@ -794,7 +794,9 @@ def long(t, v):
     t.guest("systemctl --user restart mochi-shell; sleep 30", 60)
     held, times = [[0, weight(t)]], 0
     for more in (12, 12, 24, 48, 48, 48):
-        t.guest(f"for i in $(seq {more}); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done; sleep 30", 240)
+        for _ in range(more // 12):                     # (in small steps: the PC stops every command after 90 seconds)
+            t.guest(f"for i in $(seq 12); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done")
+        time.sleep(30)
         times += more
         held.append([times, weight(t)])
     seen(t, f"{v}: memory only the desktop holds, after so many times there and back, MiB", held)
