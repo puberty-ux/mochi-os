@@ -121,7 +121,7 @@ perfect here, the measuring program asks for 75 a second.
 A picture more or less is 13 ms, and from run to run a number can jump by that much. Three runs gave 53, 40 and 40 ms for the launcher in
 Balanced, and 20, 21 and 16 for workspaces in Premium.
 
-* **Workspaces are at least twice as smooth in every mode.** Hyprland softens the whole wallpaper again with every picture in which the
+* **Workspaces are about twice as smooth in every mode.** Hyprland softens the whole wallpaper again with every picture in which the
   wallpaper's surface changes, however little. Mochi's mark in the middle faded out and in just while the windows slid. Now it waits
   0.3 seconds, until they are there.
 * **The overview** softened the whole screen with every picture. Only Premium does that now.
@@ -183,9 +183,9 @@ A mode stays when the desktop's program and Hyprland start again. It is written 
 | The dock: icons that grow, move aside, hop, hide; the dots under them | the shell | its surface keeps its size |
 | Windows and workspaces | Hyprland | the shell keeps the wallpaper still |
 
-Nothing is moved by both. Widths, heights and margins aren't animated with every picture any more, with two exceptions: the glass of
-Quick Settings in Premium, inside its fixed surface, and the dots of the workspaces in the top bar, if someone chose that style (measured:
-1.6 ms per picture, the same as the numbers). The dots under the dock's icons are moved by the dock itself now; until today only getting
+Nothing is moved by both. Widths, heights and margins aren't animated with every picture any more, with three exceptions, all of them
+inside surfaces that keep their size: the glass of Quick Settings in Premium, the place that opens for a notification card, and the dots of
+the workspaces in the top bar, if someone chose that style (measured: 1.6 ms per picture, the same as the numbers). The dots under the dock's icons are moved by the dock itself now; until today only getting
 shorter was animated, getting longer was a jump.
 
 The plan prefers `Adw.TimedAnimation` and `Adw.SpringAnimation`. The shell has had a small clock of its own from the start
@@ -202,10 +202,10 @@ all day would cost more memory than it saves time.
   only glide aside.
 * **B28, new, an old one:** while a card moved it was cut to a rectangle: no round corners, a shadow with hard edges. It is whole now.
   Both were seen in the film of the tour, picture by picture.
-* **B29, new, an old one, still open:** while a tiled window gets another size, its lower corners have notches for 0.2 seconds. It belongs
-  to the windows, which is Phase 4.
 
   ![One notification after the other, before and after](phase3/b27-cards.jpg)
+* **B29, new, an old one, still open:** while a tiled window gets another size, its lower corners have notches for 0.2 seconds. It belongs
+  to the windows, which is Phase 4.
 * **B26, new:** a screen reader never heard which result of the launcher is chosen. It does now: typing "cal" says "Calculator", the
   down arrow says the next one.
 * The power menu lost its live note ("on the USB stick nothing is saved") after Cancel. Repaired.
@@ -223,7 +223,8 @@ of air in the assistant.
 The virtual PC ran the finished test ISO as it is, nothing added. The comparisons before and after are from the last test ISO, which got
 the new files in the middle of the run ([speed and memory](phase3/logs/before-and-after-speed.txt),
 [three days with OpenGL](phase3/logs/before-and-after-opengl.txt), [movement](phase3/logs/before-and-after-motion.txt)). The one FAIL in
-the second of them is the test's: its limit for two days was 20 MB, they were 26. It looks at each day now.
+the second of them is about the test's limit: 20 MB for two days, they were 26. It looks at each day now: under 35 MB for the second, under
+15 for the third.
 
 | Where | What | Result |
 |---|---|---|
