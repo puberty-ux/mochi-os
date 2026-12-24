@@ -125,7 +125,7 @@ Hyprland has no minimise. Four files do it together:
   anew, and it is gone when the window is. A tiled window keeps its size while it
   is away: the app inside notices nothing.
 * `mochi_still.py` takes a picture of the window: straight from Hyprland over
-  Wayland's `ext-image-copy-capture`, in a few milliseconds. Hyprland refuses it as
+  Wayland's `ext-image-copy-capture`, without starting a program. Hyprland refuses it as
   long as the window's size changes; then `mochi.hold` gives the window its new
   size at once, and it is asked again. Where Wayland can't be asked directly, grim is.
 * `mochishell/ghost.py` lets the picture fly. *Away:* it lies down exactly over the

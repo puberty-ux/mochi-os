@@ -1,8 +1,8 @@
 """A picture of one window, as its app drew it (no round corners, shadow or glass), also when nobody can see it.
 
 The compositor gives it through Wayland's ext-image-copy-capture. This module asks for it itself, over a small
-connection of its own: that takes half as long as starting grim and unpacking what it says. And when it is refused
-because the window has another size by now, it is asked again; grim 1.5 crashes there.
+connection of its own. That is a little faster than starting grim, and there is nothing to unpack. And when it is
+refused because the window has another size by now, it is asked again; grim 1.5 crashes there.
 
 Meant for a worker thread. take(ID) needs the window's stable id (hyprctl clients: stableId)."""
 
