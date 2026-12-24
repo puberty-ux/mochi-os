@@ -1,0 +1,85 @@
+66 passed, 2 failed
+
+PASS  boots from the boot menu to the desktop  [75 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  old: through the glass, desktop custom-frosted  [{'step': 7.7, 'without the menu': 215.0}]
+SEEN  old: through the glass, dock custom-frosted  [{'menu': [389, 291, 253, 398], 'step': 174.0, 'without the menu': 174.0}]
+SEEN  old: through the glass, desktop custom-lens  [{'step': 18.7, 'without the menu': 215.0}]
+SEEN  old: through the glass, dock custom-lens  [{'menu': [389, 291, 253, 398], 'step': 174.0, 'without the menu': 174.0}]
+SEEN  old: through the glass, desktop pure-frosted  [{'step': 7.0, 'without the menu': 195.3}]
+SEEN  old: through the glass, desktop pure-lens  [{'step': 24.3, 'without the menu': 195.3}]
+SEEN  old: through the glass, panel launcher, frosted  [{'at': [126, 144, 720, 560], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 85836}]
+SEEN  old: through the glass, panel quick-settings, frosted  [{'at': [930, 50, 336, 512], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 10879}]
+SEEN  old: through the glass, panel notifications, frosted  [{'at': [930, 50, 336, 138], 'same place': True, 'places': 0, 'step': 2.0, 'without it': 2281}]
+SEEN  old: through the glass, panel calendar, frosted  [{'at': [906, 50, 322, 447], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 9825}]
+SEEN  old: through the glass, panel assistant, frosted  [{'at': [886, 50, 380, 187], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 4280}]
+SEEN  old: through the glass, panel session, frosted  [{'at': [357, 285, 566, 190], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 23219}]
+SEEN  old: through the glass, panel shortcuts, frosted  [{'at': [282, 109, 716, 543], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 90815}]
+SEEN  old: through the glass, panel card, frosted  [{'at': [928, 50, 338, 74], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 939}]
+SEEN  old: through the glass, panel launcher, lens  [{'at': [126, 144, 720, 560], 'same place': True, 'places': 13130, 'step': 8.3, 'without it': 85836}]
+SEEN  old: through the glass, panel quick-settings, lens  [{'at': [930, 50, 336, 512], 'same place': True, 'places': 3058, 'step': 9.7, 'without it': 10879}]
+SEEN  old: through the glass, panel notifications, lens  [{'at': [930, 50, 336, 138], 'same place': True, 'places': 650, 'step': 9.0, 'without it': 2281}]
+SEEN  old: through the glass, panel calendar, lens  [{'at': [906, 50, 322, 447], 'same place': True, 'places': 4427, 'step': 10.7, 'without it': 9825}]
+SEEN  old: through the glass, panel assistant, lens  [{'at': [886, 50, 380, 187], 'same place': True, 'places': 1096, 'step': 10.0, 'without it': 4280}]
+SEEN  old: through the glass, panel session, lens  [{'at': [357, 285, 566, 190], 'same place': True, 'places': 2985, 'step': 8.0, 'without it': 23219}]
+SEEN  old: through the glass, panel shortcuts, lens  [{'at': [282, 109, 716, 543], 'same place': True, 'places': 14847, 'step': 8.0, 'without it': 90815}]
+SEEN  old: through the glass, panel card, lens  [{'at': [928, 50, 338, 74], 'same place': True, 'places': 572, 'step': 12.3, 'without it': 939}]
+SEEN  new: through the glass, desktop custom-frosted  [{'step': 7.7, 'without the menu': 215.0}]
+SEEN  new: through the glass, dock custom-frosted  [{'menu': [389, 291, 253, 398], 'step': 174.0, 'without the menu': 174.0}]
+SEEN  new: through the glass, desktop custom-lens  [{'step': 5.0, 'without the menu': 215.0}]
+SEEN  new: through the glass, dock custom-lens  [{'menu': [389, 291, 253, 398], 'step': 174.0, 'without the menu': 174.0}]
+SEEN  new: through the glass, desktop pure-frosted  [{'step': 7.0, 'without the menu': 195.3}]
+SEEN  new: through the glass, desktop pure-lens  [{'step': 6.0, 'without the menu': 195.3}]
+SEEN  new: through the glass, panel launcher, frosted  [{'at': [126, 144, 720, 560], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 85836}]
+SEEN  new: through the glass, panel quick-settings, frosted  [{'at': [930, 50, 336, 512], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 10879}]
+SEEN  new: through the glass, panel notifications, frosted  [{'at': [930, 50, 336, 138], 'same place': True, 'places': 0, 'step': 2.0, 'without it': 2281}]
+SEEN  new: through the glass, panel calendar, frosted  [{'at': [906, 50, 322, 447], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 9825}]
+SEEN  new: through the glass, panel assistant, frosted  [{'at': [886, 50, 380, 187], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 4280}]
+SEEN  new: through the glass, panel session, frosted  [{'at': [357, 285, 566, 190], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 23219}]
+SEEN  new: through the glass, panel shortcuts, frosted  [{'at': [282, 109, 716, 543], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 90815}]
+SEEN  new: through the glass, panel card, frosted  [{'at': [928, 50, 338, 74], 'same place': True, 'places': 0, 'step': 2.0, 'without it': 939}]
+SEEN  new: through the glass, panel launcher, lens  [{'at': [126, 144, 720, 560], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 85836}]
+SEEN  new: through the glass, panel quick-settings, lens  [{'at': [930, 50, 336, 512], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 10879}]
+SEEN  new: through the glass, panel notifications, lens  [{'at': [930, 50, 336, 138], 'same place': True, 'places': 0, 'step': 2.0, 'without it': 2281}]
+SEEN  new: through the glass, panel calendar, lens  [{'at': [906, 50, 322, 447], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 9825}]
+SEEN  new: through the glass, panel assistant, lens  [{'at': [886, 50, 380, 187], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 4280}]
+SEEN  new: through the glass, panel session, lens  [{'at': [357, 285, 566, 190], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 23219}]
+SEEN  new: through the glass, panel shortcuts, lens  [{'at': [282, 109, 716, 543], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 90815}]
+SEEN  new: through the glass, panel card, lens  [{'at': [928, 50, 338, 74], 'same place': True, 'places': 0, 'step': 2.7, 'without it': 939}]
+PASS  nothing sharp behind a menu at 0%: desktop, custom-frosted  [{'step': 7.7, 'without the menu': 215.0}; before: {'step': 7.7, 'without the menu': 215.0}]
+FAIL  nothing sharp behind a menu at 0%: dock, custom-frosted  [{'menu': [389, 291, 253, 398], 'step': 174.0, 'without the menu': 174.0}; before: {'menu': [389, 291, 253, 398], 'step': 174.0, 'without the menu': 174.0}]
+PASS  nothing sharp behind a menu at 0%: desktop, custom-lens  [{'step': 5.0, 'without the menu': 215.0}; before: {'step': 18.7, 'without the menu': 215.0}]
+FAIL  nothing sharp behind a menu at 0%: dock, custom-lens  [{'menu': [389, 291, 253, 398], 'step': 174.0, 'without the menu': 174.0}; before: {'menu': [389, 291, 253, 398], 'step': 174.0, 'without the menu': 174.0}]
+PASS  nothing sharp behind a menu at 0%: desktop, pure-frosted  [{'step': 7.0, 'without the menu': 195.3}; before: {'step': 7.0, 'without the menu': 195.3}]
+PASS  nothing sharp behind a menu at 0%: desktop, pure-lens  [{'step': 6.0, 'without the menu': 195.3}; before: {'step': 24.3, 'without the menu': 195.3}]
+PASS  nothing sharp behind the glass at 0%: launcher, frosted  [{'at': [126, 144, 720, 560], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 85836}; before: {'at': [126, 144, 720, 560], 'same place': True, 'place]
+PASS  nothing sharp behind the glass at 0%: quick-settings, frosted  [{'at': [930, 50, 336, 512], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 10879}; before: {'at': [930, 50, 336, 512], 'same place': True, 'places']
+PASS  nothing sharp behind the glass at 0%: notifications, frosted  [{'at': [930, 50, 336, 138], 'same place': True, 'places': 0, 'step': 2.0, 'without it': 2281}; before: {'at': [930, 50, 336, 138], 'same place': True, 'places':]
+PASS  nothing sharp behind the glass at 0%: calendar, frosted  [{'at': [906, 50, 322, 447], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 9825}; before: {'at': [906, 50, 322, 447], 'same place': True, 'places':]
+PASS  nothing sharp behind the glass at 0%: assistant, frosted  [{'at': [886, 50, 380, 187], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 4280}; before: {'at': [886, 50, 380, 187], 'same place': True, 'places':]
+PASS  nothing sharp behind the glass at 0%: session, frosted  [{'at': [357, 285, 566, 190], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 23219}; before: {'at': [357, 285, 566, 190], 'same place': True, 'place]
+PASS  nothing sharp behind the glass at 0%: shortcuts, frosted  [{'at': [282, 109, 716, 543], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 90815}; before: {'at': [282, 109, 716, 543], 'same place': True, 'place]
+PASS  nothing sharp behind the glass at 0%: card, frosted  [{'at': [928, 50, 338, 74], 'same place': True, 'places': 0, 'step': 2.0, 'without it': 939}; before: {'at': [928, 50, 338, 74], 'same place': True, 'places': 0,]
+PASS  nothing sharp behind the glass at 0%: launcher, lens  [{'at': [126, 144, 720, 560], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 85836}; before: {'at': [126, 144, 720, 560], 'same place': True, 'place]
+PASS  nothing sharp behind the glass at 0%: quick-settings, lens  [{'at': [930, 50, 336, 512], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 10879}; before: {'at': [930, 50, 336, 512], 'same place': True, 'places']
+PASS  nothing sharp behind the glass at 0%: notifications, lens  [{'at': [930, 50, 336, 138], 'same place': True, 'places': 0, 'step': 2.0, 'without it': 2281}; before: {'at': [930, 50, 336, 138], 'same place': True, 'places':]
+PASS  nothing sharp behind the glass at 0%: calendar, lens  [{'at': [906, 50, 322, 447], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 9825}; before: {'at': [906, 50, 322, 447], 'same place': True, 'places':]
+PASS  nothing sharp behind the glass at 0%: assistant, lens  [{'at': [886, 50, 380, 187], 'same place': True, 'places': 0, 'step': 3.7, 'without it': 4280}; before: {'at': [886, 50, 380, 187], 'same place': True, 'places':]
+PASS  nothing sharp behind the glass at 0%: session, lens  [{'at': [357, 285, 566, 190], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 23219}; before: {'at': [357, 285, 566, 190], 'same place': True, 'place]
+PASS  nothing sharp behind the glass at 0%: shortcuts, lens  [{'at': [282, 109, 716, 543], 'same place': True, 'places': 0, 'step': 3.0, 'without it': 90815}; before: {'at': [282, 109, 716, 543], 'same place': True, 'place]
+PASS  nothing sharp behind the glass at 0%: card, lens  [{'at': [928, 50, 338, 74], 'same place': True, 'places': 0, 'step': 2.7, 'without it': 939}; before: {'at': [928, 50, 338, 74], 'same place': True, 'places': 57]
+
+CHAPTERS
+0:00  Power on
+0:11  Before: menus of the right mouse button, everything at 0 percent
+1:04  Before: menus of the right mouse button, everything at 0 percent
+1:51  Before: menus of the right mouse button, everything at 0 percent
+2:13  Before: menus of the right mouse button, everything at 0 percent
+2:35  Before: every panel at 0 percent, over a page of text
+4:20  Before: every panel at 0 percent, over a page of text
+6:08  After: menus of the right mouse button, everything at 0 percent
+6:53  After: menus of the right mouse button, everything at 0 percent
+7:39  After: menus of the right mouse button, everything at 0 percent
+8:00  After: menus of the right mouse button, everything at 0 percent
+8:22  After: every panel at 0 percent, over a page of text
+10:04  After: every panel at 0 percent, over a page of text

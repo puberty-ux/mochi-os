@@ -1,5 +1,34 @@
 # Films of Mochi OS
 
+## Repair plan, Phase 2: the glass
+
+| | |
+|---|---|
+| File | [`mochi-os-repair-phase2_build-482d2ae_2026-12-24_glass.mp4`](mochi-os-repair-phase2_build-482d2ae_2026-12-24_glass.mp4), 1:48, 1280 x 880, 2.4 MB |
+| Build | Right halves and single pictures: test ISO `mochi-os-0.5-test2-x86_64.iso`, commit `482d2ae`, run 51508564959, as it is. Left halves: the last test ISO, `0.5-test1`, commit `459735d` |
+| Recorded | 2026-12-24. Right: between 05:25 and 05:35 UTC, run 51517292698. Left: between 04:02 and 04:22 UTC, run 51505323028. In full: artifacts `mochi-preview-phase2_glass`, 14 days |
+| Machine | Virtual PC (QEMU/KVM), the processor draws. **Not a real PC** |
+| How | Real key presses and mouse moves, the same steps in both, cut with `scripts/phase-film.py`. Speed and enlargement are written on the picture |
+| Calculated | "Every other panel" shows no screenshots but what comes through the glass: the picture over a page of text minus the picture over an empty page, 12 times stronger. Runs 51512753374 (before) and 51514966487 (after) |
+| Not shown | Speed and softness on a GTX 1050 Ti: needs that card |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:07 | B04 The bright strip | Bar and dock get thinner, down to 15% solid, with a white window between them |
+| 0:14 | The same, enlarged | Lens glowed even without any window |
+| 0:21 | B05 Seeing through | The Mochi menu over the desktop's icons: as designed, half the opacity, 0% |
+| 0:30 | B11, B10 Settings over a page of text | First Frosted, then Lens; then the mouse on the last row |
+| 0:39 | B11 Every other panel | Launcher, Quick Settings, power menu |
+| 0:47 | B09 The hint and the title | The mouse rests on the bell, then clicks |
+| 0:52 | B18 A page opened from the bar | Five times slower: before, another page flashes |
+| 0:58 | B09, B10, B17 Enlarged | The hint, the corners of a row, the last page in the list |
+| 1:04 | A dock that hides | It comes out over a window; the text behind it is soft |
+| 1:08 | The glass follows the wallpaper | Bar and dock fade over together with it |
+| 1:11 | The design stays | Five looks, then both styles, before and after |
+| 1:25 | What it costs | Pictures a second, before and after |
+| 1:34 | Less blur for old NVIDIA cards | What Settings says on such a card |
+| 1:40 | Only the real PC can answer | |
+
 ## Repair plan, Phase 1: pointer, drawing, fallback
 
 | | |

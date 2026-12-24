@@ -68,9 +68,9 @@ What was inspected:
 | B01 | Pointer disappears | **Yes** | **Confirmed**: aquamarine erases it ([3.1](#31-b01-the-pointer)) | [Phase 1](PHASE1-REPORT.md): repaired in the virtual PC, to be confirmed on the real one |
 | B02 | GTK rings incomplete | Only on the owner's card | **Hypothesis**: Vulkan driver NVK on Pascal ([3.2](#32-b02-and-b03-rings-and-shadows)) | [Phase 1](PHASE1-REPORT.md): OpenGL instead, needs the real PC |
 | B03 | Shadows render incorrectly | Only on the owner's card | **Hypothesis**: same as B02 | as B02 |
-| B04 | Bright bar halo | **Yes** | **Confirmed**: light of the window below, doubled by the Lens style ([3.3](#33-b04-and-b11-the-strip-and-the-sharp-text)) | Ready to fix |
-| B05 | Glass transparency issue | **Yes**, as described | **Confirmed**: the frosting switches off below 45% ([3.4](#34-b05-seeing-through)) | Ready to fix |
-| B06 | GPU performance | Virtual PC only | Blur is by far the largest cost ([7](#7-speed-the-numbers-to-beat)) | Needs the real PC |
+| B04 | Bright bar halo | **Yes** | **Confirmed**: light of the window below, doubled by the Lens style ([3.3](#33-b04-and-b11-the-strip-and-the-sharp-text)) | [Phase 2](PHASE2-REPORT.md): repaired |
+| B05 | Glass transparency issue | **Yes**, as described | **Confirmed**: the frosting switches off below 45% ([3.4](#34-b05-seeing-through)) | [Phase 2](PHASE2-REPORT.md): repaired |
+| B06 | GPU performance | Virtual PC only | Blur is by far the largest cost ([7](#7-speed-the-numbers-to-beat)) | [Phase 2](PHASE2-REPORT.md#7-what-it-costs) took the largest part away; Phase 3, needs the real PC |
 | B07 | Genie animation | Doesn't exist yet | Today the window mostly fades | Phase 4 |
 | B08 | Window restoration | **Yes** | **Confirmed**: comes back where you are, not where it was ([3.5](#35-b08-windows)) | Phase 4 |
 
@@ -78,20 +78,21 @@ Found on the way:
 
 | ID | Problem | Reproduced? | Root cause | Status |
 |---|---|---|---|---|
-| B09 | The hint label of a bar icon covers the panel's title | **Yes** | **Confirmed**: nothing switches a button's hint off while its panel is open | Phase 2 |
-| B10 | Square corners stick out of a rounded card in Settings | **Yes** | **Confirmed**: the highlighted row has no rounding and the card doesn't clip it (`mochi_ui.py`) | Phase 2 |
-| B11 | Sharp text shines through Settings | **Yes**, with the Lens style | **Confirmed**: Lens mixes 35% of the sharp picture into the glass | Phase 2 |
+| B09 | The hint label of a bar icon covers the panel's title | **Yes** | **Confirmed**: nothing switches a button's hint off while its panel is open | [Phase 2](PHASE2-REPORT.md): repaired |
+| B10 | Square corners stick out of a rounded card in Settings | **Yes** | **Confirmed**: the highlighted row has no rounding and the card doesn't clip it (`mochi_ui.py`) | [Phase 2](PHASE2-REPORT.md): repaired |
+| B11 | Sharp text shines through Settings | **Yes**, with the Lens style | **Confirmed**: Lens mixes 35% of the sharp picture into the glass | [Phase 2](PHASE2-REPORT.md): repaired |
 | B12 | No volume slider on the bar's sound page | **Yes** | Never built there; Quick Settings has one | Phase 6 |
 | B13 | No searching for Bluetooth devices from the bar | **Yes** | The page opens another window for it. The code for searching and pairing exists (`mochi_bt.py`) | Phase 6 |
 | B14 | Technical names of sound devices | **Yes** (owner's photo, same code in the virtual PC) | **Confirmed**: PipeWire's raw description is shown | Phase 6 |
 | B15 | Older apps (Music) stay white in dark mode | **Yes** | **Confirmed**: they are told to use the theme `Adwaita-dark`, which isn't on the ISO | Phase 6 |
 | B16 | Night Light says "On" and may change nothing with the open NVIDIA driver | Can't show in a virtual PC | **Confirmed in the source code**: the old display path never passes colours to the card (`Legacy.cpp`: "TODO: gamma") | Phase 5, needs the real PC |
-| B17 | The chosen page at the end of Settings' list is cut off | **Yes** | The list scrolls before it knows its size (hypothesis) | Phase 2 |
-| B18 | A page opened from the bar flashes a piece of Quick Settings first; going back squashes the letters for a moment | **Yes** | **Confirmed**: `open_page()` opens the main page and slides afterwards; Hyprland stretches the old picture while the size changes | Phases 2 and 3 |
+| B17 | The chosen page at the end of Settings' list is cut off | **Yes** | **Confirmed**: the list scrolls to its place before the window has its real size | [Phase 2](PHASE2-REPORT.md): repaired |
+| B18 | A page opened from the bar flashes a piece of Quick Settings first; going back squashes the letters for a moment | **Yes** | **Confirmed**: `open_page()` opens the main page and slides afterwards; Hyprland stretches the old picture while the size changes | The flash: [Phase 2](PHASE2-REPORT.md), repaired. The letters: Phase 3 |
 | B19 | Plugging in a second screen takes wallpaper, bar and dock of the *first* away for a moment (3 s in the virtual PC). Found in Phase 1 | **Yes** | **Confirmed**: every change in the list of screens builds all of them again (`build_monitors()` in `mochishell/app.py`) | Phase 3 |
 | B20 | The desktop's own program grows from about 70 MB after the start to 660 MB during the film tour (every page, look and wallpaper). Found in Phase 1, the same in 0.4 | **Yes**, in six tours | Unknown; pictures kept in memory are the first suspects | Phase 3 |
 | B21 | Important notifications ("battery almost empty") were forgotten after 15 seconds. Found in Phase 1 | **Yes** | **Confirmed**: a later rule in mako's settings overruled the one that keeps them | [Phase 1](PHASE1-REPORT.md): repaired |
 | B22 | Buttons on notification cards didn't react when the card unfolded slowly (slow PC, slow animations). Found in Phase 1 | **Yes** | **Confirmed**: the clickable area was measured after a fixed time (`mochishell/notes.py`) | [Phase 1](PHASE1-REPORT.md): repaired |
+| B23 | A slider that is held for a second before the mouse moves follows only a quarter of the way, as if it were stuck. Found in Phase 2 | **Yes** | **Confirmed**: GTK's fine adjustment (`gtkrange.c`), in every GTK app; a very busy PC can bring it on by itself | Phase 5: propose it with the Shift key only |
 
 Known since Phase 4 and still open: text login screen, plain boot menu, the welcome guide appears before the
 wallpaper on the first start, the installer's last page sends feedback to Fedora, the guide opens at every login in
