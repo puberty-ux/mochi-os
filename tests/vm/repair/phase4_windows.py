@@ -112,6 +112,14 @@ def glass(t, v):
         t.pause(1.1)
     keep(t, v + "-glass")
     t.step(f"{TITLE[v]}: a window of glass", "Mochi Settings, slowed down", go, slow=True)
+    if v == "old":
+        return
+    for name, mode in (("balanced", 'performance="balanced", blur=8'), ("solid", 'performance="solid"')):
+        t.prefs(mode)
+        time.sleep(3)
+        keep(t, "new-glass-" + name)
+        t.step(f"After: a window of glass, {name}", "Balanced with 8 px is what the owner's PC gets" if name == "balanced" else "Hardly see-through", go, slow=True)
+    t.prefs(PLAIN + ", blur=None")
 
 
 # ---------------------------------------------------------------- tiles
