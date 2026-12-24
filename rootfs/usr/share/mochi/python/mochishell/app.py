@@ -22,6 +22,7 @@ import mochi_hover
 import mochi_hypr
 import mochi_icons
 import mochi_look
+import mochi_memory
 import mochi_notify
 import mochi_pages
 import mochi_person
@@ -39,7 +40,7 @@ from .dock import Dock, empty_trash
 from .ghost import Ghost
 from .launcher import Launcher
 from .menus import Menus
-from .notes import Notes, Toasts, toast_css
+from .notes import Notes, Toasts
 from .overview import Overview, still
 from .quick import QuickSettings
 from .record import RecordSheet
@@ -56,6 +57,7 @@ class Shell:
         self.app.connect("shutdown", self.on_shutdown)
         self.per_monitor = []                # one {"bar", "dock", "desktop", "catcher"} per screen
         self.popups = []
+        self.tidying = 0
         self.spot = None
         self.notes_seen_upto = 0
         self.class_cache = {}
@@ -198,8 +200,7 @@ class Shell:
 
     def load_css(self, animate=False):
         t = self.theme
-        text = style.points(style.sheet(t, self.prefs["dock_size"], self.prefs["bar_height"],
-                                        extra_sizes=range(36, 73)) + toast_css(t))
+        text = style.points(style.sheet(t, self.prefs["dock_size"], self.prefs["bar_height"], extra_sizes=range(36, 73)))
         if text == self.css_text:
             return
         self.css_text = text
@@ -208,6 +209,7 @@ class Shell:
             self.swapping = 0
         glide = style.swap(t) if animate else ""
         self.css.load_from_string(text + glide)
+        self.tidy()                       # the old one was big, and so are the wallpapers that often change with it
         if glide:
             def settled():
                 self.swapping = 0
@@ -288,6 +290,7 @@ class Shell:
                     for what in ("geometry", "scale"):          # one change can bring both: look a moment later
                         mon.connect("notify::" + what, lambda m, _what: GLib.timeout_add(250, self.fit_screen, m))
         self.per_monitor.sort(key=lambda m: there.index(m["bar"].monitor))
+        self.tidy()
         if gone or len(stay) < len(there):
             for m in stay:                    # another screen may be the main one now
                 m["dock"].apply_prefs()
@@ -346,6 +349,19 @@ class Shell:
     @property
     def panel_open(self):
         return any(p.visible for p in self.popups)
+
+    def tidy(self):
+        """Something big is gone: a panel, a screen, a picture. A while later its memory goes back to the system."""
+        if self.tidying:
+            GLib.source_remove(self.tidying)
+        self.tidying = GLib.timeout_add_seconds(4, self._tidy)
+
+    def _tidy(self):
+        if any(p.visible for p in self.popups) or any(m["dock"].pointer is not None for m in self.per_monitor):
+            return True                   # something moves, or is about to: 4 seconds later, then
+        self.tidying = 0
+        mochi_memory.give_back()
+        return False
 
     def hush(self):
         """A hint in the bar that is showing goes away when a panel opens."""
@@ -669,7 +685,7 @@ class Shell:
 
         def back():
             self.window("restore", client["address"], workspace)
-        kept = self.ghost.stills.get(client["address"])
+        kept = self.ghost.stills.pop(client["address"], None)
         spot = self._icon_spot(client)
         if kept and spot and self.ghost.possible:
             texture, rect = kept

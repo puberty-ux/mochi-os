@@ -43,6 +43,7 @@ class Ghost:
         self.flyer = None
         self.stills = {}               # address -> (texture, rect): to grow back from
         self.done = None
+        shell.hub.on("windows", self.forget)
 
     @property
     def possible(self):
@@ -90,7 +91,14 @@ class Ghost:
         if self.win is not None:
             self.win.set_visible(False)
             self.flyer.texture = None
+            self.shell.tidy()
         return False
+
+    def forget(self, st):
+        """Pictures of windows that were closed meanwhile."""
+        there = {c["address"] for c in st.get("clients", [])}
+        for address in [a for a in self.stills if a not in there]:
+            del self.stills[address]
 
     @staticmethod
     def icon_box(spot, rect):

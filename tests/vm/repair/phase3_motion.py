@@ -170,6 +170,21 @@ def spaces(t, v):
     t.close_all()
 
 
+# ---------------------------------------------------------------- a notification while another one is there
+def cards(t, v):
+    """Filmed slowed down: what do the cards that are there do when another one comes, and is it whole on its way?"""
+    t.prefs(LOOK)
+    t.guest("makoctl dismiss -a; sleep 1")
+
+    def go():
+        for n, title in enumerate(("The first one", "The second one", "The third one")):
+            t.guest(f"notify-send -t 60000 -a Test '{title}' 'Some words about it'")
+            t.pause(1.2)
+    t.step(f"{TITLE[v]}: one notification after the other", "The cards that are there blink, the new one is cut off on its way" if v == "old"
+           else "The cards that are there glide aside, the new one is whole", go, slow=True)
+    t.guest("makoctl dismiss -a; sleep 1")
+
+
 # ---------------------------------------------------------------- opened again while it closes
 def again(t, v):
     t.prefs(LOOK)
@@ -214,7 +229,7 @@ def round_of(t, v):
     share(t, "layer_watch.py")
     t.close_all()
     only = os.environ.get("PARTS", "").split()
-    for name, fn in (("panels", stretching), ("second screen", second), ("workspaces", spaces), ("again", again), ("latency", latency), ("stop button", stop_button)):
+    for name, fn in (("panels", stretching), ("second screen", second), ("workspaces", spaces), ("cards", cards), ("again", again), ("latency", latency), ("stop button", stop_button)):
         if not only or name in only:
             part(t, f"{v}: {name}", lambda t_, fn=fn: fn(t_, v))
 
