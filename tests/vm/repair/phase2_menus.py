@@ -147,8 +147,9 @@ def panels(t, v, style):
         x0, x1, y0, y1 = at[what]
         place = (x0 + 12, x1 - 12, max(y0, 60) + ALIVE.get(what, 12), min(y1, 700) - 12)       # inside its round corners, over the page
         shine, bare = difference(text[what], empty[what]), difference(text["bare"], empty["bare"])
-        M[v]["panel", f"{what}, {style}"] = {"at": [x0, y0, x1 - x0, y1 - y0], "same place": at[what] == at_text[what], "places": edges(shine, *place), "step": step(shine, *place),
-                                                "without it": edges(bare, *place)}
+        M[v]["panel", f"{what}, {style}"] = {
+            "at": [x0, y0, x1 - x0, y1 - y0], "same place": at[what] == at_text[what],
+            "places": edges(shine, *place), "step": step(shine, *place), "without it": edges(bare, *place)}
 
 
 def round_of(t, v):
