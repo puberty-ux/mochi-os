@@ -310,6 +310,15 @@ class Shell:
             if p is not except_:
                 p.close()
 
+    @property
+    def panel_open(self):
+        return any(p.visible for p in self.popups)
+
+    def hush(self):
+        """A hint in the bar that is showing goes away when a panel opens."""
+        for m in self.per_monitor:
+            m["bar"].win.trigger_tooltip_query()
+
     def right_side_busy(self):
         """Is a panel open where new notifications slide in?"""
         return any(p.visible and p.across == "right" for p in self.popups)

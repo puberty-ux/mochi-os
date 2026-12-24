@@ -9,6 +9,7 @@ controls by the names a screen reader reads out:
   pick:Fit=Crop       choose from a drop-down  find:wifi           type in the search
   done:               close the window     where:Dark             its place in the window
   value:Opacity       a slider's place, 0 to 100
+  size:900=480        the window's size        chosen:                where the open page is in the list
 
 After every command it writes what it found to ANSWER.json.
 """
@@ -140,6 +141,16 @@ class Driven(Settings):
         a = w.get_adjustment()
         self.value = round(100 * (a.get_value() - a.get_lower()) / (a.get_upper() - a.get_lower()), 1)
         return True
+
+    def do_the_size(self, wide, high):
+        self.win.set_default_size(int(wide), int(high))
+        return True
+
+    def do_the_chosen(self, _name, _value):
+        """[top, bottom] of the open page's name in the list, and how high the list is."""
+        ok, box = self.nav[self.current].compute_bounds(self.pages)
+        self.value = [round(box.get_y()), round(box.get_y() + box.get_height()), self.pages.get_height()]
+        return ok
 
     def do_the_done(self, _name, _value):
         self.win.close()

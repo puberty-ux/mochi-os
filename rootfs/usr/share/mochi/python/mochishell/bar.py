@@ -198,7 +198,16 @@ class Bar:
         self._tick()
 
     def _button(self, child, name, callback, css=("bb",)):
-        return button(child, name, callback, css)
+        return self._with_hint(button(child, name, callback, css))
+
+    def _with_hint(self, btn):
+        """While a panel is open the hint stays away: it would lie on the panel's title."""
+        def asked(b, *_):
+            if self.shell.panel_open:
+                b.stop_emission_by_name("query-tooltip")
+            return False
+        btn.connect("query-tooltip", asked)
+        return btn
 
     def _status(self, symbol, name, callback, line=False):
         return self._button(icon(symbol, line=line), name, callback, ("bb", "k"))
@@ -388,7 +397,7 @@ class Bar:
                     dot = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.END)
                     dot.add_css_class("dot")
                     over.add_overlay(dot)
-                btn = Gtk.Button(child=over)
+                btn = self._with_hint(Gtk.Button(child=over))
                 btn.dot = dot if style != "dots" else None
                 btn.connect("clicked", lambda _b, n=wid: self.shell.go_workspace(n))
                 self.ws_box.append(btn)

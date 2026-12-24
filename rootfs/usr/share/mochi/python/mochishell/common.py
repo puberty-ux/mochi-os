@@ -383,6 +383,7 @@ class Popup:
         self._wrap()
         self.win.present()
         if moving:
+        self.shell.hush()
             if self.settle:
                 GLib.source_remove(self.settle)
             self.settle = GLib.timeout_add(24, self._settle)
