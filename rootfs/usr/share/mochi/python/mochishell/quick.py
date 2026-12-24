@@ -25,6 +25,8 @@ from .common import (SHADOW, Popup, children, clear, column, icon, icon_button, 
 from .notes import NotesPanel
 
 WIDE = 336
+LIST = 340                     # px: a longer list scrolls
+PAGE = LIST + 160              # a page with such a list: its title, two lines of text and the button under it
 
 
 def lowram_state():
@@ -83,6 +85,66 @@ class Tile:
         self.button.set_sensitive(False)
 
 
+class WifiRow(Gtk.Box):
+    """One network in the list: its line, and under it the password field and what is happening.
+    Its handlers ask for the row instead of holding it: a widget that holds itself never goes away."""
+
+    __gtype_name__ = "MochiWifiRow"
+
+    def __init__(self, quick, n):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        self.quick, self.n = quick, n
+        self.typing = False                  # a password: the list isn't renewed meanwhile
+        detail = "Connected" if n["active"] else ("Saved" if n["known"] else n["security_text"])
+        btn = quick._item(wifi_icon(n["strength"]), n["ssid"], detail, None, n["active"])
+        label_for(btn, f"{n['ssid']}, signal {n['strength']}%, {detail}")
+        btn.connect("clicked", lambda b: b.get_parent().clicked())
+        self.password = Gtk.PasswordEntry(show_peek_icon=True, visible=False, placeholder_text="Password")
+        self.password.connect("activate", lambda e: e.get_parent().join(e.get_text()))
+        self.status = Gtk.Label(visible=False, wrap=True, xalign=0)
+        self.status.add_css_class("small")
+        self.status.add_css_class("dim")
+        for w in (btn, self.password, self.status):
+            self.append(w)
+
+    def say(self, message):
+        self.status.set_label(message)
+        self.status.set_visible(True)
+
+    def clicked(self):
+        if self.n["active"]:
+            return
+        if self.n["secure"] and not self.n["known"]:
+            self.typing = True
+            self.password.set_visible(True)
+            self.password.grab_focus()
+        else:
+            self.join()
+
+    def join(self, password=None):
+        n = self.n
+        problem = mochi_net.valid_password(n["security"], password) if password is not None else None
+        if problem:
+            self.say(problem)
+            return
+        self.say(f"Connecting to {n['ssid']}…")
+
+        def work():
+            mochi_net.connect(n["ssid"], password)
+            return mochi_net.wait_connected(n["iface"])
+
+        def done(ok, error):
+            self.typing = bool(error)
+            if error:
+                self.say(str(error))
+                if n["secure"]:
+                    self.password.set_visible(True)
+            else:
+                self.say("Connected." if ok else "Couldn't connect. Check the password and try again.")
+            self.quick.shell.sources.net()
+        services.run_bg(work, done=done)
+
+
 class QuickSettings(Popup):
     name = "quick"
     namespace = "mochi-quick"
@@ -91,7 +153,7 @@ class QuickSettings(Popup):
 
     def build(self):
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vhomogeneous=False,
-                               interpolate_size=False)
+                               interpolate_size=True)
         self.stack.add_named(self._main_page(), "main")
         self.wifi_list = self._list_page("wifi", "Wi-Fi", "All connections",
                                          lambda: self.shell.spawn(["mochi-connections"]))
@@ -105,6 +167,8 @@ class QuickSettings(Popup):
                                         lambda: self.shell.open_settings("network"))
         self.power_list = self._list_page("power", "Power mode", "Power settings",
                                           lambda: self.shell.open_settings("power"))
+        for page in children(self.stack):
+            page.set_valign(Gtk.Align.START)          # while the glass grows over it or away from it, too
         self.panel = column(self.stack, css=("glass", "quick"))
         self.panel.set_size_request(WIDE, -1)
         self.notes = NotesPanel(self.shell, self, limit=3)
@@ -210,7 +274,7 @@ class QuickSettings(Popup):
         status.add_css_class("body")
         lst = column(spacing=2)
         scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
-        scroller.set_max_content_height(340)
+        scroller.set_max_content_height(LIST)
         scroller.set_child(lst)
         extra = Gtk.Button(child=Gtk.Label(label=extra_label), halign=Gtk.Align.START)
         extra.add_css_class("chip")
@@ -220,15 +284,22 @@ class QuickSettings(Popup):
 
     # ---- open / pages
     def before_open(self):
+        self.error_label.set_visible(False)
         # The first page is simply there; only going from page to page slides.
         self.stack.set_transition_duration(0)
-        self._show(self.first)
+        self.stack.set_visible_child_name("main")
+        self._notes_shown()
+        self.whole = self.natural()             # whoever starts on another page can still go back to this one
+        if self.first != "main":
+            self._show(self.first)
+            self.notes.box.set_visible(False)
         self.first = "main"
         self.stack.set_transition_duration(self.shell.time(300, "panels"))
-        self.error_label.set_visible(False)
-        self._notes_shown()
         self.refresh_extra()
         self.shell.sources.power()
+
+    def most(self):
+        return self.whole[0], max(self.whole[1], PAGE + SHADOW[0] + SHADOW[2])
 
     def after_open(self):
         self.win.set_focus(None)
@@ -254,7 +325,6 @@ class QuickSettings(Popup):
             return
         self._show(name)
         self.notes.box.set_visible(False)
-        self.resized()
 
     def _show(self, name):
         """Put one page on top, with what the services say now."""
@@ -276,7 +346,6 @@ class QuickSettings(Popup):
     def back(self):
         self.stack.set_visible_child_name("main")
         self._notes_shown()
-        self.resized()
 
     def on_escape(self):
         if self.stack.get_visible_child_name() != "main":
@@ -314,7 +383,6 @@ class QuickSettings(Popup):
     def show_error(self, message):
         self.error_label.set_label(message)
         self.error_label.set_visible(True)
-        self.resized()
 
     def toggle_wifi(self):
         st = self.shell.hub.get("net") or {}
@@ -453,7 +521,6 @@ class QuickSettings(Popup):
         self.render_tiles()
         if self._on_page("main"):
             self._notes_shown()
-            self.resized()
 
     def on_power(self, st):
         b = st.get("battery") or {}
@@ -565,7 +632,8 @@ class QuickSettings(Popup):
                                    spacing=12))
         btn.add_css_class("result")
         label_for(btn, f"{title}{', ' + detail if detail else ''}", tip=False)
-        btn.connect("clicked", lambda *_: on_click())
+        if on_click:
+            btn.connect("clicked", lambda *_: on_click())
         return btn
 
     def render_wifi(self):
@@ -578,7 +646,7 @@ class QuickSettings(Popup):
             return
 
         def done(nets, error):
-            if any(isinstance(w, Gtk.Box) and w.typing for w in children(page["list"]) if hasattr(w, "typing")):
+            if any(isinstance(w, WifiRow) and w.typing for w in children(page["list"])):
                 return                         # don't take the password box away while someone types
             clear(page["list"])
             if error:
@@ -587,62 +655,8 @@ class QuickSettings(Popup):
             if not nets:
                 page["list"].append(text("No networks found yet. Searching…", ("dim",)))
             for n in nets[:20]:
-                page["list"].append(self._wifi_row(n))
-            self.resized()
+                page["list"].append(WifiRow(self, n))
         services.run_bg(mochi_net.networks, done=done)
-
-    def _wifi_row(self, n):
-        detail = "Connected" if n["active"] else ("Saved" if n["known"] else n["security_text"])
-        outer = column(spacing=4)
-        outer.typing = False
-        pw = Gtk.PasswordEntry(show_peek_icon=True, visible=False, placeholder_text="Password")
-        status = Gtk.Label(visible=False, wrap=True, xalign=0)
-        status.add_css_class("small")
-        status.add_css_class("dim")
-
-        def say(message):
-            status.set_label(message)
-            status.set_visible(True)
-            self.resized()
-
-        def connect(password=None):
-            problem = mochi_net.valid_password(n["security"], password) if password is not None else None
-            if problem:
-                say(problem)
-                return
-            say(f"Connecting to {n['ssid']}…")
-
-            def work():
-                mochi_net.connect(n["ssid"], password)
-                return mochi_net.wait_connected(n["iface"])
-
-            def done(ok, error):
-                outer.typing = bool(error)
-                if error:
-                    say(str(error))
-                    if n["secure"]:
-                        pw.set_visible(True)
-                else:
-                    say("Connected." if ok else "Couldn't connect. Check the password and try again.")
-                self.shell.sources.net()
-            services.run_bg(work, done=done)
-
-        def clicked():
-            if n["active"]:
-                return
-            if n["secure"] and not n["known"]:
-                outer.typing = True
-                pw.set_visible(True)
-                pw.grab_focus()
-                self.resized()
-            else:
-                connect()
-        btn = self._item(wifi_icon(n["strength"]), n["ssid"], detail, clicked, n["active"])
-        label_for(btn, f"{n['ssid']}, signal {n['strength']}%, {detail}")
-        pw.connect("activate", lambda e: connect(e.get_text()))
-        for w in (btn, pw, status):
-            outer.append(w)
-        return outer
 
     def render_bt(self):
         st = self.shell.hub.get("bt") or {}
@@ -667,7 +681,6 @@ class QuickSettings(Popup):
                                            detail, go, d["connected"], line="audio" not in (d["icon"] or "")))
         if st.get("available") and st.get("adapters") and not paired:
             page["list"].append(text("No paired devices yet.", ("dim",)))
-        self.resized()
 
     def render_vpn(self):
         page = self.vpn_list
@@ -679,7 +692,6 @@ class QuickSettings(Popup):
                 "shield-check", v["name"], "On" if v["on"] else "Off",
                 lambda v=v: self.act(self.t_vpn, mochi_net.set_vpn, v["path"], not v["on"],
                                      then=[self.shell.sources.net]), v["on"]))
-        self.resized()
 
     def render_power(self):
         page = self.power_list
@@ -693,7 +705,6 @@ class QuickSettings(Popup):
                 profile_icon(key), name, about.get(key, ""),
                 lambda k=key: self.act(self.t_profile, mochi_power.set_profile, k, then=[self.shell.sources.power]),
                 key == p.get("active")))
-        self.resized()
 
     def render_sound_lists(self):
         st = self.shell.hub.get("sound") or {}
@@ -707,4 +718,3 @@ class QuickSettings(Popup):
                     lambda i=d["id"]: services.run_bg(mochi_sound.set_default, i, done=self._sound_done), d["default"]))
             if not st.get(key):
                 page["list"].append(text("No devices found.", ("dim",)))
-        self.resized()

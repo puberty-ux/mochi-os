@@ -14,7 +14,7 @@ import mochi_wallpaper
 from mochi_tiles import tile
 
 from . import services
-from .common import Edge, Layer, children, clear, column, context_menu, icon, label_for, layer_window, row, text
+from .common import Edge, Layer, children, clear, column, context_menu, forget, icon, label_for, layer_window, row, text
 from .ease import GLIDE, Tween
 
 ICON = 54
@@ -95,10 +95,23 @@ class Frost(Gtk.Widget):
         super().__init__(can_target=False, overflow=Gtk.Overflow.HIDDEN)
         for c in ("frost", *css):
             self.add_css_class(c)
-        self.picture = picture
+        self.picture = None
         self.at = (0, 0)
-        self.connect("map", lambda w: picture.glass.append(w))
-        self.connect("unmap", lambda w: picture.glass.remove(w))
+        self.connect("map", lambda w: w._follow(True))
+        self.connect("unmap", lambda w: w._follow(False))
+        self.show(picture)
+
+    def show(self, picture):
+        """Whose wallpaper it shows a piece of (None: it isn't there)."""
+        self._follow(False)
+        self.picture = picture
+        self._follow(self.get_mapped())
+        self.set_visible(picture is not None)
+
+    def _follow(self, on):
+        """While it is on the screen, it is drawn anew whenever the wallpaper changes."""
+        if self.picture is not None and on != (self in self.picture.glass):
+            (self.picture.glass.append if on else self.picture.glass.remove)(self)
 
     def put(self, x, y):
         """Where on the screen this piece of glass is."""
@@ -156,6 +169,8 @@ class Graph(Gtk.Widget):
 
 
 class Desktop:
+    win = None                       # none any more when its screen is gone: what was still on its way asks
+
     def __init__(self, shell, monitor, picture):
         self.shell, self.monitor = shell, monitor
         self.win = layer_window(shell.app, "mochi-desktop", Layer.BACKGROUND,
@@ -166,7 +181,7 @@ class Desktop:
                                  homogeneous=True, column_spacing=4, row_spacing=7, halign=Gtk.Align.START,
                                  valign=Gtk.Align.START)
         self.mark = self._mark()
-        self.widgets = column(spacing=12, halign=Gtk.Align.END, valign=Gtk.Align.END)
+        self.widgets = column(spacing=12, halign=Gtk.Align.END, valign=Gtk.Align.END, margin_bottom=16)
         layers = Gtk.Overlay(child=self.picture)
         layers.add_overlay(self.mark)
         layers.add_overlay(self.icons)
@@ -186,6 +201,8 @@ class Desktop:
         self.softness = None         # how much that is softened now
         self.workspace = None
         self.folder_monitor = None
+        self.refill = services.Debounce(150, self.fill_icons)
+        self.icons_for = self.widgets_for = None         # the settings they were built for
         self.folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP)
         if self.folder == GLib.get_home_dir():
             self.folder = None
@@ -218,7 +235,7 @@ class Desktop:
             return pix, mochi_wallpaper.cells(pix), mochi_wallpaper.small(pix)
 
         def done(result, error):
-            if want != self.wanted:
+            if self.win is None or want != self.wanted:
                 return                # another choice came in meanwhile
             if error or result is None:
                 print(f"mochi-shell: wallpaper {want[0]}: {error}")
@@ -234,20 +251,32 @@ class Desktop:
     def _soft(self):
         """The soft copy of the picture on screen, for the blur and the colours the look asks for."""
         self.softness = mochi_look.frost(self.shell.theme)
-        return Gdk.Texture.new_for_pixbuf(mochi_wallpaper.soft(self.small, *self.softness))
+        soft = mochi_wallpaper.soft(self.small, *self.softness)
+        # Without transparency (the X): then GTK tells Hyprland that nothing under the bar, the dock or the overview can
+        # be seen, and Hyprland needn't draw it.
+        return Gdk.MemoryTexture.new(soft.get_width(), soft.get_height(), Gdk.MemoryFormat.R8G8B8X8, soft.read_pixel_bytes(), soft.get_rowstride())
 
     # ---- the rest
     def apply_prefs(self):
         self.show_wallpaper()
-        prefs = self.shell.prefs
-        dock_left = prefs["dock_position"] == "left" and self.shell.dock_on(self.monitor) is not None
-        self.icons.set_margin_start(20 + (92 if dock_left else 0))
+        prefs, high = self.shell.prefs, self.monitor.get_geometry().height
+        dock_side = prefs["dock_position"] if self.shell.dock_on(self.monitor) is not None else ""
+        self.icons.set_margin_start(20 + (92 if dock_side == "left" else 0))
         self.icons.set_margin_top(prefs["bar_height"] + 20)
         self.icons.set_margin_bottom(110)
         self.icons.set_visible(prefs["desktop_icons"])
         self.mark.set_visible(prefs["desktop_mark"])
-        self.fill_icons()
-        self.fill_widgets()
+        self.mark.set_margin_top(round(high * .245))
+        self.widgets.set_margin_end(14 + (92 if dock_side == "right" else 0))
+        # Colours come from the stylesheet. New icons and widgets only where a setting asks for others: this runs
+        # with every step of a slider, too.
+        icons = prefs["desktop_icons"], prefs["icon_custom"], self.shell.theme.icons == "theme", prefs["bar_height"], high
+        if icons != self.icons_for:
+            self.icons_for = icons
+            self.fill_icons()
+        if prefs["widgets"] != self.widgets_for:
+            self.widgets_for = prefs["widgets"]
+            self.fill_widgets()
 
     def _mark(self):
         word = Gtk.Label(label="Mochi OS")
@@ -256,7 +285,6 @@ class Desktop:
         line.add_css_class("line-two")
         box = column(icon("hand-large", 84), word, line, spacing=6, halign=Gtk.Align.CENTER, valign=Gtk.Align.START,
                      css=("desk-mark",), can_target=False)
-        box.set_margin_top(round(self.monitor.get_geometry().height * .245))
         return box
 
     def on_windows(self, st):
@@ -287,11 +315,13 @@ class Desktop:
             try:
                 self.folder_monitor = Gio.File.new_for_path(self.folder).monitor_directory(
                     Gio.FileMonitorFlags.WATCH_MOVES, None)
-                self.folder_monitor.connect("changed", lambda *_: GLib.timeout_add(150, self.fill_icons))
+                self.folder_monitor.connect("changed", self.refill)
             except GLib.Error:
                 self.folder_monitor = None
 
     def fill_icons(self):
+        if self.win is None:
+            return False
         clear(self.icons)
         if not self.shell.prefs["desktop_icons"]:
             return False
@@ -344,7 +374,7 @@ class Desktop:
 
         def pressed(gesture, _n, x, y):
             gesture.set_state(Gtk.EventSequenceState.CLAIMED)
-            context_menu(box, [[("Open", run)], *([menu] if menu else [])], x, y, Gtk.PositionType.BOTTOM)
+            context_menu(gesture.get_widget(), [[("Open", run)], *([menu] if menu else [])], x, y, Gtk.PositionType.BOTTOM)
         right.connect("pressed", pressed)
         box.add_controller(right)
         self.icons.append(box)
@@ -374,9 +404,6 @@ class Desktop:
         clear(self.widgets)
         self.graph = None
         on = {"monitor": False, "clock": False, "weather": False, **self.shell.prefs["widgets"]}
-        dock_right = self.shell.prefs["dock_position"] == "right" and self.shell.dock_on(self.monitor) is not None
-        self.widgets.set_margin_end(14 + (92 if dock_right else 0))
-        self.widgets.set_margin_bottom(16)
         if on["clock"]:
             self.widgets.append(self._clock_widget())
         if on["weather"]:
@@ -418,7 +445,7 @@ class Desktop:
         box.set_spacing(0)
 
         def tick():
-            if box.get_parent() is None and box.get_root() is None and tick.started:
+            if self.win is None or box.get_parent() is None and box.get_root() is None and tick.started:
                 return False
             tick.started = True
             now = GLib.DateTime.new_now_local()
@@ -469,3 +496,4 @@ class Desktop:
         if self.folder_monitor:
             self.folder_monitor.cancel()
         self.win.destroy()
+        forget(self)

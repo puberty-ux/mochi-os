@@ -11,7 +11,7 @@ from gi.repository import Gio, GLib, Gtk
 import mochi_person
 import mochi_power
 
-from .common import (Edge, Layer, LayerShell, button, children, clear, icon, label_for, layer_window, row,
+from .common import (Edge, Layer, LayerShell, button, children, clear, forget, icon, label_for, layer_window, row,
                      set_icon, text)
 from .desktop import Frost
 
@@ -157,7 +157,7 @@ class Bar:
     def apply_prefs(self):
         p = self.shell.prefs
         layout = (p["bar_left"], p["bar_middle"], p["bar_right"], p["bar_workspaces"], p["bar_height"],
-                  p["workspace_names"])
+                  p["workspace_names"], self.narrow)
         self.win.set_default_size(-1, p["bar_height"])
         LayerShell.set_exclusive_zone(self.win, p["bar_height"])
         self.frost.set_visible(self.shell.theme.parts["bar"]["own"])
@@ -527,6 +527,7 @@ class Bar:
         for key, cb in self.subs:
             self.shell.hub.off(key, cb)
         self.win.destroy()
+        forget(self)
 
 
 def profile_icon(active):

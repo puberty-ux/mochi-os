@@ -283,11 +283,14 @@ def box(*children, vertical=False, spacing=0, css=(), **kw):
 
 
 def button(child, run, name, css_classes=("chip",), tip=True):
+    """run() must not hold the button itself: GTK would never let go of the two. Connect to it instead (run=None);
+    a handler gets the button it belongs to."""
     btn = Gtk.Button(child=Gtk.Label(label=child) if isinstance(child, str) else child, valign=Gtk.Align.CENTER)
     for c in css_classes:
         btn.add_css_class(c)
     name_it(btn, name, tip and not isinstance(child, str))
-    btn.connect("clicked", lambda *_: run())
+    if run:
+        btn.connect("clicked", lambda *_: run())
     return btn
 
 
@@ -350,12 +353,9 @@ def segments(choices, current, changed, name=""):
         for v, btn in buttons.items():
             (btn.add_css_class if v == value else btn.remove_css_class)("on")
             btn.update_state([Gtk.AccessibleState.PRESSED], [int(v == value)])     # GTK reads this one as a number
-
-    def pick(value):
-        show(value)
-        changed(value)
     for value, text in choices:
-        btn = button(text, lambda v=value: pick(v), f"{name}: {text}" if name else text, ("seg",))
+        btn = button(text, None, f"{name}: {text}" if name else text, ("seg",))
+        btn.connect("clicked", lambda w, v=value: (w.get_parent().show_value(v), changed(v)))
         buttons[value] = btn
         b.append(btn)
     show(current)
@@ -373,7 +373,8 @@ def dots(choices, current, changed, name=""):
         for v, btn in buttons.items():
             (btn.add_css_class if v == value else btn.remove_css_class)("on")
     for value, text, colour in choices:
-        btn = button(Gtk.Box(), lambda v=value: (show(v), changed(v)), f"{name}: {text}", ("dot",))
+        btn = button(Gtk.Box(), None, f"{name}: {text}", ("dot",))
+        btn.connect("clicked", lambda w, v=value: (w.get_parent().show_value(v), changed(v)))
         btn.set_tooltip_text(text)
         paint(btn, colour)
         buttons[value] = btn
@@ -418,12 +419,12 @@ def slider(value, low, high, changed, say=lambda v: str(v), step=1, wide=None):
         changed(state["value"])
         return False
 
-    def moved(_s):
-        v = scale.get_value()
+    def moved(s):
+        v = s.get_value()
         v = round(v / step) * step if step < 1 else round(v)
         text.set_label(say(v))
         state["value"] = v
-        if not state["source"] and not getattr(scale, "quiet", False):
+        if not state["source"] and not getattr(s, "quiet", False):
             state["source"] = GLib.timeout_add(60, send)
     scale.connect("value-changed", moved)
     scale.said = text

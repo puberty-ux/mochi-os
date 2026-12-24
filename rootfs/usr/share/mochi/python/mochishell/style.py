@@ -144,11 +144,8 @@ flowbox, flowboxchild {{ padding: 0; background: none; outline: none; }}
 
 /* ---- dock */
 .dock-glass {{ {material(dock, dock['alpha'], 46)} }}
-.dock-dot {{ min-width: 4px; min-height: 4px; border-radius: 9px; background-color: transparent;
-  transition: {move('min-width min-height', 260, SETTLE, 'dock')}, {move('background-color', 200)}; }}
+.dock-dot {{ border-radius: 9px; background-color: transparent; transition: {move('background-color', 200)}; }}
 .dock-dot.run {{ background-color: {dock['fg']}; }}
-.dock-dot.act {{ min-width: 16px; }}
-.dock-dot.side.act {{ min-width: 4px; min-height: 16px; }}
 .dock-line {{ background-color: {rgba(dock['fg'], .28)}; }}
 .dock-item:focus-visible {{ outline: 2px solid {dock['fg']}; outline-offset: 3px; border-radius: {round(dock_size * .27) + 3}px; }}
 .tip {{ padding: 5px 11px; border-radius: 10px; font-size: 12.5px; font-weight: 500; color: #ffffff;

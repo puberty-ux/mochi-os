@@ -97,7 +97,11 @@ def stop_button(t, v):
 
     def ask():
         t.type("Why is the sky blue?", 1)
-        t.key("ret", 1)
+        t.key("ret", .5)
+        for _ in range(20):                     # typing on a busy virtual PC arrives late
+            if t.has("Stop"):
+                break
+            time.sleep(.2)
         for _ in range(9):
             spots.append(t.where("Stop")[1])
             time.sleep(.25)

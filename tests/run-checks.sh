@@ -440,6 +440,8 @@ check "the look: themes, glass, wallpapers, icons, generated files, calendar, Se
 check "files for new users (/etc/skel) match what Mochi generates" python3 scripts/update-skel.py --check
 check "Mochi shell and apps on headless labwc: every panel and menu, Settings changing the desktop, windows, pretend services, pretend Hyprland" \
     dbus-run-session -- python3 tests/test_shell_ui.py
+check "Mochi shell over time: nothing stays behind, surfaces keep their size, screens come and go" \
+    dbus-run-session -- python3 tests/test_shell_life.py
 check "dconf defaults compile (Ptyxis look)" terminal_defaults_valid
 check "safe-session portal config names installed portals" safe_portals_valid
 check "shellcheck the demo's in-VM scripts" demo_guest_scripts_clean

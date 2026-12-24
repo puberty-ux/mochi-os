@@ -1,0 +1,297 @@
+#!/usr/bin/python3
+"""What the desktop leaves behind, and what may not move: the real shell on a headless compositor.
+
+  tests/test_shell_life.py      (run inside dbus-run-session)
+
+1. Everything people do again and again (open a panel, type, change a setting) is done a dozen times. Afterwards
+   no more widgets may be alive than before: a button whose handler holds the button itself never goes away.
+2. While a panel is open, its surface keeps its size, whatever happens in it: Hyprland stretches the old picture of a
+   surface that gets another size. A card that slides in needs one new size, not one per picture.
+3. A second screen that is plugged in or taken away must not touch the first one, and a screen with another
+   resolution gets a wallpaper, a dock and a bar that fit.
+"""
+
+import ctypes
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PYDIR = os.path.join(ROOT, "rootfs/usr/share/mochi/python")
+TIMES = 12
+
+
+# ================================================================ the shell, driven from inside
+def child():
+    ctypes.CDLL("libgtk4-layer-shell.so.0")
+    sys.path.insert(0, PYDIR)
+    import gc
+
+    import gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gtk4LayerShell", "1.0")
+    from gi.repository import GLib, Gtk
+
+    from mochishell.app import Shell
+    shell = Shell()
+
+    def say(**told):
+        print(json.dumps(told), flush=True)
+
+    def alive():
+        gc.collect()
+        found = {}
+        for o in gc.get_objects():
+            if isinstance(o, (Gtk.Widget, Gtk.EventController)):
+                found[type(o).__name__] = found.get(type(o).__name__, 0) + 1
+        return found
+
+    # ---- 1. what people do all day
+    def windows(n):
+        clients = [{"address": f"0x{i}", "id": i, "class": ("org.gnome.Nautilus", "org.gnome.Ptyxis", "zoom")[i % 3], "title": f"Window {n}",
+                    "workspace": 1 + i % 2, "rect": (50, 60, 600, 400), "minimised": False, "focus": i, "floating": True, "fullscreen": False}
+                   for i in range(1 + n % 4)]
+        shell.hub.set("windows", {"available": True, "clients": clients, "active": clients[0], "active_ws": 1,
+                                  "workspaces": [{"id": 1, "windows": 1, "monitor": "HEADLESS-1"}],
+                                  "monitors": [{"name": "HEADLESS-1", "workspace": 1, "focused": True, "x": 0, "y": 0}]})
+
+    def note(n, summary="Something happened"):
+        return {"id": n, "app": "Test", "summary": summary, "body": "Some words", "icon": "", "urgency": "normal", "actions": {"a": "Open"},
+                "on_screen": True, "desktop": "", "count": 1}
+
+    def typing(n):
+        if not shell.launcher.visible:
+            shell.launcher.open()
+        shell.launcher.entry.set_text(("fi", "fil", "calc", "s", "se", "set")[n % 6])
+
+    def pages(n):
+        if not shell.quick.visible:
+            shell.quick.open()
+        shell.quick.open_page(("sound-out", "power")[n % 2]) if n % 3 else shell.quick.back()
+
+    def networks(_n):
+        """The list of Wi-Fi networks, as the network service would tell it."""
+        from mochishell.common import clear
+        from mochishell.quick import WifiRow
+        shell.quick._ensure()
+        clear(shell.quick.wifi_list["list"])
+        for ssid in ("Home", "Cafe"):
+            shell.quick.wifi_list["list"].append(WifiRow(shell.quick, {"ssid": ssid, "strength": 60, "active": False, "known": False, "secure": True,
+                                                                      "security": "wpa", "security_text": "WPA2", "iface": "wlan0"}))
+
+    def overview(n):
+        """Not Hyprland, so it doesn't open by itself: fill it and empty it again."""
+        shell.overview._ensure()
+        shell.overview.monitor, shell.overview.query = shell.monitor_now(), ""
+        shell.overview.fill(shell.hub.get("windows") or {"clients": [], "monitors": [], "workspaces": []})
+        if n % 2:
+            for box in (shell.overview.flow, shell.overview.spaces):
+                box.remove_all() if hasattr(box, "remove_all") else [box.remove(w) for w in list(box)]
+            shell.overview.cards, shell.overview.pictures = [], {}
+
+    def toast(n):
+        shell.toasts.show(note(70000 + n))
+        GLib.timeout_add(120, lambda: shell.toasts.leave(70000 + n) and False)
+    notes = {"available": True, "dnd": False, "items": [dict(note(i), on_screen=False, time=None) for i in (1, 2, 3)]}
+    acts = (("a step of a slider in Settings", lambda n: shell.set_prefs(glass={"all": {"opacity": -(n % 20)}}), 60),
+            ("another look", lambda n: shell.set_prefs(look_light=("pure", "silver")[n % 2]), 120),
+            ("the launcher", lambda n: shell.launcher.toggle(), 260), ("a letter typed into it", typing, 60),
+            ("Quick Settings", lambda n: shell.quick.toggle(), 260), ("a page of it", pages, 90), ("the list of networks", networks, 60),
+            ("the list of notifications", lambda n: shell.notes.toggle(), 260), ("the calendar", lambda n: shell.toggle_calendar(), 260),
+            ("a menu of the bar", lambda n: shell.menus.toggle_for(("mochi", "go")[n % 2], shell.per_monitor[0]["bar"]), 260),
+            ("the assistant", lambda n: shell.assistant.toggle(), 260), ("the session sheet", lambda n: shell.session.toggle(), 260),
+            ("new icons on the desktop", lambda n: shell.per_monitor[0]["desktop"].fill_icons(), 60), ("other windows", windows, 60),
+            ("the overview", overview, 90), ("a notification card", toast, 260), ("other modules in the bar", lambda n: shell.set_prefs(
+                bar_right=(["clock", "user"], ["search", "clock", "user"])[n % 2]), 90))
+
+    # ---- 2. surfaces
+    sizes = {}
+
+    def look():
+        """What size every surface has now, with every picture of the clock below."""
+        for name, win in ((p.name, p.win) for p in shell.popups if p.visible):
+            seen = sizes.setdefault(name, [])
+            now = [win.get_width(), win.get_height()]
+            if now[0] and (not seen or seen[-1] != now):
+                seen.append(now)
+        win = shell.toasts.win
+        if win is not None and win.get_visible() and win.get_width():
+            seen, now = sizes.setdefault("cards", []), [win.get_width(), win.get_height()]
+            if not seen or seen[-1] != now:
+                seen.append(now)
+        return True
+
+    def chat():
+        a = shell.assistant
+        label = a.say("How long is this?", "me") and a.say("Thinking…", "ai")
+        words = []
+
+        def more():
+            words.append("another few words")
+            label.set_label(" ".join(words))
+            a._down()
+            return len(words) < 40
+        GLib.timeout_add(12, more)
+    panels = (("quick", 1500, lambda: shell.quick.open(), lambda: shell.quick.open_page("power"), lambda: shell.quick.back(),
+               lambda: shell.quick.open_page("sound-out"), lambda: shell.quick.back()),
+              ("assistant", 900, lambda: shell.assistant.open(), chat, lambda: shell.assistant.new_chat()),
+              ("session", 500, lambda: shell.session.open(), lambda: shell.session.choose("poweroff"), lambda: shell.session.unconfirm()),
+              ("calendar", 500, lambda: shell.toggle_calendar(), lambda: shell.calendar.move(1), lambda: shell.calendar.move(-3)),
+              ("notifications", 600, lambda: (shell.hub.set("notes", notes), shell.notes.open()), lambda: shell.hub.set("notes", dict(notes, items=notes["items"][:1])),
+               lambda: shell.hub.set("notes", dict(notes, items=notes["items"][:2]))),
+              ("cards", 800, lambda: shell.toasts.show(note(80001, "A very long title that says a lot more than anybody wants to read on a small card")),
+               lambda: shell.toasts.show(note(80002)), lambda: shell.toasts.leave(80001)))
+
+    # ---- 3. screens
+    def randr(*args):
+        subprocess.run(["wlr-randr", *args], check=False)
+
+    def screens(what):
+        first = next((m for m in shell.per_monitor if m["bar"].monitor.get_connector() == "HEADLESS-1"), None)
+        say(screens=what, there=[m["bar"].monitor.get_connector() for m in shell.per_monitor], surfaces=[id(first[k].win) for k in ("bar", "dock", "desktop")],
+            wallpaper=first["desktop"].shown[2] if first["desktop"].shown else None, dock_icon=first["dock"].size, menus=[k for k in ("window", "go") if k in first["bar"].parts],
+            windows=len(Gtk.Window.list_toplevels()))
+
+    def deeper(name):
+        shell.menus.deeper(next(i for i in shell.menus.items("app") if getattr(i, "label", "") == name))
+    # On a narrow screen the bar's menus are behind items of the app menu.
+    menu = ("menu", 400, lambda: shell.menus.toggle_for("app", shell.per_monitor[0]["bar"]), lambda: deeper("Window"), lambda: shell.menus.back(),
+            lambda: deeper("Help"), lambda: shell.menus.back())
+
+    def watched(name, wait, *steps):
+        sizes.clear()
+        for step in steps:
+            step()
+            yield wait
+        say(surface=name, sizes=sizes.get(name, []))
+        shell.close_popups()
+        yield 500
+
+    # ---- one after the other
+    def script():
+        for name, act, gap in acts:
+            for n in range(4):                              # what is built only once
+                act(n)
+                yield gap
+            shell.close_popups()
+            yield 500
+            before = alive()
+            for n in range(TIMES):
+                act(n)
+                yield gap
+            shell.close_popups()
+            yield 700
+            after = alive()
+            say(did=name, left={k: v - before.get(k, 0) for k, v in after.items() if v - before.get(k, 0) >= TIMES / 3})
+        GLib.timeout_add(8, look)
+        for panel in panels:
+            yield from watched(*panel)
+        shell.set_prefs(bar_right=["search", "clock", "user"])
+        yield 1200
+        for what, args in (("at the start", ()), ("a second screen", ("--output", "HEADLESS-2", "--on")), ("without it", ("--output", "HEADLESS-2", "--off")),
+                           ("1366 x 768", ("--output", "HEADLESS-1", "--custom-mode", "1366x768")), ("1024 x 700", ("--output", "HEADLESS-1", "--custom-mode", "1024x700")),
+                           ("1600 x 900 again", ("--output", "HEADLESS-1", "--custom-mode", "1600x900"))):
+            if args:
+                randr(*args)
+            yield 2600
+            screens(what)
+            if what == "1024 x 700":
+                yield from watched(*menu)
+        say(done=True)
+        os._exit(0)
+    steps = script()
+
+    def go():
+        try:
+            GLib.timeout_add(next(steps), go)
+        except Exception as err:  # noqa: BLE001 - told to the test, which fails then
+            say(error=repr(err))
+            os._exit(1)
+        return False
+    GLib.timeout_add(5000, go)
+    shell.run(["mochi-shell"])
+
+
+# ================================================================ the test around it
+def main():
+    out = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="mochi-life-")
+    os.makedirs(out, exist_ok=True)
+    runtime, home, data = (tempfile.mkdtemp(prefix="mochi-") for _ in range(3))
+    os.chmod(runtime, 0o700)
+    for folder in ("Desktop", "Documents", ".config/mochi"):
+        os.makedirs(os.path.join(home, folder))
+    for i in range(4):
+        with open(f"{home}/Desktop/File {i}.txt", "w") as fh:
+            fh.write("x")
+    with open(home + "/.config/user-dirs.dirs", "w") as fh:
+        fh.write('XDG_DESKTOP_DIR="$HOME/Desktop"\n')
+    os.makedirs(data + "/applications")
+    for aid, name in (("org.mozilla.firefox", "Firefox"), ("org.gnome.Nautilus", "Files"), ("org.gnome.Ptyxis", "Terminal"), ("org.gnome.Calculator", "Calculator"),
+                      ("org.mochi.AI", "Mochi AI"), ("org.mochi.Settings", "Settings")):
+        with open(f"{data}/applications/{aid}.desktop", "w") as fh:
+            fh.write(f"[Desktop Entry]\nType=Application\nName={name}\nExec=/bin/true\nCategories=Utility;\n")
+    env = dict(os.environ, XDG_RUNTIME_DIR=runtime, HOME=home, XDG_CONFIG_HOME=home + "/.config", XDG_CACHE_HOME=home + "/.cache",
+               XDG_DATA_HOME=home + "/.local/share", XDG_DATA_DIRS=data + ":/usr/share", XDG_CURRENT_DESKTOP="Hyprland", MOCHI_PYDIR=PYDIR,
+               MOCHI_ICONS=ROOT + "/rootfs/usr/share/mochi/icons", MOCHI_WALLPAPERS=ROOT + "/rootfs/usr/share/mochi/wallpapers",
+               PATH=ROOT + "/rootfs/usr/bin:" + os.environ["PATH"], LANG="C.UTF-8", WLR_BACKENDS="headless", WLR_RENDERER="pixman", WLR_LIBINPUT_NO_DEVICES="1",
+               WLR_HEADLESS_OUTPUTS="2", GSK_RENDERER="cairo", GDK_BACKEND="wayland", MOCHI_OLLAMA_URL="http://127.0.0.1:9")
+    for name in ("HYPRLAND_INSTANCE_SIGNATURE", "WAYLAND_DISPLAY", "DBUS_SYSTEM_BUS_ADDRESS", "LC_ALL"):
+        env.pop(name, None)
+    failures = []
+
+    def check(ok, what, detail=""):
+        print(("  ok    " if ok else "  FAIL  ") + what + (f" ({detail})" if detail else ""), flush=True)
+        if not ok:
+            failures.append(what)
+    helpers = [subprocess.Popen(["labwc", "-C", out], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
+    try:
+        for _ in range(100):
+            found = [f for f in os.listdir(runtime) if f.startswith("wayland-") and not f.endswith(".lock")]
+            if found:
+                break
+            time.sleep(.2)
+        env["WAYLAND_DISPLAY"] = found[0]
+        time.sleep(.5)
+        subprocess.run(["wlr-randr", "--output", "HEADLESS-1", "--custom-mode", "1600x900"], env=env, check=True)
+        subprocess.run(["wlr-randr", "--output", "HEADLESS-2", "--off"], env=env, check=True)
+        helpers.append(subprocess.Popen(["mako", "-c", ROOT + "/rootfs/etc/skel/.config/mako/config"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        with open(os.path.join(out, "life.log"), "w") as log:
+            done = subprocess.run([sys.executable, os.path.abspath(__file__), "child"], env=env, stdout=subprocess.PIPE, stderr=log, text=True, timeout=400)
+        told = [json.loads(line) for line in done.stdout.splitlines() if line.startswith("{")]
+    finally:
+        for p in helpers:
+            p.terminate()
+    check(any(t.get("done") for t in told), "the desktop did everything it was asked to", next((t["error"] for t in told if "error" in t), ""))
+    for t in told:
+        if "did" in t:
+            check(not t["left"], f"{t['did']}, {TIMES} times: nothing stays behind", t["left"] or "")
+        elif "surface" in t:
+            s = t["sizes"]
+            if t["surface"] == "cards":
+                check(len(s) == 3 and {w for w, _h in s} == {432}, "cards: one size for each that comes or goes, and never wider than a card", s)
+            else:
+                check(len(s) == 1, f"{t['surface']}: its surface keeps its size while things change in it", s)
+    at = {t["screens"]: t for t in told if "screens" in t}
+    if len(at) == 6:
+        start, second, without, laptop, small, big = at.values()
+        check(second["there"] == ["HEADLESS-1", "HEADLESS-2"] and without["there"] == ["HEADLESS-1"], "a second screen gets its own bar, dock and desktop, and takes them away again")
+        check(second["surfaces"] == without["surfaces"] == start["surfaces"], "the first screen keeps its own all the time")
+        check(without["windows"] == start["windows"], "nothing of the second one is left", f"{start['windows']} surfaces, {without['windows']}")
+        check((laptop["wallpaper"], small["wallpaper"], big["wallpaper"]) == ([1366, 768], [1024, 700], [1600, 900]), "another resolution gets a wallpaper of that size")
+        check((start["dock_icon"], laptop["dock_icon"], big["dock_icon"]) == (52, 44, 52), "and dock icons that fit", [start["dock_icon"], laptop["dock_icon"], big["dock_icon"]])
+        check((start["menus"], small["menus"], big["menus"]) == (["window", "go"], [], ["window", "go"]), "and a bar that fits", [t["menus"] for t in at.values()])
+    else:
+        check(False, "screens come and go", list(at))
+    with open(os.path.join(out, "life.log"), encoding="utf-8", errors="replace") as fh:
+        complaints = [ln.strip() for ln in fh if "Traceback" in ln or "CRITICAL" in ln or "Gtk-WARNING" in ln or "style:" in ln]
+    check(not complaints, "and nobody complains", complaints[:3] or "")
+    print(f"{len(failures)} failed" if failures else "all fine")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(child() if sys.argv[1:] == ["child"] else main())

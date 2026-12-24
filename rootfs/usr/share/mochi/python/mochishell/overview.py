@@ -238,11 +238,11 @@ class Overview(Popup):
 
     def drop_target(self, widget, n):
         target = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
-        target.connect("enter", lambda *_: widget.add_css_class("drop") or Gdk.DragAction.MOVE)
-        target.connect("leave", lambda *_: widget.remove_css_class("drop"))
+        target.connect("enter", lambda t, *_: t.get_widget().add_css_class("drop") or Gdk.DragAction.MOVE)
+        target.connect("leave", lambda t: t.get_widget().remove_css_class("drop"))
 
-        def dropped(_t, address, _x, _y):
-            widget.remove_css_class("drop")
+        def dropped(t, address, _x, _y):
+            t.get_widget().remove_css_class("drop")
             self.shell.window("send_to_workspace", address, n)
             GLib.timeout_add(260, self.refresh)
             return True

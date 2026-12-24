@@ -494,7 +494,8 @@ def page_graphics(app, page):
         page.append(ui.group(*(rows or [ui.row("No graphics card found")]), title="Graphics cards"))
         rows = []
         if plan["steps"]:
-            btn = ui.chip("Install…", lambda: install_drivers(app, btn, info))
+            btn = ui.chip("Install…", None)
+            btn.connect("clicked", lambda b: install_drivers(app, b, info))
             btn.add_css_class("on")
             rows.append(ui.row("Recommended drivers are missing", btn, sub="; ".join(s["what"] for s in plan["steps"])))
         else:

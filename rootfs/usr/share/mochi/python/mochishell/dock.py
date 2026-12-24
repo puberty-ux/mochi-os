@@ -17,7 +17,7 @@ from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk
 from mochi_theme import ms
 from mochi_tiles import tile
 
-from .common import Edge, Keyboard, Layer, LayerShell, context_menu, input_area, label_for, layer_window
+from .common import Edge, Keyboard, Layer, LayerShell, context_menu, forget, input_area, label_for, layer_window
 from .desktop import Frost
 from .ease import GLIDE, LEAVE, SETTLE, Tween
 
@@ -25,7 +25,7 @@ TRASH = "trash:///"
 REACH = 2.4                    # how many icons the magnifying reaches
 OUTSIDE = 12                   # from the screen's edge
 PAD_END, PAD_TOP, PAD_FOOT = 19, 11, 9
-MARK = 4                       # height of the running dot
+MARK, ACTIVE = 4, 16           # the dot under an app that runs, and how long it gets under the one in use
 LINE = 25                      # room the separator takes
 SMALLEST = 36
 SMALL_SCREEN = 800             # px high: icons are a size smaller than chosen
@@ -40,6 +40,7 @@ class Item:
         self.mark = None
         self.shift = Tween(0.0)       # on its way to a new place
         self.grown = Tween(1.0)       # 0 while it appears
+        self.long = Tween(0.0)        # its dot: 1 when it is long
         self.lift = 0                 # when it was started (microseconds)
         self.centre = 0.0
         self.scale = 1.0
@@ -93,11 +94,12 @@ class Row(Gtk.Widget):
 
 
 class Dock:
+    win = None                            # none yet, and none any more when its screen is gone
+
     def __init__(self, shell, monitor, picture):
         self.shell = shell
         self.monitor = monitor
         self.picture = picture            # the wallpaper behind the glass
-        self.win = None
         self.items = []
         self.size = 52
         self.upright = False
@@ -114,6 +116,8 @@ class Dock:
         self.menu_open = False
         self.bounds = (0, 0, 1, 1)
         self.trash_monitor = None
+        self.trash = None                 # how many things are in it (None: not known)
+        self.drawn = None                 # what render() showed the last time
         self.subs = [("windows", lambda _st: self.render())]
         self._watch_trash()
         self.apply_prefs()
@@ -253,6 +257,15 @@ class Dock:
         if self.win is None:
             return
         wanted, size = self.wanted()
+        # Windows report every new title: nothing to do unless an icon or a mark changes.
+        shows = size, self.trash, self.shell.theme.icons, self.prefs["icon_custom"], self.prefs["dock_dots"], len(self.over), [
+            (key, pinned, app and app["name"], self.state(group)) for key, app, group, pinned in wanted]
+        if shows == self.drawn and self.items:
+            now = {key: (app, group) for key, app, group, _pinned in wanted}
+            for item in self.items:                    # their menus name the windows as they are called now
+                item.app, item.group = now[item.key]
+            return
+        self.drawn = shows
         now = GLib.get_monotonic_time()
         old = {i.key: i for i in self.items}
         places = {i.key: i.centre for i in self.items}
@@ -309,8 +322,6 @@ class Dock:
         item.button = btn
         item.mark = Gtk.Box()
         item.mark.add_css_class("dock-dot")
-        if self.upright:
-            item.mark.add_css_class("side")
         self.row.add(btn)
         self.row.add(item.mark)
 
@@ -321,12 +332,13 @@ class Dock:
         item.button = item.mark = None
 
     def _mark(self, item):
-        group = item.group
-        dots = self.prefs["dock_dots"]
-        for css, on in (("run", bool(group) and dots), ("act", bool(group) and dots and group["focused"])):
-            (item.mark.add_css_class if on else item.mark.remove_css_class)(css)
+        runs = bool(item.group) and self.prefs["dock_dots"]
+        (item.mark.add_css_class if runs else item.mark.remove_css_class)("run")
+        long = 1.0 if runs and item.group["focused"] else 0.0
+        if long != item.long.end:
+            item.long.go(long, ms(self.shell.theme, 260, "dock"), GLib.get_monotonic_time(), SETTLE)
         item.title = self.title(item)
-        label_for(item.button, item.title + self.state(item), tip=False)
+        label_for(item.button, item.title + self.state(item.group), tip=False)
 
     def title(self, item):
         if item.key == "launcher":
@@ -334,19 +346,19 @@ class Dock:
         if item.key == "more":
             return f"{len(self.over)} more"
         if item.key == "trash":
-            count = self.trash_count()
+            count = self.trash
             return "Trash" if count is None else ("Trash, empty" if not count else
                                                   f"Trash, {count} item{'s' if count != 1 else ''}")
         return item.app["name"] if item.app else item.group["windows"][0]["class"]
 
     @staticmethod
-    def state(item):
-        if not item.group:
+    def state(group):
+        if not group:
             return ""
-        n = len(item.group["windows"])
-        away = sum(w["minimised"] for w in item.group["windows"])
+        n = len(group["windows"])
+        away = sum(w["minimised"] for w in group["windows"])
         return (f" — running, {n} window{'s' if n != 1 else ''}" + (f", {away} minimised" if away else "")
-                + (", focused" if item.group["focused"] else ""))
+                + (", focused" if group["focused"] else ""))
 
     # ---- geometry
     def _centres(self):
@@ -415,20 +427,18 @@ class Dock:
             if item is self.dragged:
                 along_at = self.drag_at - size / 2
             rise = self._lift(item, now)
+            long = MARK + (ACTIVE - MARK) * item.long.at(now)
             if not self.upright:
                 y = base - PAD_FOOT - MARK - 4 - size - rise
                 self.row.place(item.button, along_at, y, self.size, self.size, max(.01, item.scale))
-                w = 16 if item.mark.has_css_class("act") else MARK
-                w = max(w, item.mark.measure(Gtk.Orientation.HORIZONTAL, -1)[1])
-                self.row.place(item.mark, along_at + size / 2 - w / 2, base - PAD_FOOT - MARK + 2, w, MARK)
+                self.row.place(item.mark, along_at + size / 2 - long / 2, base - PAD_FOOT - MARK + 2, long, MARK)
                 item.top = y
             else:
                 inside = base + (PAD_FOOT + MARK + 4 if self.position == "left" else -(PAD_FOOT + MARK + 4) - self.size)
                 self.row.place(item.button, inside + (rise if self.position == "left" else -rise), along_at,
                                self.size, self.size, max(.01, item.scale))
-                h = max(MARK, item.mark.measure(Gtk.Orientation.VERTICAL, -1)[1])
                 x = base + PAD_FOOT - 2 if self.position == "left" else base - PAD_FOOT - 2
-                self.row.place(item.mark, x, along_at + size / 2 - h / 2, MARK, h)
+                self.row.place(item.mark, x, along_at + size / 2 - long / 2, MARK, long)
                 item.top = inside
             item.now = along_at + size / 2
         trash = places[-1] if places else None
@@ -486,7 +496,7 @@ class Dock:
             gap = self.pointer - self.smooth
             self.smooth += gap * (1 - math.exp(-step / .028))
             busy = busy or abs(gap) > .3
-        busy = busy or any(i.shift.busy(now) or i.grown.busy(now) or i.lift for i in self.items)
+        busy = busy or any(i.shift.busy(now) or i.grown.busy(now) or i.long.busy(now) or i.lift for i in self.items)
         self.row.queue_allocate()
         if self.pointer is not None or self.hidden.busy(now):
             self._input()
@@ -628,6 +638,7 @@ class Dock:
         if self.off:
             self.shell.set_pinned(item.app["id"], False)
         else:
+            self.drawn = None                          # in whatever order they are now
             item.shift.set(self.drag_at - getattr(item, "now", self.drag_at))
             item.shift.go(0.0, ms(self.shell.theme, 220, "dock"), now, SETTLE)
             order = [i.app["id"] for i in self.items if i.app and (i.pinned or i is item)]
@@ -712,7 +723,7 @@ class Dock:
             sections = [[("All apps", lambda: shell.launcher.open(self.monitor))],
                         [("Dock settings…", lambda: shell.open_settings("dock"))]]
         elif item.key == "trash":
-            count = self.trash_count()
+            count = self.trash
             sections = [[("Open Trash", lambda: shell.open_uri(TRASH)),
                          ("Empty Trash…", lambda: shell.confirm_empty_trash(count), bool(count))]]
         elif item.key == "more":
@@ -726,6 +737,8 @@ class Dock:
         pop = context_menu(item.button, sections, side=side[self.position])
 
         def closed(*_):
+            if self.win is None:
+                return
             self.menu_open = False
             if LayerShell.get_keyboard_mode(self.win) == Keyboard.NONE:
                 self.win.set_focus(None)
@@ -761,17 +774,22 @@ class Dock:
     def _watch_trash(self):
         try:
             self.trash_monitor = Gio.File.new_for_uri(TRASH).monitor_directory(Gio.FileMonitorFlags.NONE, None)
-            self.trash_monitor.connect("changed", lambda *_: self.render())
+            self.trash_monitor.connect("changed", lambda *_: self._count_trash())
         except GLib.Error:
             self.trash_monitor = None
+        self._count_trash()
 
-    @staticmethod
-    def trash_count():
-        try:
-            info = Gio.File.new_for_uri(TRASH).query_info("trash::item-count", Gio.FileQueryInfoFlags.NONE, None)
-            return info.get_attribute_uint32("trash::item-count")
-        except GLib.Error:
-            return None
+    def _count_trash(self):
+        """Asked in the background when the Trash says that it changed: it is another program that knows."""
+        def told(trash, result):
+            try:
+                count = trash.query_info_finish(result).get_attribute_uint32("trash::item-count")
+            except GLib.Error:
+                count = None
+            if self.win is not None and count != self.trash:
+                self.trash = count
+                self.render()
+        Gio.File.new_for_uri(TRASH).query_info_async("trash::item-count", Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, None, told)
 
     def destroy(self):
         for key, cb in self.subs:
@@ -782,6 +800,7 @@ class Dock:
             GLib.source_remove(self.hide_source)
         self.row.finish()
         self.win.destroy()
+        forget(self)
 
 
 def empty_trash():

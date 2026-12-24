@@ -72,6 +72,18 @@ class Menus(Popup):
         bar.mark(key)
         self.win.set_focus(None)
 
+    def most(self):
+        """As big as the biggest of the menus one can get to from here."""
+        items = self.items(self.key)
+        sizes = [self.natural()]
+        for item in items:
+            if isinstance(item, Item) and item.more is not None:
+                self.fill(item.more(), item.label)
+                sizes.append(self.natural())
+        if len(sizes) > 1:
+            self.fill(items)
+        return max(w for w, _h in sizes), max(h for _w, h in sizes)
+
     def after_close(self):
         if self.bar is not None:
             self.bar.mark(None)
@@ -115,7 +127,7 @@ class Menus(Popup):
         label_for(btn, item.label + (f": {item.why}" if item.why and not item.enabled else ""),
                   tip=bool(item.why and not item.enabled))
         point = Gtk.EventControllerMotion()
-        point.connect("enter", lambda *_: btn.grab_focus())
+        point.connect("enter", lambda c, *_: c.get_widget().grab_focus())
         point.connect("leave", lambda *_: self.win.set_focus(None))
         btn.add_controller(point)
         return btn
@@ -128,13 +140,11 @@ class Menus(Popup):
     def deeper(self, item):
         self.stack.append(self.key)
         self.fill(item.more(), item.label)
-        self.resized()
 
     def back(self):
         if self.stack:
             self.stack.pop()
             self.fill(self.items(self.key))
-            self.resized()
 
     # ---- keyboard
     def on_escape(self):

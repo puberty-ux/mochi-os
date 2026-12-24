@@ -246,7 +246,7 @@ class Launcher(Popup):
                   tip=bool(app["comment"]) or app["short"] != app["name"])       # the name alone is under the icon already
         btn.connect("clicked", lambda *_: self.start(app))
         click = Gtk.GestureClick(button=3)
-        click.connect("pressed", lambda *_: self.menu(btn, app))
+        click.connect("pressed", lambda g, *_: self.menu(g.get_widget(), app))
         btn.add_controller(click)
         return btn
 

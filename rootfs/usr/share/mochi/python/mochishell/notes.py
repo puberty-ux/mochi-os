@@ -16,7 +16,7 @@ from mochi_theme import ms
 from mochi_tiles import tile
 
 from . import services
-from .common import (SHADOW, Edge, Layer, LayerShell, Popup, ago, clear, column, context_menu, icon_button,
+from .common import (SHADOW, Edge, Layer, LayerShell, Popup, Room, ago, clear, column, context_menu, icon_button,
                      input_area, label_for, layer_window, row, text)
 
 WIDE = 336
@@ -81,7 +81,7 @@ def card(shell, note, when, on_dismiss, on_action, lines=3):
         click.connect("released", lambda *_: on_action("default"))
         box.add_controller(click)
     more = Gtk.GestureClick(button=3)
-    more.connect("pressed", lambda _g, _n, x, y: _menu(shell, box, note, x, y))
+    more.connect("pressed", lambda g, _n, x, y: _menu(shell, g.get_widget(), note, x, y))
     box.add_controller(more)
     return box
 
@@ -184,6 +184,10 @@ class Notes(Popup):
         self.panel.render(self.shell.hub.get("notes") or {})
         self.shell.sources.notes()
 
+    def most(self):
+        wide, high = self.natural()
+        return wide, high + 110
+
     def after_open(self):
         self.win.set_focus(None)
         # Everything in the list now counts as seen: the bar's badge clears.
@@ -195,7 +199,6 @@ class Notes(Popup):
     def on_notes(self, st):
         if self.visible:
             self.panel.render(st)
-            self.resized()
 
 
 class Toasts:
@@ -217,9 +220,9 @@ class Toasts:
         for edge, px in zip(("top", "end", "bottom", "start"), SHADOW):
             getattr(self.stack, f"set_margin_{edge}")(px)
         self.stack.set_size_request(WIDE, -1)
-        self.win.set_child(self.stack)
-        # The cards' places change while they unfold, however long that takes on this PC.
-        self.win.connect("realize", lambda w: w.get_surface().connect("layout", lambda *_: GLib.idle_add(self._input)))
+        self.fitting = 0
+        self.room = Room(self.stack, self._moved)
+        self.win.set_child(self.room)
 
     def on_notes(self, st):
         if not st.get("available"):
@@ -266,6 +269,7 @@ class Toasts:
         hover.connect("leave", lambda *_: self.wait(nid, 2500))
         inner.add_controller(hover)
         self.cards[nid] = {"room": room, "box": inner, "note": note, "source": 0, "leaving": False}
+        self._make_room()
         LayerShell.set_layer(self.win, Layer.OVERLAY if critical else Layer.TOP)
         LayerShell.set_monitor(self.win, monitor)
         LayerShell.set_margin(self.win, Edge.TOP, self.shell.prefs["bar_height"] + 10 - SHADOW[0])
@@ -322,14 +326,25 @@ class Toasts:
             if not self.cards:
                 self.win.set_visible(False)
             else:
-                self.win.set_default_size(-1, 1)
-                self.win.queue_resize()
+                self._make_room()
             return False
         GLib.timeout_add(max(1, out - 40), fold)
 
     def invoke(self, nid, key):
         services.run_bg(mochi_notify.invoke, nid, key, done=lambda *_: self.shell.sources.notes())
         self.leave(nid)
+
+    def _make_room(self):
+        """The surface is as high as all cards together, folded or not: a new size for every picture of the
+        unfolding would mean new picture memory each time."""
+        high = SHADOW[0] + SHADOW[2] + sum(c["box"].measure(Gtk.Orientation.VERTICAL, WIDE)[1] for c in self.cards.values())
+        self.room.set(WIDE + SHADOW[1] + SHADOW[3], high, (1, 0))
+        self.win.set_default_size(*self.room.size)
+
+    def _moved(self):
+        """The cards' places change while they unfold, however long that takes on this PC."""
+        if not self.fitting:
+            self.fitting = GLib.idle_add(self._input)
 
     def _rects(self):
         """The cards' places. Their room is measured: the card itself still slides into it."""
@@ -353,7 +368,8 @@ class Toasts:
 
     def _input(self):
         """Only the cards take clicks; the space around them doesn't."""
-        rects = self._rects() if self.win is not None else []
+        self.fitting = 0
+        rects = self._rects()
         if rects:
             input_area(self.win, rects)
         return False
