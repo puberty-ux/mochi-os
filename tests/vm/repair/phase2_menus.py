@@ -1,11 +1,11 @@
-"""Phase 2: the menus of the right mouse button, before and after.
+"""Phase 2: every panel and the menus of the right mouse button at 0% opacity, before and after.
 
-They are popups, another kind of surface than the bar, the dock and the panels, and Hyprland has
-rules of its own for them. So the glass of the panels says nothing about theirs.
+These menus are popups, another kind of surface than the bar, the dock and the panels, and Hyprland
+has rules of its own for them. So the glass of the panels says nothing about theirs.
 
-What shines through a menu is found without its words getting in the way: the same menu at the same
-place, once over a page of text (or the desktop's icons) and once over nothing. Whatever is
-different inside the menu came through the glass."""
+What shines through is found without the words on the glass getting in the way: the same panel at
+the same place, once over a page of text (or the desktop's icons) and once over nothing. Whatever
+is different inside it came through the glass."""
 import os
 import sys
 import time
@@ -15,6 +15,7 @@ from phase0 import LOOK, WHITE, part, pixels, say, seen  # noqa: E402
 from phase2_glass import LOOKS, PLAIN, TITLE, text_page  # noqa: E402
 
 ICON = "libreoffice-writer"             # isn't running, so its menu is the same every time
+PANELS = ("launcher", "quick-settings", "notifications", "calendar", "assistant", "session", "shortcuts")
 M = {"old": {}, "new": {}}
 
 
@@ -34,6 +35,13 @@ def step(d, x0, x1, y0, y1):
     w, _h, v = d
     return round(max(max(abs(v[y * w + x] - v[y * w + x + 1]), abs(v[y * w + x] - v[(y + 1) * w + x]))
                      for y in range(y0, y1 - 1) for x in range(x0, x1 - 1)), 1)
+
+
+def edges(d, x0, x1, y0, y1, least=5):
+    """How many places inside have such a step: a page of text has thousands, a blinking text mark 40."""
+    w, _h, v = d
+    return sum(abs(v[y * w + x] - v[y * w + x + 1]) > least or abs(v[y * w + x] - v[(y + 1) * w + x]) > least
+               for y in range(y0, y1 - 1) for x in range(x0, x1 - 1))
 
 
 def box(before, after, least):
@@ -98,6 +106,46 @@ def desktop_menu(t, v, kind):
     M[v]["desktop", kind] = {"step": step(difference(over_icons, over_none), *place), "without the menu": step(difference(icons, none), *place)}
 
 
+def panels(t, v, style):
+    """Every panel and a notification's card, over a white window, empty and full of text."""
+    def all_of(name):
+        out = {}
+        t.guest("mochi-shell-ctl notifications")             # the list has to be the same both times: empty
+        time.sleep(1.5)
+        t.hook("press:Clear all")
+        t.key("esc", 1)
+        t.move(20, 500, .3)
+        time.sleep(1)
+        out["bare"] = pixels(t)
+        for what in PANELS:
+            t.guest(f"mochi-shell-ctl {what}")
+            time.sleep(2.2)
+            out[what] = pixels(t)
+            t.shot(f"{v}-panel-{style}-{what}-{name}")
+            t.key("esc", 1.2)
+        t.guest("notify-send -a Test 'A notification' 'Can the text behind this card be read?'")
+        time.sleep(2)
+        out["card"] = pixels(t)
+        t.shot(f"{v}-panel-{style}-card-{name}")
+        time.sleep(8)
+        return out
+    before = {c["address"] for c in t.clients()}
+    t.guest(f"{WHITE} > /dev/null 2>&1 &")
+    t.wait_window(before, 40)
+    time.sleep(3)
+    empty = all_of("empty")
+    t.close_all()
+    text_page(t)
+    text = all_of("text")
+    t.close_all()
+    for what in (*PANELS, "card"):
+        x0, x1, y0, y1 = box(empty["bare"], empty[what], 90)
+        place = (x0 + 12, x1 - 12, max(y0, 60) + 12, min(y1, 700) - 12)            # inside its round corners, over the page
+        shine, bare = difference(text[what], empty[what]), difference(text["bare"], empty["bare"])
+        M[v]["panel", f"{what}, {style}"] = {"at": [x0, y0, x1 - x0, y1 - y0], "places": edges(shine, *place), "step": step(shine, *place),
+                                                "without it": edges(bare, *place)}
+
+
 def round_of(t, v):
     t.guest("gsettings set org.gnome.TextEditor restore-session false")
     for look, prefs in (("custom", LOOK), ("pure", LOOKS[2][1])):
@@ -107,23 +155,31 @@ def round_of(t, v):
             kind = f"{look}-{style}"
             t.step(f"{TITLE[v]}: menus of the right mouse button, everything at 0 percent", f"{look}, {style}: over a page of text, over icons",
                    lambda kind=kind: (desktop_menu(t, v, kind), dock_menu(t, v, kind) if look == "custom" else None))
+    for style in ("frosted", "lens"):
+        t.prefs(f'{LOOK}, glass={{"all": {{"opacity": -100}}}}, glass_style="{style}", blur=None')
+        time.sleep(3)
+        t.step(f"{TITLE[v]}: every panel at 0 percent, over a page of text", f"{style}: launcher, Quick Settings, notifications, calendar, assistant, power, shortcuts",
+               lambda style=style: panels(t, v, style))
     t.prefs(f"{LOOK}, {PLAIN}")
     for key, value in M[v].items():
-        seen(t, f"{v}: through a menu, {' '.join(key)}", value)
+        seen(t, f"{v}: through the glass, {' '.join(key)}", value)
 
 
 def verdict(t):
     for key, got in M["new"].items():
         was = M["old"].get(key)
-        t.check(got["without the menu"] > 60 and got["step"] < 6, f"nothing sharp behind a menu at 0%: {key[0]}, {key[1]}", f"{got}; before: {was}")
+        if key[0] == "panel":
+            t.check(got["without it"] > 500 and got["places"] < 60, f"nothing sharp behind the glass at 0%: {key[1]}", f"{got}; before: {was}")
+        else:
+            t.check(got["without the menu"] > 60 and got["step"] < 6, f"nothing sharp behind a menu at 0%: {key[0]}, {key[1]}", f"{got}; before: {was}")
 
 
 def BEFORE(t):
     if os.environ.get("OVERLAY") != "false":
-        part(t, "old: menus", lambda t_: round_of(t_, "old"))
+        part(t, "old: menus and panels", lambda t_: round_of(t_, "old"))
 
 
 def scene(t):
-    part(t, "new: menus", lambda t_: round_of(t_, "new"))
+    part(t, "new: menus and panels", lambda t_: round_of(t_, "new"))
     part(t, "verdict", verdict)
     say(t, "complaints", "hyprctl configerrors; journalctl --user -b --no-pager -u mochi-shell | grep -v 'Started\\|Stopp' | tail -20")
