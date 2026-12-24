@@ -337,6 +337,13 @@ def hand(t, v):
         if v == "new":
             t.check(off <= 2 and front == a, f"a click on the dock brings a window that was {what}: it has the keyboard, and the pointer stays", [off, front == a])
         t.key("meta_l-1", .8)
+    put_away(t, a)
+    t.move(700, 640, .3)
+
+    def go():
+        dock(t, "org.gnome.TextEditor")
+        t.pause(1.5)
+    t.step(f"{TITLE[v]}: a click on the dock, and the pointer", "It jumps into the window" if v == "old" else "It stays where the hand left it", go, slow=True)
     # And the next click there arrives, without moving the mouse.
     put_away(t, a)
     t.move(300, 400, .3)
@@ -354,8 +361,7 @@ def hand(t, v):
         bring_back(t, a)
     # Over another window it has to go along, or that window would take the keyboard back.
     put_away(t, a)
-    x, y = 640, 300
-    t.move(x, y, .4)
+    t.move(900, 300, .4)                            # (it comes back at the left)
     bring_back(t, a)
     box = where(t)[a]
     now, front = pointer(t), json.loads(t.guest("hyprctl activewindow -j") or "{}").get("address")

@@ -1,1 +1,1 @@
-{"iso": "51598582119", "overlay": true, "parts": "hand ways screens others panels", "scenes": ["tests/vm/repair/phase4_windows.py"]}
+{"iso": "51598582119", "overlay": true, "scenes": ["tests/vm/repair/phase4_windows.py"]}

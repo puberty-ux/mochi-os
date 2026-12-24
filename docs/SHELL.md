@@ -143,9 +143,16 @@ Hyprland has no minimise. Four files do it together:
 What follows from it: Super + M, the dock, the Window menu and Mochi apps' own
 button all go this way. Alt + Tab leaves minimised windows alone while there is
 another window. An app that is opened again while its window is minimised, or on
-another workspace, comes to the front. A double click on the icon of a minimised
-app brings it and doesn't send it off again. If the desktop isn't running, Super
-+ M and `mochi-shell-ctl restore` still work, without the flight.
+another workspace, comes to the front. After a double click on an icon the app is
+there, whatever it was before: the second half within 0.4 seconds starts nothing
+and sends nothing away. If the desktop isn't running, Super + M and
+`mochi-shell-ctl restore` still work, without the flight.
+
+Hyprland puts the pointer into the middle of a window that gets the keyboard.
+`mochi.front` and `mochi.back` put it back to where the hand left it, for example
+on the dock. Only when it would lie over another window it goes along: that one
+would take the keyboard back with the next movement (`follow_mouse`). Alt + Tab
+is Hyprland's own.
 
 Two limits:
 
