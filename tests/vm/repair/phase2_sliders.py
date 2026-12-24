@@ -34,7 +34,8 @@ def opacity(t):
     t.wait_window(before, 40)
     time.sleep(5)
     designed = t.state()["alpha"]
-    for chip, key, others in (("Everything", "dock", ("menu", "bar")), ("Top bar", "bar", ()), ("Dock", "dock", ())):
+    # "Everything" shows the value of the panels; bar and dock follow in proportion, each from its own design.
+    for chip, key, others in (("Everything", "menu", ("dock", "bar")), ("Top bar", "bar", ()), ("Dock", "dock", ())):
         t.set(chip, 1.2)
         out = {}
         for percent in (0, 100, 50):
