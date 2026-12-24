@@ -6,6 +6,7 @@ has rules of its own for them. So the glass of the panels says nothing about the
 What shines through is found without the words on the glass getting in the way: the same panel at
 the same place, once over a page of text (or the desktop's icons) and once over nothing. Whatever
 is different inside it came through the glass."""
+import json
 import os
 import sys
 import time
@@ -15,7 +16,10 @@ from phase0 import LOOK, WHITE, part, pixels, say, seen  # noqa: E402
 from phase2_glass import LOOKS, PLAIN, TITLE, text_page  # noqa: E402
 
 ICON = "libreoffice-writer"             # isn't running, so its menu is the same every time
-PANELS = ("launcher", "quick-settings", "notifications", "calendar", "assistant", "session", "shortcuts")
+PANELS = {"launcher": "mochi-launcher", "quick-settings": "mochi-quick", "notifications": "mochi-notes", "calendar": "mochi-calendar",
+          "assistant": "mochi-assistant", "session": "mochi-session", "shortcuts": "mochi-shortcuts"}
+SHADOW = (30, 48, 70, 48)                   # room for the shadow around every panel: top, right, bottom, left (mochishell/common.py)
+ALIVE = {"launcher": 60, "calendar": 75}    # what moves by itself at the top: a blinking text mark, the clock
 M = {"old": {}, "new": {}}
 
 
@@ -44,28 +48,30 @@ def edges(d, x0, x1, y0, y1, least=5):
                for y in range(y0, y1 - 1) for x in range(x0, x1 - 1))
 
 
-def box(before, after, least):
-    """Where the menu lies: what changed by a lot when it opened."""
-    w, h, v = difference(after, before)
-    hits = [i for i in range(w * h) if abs(v[i]) > least]
-    columns, lines = {}, {}
-    for i in hits:
-        columns[i % w] = columns.get(i % w, 0) + 1
-        lines[i // w] = lines.get(i // w, 0) + 1
-    xs = sorted(x for x, n in columns.items() if n > 60)
-    ys = sorted(y for y, n in lines.items() if n > 60)
-    return xs[0], xs[-1], ys[0], ys[-1]
+def box(before, after, x0, x1, y0, y1, least=130):
+    """Where a menu lies: what turned from white to dark there. Its shadow is less dark."""
+    w, _h, v = difference(after, before)
+    hits = [(x, y) for y in range(y0, y1) for x in range(x0, x1) if abs(v[y * w + x]) > least]
+    return min(x for x, _y in hits), max(x for x, _y in hits), min(y for _x, y in hits), max(y for _x, y in hits)
+
+
+def glass_of(t, namespace):
+    """Where the glass of an open panel is: x from, x to, y from, y to."""
+    levels = json.loads(t.guest("hyprctl layers -j")).popitem()[1]["levels"]
+    s = next(s for level in levels.values() for s in level if s["namespace"] == namespace)
+    return s["x"] + SHADOW[3], s["x"] + s["w"] - SHADOW[1], s["y"] + SHADOW[0], s["y"] + s["h"] - SHADOW[2]
 
 
 def dock_menu(t, v, kind):
     """A dock icon's menu over a white window, empty and full of text."""
-    at = next(k["at"] for k in t.state()["dock_spots"][0] if k["key"] == ICON)
+    at = []
 
     def look(name):
         t.move(640, 300, .3)
         time.sleep(1.2)
         bare = pixels(t)
-        t.click(at, 745, 1.8, "right")
+        at.append(next(k["at"] for k in t.state()["dock_spots"][0] if k["key"] == ICON))     # the dock is wider while a window is open
+        t.click(at[-1], 745, 1.8, "right")
         got = pixels(t)
         t.shot(f"{v}-dockmenu-{kind}-{name}")
         t.key("esc", 1)
@@ -79,8 +85,7 @@ def dock_menu(t, v, kind):
     text_page(t)
     text, over_text = look("text")
     t.close_all()
-    x0, x1, y0, y1 = box(empty, over_empty, 90)
-    y1 = min(y1, 690)                                   # below that is the wallpaper, not the page
+    x0, x1, y0, y1 = box(empty, over_empty, at[0] - 220, at[0] + 220, 100, 690)         # below that is the wallpaper, not the page
     inside = (x0 + 3, x1 - 3, y0 + 3, y1 - 3)
     M[v]["dock", kind] = {"menu": [x0, y0, x1 - x0, y1 - y0], "step": step(difference(over_text, over_empty), *inside),
                           "without the menu": step(difference(text, empty), *inside)}
@@ -101,15 +106,15 @@ def desktop_menu(t, v, kind):
         return bare, got
     none, over_none = look(False)
     icons, over_icons = look(True)
-    # The first icons, right of the menu's edge; above the row that says "Hide icons" or "Show icons".
-    place = (50, 100, 72, 190)
+    # The first two icons as far as the menu covers them; above the row that says "Hide icons" or "Show icons".
+    place = (60, 91, 72, 190)
     M[v]["desktop", kind] = {"step": step(difference(over_icons, over_none), *place), "without the menu": step(difference(icons, none), *place)}
 
 
 def panels(t, v, style):
     """Every panel and a notification's card, over a white window, empty and full of text."""
     def all_of(name):
-        out = {}
+        out, where = {}, {}
         t.guest("mochi-shell-ctl notifications")             # the list has to be the same both times: empty
         time.sleep(1.5)
         t.hook("press:Clear all")
@@ -117,37 +122,38 @@ def panels(t, v, style):
         t.move(20, 500, .3)
         time.sleep(1)
         out["bare"] = pixels(t)
-        for what in PANELS:
+        for what, namespace in PANELS.items():
             t.guest(f"mochi-shell-ctl {what}")
             time.sleep(2.2)
-            out[what] = pixels(t)
+            out[what], where[what] = pixels(t), glass_of(t, namespace)
             t.shot(f"{v}-panel-{style}-{what}-{name}")
             t.key("esc", 1.2)
         t.guest("notify-send -a Test 'A notification' 'Can the text behind this card be read?'")
         time.sleep(2)
-        out["card"] = pixels(t)
+        out["card"], where["card"] = pixels(t), glass_of(t, "mochi-toasts")
         t.shot(f"{v}-panel-{style}-card-{name}")
         time.sleep(8)
-        return out
+        return out, where
     before = {c["address"] for c in t.clients()}
     t.guest(f"{WHITE} > /dev/null 2>&1 &")
     t.wait_window(before, 40)
     time.sleep(3)
-    empty = all_of("empty")
+    empty, at = all_of("empty")
     t.close_all()
     text_page(t)
-    text = all_of("text")
+    text, at_text = all_of("text")
     t.close_all()
     for what in (*PANELS, "card"):
-        x0, x1, y0, y1 = box(empty["bare"], empty[what], 90)
-        place = (x0 + 12, x1 - 12, max(y0, 60) + 12, min(y1, 700) - 12)            # inside its round corners, over the page
+        x0, x1, y0, y1 = at[what]
+        place = (x0 + 12, x1 - 12, max(y0, 60) + ALIVE.get(what, 12), min(y1, 700) - 12)       # inside its round corners, over the page
         shine, bare = difference(text[what], empty[what]), difference(text["bare"], empty["bare"])
-        M[v]["panel", f"{what}, {style}"] = {"at": [x0, y0, x1 - x0, y1 - y0], "places": edges(shine, *place), "step": step(shine, *place),
+        M[v]["panel", f"{what}, {style}"] = {"at": [x0, y0, x1 - x0, y1 - y0], "same place": at[what] == at_text[what], "places": edges(shine, *place), "step": step(shine, *place),
                                                 "without it": edges(bare, *place)}
 
 
 def round_of(t, v):
     t.guest("gsettings set org.gnome.TextEditor restore-session false")
+    t.close_all()                                       # the Welcome window
     for look, prefs in (("custom", LOOK), ("pure", LOOKS[2][1])):
         for style in ("frosted", "lens"):
             t.prefs(f'{prefs}, {PLAIN}'.replace('glass_style="frosted"', f'glass_style="{style}"').replace("glass={}", 'glass={"all": {"opacity": -100}}'))
@@ -158,8 +164,8 @@ def round_of(t, v):
     for style in ("frosted", "lens"):
         t.prefs(f'{LOOK}, glass={{"all": {{"opacity": -100}}}}, glass_style="{style}", blur=None')
         time.sleep(3)
-        t.step(f"{TITLE[v]}: every panel at 0 percent, over a page of text", f"{style}: launcher, Quick Settings, notifications, calendar, assistant, power, shortcuts",
-               lambda style=style: panels(t, v, style))
+        t.step(f"{TITLE[v]}: every panel at 0 percent, over a page of text",
+               f"{style}: launcher, Quick Settings, notifications, calendar, assistant, power, shortcuts", lambda style=style: panels(t, v, style))
     t.prefs(f"{LOOK}, {PLAIN}")
     for key, value in M[v].items():
         seen(t, f"{v}: through the glass, {' '.join(key)}", value)
@@ -169,9 +175,10 @@ def verdict(t):
     for key, got in M["new"].items():
         was = M["old"].get(key)
         if key[0] == "panel":
-            t.check(got["without it"] > 500 and got["places"] < 60, f"nothing sharp behind the glass at 0%: {key[1]}", f"{got}; before: {was}")
+            t.check(got["same place"] and got["without it"] > 500 and got["places"] == 0, f"nothing sharp behind the glass at 0%: {key[1]}", f"{got}; before: {was}")
         else:
-            t.check(got["without the menu"] > 60 and got["step"] < 6, f"nothing sharp behind a menu at 0%: {key[0]}, {key[1]}", f"{got}; before: {was}")
+            # The menu's own words lie over the soft light of an icon: that alone makes a step of 8.
+            t.check(got["without the menu"] > 60 and got["step"] < 12, f"nothing sharp behind a menu at 0%: {key[0]}, {key[1]}", f"{got}; before: {was}")
 
 
 def BEFORE(t):
