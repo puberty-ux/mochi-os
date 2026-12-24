@@ -86,7 +86,7 @@ def dock_menu(t, v, kind):
     text, over_text = look("text")
     t.close_all()
     x0, x1, y0, y1 = box(empty, over_empty, at[0] - 220, at[0] + 220, 100, 690)         # below that is the wallpaper, not the page
-    inside = (x0 + 3, x1 - 3, y0 + 3, y1 - 3)
+    inside = (x0 + 7, x1 - 7, y0 + 7, y1 - 3)           # clear of its round corners: beside them is the page itself
     M[v]["dock", kind] = {"menu": [x0, y0, x1 - x0, y1 - y0], "step": step(difference(over_text, over_empty), *inside),
                           "without the menu": step(difference(text, empty), *inside)}
 
