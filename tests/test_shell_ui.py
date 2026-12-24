@@ -289,11 +289,12 @@ try:
 
     # A real mouse. A click anywhere else closes a panel, also when a window is there;
     # the top bar needs only one click while a panel is open.
+    import mouse
+    hand = mouse.on_screen(env, 1600, 900)
+
     def click(x, y, which="left"):
-        run("wlrctl", "pointer", "move", "-4000", "-4000", env=env)      # it only knows steps: start in the corner
-        run("wlrctl", "pointer", "move", str(x), str(y), env=env)
-        run("wlrctl", "pointer", "click", which, env=env)
-    run("wlrctl", "pointer", "move", "1", "1", env=env)                  # plug the mouse in; programs need a moment to see it
+        hand.click(x, y, mouse.RIGHT if which == "right" else mouse.LEFT)
+    hand.move(1, 1)
     below = start(["foot", "-F", "-T", "Below", "sleep", "60"], "foot0.log")
     time.sleep(1.5)
     for name, key, spot in (("launcher", "launcher", (1300, 500)), ("quick-settings", "quick", (300, 500))):
@@ -339,10 +340,22 @@ try:
     s = when(lambda s: s["assistant"]["busy"])
     time.sleep(1.2)
     shot("assistant-talking")
-    action("test", "where:Stop")
-    click(*(state()["spot"] or (0, 0)))
+
+    def stop_button():
+        action("test", "where:Stop")
+        return state()["spot"]
+    spot = None
+    for _ in range(40):                    # the panel grows with the answer, up to a point: wait until the button stays
+        before, spot = spot, stop_button()
+        if spot and spot == before:
+            break
+        time.sleep(.3)
+    click(*(spot or (0, 0)))
     s = when(lambda s: not s["assistant"]["busy"], 5)
-    check(not s["assistant"]["busy"] and "bla bla" in s["assistant"]["last"], "assistant: Stop ends the answer and keeps what was said")
+    if s["assistant"]["busy"]:
+        shot("assistant-not-stopped")
+    check(not s["assistant"]["busy"] and "bla bla" in s["assistant"]["last"],
+          f"assistant: Stop ends the answer and keeps what was said (button at {spot}, {len(s['assistant']['last'])} letters)")
     check(wait_for(lambda: any(c[0] == "hung up" for c in test_ai.FakeOllama.calls), 5), "assistant: the engine stops too")
     engine.shutdown()
     action("launcher")
@@ -462,12 +475,9 @@ try:
     def title(name):
         return picture(name, 1240, 44, 340, 60)
 
-    def hover(x, y):
-        run("wlrctl", "pointer", "move", "-4000", "-4000", env=env)
-        run("wlrctl", "pointer", "move", str(x), str(y), env=env)
     action("test", "where:Notifications")
     bell = state()["spot"]
-    hover(800, 600)
+    hand.move(800, 600)
     time.sleep(1)
     shot("hint-none")
     action("notifications")
@@ -476,7 +486,7 @@ try:
     shot("hint-panel")
     action("notifications")
     when(lambda s: not s["popups"]["notifications"])
-    hover(*bell)
+    hand.move(*bell)
     time.sleep(1.6)
     shot("hint-shown")
     action("notifications")
@@ -487,7 +497,7 @@ try:
     check(there > 300 and left < 20, f"a bar icon's hint shows, and makes way for a panel ({there} pixels, then {left})")
     action("notifications")
     when(lambda s: not s["popups"]["notifications"])
-    hover(800, 600)
+    hand.move(800, 600)
 
     settings("{'bar_right': ['clock', 'search', 'quick'], 'bar_left': ['menu', 'app'], 'bar_height': 48}")
     s = when(lambda s: "quick" in s["bars"][0]["modules"])
@@ -773,7 +783,8 @@ try:
     os.makedirs(os.path.join(home, ".local/state/mochi"), exist_ok=True)
     with open(os.path.join(home, ".local/state/mochi/graphics.json"), "w") as fh:         # as after two crashes
         json.dump({"tell": "The desktop crashed twice while drawing with Vulkan. Now it is drawn with OpenGL."}, fh)
-    shell = start([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-shell")], "shell3.log")
+    old_card = {"MOCHI_GLASS": "light"}                    # as on a card that its driver can't run at full speed
+    shell = start([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-shell")], "shell3.log", old_card)
     wait_for(lambda: action("test", "state"), 25)
     s = when(lambda s: s["bars"] and s["bars"][0]["app_name"] == "Terminal", 12)
     check([w.split(" (")[0] for w in s["bars"][0]["workspaces"][:2]] == ["Workspace 1, current, 2 windows", "Workspace 2, 1 window"],
@@ -781,6 +792,22 @@ try:
     check(any(d.startswith("Files — running") for d in s["docks"][0]), "dock: marks the apps that run")
     settings("{'motion_speed': 1.5}")
     check(hypr_asked("eval dofile", "look.lua"), "a change of the look is handed to Hyprland without a restart")
+    check("size = 5, passes = 2" in text_of(".config/mochi/look.lua") and s["frost"] == [[True, True]],
+          "an old card: Hyprland softens less, the bar and the dock are frosted by the shell as before")
+
+    def behind_the_menu(workspace):
+        with socket.socket(socket.AF_UNIX) as wire:
+            wire.connect(os.path.join(rt, "hypr/fake/.socket.sock"))
+            wire.sendall(f"dispatch hl.dsp.focus({{ workspace = {workspace} }})".encode())
+            wire.recv(100)
+        when(lambda s: any(w.startswith(f"Workspace {workspace}, current") for w in s["bars"][0]["workspaces"]))
+        action("test", "menu:mochi")
+        found = when(lambda s: s["popups"]["menu"])["on"].get("menu")
+        action("test", "menu:mochi")
+        when(lambda s: not s["popups"]["menu"])
+        return found
+    found = behind_the_menu(3), behind_the_menu(1)
+    check(found == (["icons"], ["over"]), f"a menu knows what it covers: the desktop's icons, or a window ({found})")
     action("overview")
     s = when(lambda s: s["popups"]["overview"])
     time.sleep(.8)
@@ -816,7 +843,7 @@ try:
     with open(os.path.join(home, "drawing"), "w") as fh:
         fh.write("GSK_RENDERER=cairo\n")
     window = start([sys.executable, os.path.join(HERE, "drive_settings.py"), answer, "display"], "settings2.log",
-                   {"PATH": pretend + ":" + env["PATH"]})
+                   {"PATH": pretend + ":" + env["PATH"], **old_card})
     wait_for(lambda: run("gdbus", "call", "--session", "--dest", "org.mochi.Settings", "--object-path", "/org/mochi/Settings",
                          "--method", "org.gtk.Actions.Activate", "test", "[<'look:'>]", "{}", env=env).returncode == 0, 20)
     time.sleep(1.5)
@@ -865,6 +892,16 @@ try:
     s = when(lambda s: s["prefs"]["drawing"] == "auto")
     check((s["prefs"]["drawing"], s["prefs"]["pointer"]) == ("auto", "auto") and reads("Drawn by the graphics card: the usual way."),
           "Settings: Graphics: one click back")
+    less = "Less than designed: this card\nis slow with its open driver"
+    says = do("page:glass", .8)["says"]
+    check(less in says and "8 px" in says, "Settings: Glass: an old card gets a lighter blur, and the page says why")
+    shot("settings-glass")
+    do("slide:Blur, whole desktop=30", .8)
+    says = do("look:")["says"]
+    check(less not in says and "30 px" in says and wait_for(lambda: "size = 9, passes = 3" in text_of(".config/mochi/look.lua")),
+          "Settings: Glass: a blur chosen by hand counts on every card")
+    do("press:Restore defaults")
+    check(wait_for(lambda: "size = 5, passes = 2" in text_of(".config/mochi/look.lua")) and reads("8 px"), "Settings: Glass: and one click goes back")
     do("page:access", .8)
     do("flip:Magnifier")
     check(hypr_asked("eval") and when(lambda s: s["prefs"]["magnifier"])["prefs"]["magnifier"], "Settings: Accessibility: magnifier")
