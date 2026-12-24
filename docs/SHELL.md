@@ -105,13 +105,29 @@ changed is left alone and wins.
 If the shell isn't running, Super + Space opens fuzzel and Super + Shift + E a
 plain session menu, so the keys never do nothing.
 
-## Reduce motion, low-resource mode, automatic style
+## Reduce motion, the four modes, automatic style
 
 *Reduce motion* switches off the shell's movement, Hyprland's animations and
-GTK apps' animations (`enable-animations`). *Low-resource mode* turns blur and
-shadows off, keeps dock icons one size and makes movement short and small. The
-safe session is always in low-resource mode with movement off. *Automatic*
-style is dark from 19:00 to 07:00.
+GTK apps' animations (`enable-animations`). *Premium*, *Balanced*, *Low
+resource* and *Solid* decide how much the desktop asks of the graphics card
+([GRAPHICS.md](GRAPHICS.md)). The safe session is always solid, with movement
+off. *Automatic* style is dark from 19:00 to 07:00.
+
+## Three rules for whoever changes the shell
+
+* **A panel's surface keeps its size while it is shown.** Hyprland stretches the
+  old picture of a surface that gets another size, for 300 ms: letters are
+  squashed. A panel says how big it can become (`most()`), its surface has that
+  size from the start, and the panel moves inside it (`Room`, `Popup` in
+  `common.py`). A notification card gets its room once, not picture by picture.
+* **One mover per thing.** Hyprland moves surfaces in and out (`layersIn`,
+  `layersOut`); the shell moves what is inside them. Where the shell moves the
+  surface's whole content itself (cards, the flying window), Hyprland's rule says
+  `no_anim`.
+* **A handler doesn't hold the widget it belongs to.** GTK frees a widget's
+  handlers with the widget, so the two would keep each other forever. Ask the
+  gesture (`g.get_widget()`), or connect a function that gets the button.
+  `tests/test_shell_life.py` does everything a dozen times and counts.
 
 ## What it can't do, and why
 
@@ -134,6 +150,9 @@ style is dark from 19:00 to 07:00.
   Hyprland IPC server, a fake `makoctl`, python-dbusmock UPower/power
   profiles/logind, real child processes for End task, autostart folders,
   keyboard layouts, the tips file.
+* `tests/test_shell_life.py`: the shell driven from inside: nothing stays behind,
+  surfaces keep their size, screens come, go and change without the others
+  noticing.
 * `tests/test_shell_ui.py`: the real shell and the real Settings window on
   headless labwc: every panel and menu opens and closes, tiles change the real
   service, notifications, windows, minimise, wallpapers, looks, dock and bar

@@ -55,8 +55,16 @@ def box(before, after, x0, x1, y0, y1, least=130):
     return min(x for x, _y in hits), max(x for x, _y in hits), min(y for _x, y in hits), max(y for _x, y in hits)
 
 
+NAMES = {"mochi-launcher": "launcher", "mochi-quick": "quick", "mochi-notes": "notifications", "mochi-calendar": "calendar", "mochi-assistant": "assistant",
+         "mochi-session": "session", "mochi-shortcuts": "shortcuts"}
+
+
 def glass_of(t, namespace):
-    """Where the glass of an open panel is: x from, x to, y from, y to."""
+    """Where the glass of an open panel is: x from, x to, y from, y to. Since Phase 3 a surface can have room to spare,
+    and the desktop says where the panel is in it."""
+    at = t.state().get("at", {}).get(NAMES.get(namespace))
+    if at:
+        return at[0], at[0] + at[2], at[1], at[1] + at[3]
     levels = json.loads(t.guest("hyprctl layers -j")).popitem()[1]["levels"]
     s = next(s for level in levels.values() for s in level if s["namespace"] == namespace)
     return s["x"] + SHADOW[3], s["x"] + s["w"] - SHADOW[1], s["y"] + SHADOW[0], s["y"] + s["h"] - SHADOW[2]

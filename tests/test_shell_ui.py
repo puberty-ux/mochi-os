@@ -249,6 +249,8 @@ try:
         time.sleep(.5)
         shot("panel-" + name)
         check(s["popups"][key] is True, f"{name}: opens")
+        x, y, w, h = s["at"][key]
+        check(x >= 0 and y >= 40 and x + w <= 1600 and y + h <= 900, f"{name}: all of it is on the screen, under the bar ({s['at'][key]})")
         check([k for k, v in s["popups"].items() if v] == [key], f"{name}: every other panel is closed")
         action(name)
         s = when(lambda s: not s["popups"][key])
@@ -621,9 +623,9 @@ try:
     check(wait_for(lambda: "32" in run("gsettings", "get", "org.gnome.desktop.interface", "cursor-size", env=env).stdout
                    or "36" in run("gsettings", "get", "org.gnome.desktop.interface", "cursor-size", env=env).stdout),
           "Settings: Accessibility: bigger pointer")
-    works("flip:Low-resource mode", lambda s: s["prefs"]["low_resource"], "Accessibility: low-resource mode")
+    works("flip:Low-resource mode", lambda s: s["prefs"]["performance"] == "low" and s["motion"]["speed"] > 1 and s["blur"], "Accessibility: low-resource mode")
     shot("settings-access")
-    works("press:Restore defaults", lambda s: s["alpha"]["quick"] < .9 and not s["prefs"]["low_resource"], "Accessibility: Restore defaults")
+    works("press:Restore defaults", lambda s: s["alpha"]["quick"] < .9 and s["prefs"]["performance"] == "auto", "Accessibility: Restore defaults")
     check(wait_for(lambda: "1.0" in run("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor", env=env).stdout),
           "Settings: Accessibility: normal text again")
     found = do("find:wifi")
@@ -813,7 +815,8 @@ try:
     s = when(lambda s: s["popups"]["overview"])
     time.sleep(.8)
     shot("overview")
-    check(s["popups"]["overview"], "overview: opens")
+    check(s["popups"]["overview"] and s["overview_frost"] and "size = 5, passes = 2" in text_of(".config/mochi/look.lua"),
+          "overview: opens, on an old card over the wallpaper that the shell softened, not over a live blur of the whole screen")
     run("wtype", "holi", env=env)
     time.sleep(.6)
     shot("overview-search")
@@ -893,7 +896,44 @@ try:
     s = when(lambda s: s["prefs"]["drawing"] == "auto")
     check((s["prefs"]["drawing"], s["prefs"]["pointer"]) == ("auto", "auto") and reads("Drawn by the graphics card: the usual way."),
           "Settings: Graphics: one click back")
-    less = "Less than designed: this card\nis slow with its open driver"
+    # The four modes: each one asks less of the card, and the shell, Hyprland's rules and the pages all agree on it.
+    check(reads("Balanced on this PC: its graphics card can't run at full speed"), "Settings: Graphics: Automatic says what it chose, and why")
+    live = '"^(mochi-overview)$" }, blur = '
+    for name, key, tells, frost, solid in (
+            ("Premium", "premium", ("size = 8, passes = 3", "xray = false", "shadow = { enabled = true", live + "true"), False, False),
+            ("Low resource", "low", ("blur = { enabled = true", "xray = true", "shadow = { enabled = false", "dim_around = false", live + "false"), True, False),
+            ("Solid", "solid", ("blur = { enabled = false", live + "false"), False, True),
+            ("Balanced", "balanced", ("size = 5, passes = 2", "xray = false", "shadow = { enabled = true", live + "false"), True, False)):
+        do("mark:" + name, .3)
+        s = when(lambda s: s["performance"] == key)
+        check(s["performance"] == key and wait_for(lambda: all(w in text_of(".config/mochi/look.lua") for w in tells))
+              and (s["alpha"]["quick"] > .9) == solid and (s["motion"]["speed"] >= 1.6) == (key == "low"),
+              f"Settings: Graphics: {name}: the panels, their movement and Hyprland's part follow ({s['alpha']['quick']}, {s['motion']['speed']})")
+        action("overview")
+        s = when(lambda s: s["popups"]["overview"])
+        time.sleep(.5)
+        check(state()["overview_frost"] == frost, f"{name}: the overview lies over " + ("the soft wallpaper" if frost else "what Hyprland shows"))
+        shot("overview-" + key)
+        action("overview")
+        when(lambda s: not s["popups"]["overview"])
+        if key in ("low", "solid"):
+            page = do("page:glass", .8)
+            words = "Low resource mode (see Graphics):\nthe glass shows only the wallpaper" if key == "low" else "Solid mode (see Graphics): no blur"
+            check(words in page["says"], f"Settings: Glass: says what {name} mode does to it")
+            check(("Turn blur off" in page["resting"], "Reduce transparency" in page["resting"]) == (solid, solid),
+                  "and its switches " + ("rest while everything is solid" if solid else "still work"))
+            if key == "low":
+                do("flip:Turn blur off")
+                check(not when(lambda s: not s["blur"])["blur"], "Low resource: blur can be off, too")
+                do("press:Restore defaults")
+                s = when(lambda s: s["blur"])
+                check(s["blur"] and s["performance"] == key, "Restore defaults of the Glass page leaves the mode alone")
+            do("page:graphics", .8)
+    shot("settings-graphics-modes")
+    do("press:Restore defaults")
+    s = when(lambda s: s["prefs"]["performance"] == "auto")
+    check(s["prefs"]["performance"] == "auto" and s["performance"] == "balanced", "Settings: Graphics: Restore defaults goes back to Automatic")
+    less = "Balanced mode (see Graphics):\nless than designed"
     says = do("page:glass", .8)["says"]
     check(less in says and "8 px" in says, "Settings: Glass: an old card gets a lighter blur, and the page says why")
     shot("settings-glass")

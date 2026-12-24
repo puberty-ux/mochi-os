@@ -8,7 +8,7 @@ import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gtk4LayerShell", "1.0")
 import cairo  # noqa: E402
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango  # noqa: E402
 from gi.repository import Gtk4LayerShell as LayerShell  # noqa: E402
 
 import mochi_icons  # noqa: E402
@@ -97,6 +97,13 @@ def line():
     w = Gtk.Box()
     w.add_css_class("line")
     return w
+
+
+def forget(part):
+    """The last thing a bar, a dock or a desktop does when its screen is gone. Its buttons hold on to it and it
+    holds on to them, a circle that Python can't see (GTK stands in between): without this both stay in
+    memory for good, wallpaper and all."""
+    vars(part).clear()
 
 
 def children(box):
@@ -230,6 +237,40 @@ class Catcher:
 
     def destroy(self):
         self.win.destroy()
+        forget(self)
+
+
+class Room(Gtk.Widget):
+    """What a panel's surface holds: a fixed amount of room, and the panel in the corner it belongs to."""
+
+    __gtype_name__ = "MochiRoom"
+
+    def __init__(self, panel, moved):
+        super().__init__()
+        self.panel, self.moved = panel, moved      # moved(): the panel has another place or size
+        self.size = 1, 1
+        self.corner = 0, 0                         # 0 to 1 across and down
+        panel.set_parent(self)
+
+    def set(self, wide, high, corner):
+        if (wide, high, corner) != (*self.size, self.corner):
+            self.size, self.corner = (wide, high), corner
+            self.queue_resize()
+
+    def do_get_request_mode(self):
+        return Gtk.SizeRequestMode.CONSTANT_SIZE
+
+    def do_measure(self, orientation, _for_size):
+        size = self.size[orientation == Gtk.Orientation.VERTICAL]
+        return size, size, -1, -1
+
+    def do_size_allocate(self, width, height, _baseline):
+        least, wide, _, _ = self.panel.measure(Gtk.Orientation.HORIZONTAL, -1)
+        wide = max(least, min(wide, width))
+        high = self.panel.measure(Gtk.Orientation.VERTICAL, wide)[1]
+        at = Graphene.Point().init(round((width - wide) * self.corner[0]), round((height - high) * self.corner[1]))
+        self.panel.allocate(wide, high, -1, Gsk.Transform.new().translate(at))
+        self.moved()
 
 
 class Popup:
@@ -238,7 +279,13 @@ class Popup:
     Clicking anywhere else or pressing Escape closes it, like a menu. It grows
     out of `origin` (0-1 across and down the panel): Hyprland scales and fades
     the surface around its middle, and a small slide on top of that moves the
-    fixed point to the corner the panel belongs to."""
+    fixed point to the corner the panel belongs to. The panel is drawn once for
+    all of that; moving it here would mean to draw it for every picture.
+
+    While a panel is open its surface keeps its size, and only the panel inside
+    changes: Hyprland stretches the old picture of a surface that gets another
+    size, letters and all. So the surface is as big as the panel can become
+    (`most`), and what is empty lets clicks through."""
 
     name = "panel"                 # how shortcuts and tests call it
     namespace = "mochi-panel"
@@ -252,9 +299,10 @@ class Popup:
     def __init__(self, shell):
         self.shell = shell
         self.win = None
+        self.room = None              # what gives the surface its size: the panel lies in a corner of it
         self.content = None
         self.monitor = None
-        self.settle = 0
+        self.settle = self.fitting = 0
 
     def build(self):
         raise NotImplementedError
@@ -270,18 +318,26 @@ class Popup:
         self.content = self.build()
         for edge, px in zip(("top", "end", "bottom", "start"), SHADOW):
             getattr(self.content, f"set_margin_{edge}")(px)
-        self.win.set_child(self.content)
+        self.room = Room(self.content, self._moved)
+        self.win.set_child(self.room)
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._key)
         self.win.add_controller(keys)
-        # Clicks on the shadow belong to whatever is under it. The panel's own place
-        # changes with every new size of its contents.
-        self.win.connect("realize", lambda w: w.get_surface().connect(
-            "layout", lambda *_: GLib.idle_add(self._fit_input)))
-        self.content.connect("map", lambda *_: GLib.idle_add(self._fit_input))
+        self.content.connect("map", lambda *_: self._moved())
 
-    def _fit_input(self):
-        if self.win is not None and self.win.get_visible():
+    def _moved(self):
+        """The panel has another place or size, whatever the reason."""
+        if not self.fitting:
+            self.fitting = GLib.idle_add(self._fit)
+
+    def _fit(self):
+        """Clicks beside the panel, on its shadow for one, belong to whatever is under it. And when it needs
+        more room than it said (a long error), it gets it."""
+        self.fitting = 0
+        if self.win.get_visible():
+            (wide, high), now = self.room.size, self.natural()
+            if now[0] > wide or now[1] > high:
+                self._wrap(max(wide, now[0]), max(high, now[1]))
             input_area(self.win, self.input_rects())
         return False
 
@@ -293,17 +349,19 @@ class Popup:
             return [(0, 0, 1, 1)]
         return [(box.get_x(), box.get_y(), max(1, box.get_width()), max(1, box.get_height()))]
 
-    def _wrap(self):
-        """The window as big as its contents want: GTK windows never shrink by themselves."""
+    def natural(self):
+        """How big the panel wants to be now, with the room for its shadow."""
         _, wide, _, _ = self.content.measure(Gtk.Orientation.HORIZONTAL, -1)
         _, high, _, _ = self.content.measure(Gtk.Orientation.VERTICAL, wide)
-        self.win.set_default_size(wide, high)
+        return wide, high
 
-    def resized(self):
-        """Call after the contents changed size."""
-        if self.win is not None and self.win.get_visible():
-            self._wrap()
-            self.win.queue_resize()
+    def most(self):
+        """How big it can become while it is open. Asked when it opens; panels that change say more here."""
+        return self.natural()
+
+    def _wrap(self, wide, high):
+        self.room.set(wide, high, ({"left": 0, "right": 1}.get(self.across, .5), {"top": 0, "bottom": 1}.get(self.down, .5)))
+        self.win.set_default_size(wide, high)         # GTK windows never shrink by themselves
 
     def _key(self, _ctrl, keyval, _code, _state):
         if keyval == Gdk.KEY_Escape:
@@ -341,8 +399,7 @@ class Popup:
             LayerShell.set_margin(self.win, Edge.BOTTOM, int(self.top - b - dy))
 
     def size(self):
-        _, w, _, _ = self.content.measure(Gtk.Orientation.HORIZONTAL, -1)
-        _, h, _, _ = self.content.measure(Gtk.Orientation.VERTICAL, w)
+        w, h = self.natural()
         return w - SHADOW[1] - SHADOW[3], h - SHADOW[0] - SHADOW[2]
 
     def rect(self):
@@ -355,9 +412,11 @@ class Popup:
         return x, y, w, h
 
     def origin_px(self):
-        """Where the window (panel and shadow) starts on its screen."""
-        x, y, _w, _h = self.rect()
-        return x - SHADOW[3], y - SHADOW[0]
+        """Where the window (panel, shadow and the room around them) starts on its screen."""
+        x, y, w, h = self.rect()
+        (wide, high), (across, down) = self.room.size, self.room.corner
+        return (x - SHADOW[3] - (wide - w - SHADOW[1] - SHADOW[3]) * across,
+                y - SHADOW[0] - (high - h - SHADOW[0] - SHADOW[2]) * down)
 
     # ---- open and close
     def open(self, monitor=None):
@@ -370,18 +429,20 @@ class Popup:
         for pane in self.panes():
             for what in ("icons", "over"):
                 (pane.add_css_class if what == below else pane.remove_css_class)(what)
+        self._wrap(*self.most())
         moving = self.shell.moves(self.motion)
         if moving:
-            w, h = self.size()
+            # Hyprland scales around the middle of the whole surface: how far is the panel's own corner from it?
+            (x, y, w, h), (left, top), (wide, high) = self.rect(), self.origin_px(), self.room.size
             strength = self.shell.theme.motion["strength"]
             shrink = (1 - self.grow) * strength
-            self.place((self.origin[0] - .5) * w * shrink, (self.origin[1] - .5) * h * shrink + self.rise * strength)
+            self.place((x - left + self.origin[0] * w - wide / 2) * shrink,
+                       (y - top + self.origin[1] * h - high / 2) * shrink + self.rise * strength)
         else:
             self.place()
         self.shell.catch(True)
         if self.across == "right":
             self.shell.toasts.put_away()      # they would sit on top of each other
-        self._wrap()
         self.win.present()
         self.shell.hush()
         if moving:

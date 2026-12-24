@@ -8,6 +8,7 @@ number here only has to be at least 10 px for GTK to pass the request on.
 
 import re
 
+from mochi_look import live_overview
 from mochi_theme import css as rgba
 from mochi_theme import ms
 from mochi_tiles import tiles
@@ -144,11 +145,8 @@ flowbox, flowboxchild {{ padding: 0; background: none; outline: none; }}
 
 /* ---- dock */
 .dock-glass {{ {material(dock, dock['alpha'], 46)} }}
-.dock-dot {{ min-width: 4px; min-height: 4px; border-radius: 9px; background-color: transparent;
-  transition: {move('min-width min-height', 260, SETTLE, 'dock')}, {move('background-color', 200)}; }}
+.dock-dot {{ border-radius: 9px; background-color: transparent; transition: {move('background-color', 200)}; }}
 .dock-dot.run {{ background-color: {dock['fg']}; }}
-.dock-dot.act {{ min-width: 16px; }}
-.dock-dot.side.act {{ min-width: 4px; min-height: 16px; }}
 .dock-line {{ background-color: {rgba(dock['fg'], .28)}; }}
 .dock-item:focus-visible {{ outline: 2px solid {dock['fg']}; outline-offset: 3px; border-radius: {round(dock_size * .27) + 3}px; }}
 .tip {{ padding: 5px 11px; border-radius: 10px; font-size: 12.5px; font-weight: 500; color: #ffffff;
@@ -247,7 +245,7 @@ entry.ask > text > placeholder {{ color: {k['fg2']}; opacity: 1; }}
 .bubble label:selected, .bubble selection {{ background-color: {rgba(acc, .30)}; color: {k['fg']}; }}
 
 /* ---- overview */
-.overview {{ color: #ffffff; background-color: rgba(10,11,13,{.62 if t.blur_on else .90}); {BACKDROP if t.blur_on else ''} }}
+.overview {{ color: #ffffff; background-color: rgba(10,11,13,{.62 if t.blur_on else .90}); {BACKDROP if live_overview(t) else ''} }}
 .overview-text {{ color: #ffffff; font-size: 13.5px; text-shadow: 0 1px 6px rgba(0,0,0,.6); }}
 .overview-search {{ color: #ffffff; font-size: 25px; font-weight: 600; }}
 .space {{ border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.34); transition: {move('box-shadow', 140)}; }}
@@ -270,7 +268,7 @@ button.power:hover, button.power:focus {{ background-color: {acc}; color: {onacc
 .desk-icon {{ padding: 6px 4px; border-radius: {r(14)}px; font-size: 12.5px; font-weight: 500; color: #ffffff; text-shadow: 0 1px 5px rgba(0,0,0,.75); }}
 .desk-icon:hover {{ background-color: rgba(255,255,255,.12); }}
 .desk-mark {{ color: #ffffff; text-shadow: 0 2px 14px rgba(0,0,0,.35); -gtk-icon-shadow: 0 2px 14px rgba(0,0,0,.30);
-  transition: {move('opacity', 420, GLIDE)}; }}
+  transition: {move('opacity', 300, GLIDE) if not t.low else 'none'}; }}
 .desk-mark .word {{ font-size: 42px; font-weight: 500; letter-spacing: -.5px; }}
 .desk-mark .line-two {{ font-size: 16px; }}
 .desk-mark.away {{ opacity: 0; }}

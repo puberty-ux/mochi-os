@@ -47,6 +47,17 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
       prettier? Which one do you keep?
 - [ ] Rest the mouse on the bell until its hint appears, then click: the hint goes away.
 
+## Repair plan, Phase 3: speed (0.5-test3)
+
+- [ ] **Settings > Graphics**, "Speed and effects": Automatic says "Balanced on this PC", with the reason (GTX 750 to GTX 10
+      with the open driver), or "Premium on this PC".
+- [ ] Click **Premium**, **Balanced**, **Low resource** and **Solid**. After each one: Super + Space, Super + Tab, the
+      pointer along the dock. Which is the prettiest one that still feels smooth?
+- [ ] **Letters**: Super + S, the arrow next to the volume, then Escape. The words aren't squashed while the panel shrinks.
+- [ ] **A second screen**, plugged in while everything runs: the first one keeps its wallpaper, bar and dock.
+- [ ] **After a day**: Task Manager (Ctrl + Shift + Esc), "mochi-shell". Write down its memory three times: after the start, after every
+      panel was open once, and in the evening. The last two should be about the same.
+
 ## Step 2: live USB, display, RAM
 
 - [ ] USB boots on **UEFI** (most PCs since ~2012) and shows the Mochi boot menu.

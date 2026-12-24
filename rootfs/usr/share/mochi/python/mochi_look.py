@@ -101,6 +101,12 @@ MOVES = [
 ]
 
 
+def live_overview(t):
+    """Does the overview soften the windows behind it? The whole screen, with every picture: only where the card has
+    power to spare. Elsewhere it shows the wallpaper the shell has softened already (mochishell/overview.py)."""
+    return t.blur_on and t.performance == "premium"
+
+
 def hypr_lua(t, prefs):
     """The Hyprland part of the look, as Lua for this Hyprland version."""
     line = t.parts["window"]["line"]
@@ -121,9 +127,10 @@ def hypr_lua(t, prefs):
            f"        shadow = {{ enabled = {_lua(not t.low)}, range = 34, render_power = 3, offset = {{0, 10}}, "
            f"color = \"rgba({hex8(mochi_theme.BLACK, t.parts['window']['sh'] * .9)})\", "
            f"color_inactive = \"rgba({hex8(mochi_theme.BLACK, t.parts['window']['sh'] * .45)})\" }},",
-           f"        blur = {{ enabled = {_lua(t.blur_on)}, size = {size}, passes = {passes}, "
+           # new_optimizations: a tiled window's glass shows the wallpaper, softened once and kept; with xray, all glass does.
+           f"        blur = {{ enabled = {_lua(t.blur_on)}, size = {size}, passes = {passes}, new_optimizations = true, xray = {_lua(t.once)}, "
            f"vibrancy = {vibrancy(t):.2f}, contrast = {CONTRAST}, brightness = 1.0, noise = 0.012, "
-           f"popups = true, popups_ignorealpha = 0.35, variant = \"{'acrylic' if t.lens else 'kawase'}\""
+           f"popups = {_lua(not t.once)}, popups_ignorealpha = 0.35, variant = \"{'acrylic' if t.lens else 'kawase'}\""
            + (f", acrylic = {{ refraction = 18, bulb = 30, clarity = 0, aberration = 0.02, tint = \"rgba({hex8(*MILK)})\" }}"
               if t.lens else "") + " },",
            "    },",
@@ -142,6 +149,7 @@ def hypr_lua(t, prefs):
                    + (f", style = \"{style.format(shrink=shrink)}\"" if style else "") + " })")
 
     def rule(name, match, **effects):
+        """Every rule always says everything it ever said: Hyprland keeps what a new version doesn't mention."""
         body = ", ".join(f"{k} = {_lua(v)}" for k, v in effects.items())
         out.append(f"hl.layer_rule({{ name = \"mochi-{name}\", match = {{ namespace = \"^({match})$\" }}, {body} }})")
     grow = round(100 - 4 * strength)
@@ -155,22 +163,28 @@ def hypr_lua(t, prefs):
 
     def live(part):
         return t.parts[part]["blur"] and not t.parts[part]["own"]
+
+    def glass(name, match, *parts, limit=.45, popups=True, **effects):
+        # xray only with blur: a surface that asks for the kept wallpaper makes Hyprland soften it anew with every
+        # change of the wallpaper's surface, whether it has glass or not.
+        blur = any(live(p) for p in parts)
+        rule(name, match, blur=blur, xray=t.once and blur, blur_popups=popups and not t.once,
+             ignore_alpha=clear(limit, *parts), **effects)
+    dim = not t.low                             # darkening the whole screen is work for the whole screen
     for name, spaces, parts in (("menus", "mochi-menu", ("menu",)), ("notes", "mochi-notes", ("notifications",)),
                                 # The notifications are part of the same surface as Quick Settings.
                                 ("quick", "mochi-(quick|calendar|assistant)", ("quick", "notifications"))):
-        rule(name, spaces, blur=True, blur_popups=True, ignore_alpha=clear(.45, *parts), animation=f"popin {grow}%")
-    rule("launcher", "mochi-launcher", blur=True, blur_popups=True, ignore_alpha=clear(.45, "launcher"),
-         animation=f"popin {shrink}%", dim_around=True)
-    rule("sheets", "mochi-(session|confirm|shortcuts)", blur=True, ignore_alpha=clear(.45, "menu"),
-         animation=f"popin {grow}%", dim_around=True)
+        glass(name, spaces, *parts, animation=f"popin {grow}%")
+    glass("launcher", "mochi-launcher", "launcher", animation=f"popin {shrink}%", dim_around=dim)
+    glass("sheets", "mochi-(session|confirm|shortcuts)", "menu", popups=False, animation=f"popin {grow}%", dim_around=dim)
     # These two show the soft wallpaper themselves; what they don't, Hyprland does.
-    rule("bar", "mochi-bar", blur=live("bar"), blur_popups=True, ignore_alpha=clear(.1, "bar"), animation="fade")
-    rule("dock", "mochi-dock", blur=live("dock"), blur_popups=True, ignore_alpha=clear(.12, "dock"), animation="fade")
-    rule("toasts", "mochi-toasts", blur=True, ignore_alpha=clear(.3, "notifications"), no_anim=True)
-    rule("desktop", "mochi-desktop", blur_popups=True, animation="fade")
+    glass("bar", "mochi-bar", "bar", limit=.1, animation="fade")
+    glass("dock", "mochi-dock", "dock", limit=.12, animation="fade")
+    glass("toasts", "mochi-toasts", "notifications", limit=.3, popups=False, no_anim=True)
+    rule("desktop", "mochi-desktop", blur_popups=not t.once, animation="fade")
     rule("still", "mochi-(catcher|ghost)", no_anim=True)
-    rule("overview", "mochi-overview", blur=True, animation="fade")
-    rule("mako", "notifications", blur=True, ignore_alpha=.3, animation="slide right")
+    rule("overview", "mochi-overview", blur=live_overview(t), animation="fade")
+    rule("mako", "notifications", blur=t.blur_on, xray=t.once, ignore_alpha=.3, animation="slide right")
     out.append("hl.window_rule({ name = \"mochi-welcome\", match = { class = \"^(org.mochi.Welcome)$\" }, "
                f"rounding = {round(30 * t.round)}, dim_around = true }})")
     return "\n".join(out) + "\n"

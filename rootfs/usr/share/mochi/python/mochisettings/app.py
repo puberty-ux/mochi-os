@@ -172,7 +172,7 @@ class Settings(Adw.Application):
         self.stack.set_visible_child_full(str(self.serial), Gtk.StackTransitionType.SLIDE_LEFT if forward
                                           else Gtk.StackTransitionType.SLIDE_RIGHT)
         if old is not None:
-            GLib.timeout_add(400, lambda: self.stack.remove(old) and False)
+            GLib.timeout_add(400, lambda: self.stack.remove(old) or ui.let_go(old))
         if same and old is not None:         # rebuilt in place: stay where the person was reading
             at = old.get_vadjustment().get_value()
             GLib.idle_add(lambda: scroller.get_vadjustment().set_value(at) and False)
@@ -231,6 +231,8 @@ def own_values(page, prefs):
         glass = {part: {k: v for k, v in values.items() if (part, k) != (OPACITY[page], "opacity")}
                  for part, values in prefs["glass"].items()}
         own["glass"] = {part: values for part, values in glass.items() if values}
+    if page == "access" and prefs["performance"] == "low":       # its switch for the mode that the Graphics page has, too
+        own["performance"] = "auto"
     return own
 
 

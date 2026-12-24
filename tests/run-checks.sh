@@ -260,7 +260,8 @@ hyprland_config_valid() {
 import sys
 sys.path.insert(0, "rootfs/usr/share/mochi/python")
 import mochi_look, mochi_prefs, mochi_theme
-for n, changes in enumerate([{}, *({"look": k} for k in mochi_theme.LOOK_NAMES), {"glass_style": "lens"}, {"low_resource": True},
+for n, changes in enumerate([{}, *({"look": k} for k in mochi_theme.LOOK_NAMES), {"glass_style": "lens"},
+                             *({"performance": k} for k in mochi_theme.PERFORMANCE),
                              {"high_contrast": True, "magnifier": True}, {"reduced_motion": True}, {"motion_speed": 0.5}]):
     p = mochi_prefs.clean({})
     if "look" in changes:
@@ -440,6 +441,8 @@ check "the look: themes, glass, wallpapers, icons, generated files, calendar, Se
 check "files for new users (/etc/skel) match what Mochi generates" python3 scripts/update-skel.py --check
 check "Mochi shell and apps on headless labwc: every panel and menu, Settings changing the desktop, windows, pretend services, pretend Hyprland" \
     dbus-run-session -- python3 tests/test_shell_ui.py
+check "Mochi shell over time: nothing stays behind, surfaces keep their size, screens come and go" \
+    dbus-run-session -- python3 tests/test_shell_life.py
 check "dconf defaults compile (Ptyxis look)" terminal_defaults_valid
 check "safe-session portal config names installed portals" safe_portals_valid
 check "shellcheck the demo's in-VM scripts" demo_guest_scripts_clean

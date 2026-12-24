@@ -47,7 +47,7 @@ class CalendarPanel(Popup):
                   icon_button("caret-right", "Next month", lambda: self.move(1), ("round", "tiny"), line=True), spacing=6)
         self.grid = Gtk.Grid(column_homogeneous=True, row_spacing=2)
         self.plan_title = text("", ("strong",))
-        self.plan_text = Gtk.Label(xalign=0, wrap=True)
+        self.plan_text = Gtk.Label(xalign=0, wrap=True, max_width_chars=32)
         self.plan_text.add_css_class("small")
         self.plan_text.add_css_class("dim")
         inner = row(icon("calendar-blank", 18), column(self.plan_title, self.plan_text, hexpand=True, spacing=2),
@@ -80,6 +80,10 @@ class CalendarPanel(Popup):
         self.load()
         if not self.ticker:
             self.ticker = GLib.timeout_add_seconds(1, self._tick)
+
+    def most(self):
+        wide, high = self.natural()
+        return wide, high + 8 * 17           # a day with four events and long names
 
     def after_open(self):
         self.win.set_focus(None)
@@ -176,4 +180,3 @@ class CalendarPanel(Popup):
                     2026, 1, 1, e["time"].hour, e["time"].minute, 0), seconds=False)
                 lines.append(f"{at}  {e['title']}")
             self.plan_text.set_label("\n".join(lines) + (f"\n{len(planned) - 4} more" if len(planned) > 4 else ""))
-        self.resized()

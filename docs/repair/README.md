@@ -5,9 +5,9 @@ Fixing the existing Mochi OS, in small steps, each one tested, filmed and approv
 | Phase | What | State |
 |---|---|---|
 | 0 | Audit, bugs reproduced, numbers to beat | [Done](PHASE0-AUDIT.md) and approved |
-| 1 | Pointer, rings and shadows, graphics fallback | [Done](PHASE1-REPORT.md) as far as a virtual PC can prove it. Waiting for a look on the owner's PC, and for approval of Phase 2 |
-| 2 | Glass: strip, see-through, lowest opacity | |
-| 3 | Speed: lighter glass, four modes | |
+| 1 | Pointer, rings and shadows, graphics fallback | [Done](PHASE1-REPORT.md) as far as a virtual PC can prove it. Waiting for a look on the owner's PC |
+| 2 | Glass: strip, see-through, lowest opacity | [Done](PHASE2-REPORT.md) in the virtual PC and approved |
+| 3 | Speed: lighter glass, four modes, memory, movement | [Done](PHASE3-REPORT.md) in the virtual PC. Waiting for approval of Phase 4 |
 | 4 | Minimise into the dock, windows back to their place, genie as an experiment | |
 | 5 | Animated icons, switches that show the truth | |
 | 6 | Missing functions: Windows apps, NVIDIA driver, first start, phones, sound and Bluetooth in the bar, simpler Settings | |

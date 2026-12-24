@@ -30,7 +30,7 @@ PAGES = [
     ("ai", "Mochi AI", "sparkle", "assistant model ollama chat engine"),
     ("aiboost", "AI Boost", "rocket-launch", "memory ram low"),
     ("graphics", "Graphics", "graphics-card", "driver nvidia amd intel gpu mouse pointer flicker rings shadows vulkan opengl "
-     "drawing picture test"),
+     "drawing picture test performance speed slow smooth effects premium balanced low resource solid"),
     ("about", "About", "info", "version system memory processor computer name"),
 ]
 KEYS = [p[0] for p in PAGES]

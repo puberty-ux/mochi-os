@@ -7,6 +7,7 @@ controls by the names a screen reader reads out:
   page:glass          open a page              press:Soft Silver   click a button
   flip:Turn blur off  move a switch            slide:Opacity=20    set a slider
   pick:Fit=Crop       choose from a drop-down  find:wifi           type in the search
+  mark:Balanced       one of several round buttons
   done:               close the window     where:Dark             its place in the window
   value:Opacity       a slider's place, 0 to 100
   size:900=480        the window's size        chosen:                where the open page is in the list
@@ -72,6 +73,7 @@ class Driven(Settings):
                        "value": self.value,
                        "pages": [k for k, b in self.nav.items() if b.get_visible()],
                        "names": sorted({w.called for w in everything(page) if getattr(w, "called", None) and w.get_mapped()}) if page else [],
+                       "resting": sorted({w.called for w in everything(page) if getattr(w, "called", None) and not w.get_sensitive()}) if page else [],
                        "says": [w.get_label() for w in everything(page) if isinstance(w, Gtk.Label) and w.get_mapped()] if page else []}, fh)
         os.replace(ANSWER + ".new", ANSWER)
 
@@ -91,6 +93,13 @@ class Driven(Settings):
         if w is None or not w.get_sensitive():
             return False
         w.set_active(not w.get_active())
+        return True
+
+    def do_the_mark(self, name, _value):
+        w = named(self, name, Gtk.CheckButton)
+        if w is None or not w.get_sensitive():
+            return False
+        w.set_active(True)
         return True
 
     def do_the_slide(self, name, value):

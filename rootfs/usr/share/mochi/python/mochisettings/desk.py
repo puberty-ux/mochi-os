@@ -106,7 +106,7 @@ def page_topbar(app, page):
                 app.save(workspace_names={**{a: b for a, b in old.items() if a != k}, **({k: text} if text else {})})
         entry.connect("activate", named)
         focus = Gtk.EventControllerFocus()
-        focus.connect("leave", lambda _c, e=entry, f=named: f(e))
+        focus.connect("leave", lambda c, f=named: f(c.get_widget()))
         entry.add_controller(focus)
         names.append(entry)
     names_row = ui.box(ui.box(ui.label("Names"), ui.label("Also in the overview", "small", "dim"), vertical=True), names, spacing=14, css=("row",))
@@ -144,18 +144,18 @@ def page_topbar(app, page):
 def draggable(widget, module):
     drag = Gtk.DragSource(actions=Gdk.DragAction.MOVE)
     drag.connect("prepare", lambda *_: Gdk.ContentProvider.new_for_value(module))
-    drag.connect("drag-begin", lambda d, _drag: d.set_icon(Gtk.WidgetPaintable.new(widget), 20, 18))
+    drag.connect("drag-begin", lambda d, _drag: d.set_icon(Gtk.WidgetPaintable.new(d.get_widget()), 20, 18))
     widget.add_controller(drag)
 
 
 def module_button(app, module, area, index):
     name = mochi_prefs.BAR_MODULES[module]
-    btn = ui.button(ui.box(ui.icon("dots-six-vertical", 13), ui.label(name, hexpand=True), spacing=8), lambda: menu(), name, ("module",), tip=False)
+    btn = ui.button(ui.box(ui.icon("dots-six-vertical", 13), ui.label(name, hexpand=True), spacing=8), None, name, ("module",), tip=False)
     btn.set_valign(Gtk.Align.FILL)
     btn.module = module
     draggable(btn, module)
 
-    def menu():
+    def menu(btn):
         pop = Gtk.Popover(has_arrow=False)
         pop.set_parent(btn)
         lst = ui.box(vertical=True, spacing=1)
@@ -173,16 +173,18 @@ def module_button(app, module, area, index):
         pop.set_child(lst)
         pop.connect("closed", lambda p: GLib.idle_add(lambda: p.unparent() and False))
         pop.popup()
+    btn.connect("clicked", menu)
     return btn
 
 
 def accept(app, sheet, area):
     """Drop a module here: before the one under the pointer, or at the end."""
     target = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
-    target.connect("enter", lambda *_: sheet.add_css_class("drop") or Gdk.DragAction.MOVE)
-    target.connect("leave", lambda *_: sheet.remove_css_class("drop"))
+    target.connect("enter", lambda t, *_: t.get_widget().add_css_class("drop") or Gdk.DragAction.MOVE)
+    target.connect("leave", lambda t: t.get_widget().remove_css_class("drop"))
 
-    def dropped(_t, module, x, y):
+    def dropped(t, module, x, y):
+        sheet = t.get_widget()
         sheet.remove_css_class("drop")
         if module not in mochi_prefs.BAR_MODULES:
             return False
@@ -279,10 +281,17 @@ class MotionStage(Picture):
         self.theme = None
         self.began = 0
         self.ticking = 0
+        self.connect("unmap", lambda w: w._stop())
+
+    def _stop(self):
+        """Off the screen: nothing moves there, and what still waits for the next picture would wait forever."""
+        if self.ticking:
+            self.remove_tick_callback(self.ticking)
+            self.ticking = 0
 
     def play(self):
         self.began = GLib.get_monotonic_time()
-        if not self.ticking and self.theme is not None:
+        if not self.ticking and self.theme is not None and self.get_mapped():
             self.ticking = self.add_tick_callback(self._tick)
 
     def _spans(self):
@@ -416,7 +425,8 @@ def page_access(app, page):
     pointer = ui.segments(POINTERS, min((v for v, _t in POINTERS), key=lambda v: abs(v - mochi_prefs.pointer_size())),
                           lambda v: ui.background(mochi_prefs.set_pointer_size, v, done=lambda _r, e: e and app.toast(e)), "Bigger pointer")
     switches = {key: ui.switch(p[key], lambda on, k=key: app.save(**{k: on}))
-                for key in ("high_contrast", "magnifier", "reduced_motion", "blur_off", "low_resource")}
+                for key in ("high_contrast", "magnifier", "reduced_motion", "blur_off")}
+    low = ui.switch(p["performance"] == "low", lambda on: app.save(performance="low" if on else "auto"))
     switches["magnifier"].set_sensitive(full)
     reader = ui.switch(False, lambda on: turn(on), sensitive=False)
     reader_sub = "Reads out what you move to. Orca's own keyboard commands need GNOME and don't work here."
@@ -429,7 +439,8 @@ def page_access(app, page):
     page.append(seeing)
     page.append(ui.group(ui.row("Reduce motion", switches["reduced_motion"], sub="Changes appear at once"),
                          ui.row("Turn blur off", switches["blur_off"]),
-                         ui.row("Low-resource mode", switches["low_resource"], sub="No blur, short animations, simple shadows. For slow or old PCs."),
+                         ui.row("Low-resource mode", low, sub="Simple glass, short animations, no shadows. For slow or old PCs. "
+                                "Graphics has more steps in between."),
                          title="Comfort and speed"))
     page.append(ui.group(ui.row("Everything works from the keyboard", ui.chip("Show the shortcuts", lambda: subprocess.Popen(
         ["mochi-shell-ctl", "shortcuts"])), sub="Super opens things, Tab and arrows move, Enter chooses, Escape closes. Super + D moves into the dock."),
@@ -455,6 +466,7 @@ def page_access(app, page):
     def show(prefs, _t):
         for key, sw in switches.items():
             ui.set_switch(sw, prefs[key])
+        ui.set_switch(low, prefs["performance"] == "low")
     app.on_change(show)
 
 

@@ -1,0 +1,53 @@
+44 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [100 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  an ordinary driver: nothing changes  [no_hardware_cursors = 2]
+PASS  an old driver: found out before the start, Hyprland draws the pointer  [no_hardware_cursors = 1]
+PASS  and Hyprland's display library really is on its old path
+PASS  slow movement: the pointer is never taken away  [{'removed': 0, 'a_second': 0.0, 'gone': '0%', 'shown': 0}]
+PASS  the arrow can be told from any background  [94 dark and 27 light pixels, 0.7 s]
+PASS  visible: at rest on the desktop  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
+PASS  visible: while a button is held down  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
+PASS  visible: after a click  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
+PASS  visible: the launcher opened, the mouse didn't move  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
+PASS  visible: the launcher closed again  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
+PASS  visible: a menu opened under it  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
+PASS  visible: the menu closed  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
+PASS  visible: resting on the clock, its hint appeared  [[1.0, 1.0, 1.0] of its 121 pixels at 1150,20]
+PASS  visible: a click opened the calendar  [[1.0, 1.0, 1.0] of its 121 pixels at 1150,20]
+PASS  visible: resting on the dock, its icons grew  [[1.0, 1.0, 1.0] of its 121 pixels at 640,750]
+PASS  visible: to workspace 2, the mouse didn't move  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
+PASS  visible: back to workspace 1, the mouse didn't move  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
+PASS  over text it becomes a text mark, and is visible  [dark in 17 of 17 rows]
+PASS  visible: and an arrow again  [[1.0, 1.0, 1.0] of its 121 pixels at 700,144]
+PASS  another size is visible at once  [223 pixels]
+PASS  visible: and the normal size again  [[1.0, 1.0, 1.0] of its 121 pixels at 700,144]
+PASS  Mochi's own screenshot doesn't have the pointer in it
+SEEN  for the screenshot the pointer was out of sight  [about 1.4 s; the tool took 2494 ms]
+PASS  and it is back afterwards, by itself
+SEEN  a screenshot of the first screen has the pointer in it  [1.0]
+SEEN  the two screens  [{'Virtual-1': [0, 0, 1280, 800, 1], 'second': [1280, 0, 1920, 1080, 1]}]
+PASS  visible: on a second screen, at three places  [{(1309, 299): (1.0, 1, 1), (2179, 499): (1.0, 1, 1), (1679, 699): (1.0, 1, 1)}]
+PASS  and nothing is left of it on the first screen
+PASS  visible: back from the second screen  [1.0 at 299,599]
+PASS  visible: and after the second screen was unplugged  [[1.0, 1.0, 1.0] of its 121 pixels at 300,600]
+PASS  the card's own pointer was never used  [0 orders to the pointer chip, 0 of them to show something]
+SEEN  cost, drawn by Hyprland, moving over the desktop  [{'mochi-shell': '0% of a core', 'Hyprland': '18% of a core', 'frames': '{"fps": 59.8, "median_ms": 16.7, "p95_ms": 16.8, "p99_ms": 17.1, "worst_ms": 29.6, "late_over_25ms": 1, "frames": 359}'}]
+SEEN  cost, drawn by Hyprland, moving along the dock  [{'mochi-shell': '73% of a core', 'Hyprland': '47% of a core', 'frames': '{"fps": 59.9, "median_ms": 16.7, "p95_ms": 16.8, "p99_ms": 17.2, "worst_ms": 18.2, "late_over_25ms": 0, "frames": 359}'}]
+PASS  Settings: the choice reaches Hyprland at once  [no_hardware_cursors = 0]
+SEEN  before the repair, slow movement  [{'removed': 44, 'a_second': 3.3, 'gone': '93%', 'shown': 45}]
+PASS  and the fault is back: the repair is what cures it
+SEEN  cost, drawn by the card, moving over the desktop  [{'mochi-shell': '0% of a core', 'Hyprland': '18% of a core', 'frames': '{"fps": 59.8, "median_ms": 16.7, "p95_ms": 16.8, "p99_ms": 17.1, "worst_ms": 31.0, "late_over_25ms": 1, "frames": 359}'}]
+SEEN  cost, drawn by the card, moving along the dock  [{'mochi-shell': '74% of a core', 'Hyprland': '47% of a core', 'frames': '{"fps": 59.9, "median_ms": 16.7, "p95_ms": 16.9, "p99_ms": 17.3, "worst_ms": 17.7, "late_over_25ms": 0, "frames": 359}'}]
+PASS  a person's choice is still there after a new login  [no_hardware_cursors = 0]
+PASS  and Mochi still knows what the card would need
+PASS  Automatic: right again at once
+PASS  and the pointer stays again, without a new login  [{'removed': 0, 'a_second': 0.0, 'gone': '0%', 'shown': 0}]
+
+CHAPTERS
+0:00  Power on
+0:15  B01  Repaired: slow movement
+0:31  B01  Repaired: menus and clicks
+3:20  B01  Before the repair
+3:37  B01  Automatic again

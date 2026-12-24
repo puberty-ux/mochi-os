@@ -1,4 +1,5 @@
-"""Settings, Graphics: who draws the pointer, apps and panels, and the picture test.
+"""Settings, Graphics: how much the desktop asks of the card, who draws the pointer, apps and
+panels, and the picture test.
 
 What the page says is asked from Hyprland, from systemd and from this window itself; the
 reasons come from mochi_graphics. A choice counts at once for the pointer. A program keeps
@@ -28,6 +29,38 @@ def css(t):
 .mochi-app .right {{ color: {good}; font-weight: 600; }}
 .mochi-app .off {{ color: {bad}; font-weight: 600; }}
 """
+
+
+MODES = (("auto", "Automatic", "…"), ("premium", "Premium", "Everything as designed. For a card with power to spare"),
+         ("balanced", "Balanced", "Half as much blur, and only the wallpaper behind the overview. Everything still moves"),
+         ("low", "Low resource", "The glass shows only the wallpaper. Short animations, no shadows. For slow or old PCs"),
+         ("solid", "Solid", "Hardly see-through, so there is nothing to soften"))
+
+
+def speed(app, page):
+    """How much the desktop asks of the graphics card."""
+    checks, rows = {}, {}
+    for key, name, about in MODES:
+        checks[key] = Gtk.CheckButton(active=app.prefs["performance"] == key, valign=Gtk.Align.CENTER, group=checks.get("auto"))
+        checks[key].connect("toggled", lambda c, k=key: c.get_active() and app.prefs["performance"] != k and app.save(performance=k))
+        ui.name_it(checks[key], name)
+        rows[key] = ui.row(name, picture=checks[key], sub=about, run=lambda c=checks[key]: c.set_active(True))
+    page.append(ui.group(*rows.values(), title="Speed and effects"))
+    said = rows["auto"].words.get_last_child()
+
+    def told(choice, error):
+        if app.dress.safe:
+            said.set_label("Safe graphics is always solid. A choice here counts on the full desktop")
+        elif not app.theme.slow:
+            said.set_label("Premium on this PC")
+        else:
+            why = "its graphics card can't run at full speed" if error or not choice["glass"][0] else choice["glass"][1]
+            said.set_label(f"Balanced on this PC: {why}")
+    ui.background(graphics.now, done=told)
+
+    def follow(prefs, _theme):
+        checks[prefs["performance"]].set_active(True)
+    app.on_change(follow)
 
 
 def by(way):

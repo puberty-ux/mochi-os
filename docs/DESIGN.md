@@ -59,19 +59,27 @@ Blur strength is one value for the screen.
 the top bar and the dock there is only the wallpaper, so the shell shows it in
 them itself, softened once per wallpaper: no bright window can shine in, and the
 graphics card has less to do. (A dock that hides comes out over windows; there
-Hyprland does it.) Cards that their driver can't run at full speed get 8 px of
-blur instead of the look's own, unless a person chose a value; the bar and the
-dock keep the full softness ([GRAPHICS.md](GRAPHICS.md)).
+Hyprland does it.) The width, the contrast and the colours follow Hyprland's own
+formulas, so all glass looks like one kind (`frost()` in `mochi_look.py`). This is
+the design, called Premium in Settings. Three more modes ask less of the graphics
+card and change nothing but the softness, the shadows and how much moves
+([GRAPHICS.md](GRAPHICS.md#four-modes)); the bar and the dock keep the full
+softness in all but Solid. Cards that their driver can't run at full speed start in
+Balanced, with 8 px of blur, unless a person chose otherwise.
+
+**Two styles.** Frosted is the plain one. Lens is lighter, like milk glass (a thin
+layer of `#eef5ff`, mixed in as light), and bends what is behind Mochi's windows at
+their edges. Neither lets anything sharp through.
 
 **0% is the thinnest glass**, not none: 15% solid. 100% is a solid panel. Thinner,
 and what lies behind the glass would read like a part of it.
 
 **Readability.** Small text needs 4.5:1 against the panel over the brightest or
-darkest part of the wallpaper behind it. Mochi measures the wallpaper and
-raises the opacity when the chosen value would fail, for panels over the
-desktop's icons and over windows by as much more as their text needs. The lowest
-values on the
-worst wallpaper are 73% (Pure), 76% (Silver), 77% (Graphite), 75% (Colourful).
+darkest part of the wallpaper behind it. Mochi measures the wallpaper and raises
+the opacity when the chosen value would fail, for panels over the desktop's
+icons and over windows by as much more as their text needs. The lowest values on
+the worst wallpaper are 73% (Pure), 76% (Silver), 77% (Graphite), 75%
+(Colourful).
 
 ## Sizes (px at 100%)
 

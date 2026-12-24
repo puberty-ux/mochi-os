@@ -54,8 +54,7 @@ class Shell:
         self.app.connect("startup", self.on_startup)
         self.app.connect("activate", lambda *_: None)
         self.app.connect("shutdown", self.on_shutdown)
-        self.per_monitor = []
-        self.catchers = []
+        self.per_monitor = []                # one {"bar", "dock", "desktop", "catcher"} per screen
         self.popups = []
         self.spot = None
         self.notes_seen_upto = 0
@@ -129,7 +128,8 @@ class Shell:
             app.add_action(act)
 
         monitors = display.get_monitors()
-        monitors.connect("items-changed", lambda *_: GLib.timeout_add(300, self.build_monitors))
+        self.screens_changed = services.Debounce(300, self.build_monitors)
+        monitors.connect("items-changed", self.screens_changed)
         self.build_monitors()
         # Quick Settings subscribes to the hub when built; build it now so its
         # tiles are ready on first open.
@@ -238,6 +238,7 @@ class Shell:
         self.load_apps()
         for m in self.per_monitor:
             m["dock"].render()
+            m["desktop"].fill_icons()
 
     def app_by_id(self, aid):
         return self.apps_by_id.get(aid)
@@ -265,19 +266,51 @@ class Shell:
         return mochi_apps.describe(info) if info else None
 
     # ---- monitors
-    def build_monitors(self):
-        for m in self.per_monitor:
+    def build_monitors(self, afresh=False):
+        """A bar, a dock and a desktop on every screen. The screens that stay keep theirs: plugging one in
+        must not take the wallpaper off the others for a moment."""
+        monitors = Gdk.Display.get_default().get_monitors()
+        there = [monitors.get_item(i) for i in range(monitors.get_n_items())]
+        stay = [m for m in self.per_monitor if m["bar"].monitor in there and not afresh]
+        gone = [m for m in self.per_monitor if all(m is not s for s in stay)]
+        self.per_monitor = stay[:]
+        for m in gone:
             for part in m.values():
                 part.destroy()
-        for c in self.catchers:
-            c.destroy()
-        self.per_monitor, self.catchers = [], []
-        monitors = Gdk.Display.get_default().get_monitors()
-        for i in range(monitors.get_n_items()):
-            mon, picture = monitors.get_item(i), Backdrop()
-            self.per_monitor.append({"bar": Bar(self, mon, picture), "dock": Dock(self, mon, picture)})
-            self.per_monitor[-1]["desktop"] = Desktop(self, mon, picture)
-            self.catchers.append(Catcher(self, mon))
+        for mon in there:
+            if all(m["bar"].monitor is not mon for m in stay):
+                picture = Backdrop()
+                self.per_monitor.append({"bar": Bar(self, mon, picture), "dock": Dock(self, mon, picture)})
+                self.per_monitor[-1].update(desktop=Desktop(self, mon, picture), catcher=Catcher(self, mon))
+                if not getattr(mon, "watched", False):
+                    mon.watched = True
+                    mon.connect("invalidate", self.screen_gone)
+                    for what in ("geometry", "scale"):          # one change can bring both: look a moment later
+                        mon.connect("notify::" + what, lambda m, _what: GLib.timeout_add(250, self.fit_screen, m))
+        self.per_monitor.sort(key=lambda m: there.index(m["bar"].monitor))
+        if gone or len(stay) < len(there):
+            for m in stay:                    # another screen may be the main one now
+                m["dock"].apply_prefs()
+                m["desktop"].apply_prefs()
+        return False
+
+    def screen_gone(self, monitor):
+        """Unplugged. What was on it goes at once: gtk4-layer-shell would put its bar and dock on another
+        screen, on top of the ones there, until the next look at the list of screens."""
+        for p in self.popups:
+            if p.visible and p.monitor is monitor:
+                p.close()
+        for m in [m for m in self.per_monitor if m["bar"].monitor is monitor]:
+            self.per_monitor = [other for other in self.per_monitor if other is not m]
+            for part in m.values():
+                part.destroy()
+
+    def fit_screen(self, monitor):
+        """This screen has another resolution or scale: another wallpaper, icons that fit, menus that fit."""
+        for m in self.per_monitor:
+            if m["bar"].monitor is monitor:
+                for part in ("bar", "dock", "desktop"):
+                    m[part].apply_prefs()
         return False
 
     def _parts(self, monitor):
@@ -325,8 +358,8 @@ class Shell:
 
     def catch(self, on):
         """Notice clicks outside the open panel."""
-        for c in self.catchers:
-            c.show(on)
+        for m in self.per_monitor:
+            m["catcher"].show(on)
 
     def free_spots(self, monitor):
         """Places that keep working while a panel is open: the bar, the dock, notification cards."""
@@ -729,7 +762,7 @@ class Shell:
         self.prefs = mochi_prefs.load()
         self.load_apps()
         self.apply_prefs()
-        self.build_monitors()
+        self.build_monitors(afresh=True)
 
     # ---- what the tests read
     def test_hook(self, command):
@@ -800,7 +833,7 @@ class Shell:
                          "battery": tip(b, "battery"), "bell": tip(b, "notifications"),
                          "badge": b.badge.get_label() if "notifications" in b.parts and b.badge.get_visible() else "",
                          "recording": b.rec.get_visible()})
-            docks.append([i.title + d.state(i) for i in d.items])
+            docks.append([i.title + d.state(i.group) for i in d.items])
             spots.append([{"key": i.key, "at": round(getattr(i, "now", 0)), "scale": round(i.scale, 3)} for i in d.items])
         quick = {}
         for name in ("wifi", "bt", "dnd", "night", "dark", "air", "profile", "boost", "vpn"):
@@ -814,12 +847,14 @@ class Shell:
                 "dock_bounds": [[round(v) for v in m["dock"].bounds] for m in self.per_monitor],
                 "dock_at": [[round(v) for v in m["dock"].spot() or ()] for m in self.per_monitor],
                 "dock_hidden": [m["dock"].hidden.end for m in self.per_monitor],
-                "dark": self.dark, "look": t.look, "icons": t.icons, "accent": t["acc"], "blur": t.blur_on,
+                "dark": self.dark, "look": t.look, "icons": t.icons, "accent": t["acc"], "blur": t.blur_on, "performance": t.performance,
                 "alpha": {k: p["alpha"] for k, p in t.parts.items()}, "motion": t.motion, "prefs": self.prefs,
                 "wallpapers": [m["desktop"].shown[0] if m["desktop"].shown else "" for m in self.per_monitor],
                 "popups": {p.name: p.visible for p in self.popups}, "toasts": len(self.toasts.cards),
+                "at": {p.name: [round(v) for v in p.rect()] for p in self.popups if p.visible and p.room is not None},
                 "on": {p.name: [c for c in ("icons", "over") if any(pane.has_css_class(c) for pane in p.panes())] for p in self.popups if p.visible},
                 "frost": [[m["bar"].frost.get_mapped(), m["dock"].row.frost.get_mapped()] for m in self.per_monitor],
+                "overview_frost": bool(self.overview.win) and self.overview.frost.get_mapped(),
                 "page": [self.quick.stack.get_visible_child_name(), self.quick.stack.get_transition_running()],
                 "launcher": self.launcher.describe(), "assistant": self.assistant.describe(), "spot": self.spot,
                 "apps": len(self.apps)}
