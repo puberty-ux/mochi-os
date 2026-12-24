@@ -6,8 +6,10 @@ desktop never keeps a bigger one in memory. backdrop() measures how light and
 dark it is behind each panel; the theme uses that to keep text readable.
 """
 
+import array
 import datetime
 import json
+import math
 import os
 
 import gi
@@ -22,6 +24,8 @@ DEFAULT = "first-light"
 KINDS = ("Monochrome", "Colourful", "Original")
 YOURS = "Yours"
 PICTURES = (".jpg", ".jpeg", ".png", ".webp", ".avif", ".jxl", ".bmp", ".tif", ".tiff", ".gif", ".svg")
+SMALL = 4            # soft() starts from a copy this many times smaller: enough for something without edges
+FINE = .22           # and the softer it gets, the fewer pixels it needs: one every .22 of the blur's width
 
 # Where each panel sits on the screen (left, top, right, bottom, as fractions).
 SPOTS = {"bar": (0, 0, 1, .06), "dock": (.18, .86, .82, 1), "launcher": (.05, .15, .56, .90),
@@ -141,6 +145,68 @@ def render(path, width, height, fit="fill", x=50, y=50, zoom=130, blur=0):
     if x1 > x0 and y1 > y0:
         pix.composite(out, x0, y0, x1 - x0, y1 - y0, left, top, 1, 1, GdkPixbuf.InterpType.NEAREST, 255)
     return _soften(out, blur) if blur else out
+
+
+def small(pix):
+    """The copy that soft() starts from."""
+    return pix.scale_simple(max(2, round(pix.get_width() / SMALL)), max(2, round(pix.get_height() / SMALL)),
+                            GdkPixbuf.InterpType.BILINEAR)
+
+
+class _Vivid(dict):
+    """What Hyprland's blur does to a colour besides softening it (blurprepare.glsl, blur1.glsl): a little
+    contrast, and more colour where something is bright or colourful, not where it is dark. For the Lens
+    style also some milk, (colour, share), mixed in as light, not as numbers (acrylicfinish.frag). Looked up
+    by colour, because a soft picture has few: the lowest two bits of red, green and blue are left out."""
+    HIGH, LOW = 0xFFFCFCFC, 0x00030303
+
+    def __init__(self, vibrancy, contrast, milk=None):
+        super().__init__()
+        self.vibrancy, self.contrast = vibrancy, contrast
+        colour, self.share = milk or ("#000000", 0)
+        self.milk = [mochi_theme.light_of(v / 255) for v in mochi_theme.rgb(colour)]
+
+    def __missing__(self, word):
+        def gain(v):
+            low = .5 * (2 * min(v, 1 - v)) ** self.contrast
+            return low if v < .5 else 1 - low
+        # Every growing in soft() rounds up, by half a step on average: three times.
+        r, g, b = rgb = [gain(max(0, (word >> s & 255) - 1.5) / 255) for s in (0, 8, 16)]
+        top, bottom = max(rgb), min(rgb)
+        light = (top + bottom) / 2
+        colour = (top - bottom) / (2 * min(light, 1 - light)) if 0 < light < 1 else 0
+        more = 1.0
+        if colour > 0:
+            seen = math.sqrt(.299 * r * r + .587 * g * g + .114 * b * b)
+            seen = .8 - math.sqrt(max(0, .64 - seen ** 2)) if seen <= .8 else .8 + math.sqrt(max(0, .04 - (1 - seen) ** 2))
+            at = 1 - (1 - colour * math.cos(.93)) ** 2 - (1 - seen * math.sin(.93)) ** 2
+            at = max(0, min(1, (at + .22) / .66))
+            more = min(1, colour + at * at * (3 - 2 * at) * self.vibrancy) / colour
+        out = word & 0xFF000000
+        for s, v, white in zip((0, 8, 16), rgb, self.milk):
+            v = max(0, light + (v - light) * more)
+            if self.share:
+                v = mochi_theme.value_of(mochi_theme.light_of(v) * (1 - self.share) + white * self.share)
+            out |= max(0, min(252, round(255 * v))) << s
+        self[word] = out
+        return out
+
+
+def soft(copy, width, vibrancy=0.0, contrast=1.0, milk=None):
+    """The picture as Hyprland's blur shows it behind glass: softened like a Gaussian blur of `width` px on
+    the screen, its colours changed the same way. Still small: drawn as big as the screen, any part
+    of it fits what is behind a piece of glass there."""
+    def sized(part):
+        """The copy, `part` times smaller than the screen (never bigger than it came)."""
+        part = max(1.0, part / SMALL)
+        return max(2, round(wide / part)), max(2, round(high / part)), GdkPixbuf.InterpType.BILINEAR
+    wide, high = copy.get_width(), copy.get_height()
+    for part in (1, .8, .6):             # smaller and bigger again, three times; together the Gaussian's width
+        copy = copy.scale_simple(*sized(math.sqrt(2) * width * part)).scale_simple(*sized(width * FINE))
+    w, h = copy.get_width(), copy.get_height()
+    vivid, words = _Vivid(vibrancy, contrast, milk), memoryview(copy.add_alpha(False, 0, 0, 0).get_pixels()).cast("I")
+    out = array.array("I", [vivid[c & _Vivid.HIGH] + (c & _Vivid.LOW) for c in words])
+    return GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(out.tobytes()), GdkPixbuf.Colorspace.RGB, True, 8, w, h, w * 4)
 
 
 def cells(pix, across=32, down=18):

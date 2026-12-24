@@ -26,6 +26,7 @@ Both sessions use the same shell:
 | Service | `rootfs/usr/lib/systemd/user/mochi-shell.service` |
 | Shell code | `rootfs/usr/share/mochi/python/mochishell/` |
 | Every colour and glass value | `mochi_theme.py` |
+| The soft wallpaper behind the bar's and the dock's glass | `Frost` in `mochishell/desktop.py` |
 | The person's settings: defaults, checks, old files translated | `mochi_prefs.py` → `~/.config/mochi/shell.json` |
 | Files handed to other programs (Hyprland, mako, lock screens, fuzzel, GTK apps) | `mochi_look.py` |
 | Wallpapers | `mochi_wallpaper.py`, `rootfs/usr/share/mochi/wallpapers/` (sources in `artwork/wallpapers`) |
@@ -120,7 +121,8 @@ style is dark from 19:00 to 07:00.
   minimise to offer). Use Super + M, the Window menu or the dock; Mochi's own
   apps have a working button.
 * Blur strength is one value for the whole screen. Each panel can switch blur
-  off and has its own opacity, tint, border and corner.
+  off and has its own opacity, tint, border and corner. A window moved under the
+  top bar or the dock doesn't show through them: they show only the wallpaper.
 * Orca's own keyboard commands need GNOME; it still reads what gets the focus.
 
 ## Tests

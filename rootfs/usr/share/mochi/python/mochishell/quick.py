@@ -87,6 +87,7 @@ class QuickSettings(Popup):
     name = "quick"
     namespace = "mochi-quick"
     origin = (0.78, 0.0)
+    first = "main"                 # the page it opens with
 
     def build(self):
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vhomogeneous=False,
@@ -219,8 +220,11 @@ class QuickSettings(Popup):
 
     # ---- open / pages
     def before_open(self):
+        # The first page is simply there; only going from page to page slides.
+        self.stack.set_transition_duration(0)
+        self._show(self.first)
+        self.first = "main"
         self.stack.set_transition_duration(self.shell.time(300, "panels"))
-        self.stack.set_visible_child_name("main")
         self.error_label.set_visible(False)
         self._notes_shown()
         self.refresh_extra()
@@ -242,12 +246,21 @@ class QuickSettings(Popup):
 
     def open_page(self, name, monitor=None):
         if not self.visible:
+            self.first = name
             self.open(monitor)
-        elif monitor is not None and self.stack.get_visible_child_name() == name:
+            return
+        if monitor is not None and self.stack.get_visible_child_name() == name:
             self.close()                        # the same bar icon again
             return
-        self.stack.set_visible_child_name(name)
+        self._show(name)
         self.notes.box.set_visible(False)
+        self.resized()
+
+    def _show(self, name):
+        """Put one page on top, with what the services say now."""
+        self.stack.set_visible_child_name(name)
+        if name == "main":
+            return
         if name == "wifi":
             services.run_bg(mochi_net.scan, done=lambda *_: None)
             self.render_wifi()
@@ -259,7 +272,6 @@ class QuickSettings(Popup):
             self.render_power()
         else:
             self.render_sound_lists()
-        self.resized()
 
     def back(self):
         self.stack.set_visible_child_name("main")

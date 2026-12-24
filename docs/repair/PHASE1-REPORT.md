@@ -32,8 +32,10 @@ Looked for in the picture, pixel by pixel (all 121 pixels of the arrow, three pi
 | Resting on the dock while the icons grow | yes, 100% |
 | Changing workspaces and back, mouse not moved | yes, 100% |
 | Another shape (text mark), another size, and back | yes |
-| Over to a second screen and back, second screen unplugged | @@SECOND@@ |
+| Over to a second screen and back, second screen unplugged | yes, 100% at three places, and nothing left behind on the first screen |
 | Settings: "The graphics card", "Automatic", with and without a new login | takes effect at once, checked in Hyprland |
+
+![The pointer in five situations, and a screenshot without it](phase1/pointer-stays.jpg)
 
 Checked with `hyprctl getoption`, Hyprland's log ("falling back to legacy") and the virtual card's own record of orders.
 
@@ -80,14 +82,35 @@ Virtual PC, the processor draws everything there, 6 seconds each:
 
 | Moving the mouse | pointer by the card | pointer by Hyprland |
 |---|---|---|
-@@COST@@
+| over the desktop: work of Hyprland | 89% of one core | 90% |
+| pictures a second; the slowest 5% take | 59.2; 16.7 ms | 59.1; 16.8 ms |
+| along the dock, icons growing: work of Hyprland | 149% of one core | 152% |
+| pictures a second; the slowest 5% take | 42.3; 33.7 ms | 41.7; 34.9 ms |
 
-On a real graphics card the card does this work; not measured yet. The question before the start takes 0.03 seconds. No new
-package, no new program that keeps running.
+Memory, both ISOs measured the same way (`tests/vm/repair/at_rest.py`):
+
+| | 0.4 | now |
+|---|---|---|
+| A minute after the start, whole system | 989 MiB | 987 MiB |
+| of that the desktop's program / Hyprland | 66 / 200 MiB | 67 / 199 MiB |
+| After opening the launcher, Quick Settings, the calendar and Settings once | 994 MiB | 1001 MiB |
+
+Not measured yet: anything on a real graphics card. The question before the start takes 0.03 seconds. No new package, no new
+program that keeps running.
 
 ## 5. Tests
 
-@@TESTS@@
+The virtual PC ran the finished test ISO as it is, nothing added.
+
+| Where | What | Result |
+|---|---|---|
+| Virtual PC | [Pointer](phase1/logs/test-pointer.txt): everything in the table above | 44 of 44 |
+| Virtual PC | [Drawing and fallback](phase1/logs/test-drawing.txt): picture test, "Switch now", new login, two crashes, message, a fault on purpose | 18 of 18 |
+| Virtual PC | The message's button pressed ten times | 10 of 10 |
+| Virtual PC | The big tour through the whole desktop, the same 56 checks as for 0.4 | 56 of 56. 65 of its 71 pictures are the same as in 0.4 (less than 1% of the pixels differ); the other six show another time, another answer of the AI, or a movement caught a moment earlier or later |
+| Virtual PC | Starts from the ISO with BIOS and with UEFI | both |
+| Container and GitHub | The whole check suite: programs, settings, session start, interface test with a real mouse, packages, scripts | all passed |
+| Internet | The ISO downloaded without a login, checksum compared | right |
 
 **On a real PC: nothing yet.**
 
@@ -97,8 +120,9 @@ package, no new program that keeps running.
   going back to "Automatic", the pointer flickered again until the next login.
 * The page said "Not on this card" and with that hid a fault it had found. Corrected.
 * A side effect of the repair: a pointer drawn by Hyprland is part of every picture of the screen, so screenshots would
-  suddenly have contained it. `mochi-screenshot` now hides it for the moment of the shot (@@AWAY@@), and it comes back
-  even if the tool is killed. Recordings always had the pointer in them; the window overview never.
+  suddenly have contained it. `mochi-screenshot` now hides it for the moment of the shot (between 0.4 and 1.6 seconds in the
+  virtual PC's runs), and it comes back even if the tool is killed. Recordings always had the pointer in them; the window
+  overview never.
 * The message after a crash left after 5 seconds, the longer one was cut off. Now they stay until you react, and fit.
 * **B21, B22 (old faults of 0.4, repaired here because the message needs them).** One press on the message's button got lost
   in one of three runs. Pressing it again and again in the virtual PC showed two reasons. The notification service forgot
@@ -122,7 +146,10 @@ package, no new program that keeps running.
 | Blocked | The effect on B02 and B03: needs a GTX 750 to GTX 10 with the open driver |
 | Untested | Every real graphics card. Two real monitors |
 
-Test ISO: @@ISO@@
+**Test ISO** `mochi-os-0.5-test1-x86_64.iso`, 2.49 GB, 50 kilobytes more than 0.4, commit `459735d`:
+[download without login](https://nightly.link/puberty-ux/mochi-os/actions/runs/51407768739/mochi-os-iso.zip) (a zip, until
+6 January 2027), SHA-256 of the ISO `ba02781452b24a64b97f38e3d87d914a640e6c1520a203ae442d4b3eb1842318`. The same 1625 packages as
+0.4 with the same Hyprland, kernel and graphics drivers; only ordinary Fedora updates are newer (Firefox 162.0.2 and others).
 
 ## 8. For the owner: five minutes at the PC
 

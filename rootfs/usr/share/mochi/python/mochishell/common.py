@@ -366,9 +366,10 @@ class Popup:
         self.monitor = monitor or self.shell.monitor_now()
         LayerShell.set_monitor(self.win, self.monitor)
         self.before_open()
+        below = self.shell.below(self.monitor, self.rect())
         for pane in self.panes():
-            (pane.add_css_class if self.shell.over_windows(self.monitor, self.rect())
-             else pane.remove_css_class)("over")
+            for what in ("icons", "over"):
+                (pane.add_css_class if what == below else pane.remove_css_class)(what)
         moving = self.shell.moves(self.motion)
         if moving:
             w, h = self.size()
@@ -382,6 +383,7 @@ class Popup:
             self.shell.toasts.put_away()      # they would sit on top of each other
         self._wrap()
         self.win.present()
+        self.shell.hush()
         if moving:
             if self.settle:
                 GLib.source_remove(self.settle)

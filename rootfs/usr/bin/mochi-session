@@ -42,7 +42,7 @@ fi
 
 export XDG_SESSION_TYPE=wayland
 
-# Who draws the pointer, and how apps draw, depends on the card and its driver:
+# Who draws the pointer, how apps draw and how soft the glass is depend on the card and its driver:
 # mochi-graphics finds out and writes its reasons into the log. If it can't, the
 # desktop starts as usual.
 chosen_drawing=""
@@ -51,6 +51,7 @@ ask_graphics() {
     while IFS='=' read -r key value; do
         case $key in
             MOCHI_POINTER) export MOCHI_POINTER="$value" ;;
+            MOCHI_GLASS) export MOCHI_GLASS="$value" ;;
             GSK_RENDERER)
                 if [ -z "${GSK_RENDERER:-}" ]; then
                     export GSK_RENDERER="$value"

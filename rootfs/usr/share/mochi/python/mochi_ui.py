@@ -55,6 +55,8 @@ def css(t):
 .mochi-app .grp {{ background-color: var(--mochi-group); border-radius: {r(16)}px; {edge} }}
 .mochi-app .grp > .row {{ min-height: 34px; padding: 8px 16px; }}
 .mochi-app .grp > .row + .row {{ border-top: 1px solid var(--mochi-hair); }}
+.mochi-app .grp > .row:first-child {{ border-top-left-radius: {r(16)}px; border-top-right-radius: {r(16)}px; }}
+.mochi-app .grp > .row:last-child {{ border-bottom-left-radius: {r(16)}px; border-bottom-right-radius: {r(16)}px; }}
 .mochi-app .grp > .row.press:hover {{ background-color: var(--mochi-soft); }}
 .mochi-app .note {{ padding: 10px 14px; border-radius: {r(12)}px; background-color: var(--mochi-soft); }}
 

@@ -48,7 +48,7 @@ def material(p, alpha, stop=38, radius=None):
     return (f"color: {p['fg']}; background-color: {rgba(p['tint'], alpha)}; "
             f"background-image: linear-gradient(180deg, {white(p['rf'])}, {white(0)} {stop}%); "
             f"border: 1px solid {edge(p)}; border-radius: {r}px; box-shadow: {', '.join(shadows)}; "
-            + (BACKDROP if p["blur"] else ""))
+            + (BACKDROP if p["blur"] and not p["own"] else ""))
 
 
 def sheet(t, dock_size=52, bar_height=40, extra_sizes=()):
@@ -74,8 +74,9 @@ def sheet(t, dock_size=52, bar_height=40, extra_sizes=()):
                        ("widget", "widgets"), ("menu", "menu")):
         p = t.parts[part]
         glass.append(f".glass.{name} {{ {material(p, p['alpha'])} }}")
-        if p["open_alpha"] > p["alpha"]:
-            glass.append(f".glass.{name}.over {{ background-color: {rgba(p['tint'], p['open_alpha'])}; }}")
+        for below, alpha in (("icons", p["icon_alpha"]), ("over", p["open_alpha"])):
+            if alpha > p["alpha"]:
+                glass.append(f".glass.{name}.{below} {{ background-color: {rgba(p['tint'], alpha)}; }}")
 
     body = f"""
 * {{ font-family: {FONT}; }}
@@ -113,11 +114,12 @@ flowbox, flowboxchild {{ padding: 0; background: none; outline: none; }}
 .line {{ min-height: 1px; background-color: {line2}; }}
 .avatar {{ border-radius: 99px; background-color: {acc}; color: {onacc}; }}
 .avatar picture {{ border-radius: 99px; }}
+.frost.dock {{ border-radius: {dock['r']}px; }}
 
 /* ---- top bar */
 .bar {{ min-height: {bar_height - 1}px; padding: 0 10px; font-size: 13.5px; font-weight: 500; color: {bar['fg']};
   background-color: {rgba(bar['tint'], bar['alpha'])}; border-bottom: 1px solid {edge(bar) if hard else white(bar['line'] * .5)};
-  {BACKDROP if bar['blur'] else ''} }}
+  {BACKDROP if bar['blur'] and not bar['own'] else ''} }}
 .bar button.bb {{ min-height: {bar_height - 8}px; min-width: 12px; padding: 0 10px; border-radius: {r(10)}px; -gtk-icon-size: 18px; }}
 .bar button.bb.k {{ padding: 0 7px; min-width: 18px; }}
 .bar button.bb:hover, .bar button.bb.on {{ background-color: {rgba(k['bhov'], .16)}; }}

@@ -10,7 +10,8 @@ PLAN.json:
         {"clip": "recording.mp4", "from": 3.5, "to": 12, "speed": 2, "title": "…", "note": "…"},
         {"pair": [{"clip": "old.mp4", "from": 3.5, "x": 100, "label": "Before"},
                   {"clip": "new.mp4", "from": 7, "x": 100, "label": "After"}],
-         "seconds": 8, "speed": 1, "title": "…", "note": "…"},      two halves in real size, cut at x
+         "seconds": 8, "speed": 1, "title": "…", "note": "…"},      two halves in real size, cut at x;
+                                                          "labels_at": 380 puts the labels in that row
         {"picture": "screenshot.png", "seconds": 4, "title": "…", "note": "…"}]}
 
 Recordings of record-tour.py are 1280x880: the screen and 80 rows of caption. The old
@@ -47,11 +48,11 @@ def caption(part, stamp, tag):
 
 def halves(part, stamp, tag):
     """Two recordings next to each other: from each a piece half a screen wide, not made smaller."""
-    out, half = [], W // 2
+    out, half, y = [], W // 2, part.get("labels_at", H - 54)
     for n, clip in enumerate(part["pair"]):
         chain = (f"[{n}:v]setpts=(PTS-STARTPTS)/{part.get('speed', 1)},fps=30,crop={half}:{H}:{clip.get('x', 0)}:0,"
-                 f"drawbox=0:{H - 54}:{half}:54:{INK}@0.72:fill,"
-                 + write(clip["label"], 24, "0xffb3b3" if n == 0 else "0xa8f0c2", 20, H - 40, BOLD))
+                 f"drawbox=0:{y}:{half}:54:{INK}@0.72:fill,"
+                 + write(clip["label"], 24, "0xffb3b3" if n == 0 else "0xa8f0c2", 20, y + 14, BOLD))
         out.append(chain + (f",drawbox={half - 2}:0:2:{H}:white:fill" if n == 0 else "") + f"[side{n}]")
     return ";".join(out) + ";[side0][side1]hstack=inputs=2," + caption(part, stamp, tag)
 

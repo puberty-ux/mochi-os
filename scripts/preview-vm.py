@@ -8,11 +8,12 @@ Boots an ISO that already exists in a virtual PC (KVM), copies this checkout's
 rootfs/ over the running live system (unless OVERLAY=false: the ISO as it is),
 restarts the desktop, then runs SCENE.py's scene(t). `t` is the same helper that films the tour, so a scene can
 press keys, move the mouse, read state, take pictures and film clips. Results:
-OUTDIR/steps/*.png, OUTDIR/tour-report.txt, OUTDIR/mochi-tour.mp4 and logs.
+OUTDIR/steps/*.png, OUTDIR/tour-report.txt, OUTDIR/scene.mp4 with chapters.json, and logs.
 """
 
 import glob
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -87,6 +88,9 @@ def main():
         mod.scene(t)
         if len(t.clips) > 1:                     # the first one is the start-up
             tour.rd.join_clips(t.clips[1:], os.path.join(out, "scene.mp4"))
+            starts = [at for at, _title in t.chapters[1:]]
+            with open(os.path.join(out, "chapters.json"), "w") as fh:        # for scripts/phase-film.py: when each one begins
+                json.dump([[round(at - starts[0], 2), title] for at, title in t.chapters[1:]], fh, indent=1)
     finally:
         try:
             for name, cmd in (("shell-journal", "journalctl --user -b --no-pager -u mochi-shell.service"),

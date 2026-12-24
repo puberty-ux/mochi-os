@@ -137,6 +137,26 @@ def shot(name):
     run("grim", "-s", "1", os.path.join(OUT, name + ".png"), env=env)
 
 
+def picture(name, x, y, w, h):
+    """A piece of a picture shot() took: rows of brightness, 0 to 255."""
+    import gi
+    gi.require_version("GdkPixbuf", "2.0")
+    from gi.repository import GdkPixbuf
+    p = GdkPixbuf.Pixbuf.new_from_file(os.path.join(OUT, name + ".png"))
+    data, n, line = p.get_pixels(), p.get_n_channels(), p.get_rowstride()
+    return [[sum(data[r * line + c * n:r * line + c * n + 3]) / 3 for c in range(x, x + w)] for r in range(y, y + h)]
+
+
+def sharpest(rows):
+    """The biggest step between two pixels next to each other."""
+    return max(abs(a - b) for row in rows for a, b in zip(row, row[1:]))
+
+
+def differs(a, b, by=6):
+    """How many pixels of two pieces are clearly not the same."""
+    return sum(abs(p - q) > by for r, s in zip(a, b) for p, q in zip(r, s))
+
+
 def modes():
     return run("makoctl", "mode", env=env).stdout.split()
 
@@ -269,11 +289,12 @@ try:
 
     # A real mouse. A click anywhere else closes a panel, also when a window is there;
     # the top bar needs only one click while a panel is open.
+    import mouse
+    hand = mouse.on_screen(env, 1600, 900)
+
     def click(x, y, which="left"):
-        run("wlrctl", "pointer", "move", "-4000", "-4000", env=env)      # it only knows steps: start in the corner
-        run("wlrctl", "pointer", "move", str(x), str(y), env=env)
-        run("wlrctl", "pointer", "click", which, env=env)
-    run("wlrctl", "pointer", "move", "1", "1", env=env)                  # plug the mouse in; programs need a moment to see it
+        hand.click(x, y, mouse.RIGHT if which == "right" else mouse.LEFT)
+    hand.move(1, 1)
     below = start(["foot", "-F", "-T", "Below", "sleep", "60"], "foot0.log")
     time.sleep(1.5)
     for name, key, spot in (("launcher", "launcher", (1300, 500)), ("quick-settings", "quick", (300, 500))):
@@ -319,10 +340,22 @@ try:
     s = when(lambda s: s["assistant"]["busy"])
     time.sleep(1.2)
     shot("assistant-talking")
-    action("test", "where:Stop")
-    click(*(state()["spot"] or (0, 0)))
+
+    def stop_button():
+        action("test", "where:Stop")
+        return state()["spot"]
+    spot = None
+    for _ in range(40):                    # the panel grows with the answer, up to a point: wait until the button stays
+        before, spot = spot, stop_button()
+        if spot and spot == before:
+            break
+        time.sleep(.3)
+    click(*(spot or (0, 0)))
     s = when(lambda s: not s["assistant"]["busy"], 5)
-    check(not s["assistant"]["busy"] and "bla bla" in s["assistant"]["last"], "assistant: Stop ends the answer and keeps what was said")
+    if s["assistant"]["busy"]:
+        shot("assistant-not-stopped")
+    check(not s["assistant"]["busy"] and "bla bla" in s["assistant"]["last"],
+          f"assistant: Stop ends the answer and keeps what was said (button at {spot}, {len(s['assistant']['last'])} letters)")
     check(wait_for(lambda: any(c[0] == "hung up" for c in test_ai.FakeOllama.calls), 5), "assistant: the engine stops too")
     engine.shutdown()
     action("launcher")
@@ -397,6 +430,75 @@ try:
     check(when(lambda s: s["dock_hidden"][0] == 1)["dock_hidden"][0] == 1, "hide the dock: it slides away")
     settings("{'dock_autohide': False, 'dock_size': 52}")
     check(when(lambda s: s["dock_hidden"][0] == 0)["dock_hidden"][0] == 0, "and comes back")
+
+    # The glass of the bar and the dock, as thin as it gets, on a wallpaper full of small stars. There is no
+    # compositor here that softens anything: the shell shows the soft wallpaper itself.
+    check(s["frost"] == [[True, True]], f"the bar and the dock soften the wallpaper themselves ({s['frost']})")
+    settings("{'dock_autohide': True}")
+    check(when(lambda s: s["frost"] == [[True, False]])["frost"] == [[True, False]], "a dock that hides comes out over windows: not there")
+    settings("{'dock_autohide': False, 'blur_off': True, 'wallpaper': 'eclipse', 'glass': {'all': {'opacity': -100}}}")
+    s = when(lambda s: s["frost"] == [[False, False]] and s["wallpapers"][0].endswith("eclipse.jpg"))
+    check(s["frost"] == [[False, False]], "blur off: nothing is softened")
+    settings("{'blur_off': False}")
+    when(lambda s: s["frost"] == [[True, True]] and s["dock_hidden"][0] == 0)
+    time.sleep(1.5)
+    shot("glass-thin")
+    s = state()                             # asked now, when the dock has stopped sliding
+    dx, dy, dw, _dh = s["dock_at"][0]
+    pieces = {"bar": (330, 4, 300, 30), "dock": (dx + 26, dy + 3, dw - 52, 4), "bare": (330, 60, 300, 400)}
+    seen = {k: round(sharpest(picture("glass-thin", *place)), 1) for k, place in pieces.items()}
+    check(seen["bare"] > 25 and seen["bar"] < 4 and seen["dock"] < 4, f"0%: thin, but frosted; no star is sharp behind the glass ({seen})")
+    check(abs(s["alpha"]["dock"] - .15) < .001 and s["alpha"]["bar"] >= .15, f"0% is the thinnest glass, not none ({s['alpha']})")
+    action("test", "menu:mochi")
+    s = when(lambda s: s["popups"]["menu"])
+    time.sleep(.6)
+    shot("menu-over-icons")
+    check(s["on"]["menu"] == ["over"], f"where nobody says what is behind a menu (no Hyprland here), it takes the more solid glass ({s['on']})")
+    action("test", "menu:mochi")
+    when(lambda s: not s["popups"]["menu"])
+    settings("{'wallpaper': 'first-light', 'glass': {}}")
+    when(lambda s: s["wallpapers"][0].endswith("first-light.jpg") and s["alpha"]["dock"] > .2)
+
+    # A page of Quick Settings opened from the bar is simply there; it doesn't slide in over the main page.
+    for page in ("sound-out", "wifi"):
+        action("test", "page:" + page)
+        s = state()
+        check(s["popups"]["quick"] and s["page"] == [page, False], f"bar: opens the {page} page directly ({s['page']})")
+        time.sleep(.4)
+        action("quick-settings")
+        when(lambda s: not s["popups"]["quick"])
+    action("quick-settings")
+    check(when(lambda s: s["popups"]["quick"])["page"] == ["main", False], "Quick Settings: opens with its main page again")
+    action("quick-settings")
+    when(lambda s: not s["popups"]["quick"])
+
+    # A bar icon's hint goes away when a panel opens: it would lie on the panel's title.
+    def title(name):
+        return picture(name, 1240, 44, 340, 60)
+
+    action("test", "where:Notifications")
+    bell = state()["spot"]
+    hand.move(800, 600)
+    time.sleep(1)
+    shot("hint-none")
+    action("notifications")
+    when(lambda s: s["popups"]["notifications"])
+    time.sleep(1)
+    shot("hint-panel")
+    action("notifications")
+    when(lambda s: not s["popups"]["notifications"])
+    hand.move(*bell)
+    time.sleep(1.6)
+    shot("hint-shown")
+    action("notifications")
+    when(lambda s: s["popups"]["notifications"])
+    time.sleep(1.2)
+    shot("hint-gone")
+    there, left = differs(title("hint-none"), title("hint-shown")), differs(title("hint-panel"), title("hint-gone"))
+    check(there > 300 and left < 20, f"a bar icon's hint shows, and makes way for a panel ({there} pixels, then {left})")
+    action("notifications")
+    when(lambda s: not s["popups"]["notifications"])
+    hand.move(800, 600)
 
     settings("{'bar_right': ['clock', 'search', 'quick'], 'bar_left': ['menu', 'app'], 'bar_height': 48}")
     s = when(lambda s: "quick" in s["bars"][0]["modules"])
@@ -533,6 +635,10 @@ try:
         check(got["page"] == page and len(got["says"]) > 1, f"Settings: the {page} page opens and says something")
         if page in ("home", "about", "keyboard"):
             shot("settings-" + page)
+    # On a small screen the window shrinks after it has opened: the open page (now the last one) stays in sight.
+    do("size:900=480", 1)
+    top, foot, high = do("chosen:")["value"]
+    check(top >= 0 and foot <= high < 480, f"Settings: a smaller window doesn't cut the open page off in the list ({top}-{foot} of {high})")
     do("done:")
     check(wait_for(lambda: window.poll() is not None), "Settings: closes")
     log_is_clean("settings.log", "Settings")
@@ -678,7 +784,8 @@ try:
     os.makedirs(os.path.join(home, ".local/state/mochi"), exist_ok=True)
     with open(os.path.join(home, ".local/state/mochi/graphics.json"), "w") as fh:         # as after two crashes
         json.dump({"tell": "The desktop crashed twice while drawing with Vulkan. Now it is drawn with OpenGL."}, fh)
-    shell = start([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-shell")], "shell3.log")
+    old_card = {"MOCHI_GLASS": "light"}                    # as on a card that its driver can't run at full speed
+    shell = start([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-shell")], "shell3.log", old_card)
     wait_for(lambda: action("test", "state"), 25)
     s = when(lambda s: s["bars"] and s["bars"][0]["app_name"] == "Terminal", 12)
     check([w.split(" (")[0] for w in s["bars"][0]["workspaces"][:2]] == ["Workspace 1, current, 2 windows", "Workspace 2, 1 window"],
@@ -686,6 +793,22 @@ try:
     check(any(d.startswith("Files — running") for d in s["docks"][0]), "dock: marks the apps that run")
     settings("{'motion_speed': 1.5}")
     check(hypr_asked("eval dofile", "look.lua"), "a change of the look is handed to Hyprland without a restart")
+    check("size = 5, passes = 2" in text_of(".config/mochi/look.lua") and s["frost"] == [[True, True]],
+          "an old card: Hyprland softens less, the bar and the dock are frosted by the shell as before")
+
+    def behind_the_menu(workspace):
+        with socket.socket(socket.AF_UNIX) as wire:
+            wire.connect(os.path.join(rt, "hypr/fake/.socket.sock"))
+            wire.sendall(f"dispatch hl.dsp.focus({{ workspace = {workspace} }})".encode())
+            wire.recv(100)
+        when(lambda s: any(w.startswith(f"Workspace {workspace}, current") for w in s["bars"][0]["workspaces"]))
+        action("test", "menu:mochi")
+        found = when(lambda s: s["popups"]["menu"])["on"].get("menu")
+        action("test", "menu:mochi")
+        when(lambda s: not s["popups"]["menu"])
+        return found
+    found = behind_the_menu(3), behind_the_menu(1)
+    check(found == (["icons"], ["over"]), f"a menu knows what it covers: the desktop's icons, or a window ({found})")
     action("overview")
     s = when(lambda s: s["popups"]["overview"])
     time.sleep(.8)
@@ -721,7 +844,7 @@ try:
     with open(os.path.join(home, "drawing"), "w") as fh:
         fh.write("GSK_RENDERER=cairo\n")
     window = start([sys.executable, os.path.join(HERE, "drive_settings.py"), answer, "display"], "settings2.log",
-                   {"PATH": pretend + ":" + env["PATH"]})
+                   {"PATH": pretend + ":" + env["PATH"], **old_card})
     wait_for(lambda: run("gdbus", "call", "--session", "--dest", "org.mochi.Settings", "--object-path", "/org/mochi/Settings",
                          "--method", "org.gtk.Actions.Activate", "test", "[<'look:'>]", "{}", env=env).returncode == 0, 20)
     time.sleep(1.5)
@@ -770,6 +893,16 @@ try:
     s = when(lambda s: s["prefs"]["drawing"] == "auto")
     check((s["prefs"]["drawing"], s["prefs"]["pointer"]) == ("auto", "auto") and reads("Drawn by the graphics card: the usual way."),
           "Settings: Graphics: one click back")
+    less = "Less than designed: this card\nis slow with its open driver"
+    says = do("page:glass", .8)["says"]
+    check(less in says and "8 px" in says, "Settings: Glass: an old card gets a lighter blur, and the page says why")
+    shot("settings-glass")
+    do("slide:Blur, whole desktop=30", .8)
+    says = do("look:")["says"]
+    check(less not in says and "30 px" in says and wait_for(lambda: "size = 9, passes = 3" in text_of(".config/mochi/look.lua")),
+          "Settings: Glass: a blur chosen by hand counts on every card")
+    do("press:Restore defaults")
+    check(wait_for(lambda: "size = 5, passes = 2" in text_of(".config/mochi/look.lua")) and reads("8 px"), "Settings: Glass: and one click goes back")
     do("page:access", .8)
     do("flip:Magnifier")
     check(hypr_asked("eval") and when(lambda s: s["prefs"]["magnifier"])["prefs"]["magnifier"], "Settings: Accessibility: magnifier")
@@ -840,6 +973,10 @@ for prog, kind in (("mochi-settings", "settings"), ("mochi-taskmanager", "taskma
     check(ok, f"{prog}: every page builds with no services running")
     if not ok:
         print((res.stdout + res.stderr)[-3000:])
+res = subprocess.run([sys.executable, os.path.join(HERE, "late_wallpaper.py")], env=env, capture_output=True, text=True, timeout=60)
+said = res.stdout.split("\n")
+check(said[:2] == ["width of the picture until now: 0", "the glass shows 255 0 0"],
+      f"a slow start: glass that was there before the wallpaper fills itself ({said or res.stderr[-300:]})")
 for p in procs:
     if p.poll() is None:
         p.terminate()
