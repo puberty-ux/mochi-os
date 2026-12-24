@@ -107,6 +107,14 @@ def child():
     def toast(n):
         shell.toasts.show(note(70000 + n))
         GLib.timeout_add(120, lambda: shell.toasts.leave(70000 + n) and False)
+
+    def cut_short(n):
+        """A card that is gone before its movement ends: on a busy PC the clock starts late."""
+        shell.toasts.show(note(60000 + n))
+        card = shell.toasts.cards.pop(60000 + n)
+        GLib.source_remove(card["source"])
+        shell.toasts.stack.remove(card["room"])
+        card["room"].let_go()
     notes = {"available": True, "dnd": False, "items": [dict(note(i), on_screen=False, time=None) for i in (1, 2, 3)]}
     acts = (("a step of a slider in Settings", lambda n: shell.set_prefs(glass={"all": {"opacity": -(n % 20)}}), 60),
             ("another look", lambda n: shell.set_prefs(look_light=("pure", "silver")[n % 2]), 120),
@@ -116,7 +124,7 @@ def child():
             ("a menu of the bar", lambda n: shell.menus.toggle_for(("mochi", "go")[n % 2], shell.per_monitor[0]["bar"]), 260),
             ("the assistant", lambda n: shell.assistant.toggle(), 260), ("the session sheet", lambda n: shell.session.toggle(), 260),
             ("new icons on the desktop", lambda n: shell.per_monitor[0]["desktop"].fill_icons(), 60), ("other windows", windows, 60),
-            ("the overview", overview, 90), ("a notification card", toast, 260), ("other modules in the bar", lambda n: shell.set_prefs(
+            ("the overview", overview, 90), ("a notification card", toast, 260), ("a card that is gone before it is there", cut_short, 60), ("other modules in the bar", lambda n: shell.set_prefs(
                 bar_right=(["clock", "user"], ["search", "clock", "user"])[n % 2]), 90))
 
     # ---- 2. surfaces
@@ -275,6 +283,20 @@ def child():
             yield 900
         after = alive()
         say(did="a second screen, plugged in and taken away", times=4, left={k: v - before.get(k, 0) for k, v in after.items() if v - before.get(k, 0) >= 3})
+        before, fading = alive(), 0
+        for n in range(4):
+            randr("--output", "HEADLESS-2", "--on")
+            yield 1300
+            shell.set_prefs(wallpaper=("eclipse", "drift-mono")[n % 2])
+            for _ in range(60):
+                if any(m["desktop"].picture.ticking for m in shell.per_monitor[1:]):
+                    fading += 1
+                    break
+                yield 25
+            randr("--output", "HEADLESS-2", "--off")
+            yield 900
+        after = alive()
+        say(did="a second screen that goes while its wallpaper changes", times=fading, left={k: v - before.get(k, 0) for k, v in after.items() if v - before.get(k, 0) >= 3})
         say(done=True)
         os._exit(0)
     steps = script()

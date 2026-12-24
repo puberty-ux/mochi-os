@@ -30,6 +30,7 @@ Both sessions use the same shell:
 | The person's settings: defaults, checks, old files translated | `mochi_prefs.py` → `~/.config/mochi/shell.json` |
 | Files handed to other programs (Hyprland, mako, lock screens, fuzzel, GTK apps) | `mochi_look.py` |
 | Wallpapers | `mochi_wallpaper.py`, `rootfs/usr/share/mochi/wallpapers/` (sources in `artwork/wallpapers`) |
+| What happens to freed memory | `mochi_memory.py` |
 | Icons and the hand logo | `mochi_icons.py`, `mochi_tiles.py`, `rootfs/usr/share/mochi/icons`, `…/logo`, icon themes `Mochi` and `Mochi-Colour` |
 | Mochi Settings | `rootfs/usr/bin/mochi-settings`, code in `mochisettings/` (`app`, `look`, `desk`, `system`) |
 | The glass window Mochi's own apps share | `mochi_ui.py` |
@@ -113,7 +114,7 @@ resource* and *Solid* decide how much the desktop asks of the graphics card
 ([GRAPHICS.md](GRAPHICS.md)). The safe session is always solid, with movement
 off. *Automatic* style is dark from 19:00 to 07:00.
 
-## Three rules for whoever changes the shell
+## Five rules for whoever changes the shell
 
 * **A panel's surface keeps its size while it is shown.** Hyprland stretches the
   old picture of a surface that gets another size, for 300 ms: letters are
@@ -128,6 +129,14 @@ off. *Automatic* style is dark from 19:00 to 07:00.
   handlers with the widget, so the two would keep each other forever. Ask the
   gesture (`g.get_widget()`), or connect a function that gets the button.
   `tests/test_shell_life.py` does everything a dozen times and counts.
+* **What is free goes back.** The C library keeps freed memory for the next
+  time. `mochi_memory.py` makes big pieces go at once, and `Shell.tidy()` gives
+  back the rest four seconds after the last panel closed. Call it when something
+  big goes.
+* **No movement that comes from a stylesheet's `animation`.** GTK starts it anew
+  when something about the widget's style changes. Use a `transition`, or a
+  `Tween` with the frame clock (`Place` in `notes.py`). And a `Gtk.Revealer` cuts
+  off shadows and round corners while it moves.
 
 ## What it can't do, and why
 

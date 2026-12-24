@@ -13,17 +13,27 @@ virtual PC. There the processor draws what a graphics card would draw, so only c
 
 ![What the desktop's program keeps in memory](phase3/memory.png)
 
-The same clicks and keys on both, with the processor drawing, as on a PC without a graphics card: from 63 MB to **251 MB before, 81 MB
-now**. After all of it a second time the new one is at 86 MB. (Those are its own pieces and its share of what programs have in common.)
+The same clicks and keys on both, with the processor drawing, as on a PC without a graphics card: from 63 MB to **245 MB before, 78 MB
+now**. After all of it a second time the new one is at 83 MB. (Those are its own pieces and its share of what programs have in common.)
 
-@@GL@@
+**With OpenGL**, as on a PC with a graphics card, three such days in a row, with every other panel, windows into the dock and the dock at the
+side on top:
+
+| MB | at the start | after the first day | the second | the third |
+|---|---|---|---|---|
+| before | 212 | 837 | 1,131 | 1,292 |
+| now | 176 | 474 | 493 | **500** |
+
+The virtual PC computes OpenGL with its processor, so what would lie in a card's own memory counts here as the program's. The sums are far
+too big for a real PC. What the next day adds is the point: 294 and 161 MB before, 19 and 7 now. The first day brings what every panel
+needs once, its surface and its shaders. That was also a good part of the 660 MB at the end of the film tour, with which B20 began.
 
 The same on the test bench, action by action, and what of each stays behind for good:
 
 | Each time | before | after |
 |---|---|---|
 | A letter typed into the launcher | 362 KB | **about 1 KB** |
-| A step of a slider in Settings, another look, another wallpaper | 160 to 169 KB | **0 to 3 KB** |
+| A step of a slider in Settings, another look, another wallpaper | 160 to 169 KB | **3 to 7 KB** |
 | The launcher, a menu of the bar, new icons on the desktop | 142 to 167 KB | **0** |
 | The list of notifications, Quick Settings | 77 and 27 KB | **0** |
 | A right click on the desktop | 59 KB, less every time | the same: 61 KB, after 200 times 12 KB |
@@ -100,33 +110,33 @@ perfect here, the measuring program asks for 75 a second.
 
 | | before | Premium | Balanced | Low resource | Solid |
 |---|---|---|---|---|---|
-| The launcher opens and closes | 54 (52) | 54 (50) | 40 (57) | **27 (67)** | **27 (64)** |
-| To another workspace | 41 (65) | **21 (67)** | **24 (67)** | **14 (73)** | **14 (75)** |
-| The overview opens and closes | 53 (60) | 53 (59) | **27 (64)** | **15 (72)** | **26 (70)** |
-| Quick Settings, into a page and back | 40 (51) | 41 (49) | 29 (54) | **16 (72)** | **14 (73)** |
+| The launcher opens and closes | 54 (51) | 54 (51) | 40 (57) | **27 (68)** | **27 (64)** |
+| To another workspace | 42 (65) | **16 (67)** | **20 (67)** | **14 (73)** | **14 (74)** |
+| The overview opens and closes | 53 (59) | 53 (58) | **27 (63)** | **15 (72)** | **27 (68)** |
+| Quick Settings, into a page and back | 40 (49) | 41 (48) | 34 (53) | **16 (72)** | **15 (73)** |
 | The mouse along the dock | 14 (75) | 14 (75) | 14 (75) | 14 (75) | 14 (75) |
-| Hyprland's work in the first four, percent of a core | 126 | 132 | 108 | **59** | **78** |
-| **As on the owner's PC** (Lens, 8 px): the first four | 54, 40, 60, 40 | | 54, **24, 27**, 41 | | |
+| Hyprland's work in the first four, percent of a core | 126 | 131 | 107 | **59** | **80** |
+| **As on the owner's PC** (Lens, 8 px): the first four | 54, 40, 65, 40 | | 55, **24, 27**, 40 | | |
 
-A picture more or less is 13 ms, and from run to run a number can jump by that much: the launcher in Balanced took 53 ms in the run before
-this one, 40 here.
+A picture more or less is 13 ms, and from run to run a number can jump by that much. Three runs gave 53, 40 and 40 ms for the launcher in
+Balanced, and 20, 21 and 16 for workspaces in Premium.
 
-* **Workspaces are twice as smooth in every mode.** Hyprland softens the whole wallpaper again with every picture in which the
+* **Workspaces are at least twice as smooth in every mode.** Hyprland softens the whole wallpaper again with every picture in which the
   wallpaper's surface changes, however little. Mochi's mark in the middle faded out and in just while the windows slid. Now it waits
   0.3 seconds, until they are there.
 * **The overview** softened the whole screen with every picture. Only Premium does that now.
-* **What the softening costs:** without it, Premium takes 27, 14, 26 and 14 ms for the first four, instead of 54, 21, 53 and 41.
+* **What the softening costs:** without it, Premium takes 27, 14, 26 and 14 ms for the first four, instead of 54, 16, 53 and 41.
 * **Fewer passes save little** (the launcher in Balanced: one picture at best, with the owner's look none). Most of the work is the first
   and the last pass.
   What counts is how much of the screen is softened, and how often. The research report expected more from it. The plan's "small blur
   regions" is what helped.
 * **Low resource** used to have no glass at all. Now it has glass and is as smooth as before.
-* **At rest** nothing is drawn: Hyprland and the shell need 0.03% of a core each, 217 and 64 MB.
+* **At rest** nothing is drawn: Hyprland and the shell need 0.03% of a core each, 230 and 63 MB.
 * A panel is there 31 (notifications) to 87 ms (launcher) after the key, as before.
 * **Who draws the panels** (graphics card or processor) was settled in Phase 1 and is unchanged: Settings > Graphics says it.
 * Tried and left alone: Hyprland's other way to time its pictures (`render:new_render_scheduling`). No difference here, and it is still
   off by default there. `new_optimizations` is on, `vfr` ("don't draw when nothing changes") is on by itself in Hyprland 0.57.
-* **Since Phase 0**, on other virtual PCs of the same kind: launcher 80 to 54 ms, dock 53 to 14, workspaces 50 to 21.
+* **Since Phase 0**, on other virtual PCs of the same kind: launcher 80 to 54 ms, dock 53 to 14, workspaces 50 to about 20.
 
 Not measured: how busy the graphics card is. The virtual PC has none, and the open NVIDIA driver doesn't say.
 
@@ -188,6 +198,14 @@ all day would cost more memory than it saves time.
 ## 7. Found on the way
 
 * **B25, new:** one notification with a long title made all cards twice as wide. Repaired.
+* **B27, new, an old one:** with every new notification the cards that were there disappeared for a moment and came in again. Now they
+  only glide aside.
+* **B28, new, an old one:** while a card moved it was cut to a rectangle: no round corners, a shadow with hard edges. It is whole now.
+  Both were seen in the film of the tour, picture by picture.
+* **B29, new, an old one, still open:** while a tiled window gets another size, its lower corners have notches for 0.2 seconds. It belongs
+  to the windows, which is Phase 4.
+
+  ![One notification after the other, before and after](phase3/b27-cards.jpg)
 * **B26, new:** a screen reader never heard which result of the launcher is chosen. It does now: typing "cal" says "Calculator", the
   down arrow says the next one.
 * The power menu lost its live note ("on the USB stick nothing is saved") after Cancel. Repaired.
@@ -204,19 +222,21 @@ of air in the assistant.
 
 The virtual PC ran the finished test ISO as it is, nothing added. The comparisons before and after are from the last test ISO, which got
 the new files in the middle of the run ([speed and memory](phase3/logs/before-and-after-speed.txt),
-[movement](phase3/logs/before-and-after-motion.txt)).
+[three days with OpenGL](phase3/logs/before-and-after-opengl.txt), [movement](phase3/logs/before-and-after-motion.txt)). The one FAIL in
+the second of them is the test's: its limit for two days was 20 MB, they were 26. It looks at each day now.
 
 | Where | What | Result |
 |---|---|---|
 | Virtual PC | [Speed and memory](phase3/logs/test-speed.txt): every mode, two looks, at rest, a long day and the next one | @@speed@@ |
-| Virtual PC | [Movement](phase3/logs/test-motion.txt): surfaces that keep their size, a second screen, opened again while closing, the Stop button | 25 of 25 |
+| Virtual PC | [Three days with OpenGL](phase3/logs/test-opengl.txt) | @@opengl@@ |
+| Virtual PC | [Movement](phase3/logs/test-motion.txt): surfaces that keep their size, a second screen, opened again while closing, the Stop button | @@motion@@ |
 | Virtual PC | [The four modes](phase3/logs/test-modes.txt), chosen in Settings with the mouse, over a white page of text; the old switch; restarts; the screen reader | 37 of 37 |
 | Virtual PC | Phase 2's tests again: [the glass](phase3/logs/test-glass.txt), [every panel at 0%](phase3/logs/test-panels-menus.txt), [the opacity sliders](phase3/logs/test-sliders.txt) | @@glass@@, 46 of 46, 15 of 15 |
 | Virtual PC | Phase 1's tests again: [pointer](phase3/logs/test-pointer.txt), [drawing and fallback](phase3/logs/test-drawing.txt), a message's button pressed ten times | @@pointer@@, 18 of 18, 10 of 10 |
 | Virtual PC | [The big tour through the whole desktop](phase3/logs/tour.txt), 56 checks | @@tour@@ |
 | Virtual PC | Starts from the ISO with BIOS and with UEFI | both |
 | Internet | The ISO downloaded without a login, checksum compared | right |
-| Container and GitHub | The whole check suite, 89 checks. New in it: a day in the life of the desktop's program, 39 checks of what it forgets. The interface test has 258 steps now, with a real mouse pointer | all passed |
+| Container and GitHub | The whole check suite, 89 checks. New in it: a day in the life of the desktop's program, 44 checks of what it forgets. The interface test has 258 steps now, with a real mouse pointer | all passed |
 
 **On a real PC: nothing yet.**
 
@@ -229,6 +249,8 @@ the new files in the middle of the run ([speed and memory](phase3/logs/before-an
 * **A first "finished" ISO was thrown away** (commit `bf36407`). It had passed everything, but the memory test let the processor draw. The film
   tour, which draws with OpenGL as a real card does, still ended at 633 MB. Three days with OpenGL showed that the second and the third
   day still added 108 MB. Now that is measured, too.
+* GitHub's slower PC found what this one didn't: a card that is gone before its movement ends stayed in memory for good, and so did the
+  wallpaper of a screen that is unplugged while it fades. There is a test for both now that shows it on any PC.
 * Phase 2's panel test failed six times: it took a panel's surface for the panel. It asks the desktop now.
 * The films of the phases before show panels that look torn for a moment when they appear. That was the camera: QEMU read the screen row
   by row for almost a tenth of a second while it packed each picture. It takes plain pictures now.
@@ -237,8 +259,8 @@ the new files in the middle of the run ([speed and memory](phase3/logs/before-an
 
 | | |
 |---|---|
-| Completed | 3.1 to 3.5, B06 as far as a virtual PC can show it, the second half of B18, B19, B20, B24, B25, B26 |
-| Failed | Nothing left. With the owner's look the launcher is as heavy as before (54 ms): its glass is large, and two passes instead of three save next to nothing. Where it isn't smooth, Low resource halves it |
+| Completed | 3.1 to 3.5, B06 as far as a virtual PC can show it, the second half of B18, B19, B20, B24 to B28 |
+| Failed | Nothing left. With the owner's look the launcher is as heavy as before (55 ms): its glass is large, and two passes instead of three save next to nothing. Where it isn't smooth, Low resource halves it |
 | Blocked | Nothing. Graphics card usage can't be read: no card in the virtual PC, and the open NVIDIA driver doesn't tell |
 | Untested | Every real graphics card, and which mode looks and feels best on a GTX 1050 Ti |
 

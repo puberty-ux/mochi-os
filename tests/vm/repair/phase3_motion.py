@@ -172,16 +172,19 @@ def spaces(t, v):
 
 # ---------------------------------------------------------------- a notification while another one is there
 def cards(t, v):
-    """Filmed slowed down: what do the cards that are there do when another one comes, and is it whole on its way?"""
+    """Filmed slowed down: what does a card that is there do when another one comes, and is it whole on its way? (A card
+    stays for 5 seconds, however slowly everything moves: the second one has to come before that.)"""
     t.prefs(LOOK)
     t.guest("makoctl dismiss -a; sleep 1")
 
     def go():
-        for n, title in enumerate(("The first one", "The second one", "The third one")):
-            t.guest(f"notify-send -t 60000 -a Test '{title}' 'Some words about it'")
-            t.pause(1.2)
-    t.step(f"{TITLE[v]}: one notification after the other", "The cards that are there blink, the new one is cut off on its way" if v == "old"
-           else "The cards that are there glide aside, the new one is whole", go, slow=True)
+        for turn in range(2):
+            t.guest("notify-send -a Test 'The first one' 'Some words about it'")
+            t.pause(.42)
+            t.guest("notify-send -a Test 'The second one' 'It comes a moment later'")
+            t.pause(1.9)
+    t.step(f"{TITLE[v]}: one notification after the other", "The one that is there blinks, the new one is cut off on its way" if v == "old"
+           else "The one that is there glides aside, the new one is whole", go, slow=True)
     t.guest("makoctl dismiss -a; sleep 1")
 
 
