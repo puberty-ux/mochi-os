@@ -40,9 +40,19 @@ counts at once and stays.
 | Lens style | yes | yes | Frosted is shown | Frosted is shown |
 | Movement | as chosen in Motion | same | 1.6 times as fast, 40% as far; dock icons keep their size | as chosen in Motion |
 | Shadows, darkening around the launcher | yes | yes | no | yes |
+| Quick Settings, when a page has another height | the glass glides there | it has the new height at once | same | same |
 
 A blur strength, a style or a speed chosen on another page still counts where the mode has a use for it; the page says so
 where it hasn't. *Low-resource mode* on the Accessibility page is the same thing as Low resource here.
+
+What costs how much was measured ([Phase 3](repair/PHASE3-REPORT.md#4-how-smooth-it-is)). Fewer passes save little: most of the work
+is the first and the last one. What counts is how much of the screen is softened, and how often:
+
+* A panel over windows: its own area, with every picture while it opens. Nothing once it is there.
+* The overview: the whole screen. That is why only Premium does it live.
+* The kept wallpaper (glass of tiled windows, and all glass in Low resource): Hyprland softens it again with every picture
+  in which the surface of the wallpaper changes, however little. So nothing on it may move while windows move; Mochi's mark waits
+  until they are there.
 
 ## When something looks wrong
 
