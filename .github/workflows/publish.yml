@@ -50,7 +50,7 @@ jobs:
       - name: Like a stranger, without any login
         shell: bash
         run: |
-          link=https://nightly.link/puberty-ux/mochi-os/actions/runs/51407768739/mochi-os-iso.zip
+          link=https://nightly.link/puberty-ux/mochi-os/actions/runs/51508564959/mochi-os-iso.zip
           curl -fL --retry 3 --silent --show-error -o one.zip -w 'answer %{http_code}, %{size_download} bytes in %{time_total} s\n' "$link"
           unzip -q one.zip && ls -lR
           for f in $(find . -name '*.sha256'); do (cd "$(dirname "$f")" && sha256sum -c "$(basename "$f")" && cat "$(basename "$f")"); done
