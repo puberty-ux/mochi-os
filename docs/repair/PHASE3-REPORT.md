@@ -188,6 +188,12 @@ all day would cost more memory than it saves time.
 ## 7. Found on the way
 
 * **B25, new:** one notification with a long title made all cards twice as wide. Repaired.
+* **B27, new, an old one:** with every new notification the cards that were there disappeared for a moment and came in again. Now they
+  only glide aside.
+* **B28, new, an old one:** while a card moved it was cut to a rectangle: no round corners, a shadow with hard edges. It is whole now.
+  Both were seen in the film of the tour, picture by picture.
+
+  ![One notification after the other, before and after](phase3/b27-cards.jpg)
 * **B26, new:** a screen reader never heard which result of the launcher is chosen. It does now: typing "cal" says "Calculator", the
   down arrow says the next one.
 * The power menu lost its live note ("on the USB stick nothing is saved") after Cancel. Repaired.
@@ -216,7 +222,7 @@ the new files in the middle of the run ([speed and memory](phase3/logs/before-an
 | Virtual PC | [The big tour through the whole desktop](phase3/logs/tour.txt), 56 checks | @@tour@@ |
 | Virtual PC | Starts from the ISO with BIOS and with UEFI | both |
 | Internet | The ISO downloaded without a login, checksum compared | right |
-| Container and GitHub | The whole check suite, 89 checks. New in it: a day in the life of the desktop's program, 39 checks of what it forgets. The interface test has 258 steps now, with a real mouse pointer | all passed |
+| Container and GitHub | The whole check suite, 89 checks. New in it: a day in the life of the desktop's program, 42 checks of what it forgets. The interface test has 258 steps now, with a real mouse pointer | all passed |
 
 **On a real PC: nothing yet.**
 
@@ -237,7 +243,7 @@ the new files in the middle of the run ([speed and memory](phase3/logs/before-an
 
 | | |
 |---|---|
-| Completed | 3.1 to 3.5, B06 as far as a virtual PC can show it, the second half of B18, B19, B20, B24, B25, B26 |
+| Completed | 3.1 to 3.5, B06 as far as a virtual PC can show it, the second half of B18, B19, B20, B24 to B28 |
 | Failed | Nothing left. With the owner's look the launcher is as heavy as before (54 ms): its glass is large, and two passes instead of three save next to nothing. Where it isn't smooth, Low resource halves it |
 | Blocked | Nothing. Graphics card usage can't be read: no card in the virtual PC, and the open NVIDIA driver doesn't tell |
 | Untested | Every real graphics card, and which mode looks and feels best on a GTX 1050 Ti |
