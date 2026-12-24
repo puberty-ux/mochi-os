@@ -67,7 +67,7 @@ def dock_menu(t, v, kind):
     at = []
 
     def look(name):
-        t.move(640, 300, .3)
+        t.move(1150, 300, .3)                           # far from the menu: the pointer is in the picture too
         time.sleep(1.2)
         bare = pixels(t)
         at.append(next(k["at"] for k in t.state()["dock_spots"][0] if k["key"] == ICON))     # the dock is wider while a window is open
