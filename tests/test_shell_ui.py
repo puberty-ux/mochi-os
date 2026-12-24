@@ -249,6 +249,8 @@ try:
         time.sleep(.5)
         shot("panel-" + name)
         check(s["popups"][key] is True, f"{name}: opens")
+        x, y, w, h = s["at"][key]
+        check(x >= 0 and y >= 40 and x + w <= 1600 and y + h <= 900, f"{name}: all of it is on the screen, under the bar ({s['at'][key]})")
         check([k for k, v in s["popups"].items() if v] == [key], f"{name}: every other panel is closed")
         action(name)
         s = when(lambda s: not s["popups"][key])

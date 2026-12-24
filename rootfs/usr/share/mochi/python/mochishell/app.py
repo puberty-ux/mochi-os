@@ -851,6 +851,7 @@ class Shell:
                 "alpha": {k: p["alpha"] for k, p in t.parts.items()}, "motion": t.motion, "prefs": self.prefs,
                 "wallpapers": [m["desktop"].shown[0] if m["desktop"].shown else "" for m in self.per_monitor],
                 "popups": {p.name: p.visible for p in self.popups}, "toasts": len(self.toasts.cards),
+                "at": {p.name: [round(v) for v in p.rect()] for p in self.popups if p.visible and p.room is not None},
                 "on": {p.name: [c for c in ("icons", "over") if any(pane.has_css_class(c) for pane in p.panes())] for p in self.popups if p.visible},
                 "frost": [[m["bar"].frost.get_mapped(), m["dock"].row.frost.get_mapped()] for m in self.per_monitor],
                 "overview_frost": bool(self.overview.win) and self.overview.frost.get_mapped(),
