@@ -319,6 +319,18 @@ def ways(t, v):
     dock(t, "org.gnome.TextEditor")
     time.sleep(2)
     seen(t, f"{v}: a double click on the icon of the window in front: it is on", where(t)[a][0])
+    for pause in (.12, .25):
+        if "minimised" not in where(t)[a][0]:
+            put_away(t, a)
+        dock(t, "org.gnome.TextEditor")
+        time.sleep(pause)
+        dock(t, "org.gnome.TextEditor")
+        time.sleep(2)
+        now = where(t)[a][0]
+        if v == "new":
+            t.check(now == "1", f"a double click on the icon of a minimised app ({pause} s between the clicks): it is there", now)
+        else:
+            seen(t, f"{v}: a double click on the icon of a minimised app ({pause} s between the clicks): it is on", now)
     if "minimised" in where(t)[a][0]:
         bring_back(t, a)
     t.guest("printf '%s\\n' 'import gi; gi.require_version(\"Gtk\", \"4.0\")' 'from gi.repository import GLib, Gtk' "
