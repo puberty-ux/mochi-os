@@ -335,7 +335,7 @@ class MotionStage(Picture):
             if name != "rest":
                 where = name
                 away = {"away": flight.way(False, self.bent)[1](p), "back": 1 - flight.way(True, self.bent)[1](p)}.get(name, 0.0)
-                shown = {"open": SETTLE(p), "close": 1 - LEAVE(p)}.get(name, (flight.poured if self.bent else flight.opacity)(away))
+                shown = {"open": SETTLE(p), "close": 1 - LEAVE(p)}.get(name, flight.opacity(away))
             if now < length:
                 break
             now -= length

@@ -80,7 +80,7 @@ def frost(t):
     return size * math.sqrt((4 ** passes - 1) * 5 / 18), vibrancy(t), CONTRAST, milk
 
 
-APPEAR = 120         # ms: a window that has flown in appears under its picture (mochishell/ghost.py)
+APPEAR = 80          # ms: a window that has flown in appears under its picture (mochishell/ghost.py)
 
 
 def frame(t, wm_class="", front=True):

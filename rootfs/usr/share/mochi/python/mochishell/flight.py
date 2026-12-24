@@ -32,8 +32,8 @@ def smooth(t):
 
 
 def opacity(p):
-    """Whole for most of the way; gone when it is in its icon."""
-    return 1 - smooth((p - .74) / .26)
+    """Whole until it is nearly there; gone when it is in its icon."""
+    return 1 - smooth((p - .86) / .14)
 
 
 class Card:
@@ -141,26 +141,26 @@ def funnel(box, icon, p, side="bottom"):
 
 def genie(s, card, box, icon, p, renderer, side="bottom", there=1.0, dress=1.0):
     """The same way, bent. At its place it is the plain picture."""
+    x, y, w, h = box
+    out = card.line[0] if card.line else 0
+    wide, high, around = card.wide + 2 * out, card.high + 2 * out, (x - out, y - out, w + 2 * out, h + 2 * out)
+    flat = side in ("left", "right")
     if p <= 0:
+        if card.strips is None:                     # under the picture, unseen: cutting it and loading the graphics
+            pour(s, card.cut(renderer, flat), wide, high, around, icon, .0001, side)         # card's programs takes time
         fly(s, card, box, icon, 0, there, dress)
         return
-    alpha = poured(p) * there
+    parts = card.cut(renderer, flat)
+    alpha = opacity(p) * there
     if alpha <= 0:
         return
-    x, y, w, h = box
     if p < SHADOW_GOES:                             # a shadow can't be bent: it is gone before anybody sees that
         s.save()
         s.translate(Graphene.Point().init(x, y))
         s.scale(w / card.wide, h / card.high)
         card.shade(s, card.radius, dress * (1 - p / SHADOW_GOES))
         s.restore()
-    out = card.line[0] if card.line else 0
-    pour(s, card.cut(renderer, side in ("left", "right")), card.wide + 2 * out, card.high + 2 * out,
-         (x - out, y - out, w + 2 * out, h + 2 * out), icon, p, side, alpha)
-
-
-def poured(p):
-    return 1 - smooth((p - .86) / .14)
+    pour(s, parts, wide, high, around, icon, p, side, alpha)
 
 
 def pour(s, parts, wide, high, box, icon, p, side="bottom", alpha=1.0):

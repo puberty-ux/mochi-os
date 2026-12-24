@@ -71,10 +71,18 @@ local function veil(w, ms)              -- it changes at once, and nobody sees i
     later(w.address, ms or PATIENCE, show)
 end
 
+-- A panel that is just closing still holds the keyboard: then Hyprland refuses the window, and it gets it a moment later.
+local refused = {}
+local function front(w, again)
+    run(dsp.focus({ window = w }))
+    refused[w.address] = not again and not w.active or nil
+end
+
 function mochi.landed(address)
     local w = window(address)
     if not w then return "gone" end
     show(w)
+    if refused[address] then front(w, true) end
     return "ok"
 end
 
@@ -86,7 +94,10 @@ function mochi.unseen(address, ms)
 end
 
 ---------------------------------------------------------------- the note on the window
+local read
 local function note(w, home)
+    local _, older = read(w)                -- something else brought it back: that note counts no more
+    if older then tag(w, "-" .. older) end
     local parts = {}
     for key, value in pairs(home) do
         parts[#parts + 1] = key .. "=" .. tostring(value):gsub("[|=%%]", function (c) return ("%%%02x"):format(c:byte()) end)
@@ -95,7 +106,7 @@ local function note(w, home)
     tag(w, "+" .. HOME .. table.concat(parts, "|"))
 end
 
-local function read(w)
+read = function (w)
     for _, text in ipairs(w.tags or {}) do
         if text:sub(1, #HOME) == HOME then
             local home = {}
@@ -400,8 +411,11 @@ function mochi.back(address, flying, ms)
         if home.pinned then run(dsp.window.pin({ window = w, action = "on" })) end
         if text then tag(w, "-" .. text) end
     end
-    if not flying then show(w) end                  -- if a picture was on its way: nobody waits for it any more
-    run(dsp.focus({ window = w }))
+    front(w)
+    if not flying then
+        show(w)                                     -- if a picture was on its way: nobody waits for it any more
+        if refused[address] then later(address, 250, function (it) mochi.landed(it.address) end) end
+    end
     local b, screen = box(w), w.monitor
     if not screen then return "gone" end
     return ("%d %d %d %d %s"):format(b.x - screen.x, b.y - screen.y, b.w, b.h, screen.name)

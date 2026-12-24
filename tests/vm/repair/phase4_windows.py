@@ -5,6 +5,7 @@ files, in the same virtual PC. "SEEN" lines say what happened, "PASS" lines what
 desktop. The flight needs a graphics card, which the virtual PC doesn't have: the processor plays one."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -13,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from phase0 import LOOK, bring_back, new_window, part, put_away, say, seen, share, usage, window  # noqa: E402
 from phase3_motion import watch  # noqa: E402
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 M = {"old": {}, "new": {}}
 TITLE = {"old": "Before", "new": "After"}
 EDITOR = "env ADW_DEBUG_COLOR_SCHEME=prefer-light gnome-text-editor --new-window"
@@ -244,44 +246,62 @@ def screens(t, v):
 
 
 # ---------------------------------------------------------------- everything around it
+def front(t):
+    """The window in front, and whether the hidden workspace lies open over everything."""
+    active = json.loads(t.guest("hyprctl activewindow -j") or "{}")
+    opened = [m["specialWorkspace"].get("name") for m in json.loads(t.guest("hyprctl monitors -j"))]
+    return active, any(opened)
+
+
 def others(t, v):
     t.prefs(PLAIN)
     a = new_window(t)
     b = new_window(t, "gnome-calculator")
-    # Alt + Tab right after minimising.
+    # Alt + Tab when the only other window has just been minimised.
     put_away(t, b)
-    t.key("alt-tab", 1.5)
-    front = json.loads(t.guest("hyprctl activewindow -j") or "{}")
-    opened = [m["specialWorkspace"].get("name") for m in json.loads(t.guest("hyprctl monitors -j"))]
+    t.key("alt-tab", 1.8)
+    active, opened = front(t)
     t.shot(v + "-alt-tab")
-    seen(t, f"{v}: Alt + Tab after minimising the Calculator", f"in front: {front.get('class')}, hidden workspace open: {opened}, the Calculator: {window(t, b)}")
+    seen(t, f"{v}: Alt + Tab after minimising the Calculator", f"in front: {active.get('class')}, hidden workspace open: {opened}, the Calculator: {window(t, b)}")
     if v == "new":
-        t.check(not any(opened) and "minimised" in str(window(t, b)["space"]), "Alt + Tab: the minimised window stays where it is, and the hidden workspace stays closed", opened)
-    else:
-        for name in filter(None, opened):
-            do(t, f'hl.dsp.workspace.toggle_special("{name.removeprefix("special:")}")')
-            time.sleep(1)
-        if window(t, b)["space"] == 1:
-            put_away(t, b)
-    # Opened again from the launcher.
-    t.hook("launch:org.gnome.Calculator")
+        t.check(not opened and window(t, b)["space"] == 1 and active.get("address") == b, "Alt + Tab, and the only other window is minimised: it comes back, the hidden workspace stays closed")
+    elif opened:
+        do(t, 'hl.dsp.workspace.toggle_special("mochi-minimised")')
+        time.sleep(1)
+    c = new_window(t, EDITOR)
+    if window(t, b)["space"] == 1:
+        put_away(t, b)
+    for address in (a, c):
+        do(t, f'hl.dsp.focus({{ window = "address:{address}" }})')
+        time.sleep(.4)
+    t.key("alt-tab", 1)
+    active, opened = front(t)
+    seen(t, f"{v}: Alt + Tab with two windows and a minimised one", f"in front: {active.get('class')}, hidden workspace open: {opened}, the Calculator is on {window(t, b)['space']}")
+    if v == "new":
+        t.check(active.get("address") == a and not opened and "minimised" in str(window(t, b)["space"]), "Alt + Tab with another window there: a minimised one stays where it is")
+    # An app that has one window only is opened again from the launcher.
+    before = {w["address"] for w in t.clients()}
+    t.hook("launch:org.mochi.Settings")
+    s = t.wait_window(before)["address"]
     time.sleep(3)
-    here = window(t, b)
-    seen(t, f"{v}: the Calculator is minimised and opened again", f"{here}, windows: {len(t.clients())}")
+    put_away(t, s)
+    t.hook("launch:org.mochi.Settings")
+    time.sleep(3.5)
+    here = window(t, s)
+    seen(t, f"{v}: Settings is minimised and opened again", f"{here}, windows: {len(t.clients())}")
     if v == "new":
-        t.check(here["space"] == 1, "a minimised app that is opened again comes back", here)
+        t.check(here["space"] == 1 and front(t)[0].get("address") == s, "a minimised app that is opened again comes back, and has the keyboard", here)
     else:
-        bring_back(t, b)
+        bring_back(t, s)
     t.key("meta_l-3", 1)
-    t.hook("launch:org.gnome.Calculator")
-    time.sleep(2.5)
+    t.hook("launch:org.mochi.Settings")
+    time.sleep(3)
     space = json.loads(t.guest("hyprctl activeworkspace -j"))["id"]
-    seen(t, f"{v}: the Calculator is open on workspace 1 and opened again on 3: the screen shows workspace", space)
+    seen(t, f"{v}: Settings is open on workspace 1 and opened again on 3: the screen shows workspace", space)
     if v == "new":
         t.check(space == 1, "an app that is open on another workspace and opened again: the screen goes there", space)
     t.key("meta_l-1", 1)
     # Closed while it is minimised.
-    put_away(t, b)
     do(t, f'hl.dsp.window.close({{ window = "address:{b}" }})')
     time.sleep(1.5)
     t.check(window(t, b) is None and not any("Calculator" in d for d in t.state()["docks"][0]), f"{v}: a minimised app that closes leaves the dock", t.state()["docks"][0])
@@ -294,18 +314,66 @@ def others(t, v):
     same(t, v, "minimised, the desktop restarts, brought back from workspace 2", before)
     t.key("meta_l-1", 1)
     if v == "new":
-        # Without the desktop.
-        t.guest("systemctl --user stop mochi-shell; sleep 1")
+        # Without the desktop (its bar and dock leave more room for windows).
+        t.guest("systemctl --user stop mochi-shell; sleep 1.5")
+        do(t, f'hl.dsp.focus({{ window = "address:{a}" }})')
+        time.sleep(.5)
+        before = where(t)
         t.key("meta_l-m", 1.5)
         gone = where(t)[a][0]
         t.guest(f"mochi-shell-ctl restore {a}; sleep 1.5")
-        t.check("minimised" in gone and off(before, where(t)) == 0, "the desktop doesn't run: Super + M and coming back work all the same", [gone, where(t)])
+        t.check("minimised" in gone and off(before, where(t)) == 0, "the desktop doesn't run: Super + M and coming back work all the same", [gone, off(before, where(t))])
         t.guest("systemctl --user start mochi-shell; sleep 7")
         # Hyprland reads its setup again while a window is minimised.
+        before = where(t)
         put_away(t, a)
         t.guest("hyprctl reload; sleep 1.5")
         bring_back(t, a)
         same(t, v, "minimised, Hyprland reads its setup again, brought back", before)
+
+
+def panels(t, v):
+    """Brought back from the overview, which holds the keyboard until it is gone: can a person type into the window?"""
+    t.prefs(PLAIN)
+    a = new_window(t)
+    b = new_window(t, "gnome-calculator")
+    for turn in range(3):
+        put_away(t, b)
+        do(t, f'hl.dsp.focus({{ window = "address:{a}" }})')
+        t.key("meta_l-tab", 1.6)
+        t.type("calc", .8)
+        t.key("ret", 1.8)
+        front = json.loads(t.guest("hyprctl activewindow -j") or "{}")
+        ok = front.get("address") == b and (window(t, b) or {}).get("space") == 1
+        (t.check(ok, f"a minimised window chosen in the overview: it is there and has the keyboard ({turn + 1})", front.get("class")) if v == "new"
+         else seen(t, f"{v}: a minimised window chosen in the overview ({turn + 1})", f"{window(t, b)}, the keyboard is in {front.get('class')}"))
+
+
+def settings(t, v):
+    """The genie is chosen where a person chooses it, and Settings itself pours into the dock."""
+    if v == "old":
+        return
+    t.prefs(PLAIN + ', minimise_effect="fly"')
+    shutil.copy(os.path.join(HERE, "../../drive_settings.py"), os.path.join(t.serve, "drive_settings.py"))
+    t.guest(f"curl -s -o /tmp/drive_settings.py http://10.0.2.2:{t.share_port}/drive_settings.py; rm -f /tmp/settings-answer.json")
+    before = {c["address"] for c in t.clients()}
+    t.guest("systemd-run --user python3 /tmp/drive_settings.py /tmp/settings-answer.json motion")
+    w = t.wait_window(before)
+    time.sleep(3)
+    t.settings_say("look:")
+
+    def go():
+        t.set("Minimise: Genie", 3)
+        x, y = w["at"]
+        t.click(x + w["size"][0] - 30 - 68, y + 23, 1.6)                 # its own minimise button
+        dock(t, "org.mochi.Settings")
+        t.move(640, 430, .4)
+        time.sleep(1.2)
+    t.step("After: Settings, Motion, Minimise", "The genie is an experiment; Fly is what everybody gets", go)
+    t.check(t.state()["prefs"]["minimise_effect"] == "genie" and (window(t, w["address"]) or {}).get("space") == 1, "the genie is chosen in Settings, and Settings itself goes and comes back")
+    t.shot("new-settings-motion")
+    t.set("Restore defaults", 1.5)
+    t.check(t.state()["prefs"]["minimise_effect"] == "fly", "Restore defaults: windows fly the plain way again")
 
 
 def mind(t, v):
@@ -385,7 +453,8 @@ def modes(t, v):
     a = new_window(t)
     before = where(t)
     for what, change in (("Low resource", 'performance="low"'), ("Reduce motion", "reduced_motion=True"), ("Windows don't move", 'motion_parts={"windows": False}')):
-        t.prefs(PLAIN + ", " + change)
+        t.prefs(PLAIN + ", motion_parts={}")
+        t.prefs(change)
         time.sleep(2)
         put_away(t, a, 1)
         gone = where(t)[a][0]
@@ -422,8 +491,8 @@ def smooth(t, v):
         t.check(third - second < 12, "flights leave nothing behind", M[v]["mib"])
 
 
-PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("kinds", kinds), ("workspaces", spaces), ("screens", screens), ("others", others), ("mind", mind),
-         ("corners", corners), ("genie", genie), ("modes", modes), ("smooth", smooth))
+PARTS = (("flight", flight), ("glass", glass), ("tiles", tiles), ("kinds", kinds), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
+         ("mind", mind), ("corners", corners), ("genie", genie), ("settings", settings), ("modes", modes), ("smooth", smooth))
 
 
 def round_of(t, v):

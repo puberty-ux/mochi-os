@@ -26,8 +26,10 @@ from .ease import Tween
 from .overview import still
 
 SHOW = mochi_look.APPEAR                  # ms: so long Hyprland takes to show a window that has arrived
-SPARE, GO = 34, 70                        # two pictures later its picture goes
+SPARE, GO = 34, 50                        # two pictures later its picture goes
 PATIENCE = 700                            # a picture that isn't there by then won't be waited for
+IDLE = 10                                 # seconds that the sheet over the screen is kept for the next flight
+FRAME, STRIDE, SPARE_TIME = 16_000, 40_000, 250_000        # microseconds: one picture, what one may skip, what a flight waits in all
 
 
 def look(address):
@@ -55,6 +57,7 @@ class Flight:
         self.client = self.texture = self.card = None
         self.failed = False                 # there won't be a picture
         self.drawn = 0                      # how many pictures of it have been on the screen
+        self.last, self.spare = 0, SPARE_TIME                # when the one before was drawn; how much longer it may take
         self.bare = not home                # the window itself can be seen under its picture
         self.landing, self.down = False, 0  # it is at its place; since then the window appears
         self.sky = None
@@ -143,6 +146,8 @@ class Flight:
             self.finish()
             return
         self.told, self.bare = home, False
+        if self.sky is None and not self.failed:
+            return                          # it is over
         if self.failed or home and place is None:
             self.give_up()                  # (None: Hyprland did it the simple way, there is nothing to wait for)
             return
@@ -157,17 +162,31 @@ class Flight:
         else:
             self.starts = home == self.home
 
+    def appears(self, _answer, _error):
+        """Hyprland shows the window now, under its picture."""
+        self.asking = False
+        if self.landing:
+            self.down = self.sky.now()
+        else:
+            self.bare = True                # turned round just now
+
     # ---- picture by picture
     def step(self, now):
         """Called before every picture. False: it has arrived."""
         if self.card is None:
             return True
         self.drawn += 1
+        late = min(now - self.last - STRIDE, self.spare)
+        if self.way.busy(now) and late > 0:            # the card was busy (the first flight of the day): go on from there
+            self.way.began += late
+            self.spare -= late
+        self.last = now
         if self.starts:
             self.starts, goal = False, 0.0 if self.home else 1.0
             length, ease = flight.way(self.home, self.ghost.bends)
             share = max(.45, abs(goal - self.way.at(now)))          # turned round half-way: a shorter way
             self.way.go(goal, self.shell.time(length, "windows") * share, now, ease)
+            self.way.began -= FRAME                    # the first picture moves already
         if self.asking or self.drawn < 2:              # first of all its picture lies over the window
             return True
         if self.told != self.home:
@@ -178,12 +197,8 @@ class Flight:
         if not self.home:
             return False
         if not self.landing:
-            self.landing = True
-
-            def shown(_answer, _error):
-                if self.landing:
-                    self.down = self.sky.now()
-            services.run_bg(mochi_hypr.landed, self.address, done=shown)
+            self.landing = self.asking = True
+            services.run_bg(mochi_hypr.landed, self.address, done=self.appears)
             return True
         return not self.down or now < self.down + (self.shell.time(SHOW, "windows") + SPARE + GO) * 1000
 
@@ -220,7 +235,7 @@ class Sky(Gtk.Widget):
         super().__init__(hexpand=True, vexpand=True, can_target=False)
         self.ghost, self.monitor = ghost, monitor
         self.flights = []
-        self.ticking = 0
+        self.ticking = self.folding = 0
         self.win = layer_window(ghost.shell.app, "mochi-ghost", Layer.OVERLAY,
                                 [Edge.TOP, Edge.BOTTOM, Edge.LEFT, Edge.RIGHT], monitor=monitor, exclusive=-1)
         self.win.set_child(self)
@@ -233,6 +248,7 @@ class Sky(Gtk.Widget):
     def add(self, one):
         self.flights.append(one)
         one.sky = self
+        self._keep()
         if not self.win.get_visible():
             self.win.present()
         self.wake()
@@ -262,7 +278,22 @@ class Sky(Gtk.Widget):
     def _rest(self):
         if not self.flights and self.win is not None:
             self.win.set_visible(False)
-            self.ghost.shell.tidy()
+            self._keep()
+            self.folding = GLib.timeout_add_seconds(IDLE, self._fold)
+        return False
+
+    def _keep(self):
+        if self.folding:
+            GLib.source_remove(self.folding)
+            self.folding = 0
+
+    def _fold(self):
+        """Nothing has flown for a while. A sheet as big as the screen holds a lot of the graphics card's memory, even
+        when nobody sees it."""
+        self.folding = 0
+        shell = self.ghost.shell
+        self.ghost.screen_gone(self.monitor)
+        shell.tidy()
         return False
 
     def do_snapshot(self, s):
@@ -271,7 +302,8 @@ class Sky(Gtk.Widget):
             one.draw(s, now, self.ghost.icon(self.monitor, one.key))
 
     def finish(self):
-        """Its screen is gone."""
+        """It isn't needed any more, or its screen is gone."""
+        self._keep()
         if self.ticking:
             self.remove_tick_callback(self.ticking)
             self.ticking = 0

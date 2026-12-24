@@ -695,7 +695,27 @@ function run(path, seed)
     world.stubborn = true                    -- a panel holds the keyboard: Hyprland doesn't give a window the focus
     mochi.back(w.address, true); mochi.landed(w.address); advance(500)
     check(far(before, boxes()) == 0 and next(w.tags) == nil, "a panel holds the keyboard: the window still comes back")
-    world.stubborn = false
+    local neighbour = open("1", { x = 300, y = 200, w = 500, h = 300 })
+    for _, flying in ipairs({ true, false }) do
+        focus(w); mochi.away(w.address, false); focus(neighbour); advance(500)
+        world.stubborn = true
+        mochi.back(w.address, flying)
+        local refused = world.active ~= w
+        world.stubborn = false               -- the panel is gone now
+        advance(200)
+        if flying then mochi.landed(w.address) else advance(100) end
+        check(refused and world.active == w, "a panel that just closes refuses it the keyboard: it gets it a moment later" .. (flying and "" or ", without a picture too"))
+    end
+    close(neighbour)
+    -- Something else brings a minimised window back; the next time it is minimised, the old note counts no more.
+    mochi.away(w.address, false)
+    to_space(w, make_space("3", world.screens[1])); draw()
+    mochi.away(w.address, false)
+    local notes = 0
+    for text in pairs(w.tags) do if text:sub(1, 11) == "mochi-home|" then notes = notes + 1 end end
+    check(notes == 1, "brought back by something else, minimised again: one note, the new one", notes)
+    mochi.back(w.address, false)
+    check(w.space.name == "3", "and it comes back to where it was the second time", w.space.name)
     -- The setup is read anew while a picture flies: timers are gone.
     mochi.away(w.address, true); mochi.back(w.address, true)
     world.timers = {}
