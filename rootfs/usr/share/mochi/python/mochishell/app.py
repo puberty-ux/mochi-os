@@ -284,6 +284,7 @@ class Shell:
                 self.per_monitor[-1].update(desktop=Desktop(self, mon, picture), catcher=Catcher(self, mon))
                 if not getattr(mon, "watched", False):
                     mon.watched = True
+                    mon.connect("invalidate", self.screen_gone)
                     for what in ("geometry", "scale"):          # one change can bring both: look a moment later
                         mon.connect("notify::" + what, lambda m, _what: GLib.timeout_add(250, self.fit_screen, m))
         self.per_monitor.sort(key=lambda m: there.index(m["bar"].monitor))
@@ -292,6 +293,17 @@ class Shell:
                 m["dock"].apply_prefs()
                 m["desktop"].apply_prefs()
         return False
+
+    def screen_gone(self, monitor):
+        """Unplugged. What was on it goes at once: gtk4-layer-shell would put its bar and dock on another
+        screen, on top of the ones there, until the next look at the list of screens."""
+        for p in self.popups:
+            if p.visible and p.monitor is monitor:
+                p.close()
+        for m in [m for m in self.per_monitor if m["bar"].monitor is monitor]:
+            self.per_monitor = [other for other in self.per_monitor if other is not m]
+            for part in m.values():
+                part.destroy()
 
     def fit_screen(self, monitor):
         """This screen has another resolution or scale: another wallpaper, icons that fit, menus that fit."""

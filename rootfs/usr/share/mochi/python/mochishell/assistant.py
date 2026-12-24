@@ -40,7 +40,7 @@ class Assistant(Popup):
         # must not run away from the pointer while an answer grows.
         self.body = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vhomogeneous=False, interpolate_size=True)
         self.scroller.set_valign(Gtk.Align.START)
-        self.body.add_named(Gtk.Box(), "empty")
+        self.body.add_named(Gtk.Box(height_request=9), "empty")      # as much air as the design has there
         self.body.add_named(self.scroller, "talk")
         self.entry = Gtk.Entry(hexpand=True, placeholder_text="Ask anything. It stays on this PC.")
         self.entry.add_css_class("ask")

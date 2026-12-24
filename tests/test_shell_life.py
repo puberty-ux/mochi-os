@@ -36,7 +36,7 @@ def child():
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Gtk4LayerShell", "1.0")
-    from gi.repository import GLib, Gtk
+    from gi.repository import Gdk, GLib, Gtk
 
     from mochishell.app import Shell
     shell = Shell()
@@ -145,6 +145,7 @@ def child():
             a._down()
             return len(words) < 40
         GLib.timeout_add(12, more)
+    many = dict(notes, items=[dict(note(i, f"Number {i}"), on_screen=False, time=None, app=f"App {i}") for i in range(1, 10)])
     panels = (("quick", 1500, lambda: shell.quick.open(), lambda: shell.quick.open_page("power"), lambda: shell.quick.back(),
                lambda: shell.quick.open_page("sound-out"), lambda: shell.quick.back()),
               ("assistant", 900, lambda: shell.assistant.open(), chat, lambda: shell.assistant.new_chat()),
@@ -158,16 +159,23 @@ def child():
     # ---- 3. screens
     def randr(*args):
         subprocess.run(["wlr-randr", *args], check=False)
+    at_once = []          # how many screens have a bar, a moment after GTK noticed that there is one more or less
+
+    def noticed(*_):
+        GLib.idle_add(lambda: at_once.append(len(shell.per_monitor)) and False, priority=GLib.PRIORITY_HIGH)
 
     def screens(what):
         first = next((m for m in shell.per_monitor if m["bar"].monitor.get_connector() == "HEADLESS-1"), None)
         say(screens=what, there=[m["bar"].monitor.get_connector() for m in shell.per_monitor], surfaces=[id(first[k].win) for k in ("bar", "dock", "desktop")],
-            wallpaper=first["desktop"].shown[2] if first["desktop"].shown else None, dock_icon=first["dock"].size, menus=[k for k in ("window", "go") if k in first["bar"].parts],
+            at_once=at_once[:], wallpaper=first["desktop"].shown[2] if first["desktop"].shown else None, dock_icon=first["dock"].size, menus=[k for k in ("window", "go") if k in first["bar"].parts],
             windows=len(Gtk.Window.list_toplevels()))
 
     def deeper(name):
         shell.menus.deeper(next(i for i in shell.menus.items("app") if getattr(i, "label", "") == name))
-    # On a narrow screen the bar's menus are behind items of the app menu.
+    # On a low screen the notifications under Quick Settings have to scroll; on a narrow one the bar's menus are behind
+    # items of the app menu.
+    low = ("quick, over a long list of notifications", 700, lambda: (shell.hub.set("notes", many), shell.quick.open()), lambda: shell.quick.open_page("power"),
+           lambda: shell.quick.back(), lambda: shell.hub.set("notes", notes))
     menu = ("menu", 400, lambda: shell.menus.toggle_for("app", shell.per_monitor[0]["bar"]), lambda: deeper("Window"), lambda: shell.menus.back(),
             lambda: deeper("Help"), lambda: shell.menus.back())
 
@@ -176,7 +184,7 @@ def child():
         for step in steps:
             step()
             yield wait
-        say(surface=name, sizes=sizes.get(name, []))
+        say(surface=name, sizes=sizes.get(name.split(",")[0], []))
         shell.close_popups()
         yield 500
 
@@ -211,6 +219,7 @@ def child():
             yield from watched(*panel)
         shell.set_prefs(bar_right=["search", "clock", "user"])
         yield 1200
+        Gdk.Display.get_default().get_monitors().connect("items-changed", noticed)
         for what, args in (("at the start", ()), ("a second screen", ("--output", "HEADLESS-2", "--on")), ("without it", ("--output", "HEADLESS-2", "--off")),
                            ("1366 x 768", ("--output", "HEADLESS-1", "--custom-mode", "1366x768")), ("1024 x 700", ("--output", "HEADLESS-1", "--custom-mode", "1024x700")),
                            ("1600 x 900 again", ("--output", "HEADLESS-1", "--custom-mode", "1600x900"))):
@@ -218,8 +227,8 @@ def child():
                 randr(*args)
             yield 2600
             screens(what)
-            if what == "1024 x 700":
-                yield from watched(*menu)
+            if what in ("1366 x 768", "1024 x 700"):
+                yield from watched(*(low if what.startswith("1366") else menu))
         say(done=True)
         os._exit(0)
     steps = script()
@@ -301,6 +310,7 @@ def main():
         start, second, without, laptop, small, big = at.values()
         check(second["there"] == ["HEADLESS-1", "HEADLESS-2"] and without["there"] == ["HEADLESS-1"], "a second screen gets its own bar, dock and desktop, and takes them away again")
         check(second["surfaces"] == without["surfaces"] == start["surfaces"], "the first screen keeps its own all the time")
+        check(without["at_once"][-1:] == [1], "what was on the second one goes at once, not to the first screen for a moment", without["at_once"])
         check(without["windows"] == start["windows"], "nothing of the second one is left", f"{start['windows']} surfaces, {without['windows']}")
         check((laptop["wallpaper"], small["wallpaper"], big["wallpaper"]) == ([1366, 768], [1024, 700], [1600, 900]), "another resolution gets a wallpaper of that size")
         check((start["dock_icon"], laptop["dock_icon"], big["dock_icon"]) == (52, 44, 52), "and dock icons that fit", [start["dock_icon"], laptop["dock_icon"], big["dock_icon"]])

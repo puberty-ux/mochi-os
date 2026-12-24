@@ -363,7 +363,6 @@ class Popup:
         self.room.set(wide, high, ({"left": 0, "right": 1}.get(self.across, .5), {"top": 0, "bottom": 1}.get(self.down, .5)))
         self.win.set_default_size(wide, high)         # GTK windows never shrink by themselves
 
-
     def _key(self, _ctrl, keyval, _code, _state):
         if keyval == Gdk.KEY_Escape:
             if not self.on_escape():

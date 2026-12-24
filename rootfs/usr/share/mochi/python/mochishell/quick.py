@@ -307,8 +307,12 @@ class QuickSettings(Popup):
     def _notes_shown(self):
         """The notifications underneath, when there are any and there is room."""
         st = self.shell.hub.get("notes") or {}
-        _, high = self.screen()
-        room = high - self.top - 10 - self.panel.measure(Gtk.Orientation.VERTICAL, WIDE)[1] - 90
+
+        def high(widget):
+            return widget.measure(Gtk.Orientation.VERTICAL, WIDE)[1]
+        # With its first page the panel is this high, also while another page still slides out.
+        main = high(self.panel) - high(self.stack) + high(self.stack.get_child_by_name("main"))
+        room = self.screen()[1] - self.top - 10 - main - 90
         show = bool(st.get("items")) and room > 130 and self.stack.get_visible_child_name() == "main"
         self.notes.max_height(room)
         self.notes.box.set_visible(show)
