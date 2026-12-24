@@ -55,7 +55,8 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
       pointer along the dock. Which is the prettiest one that still feels smooth?
 - [ ] **Letters**: Super + S, the arrow next to the volume, then Escape. The words aren't squashed while the panel shrinks.
 - [ ] **A second screen**, plugged in while everything runs: the first one keeps its wallpaper, bar and dock.
-- [ ] **After a day**: Task Manager (Ctrl + Shift + Esc), "mochi-shell". Write down its memory; it should stay below about 150 MB.
+- [ ] **After a day**: Task Manager (Ctrl + Shift + Esc), "mochi-shell". Write down its memory three times: after the start, after every
+      panel was open once, and in the evening. The last two should be about the same.
 
 ## Step 2: live USB, display, RAM
 

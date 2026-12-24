@@ -733,6 +733,11 @@ def lock(t):
     t.check(t.guest("pidof hyprlock || echo none") == "none", "the right password unlocks")
 
 
+def shell_mib(t):
+    """The desktop's own program, with its share of what programs have in common."""
+    return round(int(t.guest("awk '/^Pss:/{print $2}' /proc/$(systemctl --user show -p MainPID --value mochi-shell)/smaps_rollup") or 0) / 1024)
+
+
 def health(t):
     log = t.guest("journalctl --user -b --no-pager -u mochi-shell.service | tail -80")
     t.check("Traceback" not in log and "can't start" not in log, "the desktop's own log has no errors")
@@ -741,6 +746,8 @@ def health(t):
     with open(os.path.join(t.out, "shell-journal.txt"), "w") as fh:
         fh.write(log)
     numbers = t.guest("free -m | sed -n 2p; ps -eo rss,comm --sort=-rss | head -12; systemd-analyze; hyprctl configerrors")
+    numbers += (f"\nmochi-shell: {t.shell_began} MiB at the start of the film, {shell_mib(t)} MiB at its end. It draws with OpenGL here, and the processor "
+                "computes that:\nwhat a graphics card would keep in its own memory counts as the program's. Every panel costs that once.")
     print(numbers, flush=True)
     with open(os.path.join(t.out, "numbers.txt"), "w") as fh:
         fh.write(numbers + "\n")
@@ -838,6 +845,7 @@ def film(t):
                "desktop": t.guest("hyprctl version | head -1 | cut -d' ' -f1-2") + " with the Mochi shell"}
     # The picture of a window that flies into the dock needs OpenGL; without a graphics card Mochi leaves it out.
     t.guest("systemctl --user set-environment GSK_RENDERER=gl; systemctl --user restart mochi-shell.service; sleep 5")
+    t.shell_began = shell_mib(t)
     before = {looks: lambda: open_settings(t, "appearance"), assistant: lambda: ai_ready(t), lock: lambda: lock_ready(t),
               shutdown: lambda: health(t)}
     for title, note, scene, pace in FILM:
