@@ -449,6 +449,25 @@ def drop_down(choices, current, changed):
     return d
 
 
+def let_go(page):
+    """A page that was thrown away: take its controls out of their rows. Their handlers and the rows they write to hold
+    each other; Python sees that nobody else needs them, and frees them, only when no row holds the controls any more.
+    What a handler that is still on its way may write to (rows and their words) stays together."""
+    holds = isinstance(page, (Gtk.Box, Gtk.Grid, Gtk.FlowBox)) or hasattr(page, "set_line_spacing")      # (Adw.WrapBox)
+    if not holds and not isinstance(page, (Gtk.Overlay, Gtk.FlowBoxChild, Gtk.ScrolledWindow, Gtk.Viewport, Gtk.Button)):
+        return                                # a control: what it is made of is its own business
+    child = page.get_first_child()
+    while child is not None:
+        following = child.get_next_sibling()
+        let_go(child)
+        if not isinstance(child, (Gtk.Box, Gtk.Label, Gtk.Image)):
+            if holds:
+                page.remove(child)
+            elif isinstance(page, Gtk.Overlay) and child is not page.get_child():
+                page.remove_overlay(child)
+        child = following
+
+
 def clear(parent):
     child = parent.get_first_child()
     while child is not None:

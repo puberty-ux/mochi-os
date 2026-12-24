@@ -150,23 +150,82 @@ class ThemeTests(unittest.TestCase):
         for alpha, shown in ((T.THINNEST, 0), (.05, 0), (1, 1)):
             self.assertEqual(T.solidity(alpha), shown)
 
-    def test_light_glass(self):
+    def test_slow_card(self):
         """A graphics card that can't run at full speed: less for Hyprland to soften, the shell's own part stays."""
         wall = W.backdrop([W.cells(W.render(W.file_for("eclipse"), 320, 180))])
         for name, p in every_look():
-            full, light = (T.resolve(p, wall=wall, light=x) for x in (False, True))
+            full, light = (T.resolve(p, wall=wall, slow=x) for x in (False, True))
+            self.assertEqual((full.performance, light.performance), ("premium", "balanced"), name)
             self.assertEqual((full.blur, light.blur, light.soft), (full.soft, T.LIGHT, full.soft), name)
             for part, was in full.parts.items():
                 now = light.parts[part]
                 self.assertEqual((now["alpha"], now["open_alpha"], now["own"]), (was["alpha"], was["open_alpha"], was["own"]), f"{name}: {part}")
                 self.assertGreaterEqual(now["icon_alpha"], was["icon_alpha"], f"{name}: {part}: icons shine through more")
             with mock.patch.dict(os.environ, MOCHI_GLASS="light"):
-                self.assertTrue(T.resolve(p).light)
+                self.assertEqual(T.resolve(p).performance, "balanced")
             with mock.patch.dict(os.environ, MOCHI_GLASS="something else"):
-                self.assertFalse(T.resolve(p).light)
+                self.assertEqual(T.resolve(p).performance, "premium")
         for chosen in (0, 5, 40):
-            t = T.resolve(prefs(blur=chosen), light=True)
-            self.assertEqual((t.blur, t.soft, t.light), (chosen, chosen, False), "a person's own choice wins")
+            t = T.resolve(prefs(blur=chosen), slow=True)
+            self.assertEqual((t.blur, t.soft), (chosen, chosen), "a person's own choice wins")
+        for mode in T.PERFORMANCE:
+            self.assertEqual(T.resolve(prefs(performance=mode), slow=True).performance, mode, "this one, too")
+            self.assertEqual(T.resolve(prefs(performance=mode), safe=True).performance, "solid", "safe graphics can't")
+
+    def test_the_four_modes(self):
+        """Each asks less of the graphics card than the one before it; colours, shapes and places stay."""
+        def lua(t, p):
+            return mochi_look.hypr_lua(t, p)
+        for name, p in every_look():
+            got = {mode: T.resolve(dict(p, performance=mode), slow=False) for mode in T.PERFORMANCE}
+            text = {mode: lua(t, dict(p, performance=mode)) for mode, t in got.items()}
+            premium, balanced, low, solid = got.values()
+            for mode, t in got.items():
+                for part, q in t.parts.items():
+                    was = premium.parts[part]
+                    self.assertEqual([q[k] for k in ("tint", "fg", "fg2", "r", "line", "hl", "rf")], [was[k] for k in ("tint", "fg", "fg2", "r", "line", "hl", "rf")],
+                                     f"{name}, {mode}: {part}")
+            # Premium is the design.
+            self.assertEqual((premium.blur, premium.blur_on, premium.once), (premium.tok["blur"], True, False))
+            self.assertTrue(mochi_look.live_overview(premium) and not any(map(mochi_look.live_overview, (balanced, low, solid))))
+            # Balanced: a smaller reach, in fewer passes; everything else is the same.
+            self.assertEqual(balanced.blur, T.MODERATE)
+            self.assertLess(mochi_look.blur_steps(balanced.blur)[1], mochi_look.blur_steps(premium.blur)[1])
+            self.assertEqual((balanced.motion, balanced.magnify), (premium.motion, premium.magnify))
+            self.assertEqual({k: q["alpha"] for k, q in balanced.parts.items()}, {k: q["alpha"] for k, q in premium.parts.items()})
+            self.assertIn("shadow = { enabled = true", text["balanced"])
+            # Low resource: glass that shows a kept picture of the wallpaper, so it needn't get more solid over windows.
+            self.assertTrue(low.once and low.blur_on and not low.lens)
+            self.assertEqual((low.magnify, [q["sh"] for q in low.parts.values()]), (0, [0] * len(low.parts)))
+            self.assertLess(T.ms(low, 300), 200, "what moves is quicker")
+            for part in ("quick", "launcher", "notifications"):
+                self.assertEqual(low.parts[part]["alpha"], premium.parts[part]["alpha"], "still glass")
+                self.assertLessEqual(low.parts[part]["open_alpha"], premium.parts[part]["open_alpha"])
+            self.assertFalse(low.parts["menu"]["blur"])
+            self.assertTrue(low.parts["bar"]["own"] and low.parts["dock"]["own"])
+            self.assertIn("xray = true, vibrancy", text["low"])
+            self.assertIn("popups = false", text["low"])
+            self.assertIn("shadow = { enabled = false", text["low"])
+            self.assertNotIn("dim_around = true, ", text["low"].replace("rounding = 30, dim_around = true", ""))
+            self.assertEqual([m for m in re.findall(r"xray = (\w+), blur_popups", text["low"]) if m != "true"], [])
+            self.assertIn("variant = \"kawase\"", lua(T.resolve(dict(p, performance="low", glass_style="lens")), p))
+            # Solid: nothing to soften at all.
+            self.assertFalse(solid.blur_on)
+            self.assertTrue(all(q["alpha"] >= .92 and not q["blur"] and not q["own"] for q in solid.parts.values()), name)
+            self.assertEqual((solid.motion, solid.magnify), (premium.motion, premium.magnify))
+            self.assertIn("blur = { enabled = false", text["solid"])
+        auto = T.resolve(prefs(), slow=False)
+        self.assertEqual(lua(auto, prefs()), lua(T.resolve(prefs(performance="premium")), prefs()), "the design unless a card is slow")
+
+    def test_rules_say_everything_every_time(self):
+        """Hyprland keeps what a rule said before and a new version doesn't mention."""
+        told = {}
+        for changes in ({}, *({"performance": mode} for mode in T.PERFORMANCE), {"glass_style": "lens"}, {"dock_autohide": True}, {"reduced_motion": True},
+                        {"blur_off": True}, {"glass": {"all": {"blur": False}}}):
+            text = mochi_look.hypr_lua(T.resolve(prefs(**changes)), prefs(**changes))
+            for name, body in re.findall(r'_rule\(\{ name = "([^"]+)", match = \{.*?\}, (.*?) \}\)', text):
+                self.assertEqual(told.setdefault(name, re.findall(r"(\w+) = ", body)), re.findall(r"(\w+) = ", body), f"{name} with {changes}")
+        self.assertGreater(len(told), 10)
 
     def test_who_softens_what(self):
         """The bar and the dock show the soft wallpaper themselves; a dock that hides comes out over windows."""
@@ -176,7 +235,7 @@ class ThemeTests(unittest.TestCase):
         self.assertEqual(own(), {"bar", "dock"})
         self.assertEqual(own(dock_autohide=True), {"bar"})
         self.assertEqual(own(glass={"bar": {"blur": False}}), {"dock"})
-        for off in ({"blur_off": True}, {"blur": 0}, {"low_resource": True}):
+        for off in ({"blur_off": True}, {"blur": 0}, {"performance": "solid"}):
             self.assertEqual(own(**off), set(), off)
 
     def test_panels_over_icons(self):
@@ -216,13 +275,6 @@ class ThemeTests(unittest.TestCase):
         self.assertFalse(t.blur_on)
         self.assertTrue(all(p["alpha"] == 1 and p["sh"] == 0 for p in t.parts.values()))
         self.assertEqual(t.magnify, 0)
-
-    def test_low_resource_mode(self):
-        t = T.resolve(prefs(low_resource=True))
-        self.assertFalse(t.blur_on)
-        self.assertEqual(t.magnify, 0)
-        self.assertTrue(all(p["sh"] == 0 for p in t.parts.values()))
-        self.assertLess(T.ms(t, 300), 300, "what still moves is quicker")
 
     def test_time_and_movement(self):
         t = T.resolve(prefs(motion_speed=2.0, motion_parts={"dock": False}))
@@ -281,6 +333,10 @@ class PrefsTests(unittest.TestCase):
         self.assertEqual(mochi_prefs.load()["mode"], "light")
 
     def test_a_module_sits_in_one_place(self):
+        for old, now in (({"low_resource": True}, "low"), ({"low_resource": False}, "auto"), ({}, "auto"),
+                         ({"low_resource": True, "performance": "solid"}, "solid"), ({"performance": "turbo"}, "auto")):
+            p = mochi_prefs.clean({"version": 2, **old})
+            self.assertEqual((p["performance"], "low_resource" in p), (now, False), "the switch from before there were four modes")
         p = mochi_prefs.clean({"version": 2, "bar_middle": ["clock", "workspaces"]})
         self.assertIn("clock", p["bar_middle"])
         self.assertNotIn("clock", p["bar_right"])
@@ -844,7 +900,7 @@ class StyleTests(unittest.TestCase):
         from mochishell import style
         from mochishell.notes import toast_css
         variants = [p for _n, p in every_look()] + [
-            prefs(**c) for c in ({"high_contrast": True}, {"low_resource": True}, {"reduced_motion": True}, {"blur_off": True},
+            prefs(**c) for c in ({"high_contrast": True}, *({"performance": k} for k in T.PERFORMANCE), {"reduced_motion": True}, {"blur_off": True},
                                  {"icons": "colour"}, {"icons": "accent"}, {"icons": "theme"}, {"glass": {"all": {"radius": 0}}})]
         for p in variants:
             t = T.resolve(p)

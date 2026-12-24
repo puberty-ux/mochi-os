@@ -176,10 +176,10 @@ SCHEMA = {
     "motion_parts": ({}, _switches(MOTION_PARTS), "motion"),
     # accessibility
     "high_contrast": (False, _bool, "access"),
-    "low_resource": (False, _bool, "access"),
     "magnifier": (False, _bool, "access"),
     "screen_reader": (False, _bool, "access"),
-    # graphics (read by mochi-graphics before the desktop starts)
+    # graphics. The last two are read by mochi-graphics before the desktop starts.
+    "performance": ("auto", _one_of("auto", *mochi_theme.PERFORMANCE), "graphics"),
     "pointer": ("auto", _one_of("auto", "desktop", "card"), "graphics"),     # who draws the mouse pointer
     "drawing": ("auto", _one_of("auto", "vulkan", "gl", "cairo"), "graphics"),       # how apps draw
     # desktop
@@ -227,6 +227,8 @@ def clean(data):
         return prefs
     if "version" not in data:
         data = migrate(data)
+    if data.get("low_resource") is True and "performance" not in data:       # a switch, before there were four modes
+        data = dict(data, performance="low")
     for key, (_default, check, _page) in SCHEMA.items():
         if key in data:
             try:

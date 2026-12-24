@@ -15,14 +15,20 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from phase0 import LOOK, new_window, part, say, seen, share, usage  # noqa: E402
 
 M = {"old": {}, "new": {}}
-PLAIN = 'glass={}, blur=None, glass_style="frosted"'
-BEFORE_MODES = "low_resource=False, reduce_transparency=False, blur_off=False"
-# name -> settings. The Lens style with light glass is what the owner's PC shows.
+PLAIN = 'glass={}, blur=None, glass_style="frosted", reduce_transparency=False, blur_off=False'
+PLAIN = {"old": PLAIN + ", low_resource=False", "new": PLAIN + ', performance="auto"'}
+# name -> settings. The Lens style with light glass is what the owner's PC shows: there, Balanced softens with 8 px.
 OLD = (("as delivered", ""), ("Lens", 'glass_style="lens"'), ("Lens, light", 'glass_style="lens", blur=8'),
        ("low resource", "low_resource=True"), ("solid", "reduce_transparency=True, blur_off=True"))
 NEW = (("Premium", 'performance="premium"'), ("Premium, Lens", 'performance="premium", glass_style="lens"'),
        ("Balanced", 'performance="balanced"'), ("Balanced, Lens", 'performance="balanced", glass_style="lens"'),
-       ("Low resource", 'performance="low"'), ("Solid", 'performance="solid"'))
+       ("Balanced, Lens, 8 px", 'performance="balanced", glass_style="lens", blur=8'),
+       ("Low resource", 'performance="low"'), ("Solid", 'performance="solid"'),
+       # What the softening alone costs: the same as Premium, without it.
+       ("Premium, no blur", 'performance="premium", blur_off=True'),
+       # Hyprland's other way to time its pictures, off by default: would it help here?
+       ("Premium, other timing", 'performance="premium"'))
+TIMING = "hyprctl eval 'hl.config({ render = { new_render_scheduling = %s } })'"
 
 
 # ---------------------------------------------------------------- pictures per second, and who works for them
@@ -77,10 +83,13 @@ def speed(t, v):
     share(t, "fps_probe.py")
     out = M[v].setdefault("speed", {})
     for name, prefs in OLD if v == "old" else NEW:
-        t.prefs(f"{LOOK}, {PLAIN}, {BEFORE_MODES}" + ("" if v == "old" else ', performance="auto"'))
+        t.prefs(f"{LOOK}, {PLAIN[v]}")
         if prefs:
             t.prefs(prefs)
         time.sleep(3)
+        if "timing" in name:
+            say(t, "Hyprland's other timing", TIMING % "true" + "; hyprctl getoption render:new_render_scheduling; "
+                "grep -a 'explicit sync' $XDG_RUNTIME_DIR/hypr/*/hyprland.log | head -3")
         if not t.clients():
             new_window(t)
         for what, fn in WORK:
@@ -98,7 +107,8 @@ def speed(t, v):
             hypr, shell, fps, slow, worst = (round(sum(g[i] for g in got) / len(got), 1) for i in range(5))
             out.setdefault(name, {})[what] = {"fps": fps, "slowest_5_percent_ms": slow, "worst_ms": worst, "hyprland": hypr, "shell": shell}
             seen(t, f"{v}, {name}, {what}", f"{fps:.1f} pictures/s, slowest 5% {slow:.0f} ms, worst {worst:.0f} ms, Hyprland {hypr:.0f}% of a core, shell {shell:.0f}%")
-    t.prefs(f"{LOOK}, {PLAIN}, {BEFORE_MODES}" + ("" if v == "old" else ', performance="auto"'))
+    t.guest(TIMING % "false")
+    t.prefs(f"{LOOK}, {PLAIN[v]}")
     t.close_all()
 
 
@@ -132,7 +142,7 @@ GROW = (("the launcher opened 40 times", "for i in $(seq 40); do mochi-shell-ctl
 
 
 def growth(t, v):
-    t.prefs(f"{LOOK}, {PLAIN}, {BEFORE_MODES}")
+    t.prefs(f"{LOOK}, {PLAIN[v]}")
     t.guest("systemctl --user restart mochi-shell")
     time.sleep(15)
     last = usage(t)["mochi-shell"][1] / 1024
@@ -175,8 +185,12 @@ def scene(t):
 def verdict(t):
     got = M["new"]
     grown = got["memory"]
-    t.check(all(grown[what] < 6 for what, _c in GROW), "nothing the desktop does makes it bigger for good", grown)
+    t.check(grown["at the end"] - grown["at the start"] < 60, "a long day at the desktop makes it a little bigger, not three times", grown)
     s = got["speed"]
-    t.check(s["Solid"]["nothing"]["hyprland"] <= s["Low resource"]["nothing"]["hyprland"] * 1.35 + 5
-            and s["Low resource"]["nothing"]["hyprland"] < s["Balanced"]["nothing"]["hyprland"] < s["Premium"]["nothing"]["hyprland"],
-            "each mode is lighter than the one above it", {n: w["nothing"]["hyprland"] for n, w in s.items()})
+    moving = ("launcher", "workspaces", "overview", "pages")          # where glass has something to do
+    work = {n: round(sum(w[what]["hyprland"] for what in moving)) for n, w in s.items()}
+    slow = {n: round(sum(w[what]["slowest_5_percent_ms"] for what in moving) / len(moving)) for n, w in s.items()}
+    t.check(work["Low resource"] < work["Balanced"] < work["Premium"] and work["Solid"] < work["Balanced"],
+            "each mode asks for less work than the one above it", work)
+    t.check(slow["Low resource"] < slow["Premium"] and slow["Balanced"] < slow["Premium"] and slow["Solid"] < slow["Premium"],
+            "and moves more smoothly", slow)

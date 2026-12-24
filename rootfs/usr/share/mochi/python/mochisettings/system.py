@@ -351,16 +351,17 @@ def layout_menu(app, codes):
     pop.set_child(ui.box(search, scroller, vertical=True, spacing=6, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6))
     everything, common = mochi_keyboard.layouts(), set(mochi_keyboard.COMMON)
 
-    def fill(*_):
+    def fill(search):
         ui.clear(lst)
         q = search.get_text().casefold()
         hits = [(c, d) for c, d in everything if c not in codes and (q in d.casefold() or q == c)]
         for code, text in sorted(hits, key=lambda h: (h[0] not in common, h[1]))[:60]:
-            btn = ui.button(ui.label(text), lambda c=code: (pop.popdown(), set_layouts(app, codes + [c])), text, ("nav",), tip=False)
+            btn = ui.button(ui.label(text), None, text, ("nav",), tip=False)
+            btn.connect("clicked", lambda b, c=code: (b.get_ancestor(Gtk.Popover).popdown(), set_layouts(app, codes + [c])))
             btn.set_valign(Gtk.Align.FILL)
             lst.append(btn)
     search.connect("search-changed", fill)
-    fill()
+    fill(search)
     return pop
 
 
@@ -472,6 +473,7 @@ def page_aiboost(app, page):
 
 # ---------------------------------------------------------------- Graphics
 def page_graphics(app, page):
+    drawing.speed(app, page)
     wait = ui.group(ui.row("Looking at the graphics card…"))
     page.append(wait)
 

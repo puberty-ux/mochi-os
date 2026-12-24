@@ -390,8 +390,11 @@ def page_glass(app, page):
                         "Glass style")
     solid = ui.switch(app.prefs["reduce_transparency"], lambda on: app.save(reduce_transparency=on))
     flat = ui.switch(app.prefs["blur_off"], lambda on: app.save(blur_off=on))
+    no_lens = ui.label("", "small", "dim", wrap=True)
+    style_row = ui.row("Glass style", style, sub="Lens is lighter, like milk glass, and bends the edges of Mochi's windows. It needs a real graphics card.")
+    style_row.words.append(no_lens)
     page.append(ui.group(
-        ui.row("Glass style", style, sub="Lens is lighter, like milk glass, and bends the edges of Mochi's windows. It needs a real graphics card."),
+        style_row,
         ui.row("Reduce transparency", solid, sub="Panels become almost solid"),
         ui.row("Turn blur off", flat, sub="Saves graphics power on older PCs")))
     grids = {}
@@ -440,7 +443,7 @@ def page_glass(app, page):
         if part == "all":
             s = ui.slider(app.theme.blur, 0, 60, lambda v: app.save(blur=v), lambda v: f"{round(v)} px")
             r = ui.slider_row("Blur, whole desktop", s)
-            state["light"] = ui.label("Less than designed: this card\nis slow with its open driver", "small", "dim", wrap=True)
+            state["light"] = ui.label("", "small", "dim", wrap=True)
             r.words.append(state["light"])
             rows.insert(1, r)
         else:
@@ -477,11 +480,18 @@ def page_glass(app, page):
             raised = real["alpha"] > real["wanted"] + .006
             state["note"].set_visible(raised)
             state["note"].set_label(f"Kept at {round(mochi_theme.solidity(real['alpha']) * 100)}% here, so small\ntext stays readable")
+        # What the mode on the Graphics page decides is said here, where people look for it.
+        mode = f"{mochi_theme.PERFORMANCE[t.performance]} mode (see Graphics)"
         if state.get("light") is not None:
-            state["light"].set_visible(t.light)
+            state["light"].set_visible(t.performance in ("low", "solid") or t.blur < t.soft)
+            state["light"].set_label({"low": f"{mode}:\nthe glass shows only the wallpaper", "solid": f"{mode}: no blur"}.get(
+                t.performance, f"{mode}:\nless than designed"))
         style.show_value(prefs["glass_style"])
-        ui.set_switch(solid, prefs["reduce_transparency"])
-        ui.set_switch(flat, prefs["blur_off"])
+        no_lens.set_visible(prefs["glass_style"] == "lens" and t.performance in ("low", "solid"))
+        no_lens.set_label(f"{mode}: Frosted is shown instead.")
+        for switch, on in ((solid, prefs["reduce_transparency"]), (flat, prefs["blur_off"])):
+            ui.set_switch(switch, on or t.performance == "solid")
+            switch.set_sensitive(t.performance != "solid")
         pictures.get(walls.file_for(walls.chosen(prefs)), back.show)
     fill()
     app.on_change(show)
@@ -678,7 +688,7 @@ def page_wallpaper(app, page):
             ui.name_it(entry, f"From what time, number {i + 1}")
             entry.connect("activate", lambda e, n=i: set_time(n, e.get_text().strip()))
             focus = Gtk.EventControllerFocus()
-            focus.connect("leave", lambda _c, e=entry, n=i: set_time(n, e.get_text().strip()))
+            focus.connect("leave", lambda c, n=i: set_time(n, c.get_widget().get_text().strip()))
             entry.add_controller(focus)
             pick = ui.drop_down(names, choice, lambda v, n=i: save_times(n, 1, v))
             rm = ui.button(ui.icon("x", 12), lambda n=i: drop_time(n), "Remove this time", ("plain",))
@@ -942,13 +952,13 @@ def app_menu(apps, picked):
     scroller.set_child(lst)
     pop.set_child(ui.box(search, scroller, vertical=True, spacing=6, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6))
 
-    def fill(*_):
+    def fill(search):
         ui.clear(lst)
         for a in mochi_apps.search(apps, search.get_text()):
-            btn = ui.button(ui.box(tile(28, app=a), ui.label(a["name"]), spacing=10), lambda a=a: (pop.popdown(), picked(a)),
-                            a["name"], ("nav",), tip=False)
+            btn = ui.button(ui.box(tile(28, app=a), ui.label(a["name"]), spacing=10), None, a["name"], ("nav",), tip=False)
+            btn.connect("clicked", lambda b, a=a: (b.get_ancestor(Gtk.Popover).popdown(), picked(a)))
             btn.set_valign(Gtk.Align.FILL)
             lst.append(btn)
     search.connect("search-changed", fill)
-    pop.connect("map", lambda *_: (search.set_text(""), fill()))
+    search.connect("map", lambda s: (s.set_text(""), fill(s)))
     return pop

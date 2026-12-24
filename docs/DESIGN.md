@@ -60,10 +60,12 @@ the top bar and the dock there is only the wallpaper, so the shell shows it in
 them itself, softened once per wallpaper: no bright window can shine in, and the
 graphics card has less to do. (A dock that hides comes out over windows; there
 Hyprland does it.) The width, the contrast and the colours follow Hyprland's own
-formulas, so all glass looks like one kind (`frost()` in `mochi_look.py`). Cards
-that their driver can't run at full speed get 8 px of blur instead of the look's
-own, unless a person chose a value; the bar and the dock keep the full softness
-([GRAPHICS.md](GRAPHICS.md)).
+formulas, so all glass looks like one kind (`frost()` in `mochi_look.py`). This is
+the design, called Premium in Settings. Three more modes ask less of the graphics
+card and change nothing but the softness, the shadows and how much moves
+([GRAPHICS.md](GRAPHICS.md#four-modes)); the bar and the dock keep the full
+softness in all but Solid. Cards that their driver can't run at full speed start in
+Balanced, with 8 px of blur, unless a person chose otherwise.
 
 **Two styles.** Frosted is the plain one. Lens is lighter, like milk glass (a thin
 layer of `#eef5ff`, mixed in as light), and bends what is behind Mochi's windows at

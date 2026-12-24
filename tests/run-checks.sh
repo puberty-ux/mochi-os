@@ -260,7 +260,8 @@ hyprland_config_valid() {
 import sys
 sys.path.insert(0, "rootfs/usr/share/mochi/python")
 import mochi_look, mochi_prefs, mochi_theme
-for n, changes in enumerate([{}, *({"look": k} for k in mochi_theme.LOOK_NAMES), {"glass_style": "lens"}, {"low_resource": True},
+for n, changes in enumerate([{}, *({"look": k} for k in mochi_theme.LOOK_NAMES), {"glass_style": "lens"},
+                             *({"performance": k} for k in mochi_theme.PERFORMANCE),
                              {"high_contrast": True, "magnifier": True}, {"reduced_motion": True}, {"motion_speed": 0.5}]):
     p = mochi_prefs.clean({})
     if "look" in changes:

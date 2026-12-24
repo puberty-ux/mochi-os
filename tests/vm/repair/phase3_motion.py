@@ -223,7 +223,9 @@ def scene(t):
 def verdict(t):
     new, old = M["new"], M["old"]
     for what, (changes, found) in new["resized"].items():
-        t.check(changes == 0 and found, f"{what}: the surface keeps its size", f"{changes} changes, {found}; before: {old.get('resized', {}).get(what)}")
+        cards = "notifications" in what               # one size for each card that comes or goes, not one per picture
+        t.check(found and changes <= (6 if cards else 0), f"{what}: the surface " + ("gets one size per card" if cards else "keeps its size"),
+                f"{changes} changes, {found}; before: {old.get('resized', {}).get(what)}")
     for what in ("plugged in", "taken away"):
         gone = new["screens"][what]
         t.check(all(g == {"away_ms": 0, "surfaces": 1} for g in gone.values()), f"a second screen is {what}: the first one doesn't notice",
