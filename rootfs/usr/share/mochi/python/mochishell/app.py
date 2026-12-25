@@ -889,6 +889,7 @@ class Shell:
                 "flights": {a: [one.home, round(one.way.at(GLib.get_monotonic_time()), 3), one.drawn] for a, one in self.ghost.flights.items()},
                 "popups": {p.name: p.visible for p in self.popups}, "toasts": len(self.toasts.cards),
                 "note_pictures": pictures_on(self.notes.panel.list) if self.notes.win else [],
+                "page_says": words_on(self.quick.stack.get_visible_child()) if self.quick.visible else [],
                 "at": {p.name: [round(v) for v in p.rect()] for p in self.popups if p.visible and p.room is not None},
                 "on": {p.name: [c for c in ("icons", "over") if any(pane.has_css_class(c) for pane in p.panes())] for p in self.popups if p.visible},
                 "frost": [[m["bar"].frost.get_mapped(), m["dock"].row.frost.get_mapped()] for m in self.per_monitor],

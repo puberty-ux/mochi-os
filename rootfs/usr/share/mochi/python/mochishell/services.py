@@ -323,12 +323,12 @@ class Sources:
         self.hidden = set()          # notification ids cleared in the centre
         self.first_seen = {}         # id -> datetime (mako keeps no times)
         self.subs = []
-        self.connecting = 0          # Bluetooth devices that are just being connected from here
+        self.reaching = {}           # Bluetooth address -> "Connecting" or "Disconnecting", as asked for from here
         self.light = 0               # the watch on the screen's brightness
         self.net = Debounce(200, lambda then=None: hub.refresh("net", _net_state, then=then))
         self.bt = Debounce(200, lambda then=None: hub.refresh("bt", self._read_bluetooth, then=then))
         self.power = Debounce(300, lambda then=None: hub.refresh("power", _power_state, then=then))
-        self.brightness = Debounce(30, lambda then=None: hub.refresh("brightness", mochi_power.brightness, then=then))
+        self.brightness = Debounce(30, self._read_brightness)
         self.extra = Debounce(100, lambda then=None: hub.refresh("extra", _extra_state, then=then))
         self.sound = Debounce(150, lambda then=None: hub.refresh("sound", _sound_state, then=then))
         self.notes = Debounce(250, lambda then=None: hub.refresh("notes", self._read_notes, then=then))
@@ -357,7 +357,6 @@ class Sources:
             self.system = None
         self._watch_sound()
         self._watch_notifications()
-        self._watch_brightness()
         self._watch_extras()
         if mochi_hypr.available():
             mochi_hypr.Events(self._hypr_event, lambda cb, *a: GLib.idle_add(lambda: cb(*a) and False)).start()
@@ -424,7 +423,6 @@ class Sources:
 
     def _slow_poll(self):
         self.power()
-        self._watch_brightness()             # a screen that came later
         self.brightness()
         self.notes()
         if (self.hub.get("windows") or {}).get("error"):
@@ -433,17 +431,27 @@ class Sources:
 
     # ---- Bluetooth: BlueZ doesn't say that it is trying to reach a device; whoever asked it to does
     def _read_bluetooth(self):
-        return dict(_bt_state(), busy=self.connecting > 0)
+        return self._with_reaching(_bt_state())
 
-    def reach(self, on):
-        self.connecting += 1 if on else -1
-        if self.hub.get("bt"):
-            self.hub.set("bt", dict(self.hub.get("bt"), busy=self.connecting > 0))
+    def _with_reaching(self, st):
+        doing = {d["address"]: (self.reaching[d["address"]], d["name"]) for d in st["devices"] if d["address"] in self.reaching}
+        return dict(st, doing={address: what for address, (what, _name) in doing.items()},
+                    hint=" ".join(f"{what} {name}…" for what, name in doing.values()) or mochi_bt.hint(st))
+
+    def reach(self, address, what=None):
+        """what: "Connecting" or "Disconnecting". None: that is over."""
+        self.reaching = {a: w for a, w in {**self.reaching, address: what}.items() if w}
+        if (self.hub.get("bt") or {}).get("available"):
+            self.hub.set("bt", self._with_reaching(self.hub.get("bt")))
 
     # ---- brightness: the keys, other programs and this desktop all go through the kernel, and it says so
+    def _read_brightness(self, then=None):
+        self._watch_brightness()             # perhaps the screen came later
+        self.hub.refresh("brightness", mochi_power.brightness, then=then)
+
     def _watch_brightness(self):
-        lights = mochi_power.backlights()
-        if self.light or not lights:
+        lights = [] if self.light else mochi_power.backlights()
+        if not lights:
             return
         try:
             fd = os.open(os.path.join(lights[0]["path"], "actual_brightness"), os.O_RDONLY | os.O_CLOEXEC)

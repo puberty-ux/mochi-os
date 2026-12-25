@@ -124,7 +124,7 @@ def child():
             shell.quick.open()
         wifi = {"kind": "wifi", "iface": "wlan0", "ssid": "Home", "strength": 25 * (n % 5), "active": "/x", "state": (100, 50, 100, 30)[n % 4], "connected": n % 2 == 0}
         shell.hub.set("net", {"available": True, "hint": "x", "primary": None, "vpns": [], "wifi_enabled": n % 4 != 3, "devices": [wifi]})
-        shell.hub.set("bt", {"available": True, "hint": "x", "adapters": [{"powered": n % 3 > 0}], "busy": n % 3 == 1,
+        shell.hub.set("bt", {"available": True, "hint": "x", "adapters": [{"powered": n % 3 > 0}], "doing": {"x": "Connecting"} if n % 3 == 1 else {},
                              "devices": [{"name": "Buds", "address": "x", "icon": "", "battery": 80, "paired": True, "connected": n % 3 > 1}]})
         shell.hub.set("power", {"battery": {"present": True, "percent": 9 * n % 100, "minutes": 60, "state": ("discharging", "charging")[n % 2]}, "profiles": {}})
         shell.hub.set("extra", {"boost": n % 2 == 0, "night": n % 2 == 1})

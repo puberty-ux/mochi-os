@@ -478,7 +478,7 @@ class Bar:
         if not st["adapters"]:
             btn.set_visible(False)
             return
-        self._show(btn, bluetooth_icon(st), st["hint"], busy=bool(st.get("busy")))
+        self._show(btn, bluetooth_icon(st), st["hint"], busy=bool(st.get("doing")))
         (btn.remove_css_class if st["adapters"][0]["powered"] else btn.add_css_class)("off")
 
     def on_sound(self, st):

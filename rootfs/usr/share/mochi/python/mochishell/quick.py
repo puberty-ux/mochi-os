@@ -159,6 +159,7 @@ class QuickSettings(Popup):
     namespace = "mochi-quick"
     origin = (0.78, 0.0)
     first = "main"                 # the page it opens with
+    bt_trouble = ""                # why the last thing asked for on the Bluetooth page didn't work
 
     def build(self):
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vhomogeneous=False,
@@ -319,8 +320,8 @@ class QuickSettings(Popup):
         self.stack.set_transition_duration(self.shell.time(300, "panels"))
         # The glass glides to the other page's height only where there is power to spare; else it has it at once.
         self.stack.set_interpolate_size(self.shell.theme.performance == "premium")
-        self.shell.sources.power()
-        self.shell.sources.extra()
+        for read in (self.shell.sources.power, self.shell.sources.brightness, self.shell.sources.extra):
+            read()
 
     def most(self):
         return self.whole[0], max(self.whole[1], PAGE + SHADOW[0] + SHADOW[2])
@@ -363,6 +364,7 @@ class QuickSettings(Popup):
             services.run_bg(mochi_net.scan, done=lambda *_: None)
             self.render_wifi()
         elif name == "bt":
+            self.bt_trouble = ""
             self.render_bt()
         elif name == "vpn":
             self.render_vpn()
@@ -565,9 +567,9 @@ class QuickSettings(Popup):
                            False, bt.get("hint"), "bluetooth-slash")
         else:
             a = bt["adapters"][0]
-            connected = [d["name"] for d in bt["devices"] if d["connected"]]
-            self.t_bt.show(a["powered"], (connected[0] if connected else "On") if a["powered"] else "Off",
-                           symbol=bluetooth_icon(bt), busy=bool(bt.get("busy")))
+            now = [what + "…" for what in (bt.get("doing") or {}).values()] or [d["name"] for d in bt["devices"] if d["connected"]] or ["On"]
+            self.t_bt.show(a["powered"], now[0] if a["powered"] else "Off",
+                           symbol=bluetooth_icon(bt), busy=bool(bt.get("doing")))
 
         notes = self.shell.hub.get("notes") or {}
         if notes.get("available"):
@@ -650,22 +652,24 @@ class QuickSettings(Popup):
     def render_bt(self):
         st = self.shell.hub.get("bt") or {}
         page = self.bt_list
-        page["status"].set_label(st.get("hint") or "")
+        page["status"].set_label(self.bt_trouble or st.get("hint") or "")
         clear(page["list"])
-        paired = [d for d in st.get("devices", []) if d["paired"]]
+        paired, doing = [d for d in st.get("devices", []) if d["paired"]], st.get("doing") or {}
         for d in paired:
-            detail = ("Connected" if d["connected"] else "Not connected") + (
+            detail = f"{doing[d['address']]}…" if d["address"] in doing else ("Connected" if d["connected"] else "Not connected") + (
                 f", battery {d['battery']}%" if d["battery"] is not None else "")
 
             def go(dev=d):
-                fn = mochi_bt.disconnect if dev["connected"] else mochi_bt.connect
-                page["status"].set_label(f"{'Disconnecting' if dev['connected'] else 'Connecting'} {dev['name']}…")
-                self.shell.sources.reach(True)
+                if dev["address"] in doing:
+                    return
+                self.bt_trouble = ""
+                self.shell.sources.reach(dev["address"], "Disconnecting" if dev["connected"] else "Connecting")
 
                 def done(_r, error):
-                    self.shell.sources.reach(False)
-                    self.shell.sources.bt.now(lambda: error and page["status"].set_label(str(error)))
-                services.run_bg(fn, dev["address"], done=done)
+                    self.bt_trouble = str(error or "")          # stays until something else is done here
+                    self.shell.sources.reach(dev["address"])
+                    self.shell.sources.bt.now()
+                services.run_bg(mochi_bt.disconnect if dev["connected"] else mochi_bt.connect, dev["address"], done=done)
             page["list"].append(self._item("headphones" if "audio" in (d["icon"] or "") else "bluetooth", d["name"],
                                            detail, go, d["connected"], line="audio" not in (d["icon"] or "")))
         if st.get("available") and st.get("adapters") and not paired:
