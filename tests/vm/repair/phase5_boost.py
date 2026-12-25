@@ -4,6 +4,7 @@ programs' own files had been thrown out of the memory, and were read from the IS
 of memory, so AI Boost switched itself on again, after somebody had switched it off.
 
 The start matters: Mochi Settings and Quick Settings are opened for the first time after AI Boost. So the last version needs a run of its own."""
+import math
 import os
 import re
 import subprocess
@@ -12,10 +13,17 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from phase0 import part, seen, usage  # noqa: E402
-from phase5_icons import LOOKS, settings  # noqa: E402
-from phase5_truth import quick  # noqa: E402
+from phase5_icons import LOOKS  # noqa: E402
 
 SUDO = "printf '\\n' | sudo -S -p ''"
+
+
+def verdict(t, ok, what, detail=""):
+    """The last version doesn't have to pass: what it did is written down."""
+    if t.new:
+        t.check(ok, what, detail)
+    else:
+        seen(t, f"old: {what}: {'yes' if ok else 'NO'}", detail)
 
 
 def silences(t):
@@ -38,24 +46,31 @@ def squeezed(t):
     t.check(sum(freed) > 100, "AI Boost makes room", freed)
 
 
-def opened(t):
-    """What nobody has opened yet: Mochi Settings, then Quick Settings over it, and two clicks."""
-    before, work = len(silences(t)), usage(t)["Hyprland"][0]
+def circles(t, seconds):
+    """A hand that can't keep still: in the film the pointer shows when nothing moves any more."""
     began = time.time()
-    t.guest("(MOCHI_DRIVE=1 setsid python3 /tmp/drive_settings.py /tmp/settings-answer.json motion > /tmp/drive.txt 2>&1 &)")
-    settings(t)
-    seen(t, "Mochi Settings were there after, s", round(time.time() - began, 1))
-    time.sleep(6)
-    quick(t)
-    x, y = t.where("Do Not Disturb is")
-    t.click(x + 30, y + 14, 1.6)
-    t.click(x + 30, y + 14, 1.6)
-    time.sleep(3)
+    while time.time() - began < seconds:
+        angle = (time.time() - began) * 4
+        t.move(330 + 90 * math.cos(angle), 560 + 60 * math.sin(angle), .1)
+
+
+def opened(t):
+    """What nobody has opened yet: Mochi Settings, then Quick Settings over it, and a switch."""
+    before, work = len(silences(t)), usage(t)["Hyprland"][0]
+    t.move(330, 560, .3)
+
+    def go():
+        t.key("meta_l-i", .1)
+        circles(t, 9)
+        t.key("meta_l-s", .1)
+        circles(t, 9)
+    t.step(f"{'After' if t.new else 'Before'}: something new, after AI Boost", "Super + I and Super + S for the first time, while the mouse goes round in circles", go)
+    time.sleep(12)
     t.shot("after-ai-boost")
     found = silences(t)[before:]
     seen(t, "Hyprland's work for all of it, s", (usage(t)["Hyprland"][0] - work) / 100)
-    t.check(max(found, default=0) < 1.5, "after AI Boost, something is opened for the first time: the desktop never stands still", found or "no silence of more than 0.3 s")
-    quick(t, False)
+    verdict(t, max(found, default=0) < 1.5, "after AI Boost, something is opened for the first time: the desktop never stands still", found or "no silence of more than 0.3 s")
+    t.key("esc", 1)
     t.close_all()
 
 
@@ -64,17 +79,16 @@ def left_alone(t):
     for _ in range(4):
         time.sleep(60)
     said = t.guest("journalctl --user -b -u mochi-aiboost-watch --no-pager -o cat | tail -6; cat /run/mochi/lowram.state")
-    t.check("memory tight" not in said and said.split()[-1] == "off", "AI Boost was switched off by hand, and stays off", said)
+    verdict(t, "memory tight" not in said and said.split()[-1] == "off", "AI Boost was switched off by hand, and stays off", said)
 
 
 def scene(t):
     if os.environ.get("OVERLAY") != "false":
         t.guest("systemctl --user restart mochi-aiboost-watch")          # the new one
+    t.new = "max" in t.guest("grep -o swappiness=max /usr/libexec/mochi/mochi-lowram-helper")
     t.guest("rm -f /tmp/gaps.txt")
-    here = os.path.dirname(os.path.abspath(__file__))
-    for path in (os.path.join(here, "hypr_gaps.py"), os.path.join(here, "../../drive_settings.py")):
-        subprocess.run(["cp", path, t.serve], check=True)
-        t.guest(f"curl -s -o /tmp/{os.path.basename(path)} {t.share}/{os.path.basename(path)}")
+    subprocess.run(["cp", os.path.join(os.path.dirname(os.path.abspath(__file__)), "hypr_gaps.py"), t.serve], check=True)
+    t.guest(f"curl -s -o /tmp/hypr_gaps.py {t.share}/hypr_gaps.py")
     t.guest(f"{SUDO} setsid sh -c 'python3 /tmp/hypr_gaps.py > /tmp/gaps.txt 2>&1' > /dev/null 2>&1 & sleep 3")
     t.prefs(LOOKS)
     seen(t, "memory at the start", memory(t))
