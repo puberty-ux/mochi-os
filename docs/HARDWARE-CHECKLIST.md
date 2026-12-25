@@ -77,6 +77,7 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
       crossed out, the rocket starts. Smooth, a bit jerky, or slow? Is it too much, or too little?
 - [ ] **Night Light**: the whole screen gets warmer, and as before when it goes off. (On a GTX 750 to GTX 10 with the open driver it
       said "On" and did nothing.) A screenshot (Print) keeps the real colours.
+- [ ] **Dark style** on and off: all colours glide together, and the names go along. (Before, they were gone for up to half a second.)
 - [ ] **Bluetooth headphones**: click them in the list (the arrow on the Bluetooth switch). The sign sends something out until they are
       connected, then it has two dots, and the switch says their name.
 - [ ] **Airplane mode** on, then off: what was off before stays off.
