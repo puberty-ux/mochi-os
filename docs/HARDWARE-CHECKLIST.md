@@ -81,7 +81,7 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
       connected, then it has two dots, and the switch says their name.
 - [ ] **Airplane mode** on, then off: what was off before stays off.
 - [ ] **Wi-Fi**: join a network in the list. In the top bar the arcs go round until it is done.
-- [ ] **Volume**: hold the round knob for two seconds, then drag it slowly while music plays. You hear it all the way.
+- [ ] **Volume**: hold the round knob for two seconds, then drag it slowly while music plays. You hear it all the way, and the knob stays under the mouse.
 - [ ] **A message**: open the terminal (Super + Enter), type `notify-send Hello`, Enter. The bell swings once.
 - [ ] **Settings > Motion > Icons**: off, and the pictures change at once. On again.
 - [ ] Laptop: the brightness keys. The screen changes, and in Quick Settings the sun's rays get longer and shorter with it.

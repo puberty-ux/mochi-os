@@ -383,15 +383,16 @@ def mistyped(t):
     t.shot("new-right-password")
     t.key("esc", .5)
     t.key("esc", .5)
-    # WPA3 is another matter: there NetworkManager itself takes its time before it gives up. (A guest command may take 90 s.)
+    # With WPA3 the router says no at once: sometimes the panel tells it before the test looks for the first time ("already").
     t.guest("nmcli con delete HomeNet 2>/dev/null; sleep 2")
     t.hook("page:wifi")
     appears(t, "Neighbours, signal")
     t.press("Neighbours, signal", 1)
+    before = no in t.state()["page_says"]
     t.type("wrong horse", .3)
     t.key("ret", .2)
     took = until(t, f"{no!r} in s['page_says']", seconds=75)
-    t.check(isinstance(took, int), "a wrong password of a WPA3 network: the panel says so, too", took)
+    t.check(not before and (took == "already" or isinstance(took, int)), "a wrong password of a WPA3 network: the panel says so, too", (before, took))
     times.append(took)
     M["new"]["a wrong password, until it is said, ms"] = times
     seen(t, "new: a wrong password: ms until the panel says so, for a new, for a saved, and for a WPA3 network", times)
