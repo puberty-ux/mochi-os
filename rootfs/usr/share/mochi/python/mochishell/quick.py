@@ -150,15 +150,17 @@ class WifiRow(Gtk.Box):
         self.say(f"Connecting to {n['ssid']}…")
 
         def done(_device, error):
-            self.waits = False
-            if error and self.stays:         # said here, and with a chance to type another password, also for a saved network
-                self.say(str(error))
-                self.password.set_visible(n["secure"])
-                self.password.grab_focus()
-            elif not error:
-                self.stays = False
-                self.say("Connected.")
-            self.quick.shell.sources.net()
+            def tell():
+                self.waits = False
+                if error and self.stays:     # and a chance to type another password, also for a saved network
+                    self.say(str(error))
+                    self.password.set_visible(n["secure"])
+                    self.password.grab_focus()
+                elif not error:
+                    self.stays = False
+                    self.say("Connected.")
+                    self.quick.render_wifi()
+            self.quick.shell.sources.net.now(tell)       # together with the line above the list, and the bar
         services.run_bg(mochi_net.join, n["ssid"], password, done=done)
 
 
@@ -168,6 +170,7 @@ class QuickSettings(Popup):
     origin = (0.78, 0.0)
     first = "main"                 # the page it opens with
     bt_trouble = ""                # why the last thing asked for on the Bluetooth page didn't work
+    looked = 0                     # how often it was asked which networks are nearby: only the last answer counts
 
     def build(self):
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vhomogeneous=False,
@@ -648,8 +651,10 @@ class QuickSettings(Popup):
             clear(page["list"])
             return
 
+        self.looked = this = self.looked + 1
+
         def done(nets, error):
-            if any(isinstance(w, WifiRow) and w.stays for w in children(page["list"])):
+            if this != self.looked or any(isinstance(w, WifiRow) and w.stays for w in children(page["list"])):
                 return                         # don't take the password box away while someone types
             clear(page["list"])
             if error:

@@ -379,11 +379,25 @@ def mistyped(t):
     took = until(t, "'Connected' in s['page_says'] and q['wifi']['subtitle'] == 'HomeNet'", seconds=60)
     says = t.state()["page_says"]
     t.check(isinstance(took, int) and no not in says, "and the right one can be typed at once: connected", (took, says))
+    time.sleep(1)
     t.shot("new-right-password")
+    t.key("esc", .5)
+    t.key("esc", .5)
+    # WPA3 is another matter: there NetworkManager itself takes its time before it gives up. (A guest command may take 90 s.)
+    t.guest("nmcli con delete HomeNet 2>/dev/null; sleep 2")
+    t.hook("page:wifi")
+    appears(t, "Neighbours, signal")
+    t.press("Neighbours, signal", 1)
+    t.type("wrong horse", .3)
+    t.key("ret", .2)
+    took = until(t, f"{no!r} in s['page_says']", seconds=75)
+    t.check(isinstance(took, int), "a wrong password of a WPA3 network: the panel says so, too", took)
+    times.append(took)
     M["new"]["a wrong password, until it is said, ms"] = times
-    seen(t, "new: a wrong password: ms until the panel says so, for a new and for a saved network", times)
+    seen(t, "new: a wrong password: ms until the panel says so, for a new, for a saved, and for a WPA3 network", times)
     t.key("esc", .5)
     t.key("esc", .5)
+    t.guest("nmcli dev wifi connect HomeNet password 'correct horse' > /dev/null 2>&1; sleep 3")
 
 
 def levels(t, v):

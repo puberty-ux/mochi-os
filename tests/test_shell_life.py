@@ -10,8 +10,8 @@
 2. While a panel is open, its surface keeps its size, whatever happens in it: Hyprland stretches the old picture of a
    surface that gets another size. A card that slides in needs one new size, not one per picture. And the cards that are
    there glide aside for it: they neither blink nor lose a corner.
-3. However long a sentence in Quick Settings is, the panel stays as wide as it is. And a knob stays where the hand left it,
-   also when an older answer about the volume arrives after that.
+3. However long a sentence in Quick Settings is, the panel stays as wide as it is. A knob stays under the hand, also when an
+   older answer about the volume arrives. And when a network says no, two lines of the panel don't say two things.
 4. A second screen that is plugged in or taken away must not touch the first one, and a screen with another
    resolution gets a wallpaper, a dock and a bar that fit.
 """
@@ -42,7 +42,9 @@ def child():
     gi.require_version("Gtk4LayerShell", "1.0")
     from gi.repository import Gdk, GLib, Gtk
 
+    import mochi_calendar
     import mochi_memory
+    import mochi_net
     import mochi_sound
     from mochishell import services
     from mochishell.app import Shell
@@ -374,6 +376,65 @@ def child():
         shell.sources.sound.now()
         shell.close_popups()
         yield 500
+        # A saved network refuses. The line above the list comes from one answer, the reason in the list from another.
+        air = {"state": 30}
+
+        def net():
+            wifi = {"kind": "wifi", "iface": "wlan0", "label": "Wi-Fi", "ssid": None, "strength": None, "connection": "Home", "active": None,
+                    "state": air["state"], "state_text": mochi_net.STATES[air["state"]], "connected": False}
+            st = {"available": True, "wifi_enabled": True, "wifi_hardware": True, "vpns": [], "primary": None, "devices": [wifi]}
+            time.sleep(.15)
+            return dict(st, hint=mochi_net.hint(st))
+
+        def join(_ssid, _password=None):
+            air["state"] = 50
+            GLib.idle_add(lambda: shell.sources.net() and False)
+            time.sleep(1)
+            air["state"] = 30
+            raise mochi_net.NetError("No.")
+        kept = services._net_state, mochi_net.networks, mochi_net.scan, mochi_net.join
+        services._net_state, mochi_net.scan, mochi_net.join = net, lambda: 0, join
+        mochi_net.networks = lambda: [{"ssid": "Home", "strength": 80, "secure": True, "security": "psk", "security_text": "WPA2", "known": True, "active": False}]
+        shell.sources.net.now()
+        shell.quick.open_page("wifi")
+        yield 900
+        row, said = shell.quick.wifi_list["list"].get_first_child(), []
+        row.clicked()
+        for _ in range(220):
+            now = [shell.quick.wifi_list["status"].get_label(), row.status.get_label() if row.status.get_visible() else ""]
+            if not said or said[-1] != now:
+                said.append(now)
+            yield 8
+        say(refused=said, field=row.password.get_visible())
+        # Two questions about the networks nearby, and the first one is answered last.
+        shell.quick.let_go_of_networks()
+        answers = [(.5, "Before"), (.05, "Now")]
+
+        def nearby():
+            wait, name = answers.pop(0)
+            time.sleep(wait)
+            return [{"ssid": name, "strength": 80, "secure": False, "security": "open", "security_text": "Open", "known": False, "active": False}]
+        mochi_net.networks = nearby
+        shell.quick.render_wifi()
+        yield 100
+        shell.quick.render_wifi()
+        yield 900
+        say(nearby=[w.n["ssid"] for w in children(shell.quick.wifi_list["list"])])
+        services._net_state, mochi_net.networks, mochi_net.scan, mochi_net.join = kept
+        shell.sources.net.now()
+        shell.close_popups()
+        yield 500
+        # The same in the calendar: the next month is asked for while the plans of this one are still being looked up.
+        kept, waits = mochi_calendar.between, [.5, .05]
+        mochi_calendar.between = lambda first, _last: (time.sleep(waits.pop(0)), {first: []})[1]
+        shell.toggle_calendar()
+        yield 100
+        shell.calendar.move(1)
+        yield 900
+        say(plans=[str(day) for day in shell.calendar.events], month=str(shell.calendar.days()[0][0]))
+        mochi_calendar.between = kept
+        shell.close_popups()
+        yield 500
         GLib.timeout_add(8, look)
         for panel in panels:
             yield from watched(*panel)
@@ -503,6 +564,13 @@ def main():
             check(t["follows"] == 35, "and it still follows when somebody else changes the volume", t["follows"])
         elif "behind" in t:
             check(t["ends"] == [80, 80] and max(map(abs, t["behind"])) < 4, "dragged slowly from 20 to 80: the knob stays under the pointer", t)
+        elif "refused" in t:
+            check(t["refused"][-1] == ["Not connected. Pick a Wi-Fi network.", "No."] and ["Connecting to Home…", "No."] not in t["refused"] and t["field"],
+                  "a network says no: the list and the line above it say so together, and there is a field for another password", t["refused"])
+        elif "nearby" in t:
+            check(t["nearby"] == ["Now"], "the list of networks shows the newest answer, not the one that came last", t["nearby"])
+        elif "plans" in t:
+            check(t["plans"] == [t["month"]], "and the calendar shows the plans of the month that is open", t)
         elif "surface" in t:
             s = t["sizes"]
             if t["surface"] == "cards":
