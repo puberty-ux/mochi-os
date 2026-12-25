@@ -190,7 +190,7 @@ button.cat.on {{ background-color: {acc}; color: {onacc}; }}
 
 /* ---- Quick Settings, notifications, calendar */
 .glass.quick, .glass.notes {{ padding: 12px; }}
-button.qs-tile {{ min-height: 60px; padding: 12px 14px; border-radius: {r(15)}px; background-color: {card}; {inner} -gtk-icon-size: 20px;
+button.qs-tile {{ min-height: 60px; padding: 12px 14px; border-radius: {r(15)}px; background-color: {card}; color: {t.parts['quick']['fg']}; {inner} -gtk-icon-size: 20px;
   transition: {move('background-color color', 220, GLIDE, 'panels')}; }}
 button.qs-tile:hover {{ background-color: {rgba((*k['card'][:3], min(1, k['card'][3] * 1.45)))}; }}
 button.qs-tile.on, button.qs-tile.on:hover {{ background-color: {acc}; color: {onacc}; }}
@@ -280,10 +280,15 @@ button.power:hover, button.power:focus {{ background-color: {acc}; color: {onacc
     return points(body + tiles(t, (*TILE_SIZES, dock_size, *extra_sizes)))
 
 
-def swap(t):
-    """While the look changes, every colour glides to its new value together."""
+def swap(t, text):
+    """While the look changes, every colour glides to its new value together. (A sheet of its own, above `text`, the new look.)
+
+    Letters take their colour from what they stand on, so only what has one of its own may glide. Else a name begins anew
+    with every picture of the glide below it: it stays as it was until that is over, white on white for half a second."""
     d = ms(t, 500)
     if not d:
         return ""
-    what = ("background-color", "background-image", "color", "border-color", "box-shadow", "outline-color")
-    return "* { transition: " + ", ".join(f"{w} {d}ms {SWAP}" for w in what) + "; }"
+    glide = ", ".join(f"{w} {d}ms {SWAP}" for w in ("background-color", "background-image", "border-color", "box-shadow", "outline-color"))
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
+    own = ", ".join(who.strip() for who, what in rules if re.search(r"(?<![-\w])color: (?!inherit)", what))
+    return f"* {{ transition: {glide}; }}\n{own} {{ transition: {glide}, color {d}ms {SWAP}; }}\n"

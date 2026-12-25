@@ -92,11 +92,12 @@ class Shell:
         Gtk.IconTheme.get_for_display(display).add_search_path(os.environ.get("MOCHI_ICONS", mochi_icons.FOLDER))
         self.theme = self.new_theme()
         self.dark = self.theme.dark
-        self.css = Gtk.CssProvider()
-        self.css.connect("parsing-error", lambda _p, section, err: print(
-            f"mochi-shell: style: {section.to_string()}: {err.message}", file=sys.stderr))
-        # Above the person's gtk.css (which is for apps), so the shell always looks right.
-        Gtk.StyleContext.add_provider_for_display(display, self.css, Gtk.STYLE_PROVIDER_PRIORITY_USER + 10)
+        self.css, self.glide = Gtk.CssProvider(), Gtk.CssProvider()     # the look; and how it changes, only while it does
+        for sheet, above in ((self.css, 10), (self.glide, 11)):
+            sheet.connect("parsing-error", lambda _p, section, err: print(
+                f"mochi-shell: style: {section.to_string()}: {err.message}", file=sys.stderr))
+            # Above the person's gtk.css (which is for apps), so the shell always looks right.
+            Gtk.StyleContext.add_provider_for_display(display, sheet, Gtk.STYLE_PROVIDER_PRIORITY_USER + above)
         self.load_css()
         self.load_apps()
         Gio.AppInfoMonitor.get().connect("changed", lambda *_: self.reload_apps())
@@ -211,13 +212,14 @@ class Shell:
         if self.swapping:
             GLib.source_remove(self.swapping)
             self.swapping = 0
-        glide = style.swap(t) if animate else ""
-        self.css.load_from_string(text + glide)
+        glide = style.swap(t, text) if animate else ""
+        self.glide.load_from_string(glide)
+        self.css.load_from_string(text)
         self.tidy()                       # the old one was big, and so are the wallpapers that often change with it
         if glide:
             def settled():
                 self.swapping = 0
-                self.css.load_from_string(self.css_text)
+                self.glide.load_from_string("")
                 return False
             self.swapping = GLib.timeout_add(mochi_theme.ms(t, 500) + 120, settled)
 

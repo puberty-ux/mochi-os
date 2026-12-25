@@ -324,6 +324,25 @@ def child():
             yield 300
             wide["the page " + page] = shell.quick.rect()[2]
         say(wide=wide)
+        # Dark and light change places. Whatever is written goes along with what it stands on, all the way.
+        def light(widget):
+            c = widget.get_color()
+            return round(.21 * c.red + .72 * c.green + .07 * c.blue, 2)
+        quick, bar = shell.quick, shell.per_monitor[0]["bar"]
+        quick.open_page("main")
+        for now, then in (("dark", "light"), ("light", "dark")):
+            shell.set_prefs(mode=now)
+            yield 1300
+            looks = {"a switch that is off": ([], quick.panel, quick.t_night.button, quick.t_night.title, quick.t_night.icon),
+                     "the switch for it": ([], quick.t_dark.button, quick.t_dark.title, quick.t_dark.icon), "the top bar": ([], bar.root, bar.app_name)}
+            began = GLib.get_monotonic_time()
+            watch = quick.win.add_tick_callback(lambda *_: [seen.append([(GLib.get_monotonic_time() - began) // 1000] + [light(w) for w in there])
+                                                            for seen, *there in looks.values()] and True)
+            shell.set_prefs(mode=then)
+            yield 1300
+            quick.win.remove_tick_callback(watch)
+            say(to=then, colours={name: seen for name, (seen, *_) in looks.items()})
+        shell.set_prefs(mode="dark")
         shell.close_popups()
         yield 500
         # A flick of the volume knob. PipeWire says that something changes, and asking how things are takes a while: that
@@ -648,6 +667,11 @@ def main():
         elif "cut" in t:
             check(not t["cut"] and t["shown"].count("now") == 12 and t["shown"].count("2") == 12 and t["lines"] == 2,
                   "a list of messages that scrolls: title, number and time are there in full", (t["cut"], t["lines"], len(t["shown"])))
+        elif "colours" in t:
+            for name, steps in t["colours"].items():
+                (_, first, *_), (_, last, *_) = steps[0], steps[-1]
+                late = [at for at, *there in steps if max(there) - min(there) > .04 or max(there) > max(first, last) + .04 or min(there) < min(first, last) - .04]
+                check(not late, f"it gets {t['to']}, {name}: what is written on it goes along", f"not between {late[0]} and {late[-1]} ms: {steps[::3]}" if late else f"{first} to {last}")
         elif "wide" in t:
             check(set(t["wide"].values()) == {336}, "Quick Settings: a long sentence gets more lines, the panel doesn't get wider", t["wide"])
         elif "knob" in t:

@@ -58,6 +58,15 @@ def pictures(t, name, x, y, size=26):
     return shapes(os.path.join(t.out, f"frames-{name}.mkv"), x, y, size)
 
 
+def hidden(t, name, x, y, size=16):
+    """The longest time that something written can't be read in a film, in ms (it is made four times slower, with 12 pictures a second)."""
+    longest = now = 0
+    for frame in cut_out(os.path.join(t.out, f"frames-{name}.mkv"), x, y, size):
+        now = now + 1 if max(frame) - min(frame) < 70 else 0
+        longest = max(longest, now)
+    return round(longest * 1000 / 48)
+
+
 def icon_of(t, key, x, y):
     """Where the icon of a switch is, from the middle of the switch: the panel says how wide it is."""
     inner = t.state()["at"]["quick"][2] - 26
@@ -81,6 +90,7 @@ def one_tile(t, v, key, name, clicks):
     quick(t)
     x, y = t.where(name)
     spot = icon_of(t, key, x, y)
+    others = {name: icon_of(t, key, *t.where(name)) for key, name, _clicks in TILES[:4]} if key == "dark" else {}
 
     def go():
         t.move(x + 30, y + 14, .35)
@@ -95,6 +105,13 @@ def one_tile(t, v, key, name, clicks):
     t.step(f"{TITLE.get(v, 'With OpenGL')}: {name[:-3]}", SAYS.get(v, SAYS["new"]), go, slow=True)
     different = pictures(t, f"{v}-{key}", *spot)
     M.setdefault(v, {}).setdefault("tiles", {})[key] = {"at": spot, "different": different}
+    if key == "dark":                        # the names of four other switches, while all colours around them glide (B59)
+        names = {name[:-3]: hidden(t, f"{v}-{key}", at[0] + 6, at[1] + 24) for name, at in others.items()}
+        M[v]["names hidden, ms"] = names
+        if v == "old":
+            seen(t, "old: dark and light change places, and the names of the switches can't be read for ms", names)
+        else:
+            t.check(max(names.values()) < 150, "dark and light change places: the names of the switches are gone only for a blink", names)
     if v == "old":
         seen(t, f"old: {name[:-3]}: different shapes in {clicks} clicks", different)
     else:

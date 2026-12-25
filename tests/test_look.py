@@ -954,7 +954,8 @@ class StyleTests(unittest.TestCase):
                                  {"icons": "colour"}, {"icons": "accent"}, {"icons": "theme"}, {"glass": {"all": {"radius": 0}}})]
         for p in variants:
             t = T.resolve(p)
-            for text in (style.sheet(t, p["dock_size"], p["bar_height"]) + style.swap(t), mochi_look.app_css(t),
+            look = style.sheet(t, p["dock_size"], p["bar_height"])
+            for text in (look, style.swap(t, look), mochi_look.app_css(t),
                          mochi_look.gtk4_css(t), mochi_look.gtk3_css(t)):
                 errors = []
                 provider = Gtk.CssProvider()
@@ -962,7 +963,11 @@ class StyleTests(unittest.TestCase):
                 provider.load_from_string(text)
                 self.assertEqual(errors, [], T.look_now(p))
         still = T.resolve(prefs(reduced_motion=True))
-        self.assertEqual(style.swap(still), "")
+        self.assertEqual(style.swap(still, style.sheet(still)), "")
+        t = T.resolve(prefs())
+        everything, own = style.swap(t, style.sheet(t)).strip().split("\n")
+        self.assertNotRegex(everything, r"[ ,]color ", "letters go along with what they stand on (B59)")
+        self.assertRegex(own, r"^window\.mochi-layer, \.glass\.launcher, .*button\.qs-tile, button\.qs-tile\.on, .* color \d+ms ")
         self.assertNotRegex(style.sheet(still), r"transition: [a-z-]+ \d", "reduced motion: nothing glides")
 
     def test_text_size_is_followed(self):
