@@ -117,7 +117,8 @@ Found on the way:
 | B45 | A click between two icons of the dock does nothing. The icons grow and move apart under the mouse, so that happens. Found in Phase 5 | **Yes** | **Confirmed**: only the icons took clicks | [Phase 5](PHASE5-REPORT.md): it counts for the icon whose name is shown |
 | B46 | Most notifications show a bell, whatever they are about. Found in Phase 5 | **Yes** | **Confirmed**: only installed apps and picture files were known | [Phase 5](PHASE5-REPORT.md): repaired |
 | B47 | LibreOffice's first dialog, and the system's questions (your password, may the camera be used), get icons of their own in the dock, with technical names. Found in Phase 5 | **Yes** | **Confirmed**: every window without an app counted as one | [Phase 5](PHASE5-REPORT.md): repaired |
-| B48 | When headphones can't be connected the panel shows the system's raw words, like `br-connection-page-timeout`. Found in Phase 5 | **Yes** | **Confirmed**: that kind of answer wasn't translated | [Phase 5](PHASE5-REPORT.md): repaired |
+| B48 | When headphones can't be connected the panel shows the system's raw words, like `br-connection-page-timeout`, and only for half a second. Found in Phase 5 | **Yes** | **Confirmed**: that kind of answer wasn't translated, and the next look at Bluetooth painted over it | [Phase 5](PHASE5-REPORT.md): repaired |
+| B49 | Volume and brightness change only when the hand rests, not while it drags the knob. Found in Phase 5 | **Yes**, with a steady hand: 3 steps in 2 seconds | **Confirmed**: every movement started the wait for the next order anew | [Phase 5](PHASE5-REPORT.md): repaired, about 25 steps a second |
 
 Known since Phase 4 and still open: text login screen, plain boot menu, the welcome guide appears before the
 wallpaper on the first start, the installer's last page sends feedback to Fedora, the guide opens at every login in
