@@ -154,7 +154,7 @@ files in the middle of the run ([log](phase4/logs/before-and-after.txt)).
 | Virtual PC | [The big tour through the whole desktop](phase4/logs/tour.txt), 71 pictures compared with the last version's | 56 of 56. The only difference in the design is the new row in Settings > Motion |
 | Virtual PC | Starts from the ISO with BIOS and with UEFI | both |
 | Internet | The ISO downloaded from GitHub, which needs a login, checksum compared | right |
-| Internet | The same without a login, through nightly.link | **not yet**: that service was down on the evening of 24 December, for the last test ISO, too |
+| Internet | The same without a login, through nightly.link | right on 25 December, 09:15 UTC. The evening before, that service was down |
 | Container and GitHub | The whole check suite, 91 checks, twice here and once on GitHub. New in it: a pretend Hyprland that tries thousands of layouts of windows, and 84 checks of flying windows with the real desktop program, however busy the PC is | all passed |
 
 **On a real PC: nothing yet.**
@@ -188,7 +188,7 @@ files in the middle of the run ([log](phase4/logs/before-and-after.txt)).
 [download without login](https://nightly.link/puberty-ux/mochi-os/actions/runs/51649413011/mochi-os-iso.zip) (a zip, until
 7 January 2027), SHA-256 of the ISO `231540ef0a24f51ed011f16c8b60bd8595b6d8c9ae47bb303aafacf4dbbfc140`. All 1,627 Fedora packages have the same
 version as in `0.5-test3`: only Mochi's own files are different.
-That service was down on the evening of 24 December. The same file from GitHub itself, with a login: open
+That service was down on the evening of 24 December and works again since. The same file from GitHub itself, with a login: open
 [the build](https://github.com/puberty-ux/mochi-os/actions/runs/51649413011), go down to "Artifacts", `mochi-os-iso`.
 
 ## 10. For the owner: five minutes at the PC
