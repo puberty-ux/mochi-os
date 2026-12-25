@@ -19,6 +19,7 @@ import os
 import shutil
 import subprocess
 
+import mochi_graphics
 import mochi_hypr
 import mochi_theme
 import mochi_wallpaper
@@ -63,6 +64,7 @@ def blur_steps(px):
 
 
 CONTRAST = .95
+NIGHT = "/usr/share/mochi/hypr/night.frag"      # warm colours for the whole screen
 MILK = "#eef5ff", 20 / 255      # Lens: a thin layer of icy white in the glass
 
 
@@ -147,6 +149,12 @@ def hypr_lua(t, prefs):
            f"    animations = {{ enabled = {_lua(t.motion['on'])} }},",
            f"    cursor = {{ zoom_factor = {1.0 if not prefs['magnifier'] else 2.0}, no_hardware_cursors = {pointer} }},",
            "})"]
+    # Night Light, where the graphics card can't do it: see set_night_light() in mochishell/services.py. A filter that a person
+    # chose in their own settings stays.
+    if prefs["night_light"] and not mochi_graphics.tints():
+        out.append(f"hl.config({{ decoration = {{ screen_shader = \"{NIGHT}\" }} }})")
+    else:
+        out.append(f"if hl.get_config(\"decoration.screen_shader\") == \"{NIGHT}\" then hl.config({{ decoration = {{ screen_shader = \"\" }} }}) end")
     for name, ((x1, y1), (x2, y2)) in CURVES.items():
         out.append(f"hl.curve(\"{name}\", {{ type = \"bezier\", points = {{ {{{x1}, {y1}}}, {{{x2}, {y2}}} }} }})")
     shrink = round(100 - 6 * strength)

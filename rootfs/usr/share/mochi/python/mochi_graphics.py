@@ -20,6 +20,7 @@ the driver changes. Every change is written down with its reason.
 Nothing here may keep the desktop from starting: what can't be found out is left alone.
 """
 
+import array
 import contextlib
 import errno
 import fcntl
@@ -89,6 +90,52 @@ def atomic(node, wait=1.0):
         return None if err.errno == errno.ENOTTY else False
     finally:
         os.close(fd)
+
+
+CRTC = 0xcccccccc                    # what feeds a screen, in the kernel's words
+
+
+def matrix(node):
+    """Can this card tint a whole screen by itself? It says so with a property called CTM on what feeds the screen, and
+    Hyprland uses that only for cards that take all changes in one go. None: it couldn't be asked."""
+    if not atomic(node, wait=0):
+        return False
+
+    def ask(number, layout, *values):
+        """One question to the kernel (DRM_IOWR); it fills in the same numbers."""
+        data = bytearray(struct.pack(layout, *values))
+        fcntl.ioctl(fd, 3 << 30 | len(data) << 16 | 0x64 << 8 | number, data)
+        return struct.unpack(layout, data)
+
+    def room(count, kind="I"):
+        found = array.array(kind, [0] * count)
+        return found, found.buffer_info()[0]
+    try:
+        fd = os.open(node, os.O_RDWR | os.O_CLOEXEC | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        count = ask(0xa0, "=4Q8I", *[0] * 12)[5]                             # GETRESOURCES: how many, then which
+        crtcs, there = room(count)
+        ask(0xa0, "=4Q8I", 0, there, 0, 0, 0, count, *[0] * 6)
+        for crtc in crtcs:
+            count = ask(0xb9, "=2Q3I4x", 0, 0, 0, crtc, CRTC)[2]            # OBJ_GETPROPERTIES, the same way
+            (props, there), (values, beside) = room(count), room(count, "Q")
+            ask(0xb9, "=2Q3I4x", there, beside, count, crtc, CRTC)
+            del values                                                       # only now: the kernel has written into it
+            if not any(ask(0xaa, "=2Q2I32s2I", 0, 0, prop, 0, b"", 0, 0)[4].rstrip(b"\0") == b"CTM" for prop in props):
+                return False
+        return bool(crtcs)
+    except OSError as err:
+        return None if err.errno == errno.ENOTTY else False
+    finally:
+        os.close(fd)
+
+
+def tints():
+    """Can every screen in use be tinted by its card? Else Hyprland has to do it while it draws (Night Light)."""
+    found = cards()
+    return all(matrix(os.path.join(DRI, c["name"])) is not False for c in [c for c in found if c["screens"]] or found)
 
 
 def cards():

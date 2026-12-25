@@ -402,7 +402,7 @@ class IconTests(unittest.TestCase):
 
     def test_every_symbol_in_the_code(self):
         """Names written in the shell's code, whatever helper they go to."""
-        calls = re.compile(r'\b(?:icon|icon_button|set_icon|_status|_show)\(\s*(?:[\w.\[\]"]+\.get_child\(\), |[\w.]+, )?"([a-z][a-z0-9-]+)"')
+        calls = re.compile(r'\b(?:icon|icon_button|set_icon|_status|_state|_show|show|Symbol|Net|picture)\(\s*(?:[\w.\[\]"]+\.get_child\(\), |[\w.]+, )?"([a-z][a-z0-9-]+)"')
         named = re.compile(r'\b(?:Item|Tile|act)\(\s*(?:f?"[^"]*"(?: if [^,]+ else f?"[^"]*")?),\s*"([a-z][a-z0-9-]+)"')
         found = set()
         for folder in (PY, os.path.join(PY, "mochishell"), os.path.join(ROOT, "rootfs/usr/bin")):
@@ -424,7 +424,7 @@ class IconTests(unittest.TestCase):
         try:
             import gi
             gi.require_version("Gtk4LayerShell", "1.0")
-            from mochishell import bar, launcher
+            from mochishell import bar, launcher, symbol
         except (ImportError, ValueError):
             self.skipTest("GTK layer shell not installed")
         for strength in (None, 0, 5, 20, 50, 90):
@@ -438,6 +438,8 @@ class IconTests(unittest.TestCase):
         for mode in ("power-saver", "balanced", "performance", None):
             self.exists(bar.profile_icon(mode))
         for name in launcher.SYMBOLS.values():
+            self.exists(name)
+        for name in (*symbol.SWITCHED, *symbol.ARRIVES):
             self.exists(name)
 
     def test_own_icons(self):
@@ -657,6 +659,22 @@ class LookFileTests(unittest.TestCase):
         self.assertIn('variant = "acrylic"', lens)
         half = mochi_look.hypr_lua(T.resolve(prefs(motion_parts={"workspaces": False})), prefs())
         self.assertIn('leaf = "workspaces", enabled = false', half)
+
+    def test_night_light_without_the_card(self):
+        """Only where the card can't warm the screen Hyprland does, and a filter of the person's own is left alone."""
+        ours = 'decoration = { screen_shader = "/usr/share/mochi/hypr/night.frag" }'
+        for wanted, card, there in ((True, False, True), (True, True, False), (False, False, False), (False, True, False)):
+            with mock.patch.object(mochi_look.mochi_graphics, "tints", return_value=card):
+                lines = [ln for ln in mochi_look.hypr_lua(T.resolve(prefs()), prefs(night_light=wanted)).splitlines() if "screen_shader" in ln]
+            self.assertEqual(len(lines), 1)
+            if there:
+                self.assertEqual(lines[0], f"hl.config({{ {ours} }})")
+            else:
+                self.assertRegex(lines[0], r'^if hl\.get_config\("decoration\.screen_shader"\) == "/usr/share/mochi/hypr/night\.frag" then .*screen_shader = ""')
+        shader = read(mochi_look.NIGHT.replace("/usr/share/mochi", SHARE))
+        warm = [float(n) for n in re.search(r"vec3\(([\d., ]+)\)", shader)[1].split(",")]
+        self.assertEqual(warm[0], 1.0)
+        self.assertTrue(.8 < warm[1] < .9 and .7 < warm[2] < .8, warm)
 
     def test_frosting_never_switches_itself_off(self):
         """Hyprland leaves out what is more see-through than ignore_alpha: glass must stay above that."""

@@ -3,10 +3,12 @@ happens after crashes, and whether the picture test sees what it should. Fake /s
 /dev/dri; no graphics card and no screen needed."""
 
 import atexit
+import ctypes
 import errno
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -164,6 +166,65 @@ class Graphics(unittest.TestCase):
         self.assertIsNone(self.really_ask(node + "-gone"))
         with mock.patch.dict(os.environ, AQ_NO_ATOMIC="1"):
             self.assertIs(self.really_ask(node), False)
+
+    def kernel(self, screens):
+        """A pretend answer of the kernel to the three questions of matrix(): what feeds a screen, its properties, their names."""
+        def write(address, layout, numbers):
+            ctypes.memmove(address, struct.pack(f"={len(numbers)}{layout}", *numbers), struct.calcsize(f"={len(numbers)}{layout}"))
+        names = sorted({name for props in screens for name in props})
+
+        def ioctl(_fd, request, data=None, *_):
+            if request == 0x4010640d:
+                return 0                                                     # all changes in one go: yes
+            number, size = request & 0xff, request >> 16 & 0x3fff
+            self.assertEqual((request >> 30, request >> 8 & 0xff, size), (3, 0x64, len(data)))
+            if number == 0xa0:
+                got = list(struct.unpack("=4Q8I", data))
+                self.assertEqual(size, 64)
+                if got[1] and got[5]:
+                    write(got[1], "I", [40 + n for n in range(len(screens))])
+                got[5] = len(screens)
+                data[:] = struct.pack("=4Q8I", *got)
+            elif number == 0xb9:
+                self.assertEqual(size, 32)
+                props, values, count, crtc, kind = struct.unpack("=2Q3I4x", data)
+                self.assertEqual(kind, 0xcccccccc)
+                has = screens[crtc - 40]
+                if props and count:
+                    write(props, "I", [names.index(n) for n in has])
+                    write(values, "Q", [7 for _ in has])
+                data[:] = struct.pack("=2Q3I4x", props, values, len(has), crtc, kind)
+            elif number == 0xaa:
+                self.assertEqual(size, 64)
+                got = list(struct.unpack("=2Q2I32s2I", data))
+                got[4] = names[got[2]].encode()
+                data[:] = struct.pack("=2Q2I32s2I", *got)
+            else:
+                raise AssertionError(hex(request))
+            return 0
+        return mock.patch.object(g.fcntl, "ioctl", ioctl)
+
+    def test_can_the_card_tint_a_screen(self):
+        """Night Light: Hyprland leaves warm colours to the card, and doesn't say so when the card can't."""
+        node = self.pc.put("dri/card9")
+        usual, plain = ["ACTIVE", "MODE_ID", "GAMMA_LUT", "CTM"], ["ACTIVE", "MODE_ID", "VRR_ENABLED"]
+        with mock.patch.object(g, "atomic", self.really_ask):
+            for screens, answer in (([usual, usual], True), ([usual, plain], False), ([plain], False), ([], False), ([[], usual], False)):
+                with self.kernel(screens):
+                    self.assertIs(g.matrix(node), answer, screens)
+            with self.kernel([usual]), mock.patch.dict(os.environ, AQ_NO_ATOMIC="1"):
+                self.assertIs(g.matrix(node), False, "then Hyprland doesn't use it, whatever the card says")
+            self.assertFalse(g.matrix(node), "an ordinary file")
+            self.assertFalse(g.matrix(node + "-gone"))
+
+    def test_every_screen_must_be_able_to(self):
+        can = {}
+        with mock.patch.object(g, "matrix", lambda node: can[os.path.basename(node)]):
+            self.assertTrue(g.tints(), "no card at all: nothing to work around")
+            self.pc.card("amdgpu", 0x1002, 0x73bf).card("nouveau", main=False, screens=("DP-1",)).card("i915", 0x8086, 0x0126, main=False, screens=())
+            for answers, result in (((True, True, False), True), ((True, False, True), False), ((None, True, True), True)):
+                can.update(zip(("card0", "card1", "card2"), answers))
+                self.assertIs(g.tints(), result, answers)
 
     def test_waits_for_the_permission(self):
         node = self.pc.put("dri/card9")
