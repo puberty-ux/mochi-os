@@ -644,6 +644,7 @@ def accessibility(t):
     t.set("Restore defaults", 2)
     t.set("Magnifier", 2)
     t.move(300, 300, 1)
+    t.pause(.6)                              # in the middle of a movement a picture of the screen is half old, half new
     t.shot("access-magnifier")
     t.move(900, 500, 1)
     t.set("Magnifier", 1.2)
