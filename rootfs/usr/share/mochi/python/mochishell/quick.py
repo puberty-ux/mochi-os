@@ -22,7 +22,7 @@ import mochi_sound
 
 from . import services
 from .bar import bluetooth_icon, default_device, profile_icon, volume_icon, wifi_icon, wifi_state
-from .common import SHADOW, Popup, button, children, clear, column, icon, icon_button, label_for, row, text
+from .common import SHADOW, Popup, button, children, clear, column, icon, icon_button, is_inside, label_for, row, text
 from .notes import NotesPanel
 from .services import lowram_state, set_lowram
 from .symbol import Symbol
@@ -96,38 +96,97 @@ class Tile:
         return False
 
 
+class Line(Gtk.Button):
+    """One line of a list: a picture, a name, and how it is. When that changes, the line changes where it stands. It isn't replaced:
+    else a press on it could be lost, and the keyboard would be on another line all of a sudden."""
+
+    __gtype_name__ = "MochiLine"
+
+    def __init__(self):
+        super().__init__()
+        self.act = self.face = None          # what a click does; what it shows
+        self.add_css_class("result")
+        self.connect("clicked", lambda b: b.act and b.act())
+
+    def put(self, symbol, title, detail, active=False, line=False, called=None):
+        face = (symbol, title, detail, bool(active), line, called)
+        if face == self.face:
+            return
+        self.face = face
+        names = column(text(title, ("strong",)), text(detail, ("small", "dim")) if detail else None, hexpand=True, valign=Gtk.Align.CENTER)
+        self.set_child(row(icon(symbol, 18, line), names, icon("check", 14, True) if active else None, spacing=12))
+        label_for(self, called or f"{title}{', ' + detail if detail else ''}", tip=False)
+
+
+def renew(box, keys, make):
+    """The lines with these keys, in this order. Those that are there already stay the same widgets."""
+    there, before = {}, None
+    for w in children(box):
+        if hasattr(w, "key") and w.key not in there:
+            there[w.key] = w
+        else:
+            box.remove(w)                    # words in place of a list
+    for key in keys:
+        w = there.pop(key, None)
+        if w is None:
+            w = make()
+            w.key = key
+            box.insert_child_after(w, before)
+        elif w.get_prev_sibling() is not before:
+            box.reorder_child_after(w, before)
+        before = w
+    for w in there.values():
+        box.remove(w)
+    return list(children(box))
+
+
 class WifiRow(Gtk.Box):
     """One network in the list: its line, and under it the password field and what is happening.
     Its handlers ask for the row instead of holding it: a widget that holds itself never goes away."""
 
     __gtype_name__ = "MochiWifiRow"
 
-    def __init__(self, quick, n):
+    def __init__(self, quick):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        self.quick, self.n = quick, n
-        self.stays = False                   # somebody types a password here, or wants to know how it ends: the list isn't renewed meanwhile
+        self.quick, self.n = quick, {}
+        self.stays = False                   # somebody types a password here, or wants to know how it ends: nothing changes here meanwhile
         self.waits = False                   # for that answer
-        detail = "Connected" if n["active"] else ("Saved" if n["known"] else n["security_text"])
-        btn = quick._item(wifi_icon(n["strength"]), n["ssid"], detail, None, n["active"])
-        label_for(btn, f"{n['ssid']}, signal {n['strength']}%, {detail}")
-        btn.connect("clicked", lambda b: b.get_parent().clicked())
+        self.line = Line()
+        self.line.connect("clicked", lambda b: b.get_parent().clicked())
         self.password = Gtk.PasswordEntry(show_peek_icon=True, visible=False, placeholder_text="Password")
         self.password.connect("activate", lambda e: e.get_parent().join(e.get_text()))
         self.status = Gtk.Label(visible=False, wrap=True, xalign=0, max_width_chars=FEW)
         self.status.add_css_class("small")
         self.status.add_css_class("dim")
-        for w in (btn, self.password, self.status):
+        for w in (self.line, self.password, self.status):
             self.append(w)
+
+    def put(self, n):
+        """What is known about the network by now. None: it is out of reach."""
+        if self.stays:
+            return
+        self.fold()
+        self.n = n or dict(self.n, strength=0, active=False)
+        detail = "Out of reach" if not n else "Connected" if n["active"] else "Saved" if n["known"] else n["security_text"]
+        self.line.put(wifi_icon(self.n["strength"]), self.n["ssid"], detail, self.n["active"],
+                      called=f"{self.n['ssid']}, signal {self.n['strength']}%, {detail}")
+        self.line.set_sensitive(bool(n))
 
     def say(self, message):
         self.status.set_label(message)
         self.status.set_visible(True)
 
-    def let_go(self):
-        """Somebody went elsewhere. The list may be renewed again."""
-        self.stays = False
+    def fold(self):
+        """Only the line is left. If somebody was typing below it, the keyboard is on the line now."""
+        if is_inside(self.quick.win.get_focus(), self.password):
+            self.line.grab_focus()
         self.password.set_visible(False)
         self.status.set_visible(False)
+
+    def let_go(self):
+        """Somebody went elsewhere."""
+        self.stays = False
+        self.fold()
 
     def clicked(self):
         if self.n["active"] or self.waits:
@@ -171,10 +230,12 @@ class QuickSettings(Popup):
     first = "main"                 # the page it opens with
     bt_trouble = ""                # why the last thing asked for on the Bluetooth page didn't work
     looked = 0                     # how often it was asked which networks are nearby: only the last answer counts
+    opened = False                 # that page was just opened: whatever the order was, now the strongest come first
 
     def build(self):
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vhomogeneous=False,
                                interpolate_size=True)
+        self.lists = {}
         self.stack.add_named(self._main_page(), "main")
         self.wifi_list = self._list_page("wifi", "Wi-Fi", "All connections",
                                          lambda: self.shell.spawn(["mochi-connections"]))
@@ -309,15 +370,17 @@ class QuickSettings(Popup):
         status = Gtk.Label(wrap=True, xalign=0, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=FEW)
         status.add_css_class("dim")
         status.add_css_class("body")
-        lst = column(spacing=2)
+        lst, mouse = column(spacing=2), Gtk.EventControllerMotion()
         scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
         scroller.set_max_content_height(LIST)
         scroller.set_child(lst)
+        scroller.add_controller(mouse)
         extra = Gtk.Button(child=Gtk.Label(label=extra_label), halign=Gtk.Align.START)
         extra.add_css_class("chip")
         extra.connect("clicked", lambda *_: (self.close(), extra_cb()))
         self.stack.add_named(column(head, status, scroller, extra, spacing=10), name)
-        return {"list": lst, "status": status}
+        self.lists[name] = {"list": lst, "status": status, "back": back, "mouse": mouse}
+        return self.lists[name]
 
     # ---- open / pages
     def before_open(self):
@@ -374,8 +437,12 @@ class QuickSettings(Popup):
         self.stack.set_visible_child_name(name)
         if name == "main":
             return
+        page = self.lists[name]
+        if is_inside(self.win.get_focus(), page["list"]):
+            page["back"].grab_focus()        # GTK goes to where the keyboard was the last time. Every visit begins at the top
         if name == "wifi":
             self.let_go_of_networks()        # what was left open the last time
+            self.opened = True
             services.run_bg(mochi_net.scan, done=lambda *_: None)
             self.render_wifi()
         elif name == "bt":
@@ -631,16 +698,14 @@ class QuickSettings(Popup):
                         busy=busy and not on)
 
     # ---- the lists
-    def _item(self, symbol, title, detail, on_click, active=False, line=False):
-        names = column(text(title, ("strong",)), text(detail, ("small", "dim")) if detail else None, hexpand=True,
-                       valign=Gtk.Align.CENTER)
-        btn = Gtk.Button(child=row(icon(symbol, 18, line), names, icon("check", 14, True) if active else None,
-                                   spacing=12))
-        btn.add_css_class("result")
-        label_for(btn, f"{title}{', ' + detail if detail else ''}", tip=False)
-        if on_click:
-            btn.connect("clicked", lambda *_: on_click())
-        return btn
+    @staticmethod
+    def _lines(page, lines, nothing=""):
+        """lines: for each one its key, what a click does, and what it shows (Line.put)."""
+        for w, (_key, act, *face) in zip(renew(page["list"], [key for key, *_ in lines], Line), lines):
+            w.act = act
+            w.put(*face)
+        if nothing and not lines:
+            page["list"].append(text(nothing, ("dim",)))
 
     def render_wifi(self):
         st = self.shell.hub.get("net") or {}
@@ -653,16 +718,25 @@ class QuickSettings(Popup):
             return
 
         def done(nets, error):
-            if this != self.looked or any(isinstance(w, WifiRow) and w.stays for w in children(page["list"])):
-                return                         # don't take the password box away while someone types
-            clear(page["list"])
+            rows = [w for w in children(page["list"]) if isinstance(w, WifiRow)]
+            stays = any(w.stays for w in rows)
+            if this != self.looked or error and stays:
+                return
             if error:
+                clear(page["list"])
                 page["status"].set_label(str(error))
                 return
-            if not nets:
+            found, order = {n["ssid"]: n for n in nets}, [n["ssid"] for n in nets[:20]]
+            # The strongest first. But never move a line that somebody is about to press, with the mouse or the keyboard: how strong
+            # networks are changes all the time, and the next one may be anybody's, without a password. So new ones come below then.
+            if stays or not self.opened and (page["mouse"].contains_pointer() or is_inside(self.win.get_focus(), page["list"])):
+                there = [w.key for w in rows]
+                order = there + [name for name in order if name not in there]
+            self.opened = False
+            for w in renew(page["list"], order, lambda: WifiRow(self)):
+                w.put(found.get(w.key))
+            if not order:
                 page["list"].append(text("No networks found yet. Searching…", ("dim",)))
-            for n in nets[:20]:
-                page["list"].append(WifiRow(self, n))
         services.run_bg(mochi_net.networks, done=done)
 
     def let_go_of_networks(self, but=None):
@@ -674,9 +748,10 @@ class QuickSettings(Popup):
         st = self.shell.hub.get("bt") or {}
         page = self.bt_list
         page["status"].set_label(self.bt_trouble or st.get("hint") or "")
-        clear(page["list"])
-        paired, doing = [d for d in st.get("devices", []) if d["paired"]], st.get("doing") or {}
-        for d in paired:
+        lines, doing = [], st.get("doing") or {}
+        for d in st.get("devices", []):
+            if not d["paired"]:
+                continue
             detail = f"{doing[d['address']]}…" if d["address"] in doing else ("Connected" if d["connected"] else "Not connected") + (
                 f", battery {d['battery']}%" if d["battery"] is not None else "")
 
@@ -688,44 +763,31 @@ class QuickSettings(Popup):
                 def told(error):
                     self.bt_trouble = str(error or "")          # stays until something else is done here
                 self.shell.sources.reach(dev, told)
-            page["list"].append(self._item("headphones" if "audio" in (d["icon"] or "") else "bluetooth", d["name"],
-                                           detail, go, d["connected"], line="audio" not in (d["icon"] or "")))
-        if st.get("available") and st.get("adapters") and not paired:
-            page["list"].append(text("No paired devices yet.", ("dim",)))
+            audio = "audio" in (d["icon"] or "")
+            lines.append((d["address"], go, "headphones" if audio else "bluetooth", d["name"], detail, d["connected"], not audio))
+        self._lines(page, lines, "No paired devices yet." if st.get("available") and st.get("adapters") else "")
 
     def render_vpn(self):
-        page = self.vpn_list
-        clear(page["list"])
         vpns = (self.shell.hub.get("net") or {}).get("vpns") or []
-        page["status"].set_label("" if vpns else "No VPN is set up. Network settings can add a WireGuard file.")
-        for v in vpns:
-            page["list"].append(self._item(
-                "shield-check" if v["on"] else "shield", v["name"], "On" if v["on"] else "Connecting…" if v["busy"] else "Off",
-                lambda v=v: self.act(self.t_vpn, mochi_net.set_vpn, v["path"], not v["active"],
-                                     then=[self.shell.sources.net]), v["on"]))
+        self.vpn_list["status"].set_label("" if vpns else "No VPN is set up. Network settings can add a WireGuard file.")
+        self._lines(self.vpn_list, [(
+            v["path"], lambda v=v: self.act(self.t_vpn, mochi_net.set_vpn, v["path"], not v["active"], then=[self.shell.sources.net]),
+            "shield-check" if v["on"] else "shield", v["name"], "On" if v["on"] else "Connecting…" if v["busy"] else "Off", v["on"]) for v in vpns])
 
     def render_power(self):
-        page = self.power_list
-        clear(page["list"])
         p = (self.shell.hub.get("power") or {}).get("profiles") or {}
-        page["status"].set_label("" if p.get("choices") else "This PC has no power modes to choose.")
+        self.power_list["status"].set_label("" if p.get("choices") else "This PC has no power modes to choose.")
         about = {"power-saver": "Quieter and cooler, slower", "balanced": "Best for most days",
                  "performance": "Fastest, uses more power"}
-        for key, name in p.get("choices") or []:
-            page["list"].append(self._item(
-                profile_icon(key), name, about.get(key, ""),
-                lambda k=key: self.act(self.t_profile, mochi_power.set_profile, k, then=[self.shell.sources.power]),
-                key == p.get("active")))
+        self._lines(self.power_list, [(
+            key, lambda k=key: self.act(self.t_profile, mochi_power.set_profile, k, then=[self.shell.sources.power]),
+            profile_icon(key), name, about.get(key, ""), key == p.get("active")) for key, name in p.get("choices") or []])
 
     def render_sound_lists(self):
         st = self.shell.hub.get("sound") or {}
         for page, key, symbol in ((self.out_list, "outputs", "speaker-high"), (self.in_list, "inputs", "microphone")):
             page["status"].set_label((st.get("hint") or "") if key == "outputs" else "")
-            clear(page["list"])
-            for d in st.get(key, []):
-                page["list"].append(self._item(
-                    "headphones" if "head" in d["label"].lower() else symbol, d["label"],
-                    "Virtual device" if d["virtual"] else "",
-                    lambda i=d["id"]: self._change(mochi_sound.set_default, i, reads=self.shell.sources.sound), d["default"]))
-            if not st.get(key):
-                page["list"].append(text("No devices found.", ("dim",)))
+            self._lines(page, [(
+                d["id"], lambda i=d["id"]: self._change(mochi_sound.set_default, i, reads=self.shell.sources.sound),
+                "headphones" if "head" in d["label"].lower() else symbol, d["label"], "Virtual device" if d["virtual"] else "", d["default"])
+                for d in st.get(key, [])], "No devices found.")
