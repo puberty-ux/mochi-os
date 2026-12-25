@@ -259,11 +259,12 @@ class EngineTests(Reset):
 
     def test_fit_from_registry(self):
         ai = load(fake_pc(6 * GB, gpus=[amd(8 * GB)]))
-        f = ai.fit("qwen3:4b")
+        p = dict(ai.pool(), disk_free=100 * GB)          # not how full the disk of this machine is
+        f = ai.fit("qwen3:4b", p)
         self.assertFalse(f["downloaded"])
         self.assertEqual(f["download"], 2497280480 + 1506)
         self.assertEqual(f["verdict"], "gpu")
-        self.assertEqual(ai.fit("qwen3:32b")["verdict"], "too-big")
+        self.assertEqual(ai.fit("qwen3:32b", p)["verdict"], "too-big")
 
     def test_fit_unknown_model(self):
         ai = load(fake_pc(6 * GB))
