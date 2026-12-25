@@ -838,14 +838,15 @@ try:
         action("test", "page:bt")
         for end, says in (("raise dbus.exceptions.DBusException('br-connection-page-timeout', name='org.bluez.Error.Failed')", "Couldn't reach the device. Is it on and close by?"),
                           ("self.UpdateProperties('org.bluez.Device1', {'Connected': True})", "Connected: Mochi Buds.")):
-            dev.AddMethod("org.bluez.Device1", "Connect", "", "", "import time; time.sleep(1.8); " + end)
+            dev.AddMethod("org.bluez.Device1", "Connect", "", "", "import time; time.sleep(3); " + end)
             when(lambda s: "Not connected" in s["page_says"])
             action("test", "press:Mochi Buds")
-            s = when(lambda s: "Connecting…" in s["page_says"], 3)
+            s = when(lambda s: "Connecting…" in s["page_says"] and s["bars"][0]["icons"]["bluetooth"]["moves"], 3)
             check("Connecting…" in s["page_says"] and "Connecting Mochi Buds…" in s["page_says"], f"headphones are being connected: the list says so ({s['page_says']})")
-            shows("bluetooth", "bluetooth", "and the sign in the bar sends something out", busy=True)
+            sign = s["bars"][0]["icons"]["bluetooth"]
+            check(sign == {"icon": "bluetooth", "moves": True, "busy": True}, f"and the sign in the bar sends something out ({sign})")
             shot("bluetooth-connecting")
-            when(lambda s, says=says: says in s["page_says"], 6)
+            when(lambda s, says=says: says in s["page_says"], 8)
             time.sleep(1.5)
             s = state()
             check(says in s["page_says"] and "Connecting…" not in s["page_says"], f"then it says how that ended, and goes on saying it ({s['page_says']})")
