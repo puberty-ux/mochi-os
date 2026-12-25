@@ -86,6 +86,13 @@ run "apps wait, but most of the memory is free -> nothing to make room for" "" '
 pressure 25.40; free_pct 50
 run "AUTO=no -> watcher does nothing" "" 'AUTO="no"' 5
 
+# AI Boost was never used since the start: there is no state yet. That is nothing to complain about, every five seconds.
+pressure 0.00; free_pct 50
+run "never used yet -> not a word" "" 'AUTO="yes"' 4 MOCHI_LOWRAM_STATE="$work/no-such-file"
+if [ -s "$work/log" ]; then
+    fail=$((fail + 1)); echo "FAIL it writes into the log: $(head -1 "$work/log")"
+fi
+
 # Non-admin accounts would get a password prompt: the watcher must not run.
 pressure 25.40; free_pct 50
 if id -nG | grep -qw wheel; then

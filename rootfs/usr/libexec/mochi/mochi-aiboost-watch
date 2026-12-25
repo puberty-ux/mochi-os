@@ -67,7 +67,7 @@ read_free_percent() {
     (( total > 0 )) && f=$(( avail * 100 / total ))
 }
 
-boost_on() { local s; read -r s < "$state_file" 2>/dev/null; [ "$s" = on ]; }
+boost_on() { local s=; { read -r s < "$state_file"; } 2>/dev/null; [ "$s" = on ]; }      # no file: never used yet
 
 we_turned_it_on=0 tight=0 calm_since=0 backoff_until=0 checks=0
 : > "$mark.0"
@@ -81,7 +81,7 @@ while :; do
         (( calm_since == 0 )) && calm_since=$t
     fi
 
-    if ! boost_on && [ "$state_file" -nt "$mark.$(( checks % 2 ))" ]; then
+    if [ "$state_file" -nt "$mark.$(( checks % 2 ))" ] && ! boost_on; then
         # Switched off by hand since the last check: respect that for a while.
         we_turned_it_on=0 backoff_until=$((t + AUTO_BACKOFF))
         echo "AI Boost switched off by hand; waiting ${AUTO_BACKOFF}s"

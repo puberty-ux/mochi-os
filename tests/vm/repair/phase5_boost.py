@@ -14,6 +14,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from phase0 import part, seen, usage  # noqa: E402
 from phase5_icons import LOOKS  # noqa: E402
+from phase5_truth import quick  # noqa: E402
 
 SUDO = "printf '\\n' | sudo -S -p ''"
 
@@ -36,12 +37,12 @@ def memory(t):
 
 
 def squeezed(t):
-    """On and off, four times, like somebody who tries a few models."""
+    """On and off, three times, like somebody who tries a few models."""
     freed = []
-    for _ in range(4):
+    for _ in range(3):
         said = t.guest("mochi-lowram on 2>/dev/null; sleep 4; mochi-lowram off 2>/dev/null; sleep 6", timeout=85)
         freed.append(float((re.findall(r"Freed ([\d.]+) MiB", said) or [0])[0]))
-    seen(t, "AI Boost, four times on and off: MiB that it says it freed", freed)
+    seen(t, "AI Boost, three times on and off: MiB that it says it freed", freed)
     seen(t, "memory now", memory(t))
     t.check(sum(freed) > 100, "AI Boost makes room", freed)
 
@@ -55,21 +56,24 @@ def circles(t, seconds):
 
 
 def opened(t):
-    """What nobody has opened yet: Mochi Settings, then Quick Settings over it, and a switch."""
-    before, work = len(silences(t)), usage(t)["Hyprland"][0]
-    t.move(330, 560, .3)
+    """The fourth time with its switch, and then something that nobody has opened yet: Mochi Settings."""
+    work = usage(t)["Hyprland"][0]
+    quick(t)
+    x, y = t.where("AI Boost is")
 
     def go():
+        t.click(x + 30, y + 14, .1)
+        circles(t, 5)
+        t.click(x + 30, y + 14, .1)
+        circles(t, 10)
         t.key("meta_l-i", .1)
         circles(t, 9)
-        t.key("meta_l-s", .1)
-        circles(t, 9)
-    t.step(f"{'After' if t.new else 'Before'}: something new, after AI Boost", "Super + I and Super + S for the first time, while the mouse goes round in circles", go)
+    t.step(f"{'After' if t.new else 'Before'}: AI Boost on, off, then Mochi Settings", "The mouse goes round in circles all the time", go)
     time.sleep(12)
     t.shot("after-ai-boost")
-    found = silences(t)[before:]
+    found = silences(t)
     seen(t, "Hyprland's work for all of it, s", (usage(t)["Hyprland"][0] - work) / 100)
-    verdict(t, max(found, default=0) < 1.5, "after AI Boost, something is opened for the first time: the desktop never stands still", found or "no silence of more than 0.3 s")
+    verdict(t, max(found, default=0) < 1.5, "AI Boost on and off, then something new is opened: the desktop never stands still", found or "no silence of more than 0.3 s")
     t.key("esc", 1)
     t.close_all()
 
