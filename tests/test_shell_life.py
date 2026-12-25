@@ -420,6 +420,13 @@ def child():
         shell.quick.render_wifi()
         yield 900
         say(nearby=[w.n["ssid"] for w in children(shell.quick.wifi_list["list"])])
+        # … and an answer that comes when Wi-Fi has been switched off meanwhile doesn't count at all.
+        answers.append((.5, "Before"))
+        shell.quick.render_wifi()
+        yield 100
+        shell.hub.set("net", dict(shell.hub.get("net"), wifi_enabled=False))
+        yield 900
+        say(nearby_and_off=len(list(children(shell.quick.wifi_list["list"]))))
         services._net_state, mochi_net.networks, mochi_net.scan, mochi_net.join = kept
         shell.sources.net.now()
         shell.close_popups()
@@ -569,6 +576,8 @@ def main():
                   "a network says no: the list and the line above it say so together, and there is a field for another password", t["refused"])
         elif "nearby" in t:
             check(t["nearby"] == ["Now"], "the list of networks shows the newest answer, not the one that came last", t["nearby"])
+        elif "nearby_and_off" in t:
+            check(t["nearby_and_off"] == 0, "and none when Wi-Fi was switched off meanwhile", t["nearby_and_off"])
         elif "plans" in t:
             check(t["plans"] == [t["month"]], "and the calendar shows the plans of the month that is open", t)
         elif "surface" in t:

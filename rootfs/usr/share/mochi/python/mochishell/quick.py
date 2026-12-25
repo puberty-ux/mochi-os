@@ -645,13 +645,12 @@ class QuickSettings(Popup):
     def render_wifi(self):
         st = self.shell.hub.get("net") or {}
         page = self.wifi_list
+        self.looked = this = self.looked + 1
         page["status"].set_label(st.get("hint") or "")
         if not st.get("available") or not st.get("wifi_enabled") or \
                 not any(d["kind"] == "wifi" for d in st.get("devices", [])):
             clear(page["list"])
             return
-
-        self.looked = this = self.looked + 1
 
         def done(nets, error):
             if this != self.looked or any(isinstance(w, WifiRow) and w.stays for w in children(page["list"])):
