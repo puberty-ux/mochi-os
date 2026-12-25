@@ -16,6 +16,7 @@
 """
 
 import ctypes
+import datetime
 import json
 import os
 import subprocess
@@ -42,6 +43,7 @@ def child():
 
     import mochi_memory
     from mochishell.app import Shell
+    from mochishell.common import children
     shell = Shell()
 
     def say(**told):
@@ -271,6 +273,22 @@ def child():
         say(beside=looks[::2], arriving=looks[1::2])
         shell.toasts.put_away()
         yield 700
+        # Twelve cards are more than the screen has room for. Each of them came twice, with a title that is a little too long
+        # for one line beside the number and the time.
+        told = [dict(note(n, "Connected to HomeNet"), app=f"App {n % 12}", on_screen=False, time=datetime.datetime.now()) for n in range(1, 25)]
+        read, shell.sources.notes.fn = shell.sources.notes.fn, lambda then=None: None      # there is no mako here
+        shell.hub.set("notes", dict(notes, items=told))
+        shell.notes.open()
+        yield 900
+
+        def labels(widget):
+            return [widget] * isinstance(widget, Gtk.Label) + [w for child in children(widget) for w in labels(child)]
+        say(cut=[w.get_text() for w in labels(shell.notes.panel.list) if w.get_mapped() and w.get_layout().is_ellipsized()], shown=[w.get_text() for w in labels(shell.notes.panel.list)],
+            lines=max(w.get_layout().get_line_count() for w in labels(shell.notes.panel.list)))
+        shell.close_popups()
+        shell.hub.set("notes", real["notes"])
+        shell.sources.notes.fn = read
+        yield 500
         words, wide = "Something isn't supported by this screen or graphics driver, and whoever wrote this sentence had time.", {}
         shell.quick.open()
         yield 600
@@ -404,6 +422,9 @@ def main():
                   "it only glides down", [y for _a, _x, y, _h in there])
             check(len(coming) > 10 and {h for *_, h in coming} == {there[0][3]} and coming[0][0] < 1 == coming[-1][0] and coming[-1][1:3] == there[0][1:3],
                   "the one that comes is whole all the way", coming)
+        elif "cut" in t:
+            check(not t["cut"] and t["shown"].count("now") == 12 and t["shown"].count("2") == 12 and t["lines"] == 2,
+                  "a list of messages that scrolls: title, number and time are there in full", (t["cut"], t["lines"], len(t["shown"])))
         elif "wide" in t:
             check(set(t["wide"].values()) == {336}, "Quick Settings: a long sentence gets more lines, the panel doesn't get wider", t["wide"])
         elif "surface" in t:

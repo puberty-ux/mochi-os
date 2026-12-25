@@ -119,6 +119,7 @@ Found on the way:
 | B47 | LibreOffice's first dialog, and the system's questions (your password, may the camera be used), get icons of their own in the dock, with technical names. Found in Phase 5 | **Yes** | **Confirmed**: every window without an app counted as one | [Phase 5](PHASE5-REPORT.md): repaired |
 | B48 | When headphones can't be connected the panel shows the system's raw words, like `br-connection-page-timeout`, and only for half a second. Found in Phase 5 | **Yes** | **Confirmed**: that kind of answer wasn't translated, and the next look at Bluetooth painted over it | [Phase 5](PHASE5-REPORT.md): repaired |
 | B49 | Volume and brightness change only when the hand rests, not while it drags the knob. Found in Phase 5 | **Yes**, with a steady hand: 3 steps in 2 seconds | **Confirmed**: every movement started the wait for the next order anew | [Phase 5](PHASE5-REPORT.md): repaired, about 25 steps a second |
+| B50 | In a long list of notifications the time of a message is cut to "n…". Found in Phase 5, in the pictures of its own tests | **Yes** | **Confirmed**: a title that nearly fits on one line took the time's room | [Phase 5](PHASE5-REPORT.md): repaired, the title uses its second line |
 
 Known since Phase 4 and still open: text login screen, plain boot menu, the welcome guide appears before the
 wallpaper on the first start, the installer's last page sends feedback to Fedora, the guide opens at every login in
