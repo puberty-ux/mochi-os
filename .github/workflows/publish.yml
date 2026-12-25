@@ -51,7 +51,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          link=https://nightly.link/puberty-ux/mochi-os/actions/runs/51791370954/mochi-os-iso.zip
+          link=https://nightly.link/puberty-ux/mochi-os/actions/runs/51802746892/mochi-os-iso.zip
           # The service was down in the night of 24 December. Tried every five minutes, for half an hour.
           for turn in $(seq 6); do
               curl -fL --silent --show-error --max-time 1500 -o one.zip -w "try $turn: answer %{http_code}, %{size_download} bytes in %{time_total} s\n" "$link" && break
