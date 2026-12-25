@@ -1,0 +1,85 @@
+57 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [59 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the welcome guide opens at first start
+PASS  welcome guide: a click changes the whole desktop
+PASS  all 8 steps, then Done closes it
+PASS  Pure Monochrome on First Light
+PASS  a click on the clock opens the calendar
+PASS  icons grow under the pointer
+PASS  a click on the dock opens Files  [org.gnome.Nautilus]
+PASS  Hide the dock: it slides away
+PASS  Super + Space opens the launcher
+PASS  typing 'calc' and Enter starts Calculator  [org.gnome.Calculator]
+PASS  Quick Settings open from the top bar
+PASS  Quick Settings: Do Not Disturb really switches on  [default mochi-shell do-not-disturb]
+PASS  Quick Settings: Do Not Disturb switches off again
+PASS  Quick Settings: Night Light really switches on  [active]
+PASS  Quick Settings: Night Light switches off again
+PASS  Quick Settings: Dark style really switches on  ['prefer-dark']
+PASS  Quick Settings: Dark style switches off again
+PASS  Quick Settings: AI Boost really switches on  [on]
+PASS  Quick Settings: AI Boost switches off again
+PASS  the bell counts three new ones  [(2, '5')]
+PASS  three terminals tile side by side  [3]
+PASS  Super + M: the window goes into the dock  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal — running, 3 windows, 1 minimised, focused', 'Mochi AI', 'Mochi Settings', 'Calendar', ']
+PASS  a click on its icon brings it back
+PASS  Super + 2 slides to workspace 2
+PASS  Super + Tab shows every window and workspace
+PASS  look: Soft Silver
+PASS  look: Dark Graphite
+PASS  look: Colourful Glass
+PASS  look: Custom
+PASS  wallpaper: Silver Forms
+PASS  wallpaper: Eclipse
+PASS  wallpaper: Drift, silver
+PASS  Restore defaults brings First Light back, without blur
+PASS  glass: the dock's opacity follows the slider  [(0.2512, 0.38, 0.9007999999999999)]
+PASS  Restore defaults brings Mochi's glass back
+PASS  top bar: a module dragged out of Hidden  [['menu', 'app', 'window', 'go', 'help', 'workspaces', 'weather', 'search', 'ai', 'network', 'bluetooth', 'sound', 'battery', 'notifications', 'clock', 'user']]
+PASS  all 24 Settings pages open and say something
+PASS  high contrast makes panels solid
+PASS  a small AI model is downloaded (smollm2:135m, 271 MB)  ["digest":"sha256:b0f58c4c1a3ca56f34a7673b353d7d09b773a1abce00451a58d5ebd2541331cf","total":561,"completed":561} {"status":"verifying sha256 digest"} {"status":"]
+PASS  the quick panel starts the engine and finds the model  [smollm2:135m, ready]
+PASS  Mochi AI answers in the quick panel, on this PC  [The Sky Blue: The Reddish Color of the Sunlit Atmosphere.]
+PASS  live USB: lock is refused, with an explanation
+PASS  a wrong password keeps it locked
+PASS  the right password unlocks
+PASS  the desktop's own log has no errors
+PASS  no Mochi app logged an error  [0]
+PASS  Shut down from the session menu powers the PC off  [5 s]
+PASS  boots without any graphics driver  [55 s in the virtual PC]
+PASS  without a graphics card Mochi picks the safe session (labwc)
+PASS  safe session: the same bar and dock, as solid panels  [{'bar': 1.0, 'dock': 1.0, 'launcher': 1.0, 'quick': 1.0, 'notifications': 1.0, 'widgets': 1.0, 'menu': 1.0, 'window': 1.0}]
+PASS  safe session: launcher
+PASS  safe session: Do Not Disturb really switches on, and the bell is crossed out at once  [{'icon': 'bell-slash', 'moves': False, 'busy': False}]
+PASS  safe session: the dock lists real windows  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal', 'Mochi AI', 'Mochi Settings', 'Calendar', 'Weather', 'Rhythmbox Music Player', 'Video ]
+PASS  safe session: minimise
+PASS  safe session: workspace 2
+
+CHAPTERS
+0:00  Power on
+0:12  Welcome guide
+0:27  The desktop
+0:31  Top bar
+0:47  Dock
+0:58  Dock that hides
+1:02  Launcher
+1:11  Quick Settings
+1:18  Quick Settings at work
+1:39  Notifications
+1:46  Windows
+1:58  Workspaces and overview
+2:05  Looks
+2:26  Wallpapers
+2:43  Glass
+3:01  Top bar and dock, your way
+3:21  Every Settings page
+3:38  Accessibility
+3:53  Mochi AI, quick panel
+3:55  Mochi AI, the app
+4:02  More Mochi apps
+4:13  Lock screen
+4:20  Shut down
+4:31  Safe graphics

@@ -1,0 +1,72 @@
+44 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [59 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  Wi-Fi: its picture moves  [11 different shapes in 2 clicks]
+PASS  Bluetooth: its picture moves  [11 different shapes in 2 clicks]
+PASS  Night Light: its picture moves  [53 different shapes in 2 clicks]
+PASS  Do Not Disturb: its picture moves  [24 different shapes in 2 clicks]
+PASS  Power mode: its picture moves  [40 different shapes in 3 clicks]
+PASS  Airplane mode: its picture moves  [43 different shapes in 2 clicks]
+PASS  dark and light change places: the names of the switches are gone only for a blink  [{'Wi-Fi': 62, 'Bluetooth': 62, 'Night Light': 62, 'Do Not Disturb': 62}]
+PASS  Dark style: its picture moves  [28 different shapes in 2 clicks]
+PASS  AI Boost: its picture moves  [44 different shapes in 2 clicks]
+PASS  VPN: its picture moves  [8 different shapes in 2 clicks]
+PASS  top bar: the battery's pictures, 100, 64, 30, 7 percent, then the charger  [['battery-full', 'battery-high', 'battery-low', 'battery-warning', 'battery-charging']]
+PASS  each of them comes with a movement, and it rests afterwards  [[['battery-full', False, 'Battery: 100%, full'], ['battery-high', True, 'Battery: 64%, discharging'], ['battery-high', False, 'Battery: 64%, discharging'], ['ba]
+PASS  top bar: the bell moves  [its picture changes 59 times]
+PASS  top bar: the sound moves  [its picture changes 22 times]
+SEEN  new: the panel is open, nothing happens: percent of a core, and how smooth  [{'Hyprland': 20.5, 'mochi-shell': 0.1, 'fps': 74.5, 'p95_ms': 13.3, 'worst_ms': 49.1}]
+SEEN  new: switches all the time, 1: percent of a core, and how smooth  [{'Hyprland': 229.3, 'mochi-shell': 17.2, 'fps': 37.1, 'p95_ms': 28.8, 'worst_ms': 56.1}]
+SEEN  new: switches all the time, 2: percent of a core, and how smooth  [{'Hyprland': 226.8, 'mochi-shell': 16.6, 'fps': 36.8, 'p95_ms': 33.3, 'worst_ms': 66.3}]
+SEEN  new: the panel is open again, nothing happens: percent of a core, and how smooth  [{'Hyprland': 20.7, 'mochi-shell': 0.1, 'fps': 74.5, 'p95_ms': 13.3, 'worst_ms': 66.7}]
+PASS  a network that doesn't answer: the arcs go round  [{'icon': 'wifi-none', 'moves': True, 'busy': True}]
+SEEN  new: a network is being joined, the panel is closed: percent of a core, and how smooth  [{'Hyprland': 30.0, 'mochi-shell': 5.4, 'fps': 75.0, 'p95_ms': 13.4, 'worst_ms': 16.7}]
+PASS  afterwards the shell rests  [{'Hyprland': 20.7, 'mochi-shell': 0.1, 'fps': 74.5, 'p95_ms': 13.3, 'worst_ms': 66.7}]
+PASS  120 changes of an icon more: the shell's memory stays  [[63.8, 63.9, 63.9] MiB]
+PASS  As usual: Hyprland answers at once  [12 ms]
+PASS  As usual: the bell on the switch moves  [11 different shapes]
+PASS  Mochi Settings: a click on the switch 'Icons'  [{'icons': False}]
+PASS  Icons switched off in Settings: Hyprland answers at once  [9 ms]
+PASS  Icons switched off in Settings: the bell on the switch is there at once  [2 different shapes]
+PASS  Reduce motion: Hyprland answers at once  [9 ms]
+PASS  Reduce motion: the bell on the switch is there at once  [2 different shapes]
+PASS  Premium mode: Hyprland answers at once  [10 ms]
+PASS  Premium mode: the bell on the switch moves  [11 different shapes]
+PASS  Balanced mode: Hyprland answers at once  [9 ms]
+PASS  Balanced mode: the bell on the switch moves  [10 different shapes]
+PASS  Low mode: Hyprland answers at once  [9 ms]
+PASS  Low mode: the bell on the switch moves  [7 different shapes]
+PASS  Solid mode: Hyprland answers at once  [12 ms]
+PASS  Solid mode: the bell on the switch moves  [11 different shapes]
+PASS  the desktop draws with OpenGL now  [GSK_RENDERER=gl 16]
+PASS  With OpenGL: Airplane mode: its picture moves  [39 different shapes in 2 clicks]
+PASS  With OpenGL: Do Not Disturb: its picture moves  [26 different shapes in 2 clicks]
+PASS  With OpenGL: Night Light: its picture moves  [55 different shapes in 2 clicks]
+PASS  nothing in the desktop's log
+
+CHAPTERS
+0:00  Power on
+0:12  After: Wi-Fi
+0:15  After: Bluetooth
+0:18  After: Night Light
+0:22  After: Do Not Disturb
+0:25  After: Power mode
+0:30  After: Airplane mode
+0:33  After: Dark style
+0:36  After: AI Boost
+0:40  After: VPN
+0:44  After: a message arrives
+0:48  After: the battery
+0:55  After: the sound
+1:01  After: every switch, at real speed
+1:41  As usual
+1:46  Icons switched off in Settings
+1:51  Reduce motion
+1:57  Premium mode
+2:02  Balanced mode
+2:07  Low mode
+2:12  Solid mode
+2:17  With OpenGL: Airplane mode
+2:20  With OpenGL: Do Not Disturb
+2:24  With OpenGL: Night Light

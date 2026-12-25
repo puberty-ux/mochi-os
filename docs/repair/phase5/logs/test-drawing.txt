@@ -1,0 +1,27 @@
+18 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [66 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the picture test ran on the full desktop  [{'vulkan': '', 'gl': '', 'cairo': ''}]
+SEEN  what Mochi noticed  [['2026-12-25 15:38', 'Picture test: Vulkan correct (without the card); OpenGL correct (without the card); the processor correct.']]
+PASS  Switch now: the desktop is really drawn with OpenGL  [('', '', True) -> ('gl', 'gl', True)]
+PASS  a program opened with a shortcut follows too  [1 GSK_RENDERER=gl]
+PASS  the choice is still there after a new login  [('gl', 'gl', True)]
+PASS  and the log says why
+PASS  a message comes by itself
+PASS  and it stays until the person reacts
+PASS  and its button opens Settings, Graphics  [6121 /usr/bin/python3 /usr/bin/mochi-settings --page graphics]
+PASS  after two crashes the processor draws the desktop  [('cairo', 'cairo', True)]
+PASS  the desktop is back
+PASS  it says what happened, with a button to Graphics
+PASS  the picture test recognises broken rings  [{'vulkan': '', 'gl': 'rings are incomplete', 'cairo': ''}]
+PASS  and one click takes the desktop to a way that is right  [('cairo', 'cairo', True)]
+PASS  Automatic: OpenGL is no longer asked for  [('cairo', 'cairo', True)]
+PASS  and what crashed stays left out
+
+CHAPTERS
+0:00  Power on
+0:12  Settings, Graphics
+0:30  Another way of drawing, without a new login
+0:46  The desktop crashes twice while drawing
+1:32  A fault put in on purpose, for this test

@@ -1,0 +1,17 @@
+11 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [75 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  memory at the start  [1063 of 5908 MiB in use]
+SEEN  AI Boost, three times on and off: MiB that it says it freed  [[229.0, 118.6, 83.7]]
+SEEN  memory now  [808 of 5908 MiB in use]
+PASS  AI Boost makes room  [[229.0, 118.6, 83.7]]
+SEEN  until Mochi Settings were open, ms  [2001]
+SEEN  Hyprland's work for all of it, s  [48.46]
+PASS  AI Boost on and off, then something new is opened: the desktop never stands still  [no silence of more than 0.3 s]
+PASS  AI Boost was switched off by hand, and stays off  [Started mochi-aiboost-watch.service - Mochi automatic AI Boost (switches on when memory gets tight). AI Boost switched off by hand; waiting 1800s AI Boost switc]
+PASS  and Hyprland was watched all the time  [0.0 watching 2161]
+
+CHAPTERS
+0:00  Power on
+0:13  After: AI Boost on, off, then Mochi Settings

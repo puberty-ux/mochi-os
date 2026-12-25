@@ -1,0 +1,17 @@
+12 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [62 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  Night Light off, nothing happens for 30 s: Hyprland  [0.03% of a core]
+SEEN  Night Light on, nothing happens for 30 s: Hyprland  [0.03% of a core]
+SEEN  Night Light off, nothing happens for 30 s: Hyprland  [0.03% of a core]
+SEEN  Night Light on, nothing happens for 30 s: Hyprland  [0.03% of a core]
+SEEN  launcher  [off 52 pictures/s, slowest 5% 54 ms, Hyprland 120%; on 52, 54 ms, 133%]
+SEEN  dock  [off 75 pictures/s, slowest 5% 14 ms, Hyprland 57%; on 75, 14 ms, 72%]
+SEEN  workspaces  [off 75 pictures/s, slowest 5% 14 ms, Hyprland 83%; on 75, 14 ms, 113%]
+SEEN  overview  [off 64 pictures/s, slowest 5% 27 ms, Hyprland 64%; on 64, 26 ms, 72%]
+SEEN  pages  [off 54 pictures/s, slowest 5% 28 ms, Hyprland 132%; on 54, 38 ms, 142%]
+PASS  Night Light costs nothing while nothing moves  [{False: [0.03, 0.03], True: [0.03, 0.03]}]
+
+CHAPTERS
+0:00  Power on

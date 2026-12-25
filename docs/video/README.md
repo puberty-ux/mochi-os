@@ -1,5 +1,51 @@
 # Films of Mochi OS
 
+## Repair plan, Phase 5: icons that move, switches that tell the truth
+
+| | |
+|---|---|
+| File | [`mochi-os-repair-phase5_build-34b7834_2026-12-25_icons.mp4`](mochi-os-repair-phase5_build-34b7834_2026-12-25_icons.mp4), 5:04, 1280 x 880, 7.1 MB |
+| Build | Right halves and what is shown alone: test ISO `mochi-os-0.5-test5-x86_64.iso`, commit `34b7834`, run 51802746892, as it is. Left halves: the last test ISO, `0.5-test4`, commit `2a1b77c`, as it is |
+| Recorded | 2026-12-25. Right: between 15:35 and 16:06 UTC, run 51807680782. Left: between 13:12 and 15:05 UTC, runs 51790288657 (icons), 51795422432 (switches) and 51802868281 (AI Boost). In full: artifacts `mochi-preview-phase5_icons`, `mochi-preview-phase5_truth` and `mochi-preview-phase5_boost` of these runs, 5 days |
+| Machine | Virtual laptop (QEMU/KVM), the processor draws. **Not a real PC.** Battery, dimmable screen, Wi-Fi with three routers and Bluetooth headphones are pretended below the drivers; NetworkManager, BlueZ, UPower, PipeWire and the kernel are real. For AI Boost a virtual PC without them |
+| How | Real clicks, mouse moves and key presses, the same steps in both, cut with `scripts/phase-film.py`. The black signs in the picture show what the service itself answers. The speed is written on the picture |
+| Not shown | How smooth it is on a GTX 1050 Ti, and real headphones: that needs the real PC |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:08 | Wi-Fi | Off, and on again. Half as fast as it is |
+| 0:14 | Bluetooth | Off, and on again: it sends something out. Half as fast as it is |
+| 0:21 | Night Light | The moon rises and sets. Half as fast as it is |
+| 0:28 | Do Not Disturb | The bell is crossed out, and rings again. Half as fast as it is |
+| 0:35 | Power mode | Lightning, leaf, gauge. Half as fast as it is |
+| 0:44 | Airplane mode | It takes off and lands. Half as fast as it is |
+| 0:51 | Dark style | It turns over once. Half as fast as it is |
+| 0:58 | AI Boost | The rocket starts; off, it only sinks a little. Half as fast as it is |
+| 1:08 | VPN | Its check mark is drawn when it is connected. Half as fast as it is |
+| 1:15 | All of them, picture by picture | Cut out of the film. At rest every icon is the same as before |
+| 1:23 | Every switch, at real speed | The finished test ISO, nothing added |
+| 1:44 | In the top bar: a message arrives | The bell swings once. Half as fast, five times bigger |
+| 1:52 | In the top bar: the battery | 100, 64, 30 and 7 percent, then the charger. Five times bigger |
+| 2:00 | In the top bar: the sound | 80, 30, 0 and 60 percent, muted and not. Five times bigger |
+| 2:06 | B16 Night Light, the whole screen | Half as fast as it is. Before, the switch said "Warm colours", and nothing happened |
+| 2:13 | B59 Dark and light change places | A quarter of the speed. Look at the names |
+| 2:26 | B41 Do Not Disturb, switched somewhere else | Real speed. The black sign shows what the notification service says |
+| 2:36 | B41 The brightness keys of a laptop | Real speed. The black sign shows what the screen says |
+| 2:44 | B39 Airplane mode on and off; Bluetooth was off before | Real speed. The black sign shows what the services say |
+| 2:51 | B37 Joining a network | Real speed. The black sign shows what NetworkManager says |
+| 3:10 | B37 The same, the sign in the top bar | Real speed, five times bigger |
+| 3:16 | B52 A mistyped Wi-Fi password | The reason as soon as the router says no, and a field for another one. Before: "Connecting…" for half a minute |
+| 3:24 | B56 The list of networks, under the pointer | Real speed. Somebody points at HomeNet, then Cafe gets stronger, then a click. The black sign shows what is connected |
+| 3:48 | Headphones | Real speed. The black sign shows what BlueZ says |
+| 4:06 | The same, the sign in the top bar | Real speed, five times bigger |
+| 4:10 | B53 The knob stays under the hand | Real speed, the sliders bigger. Dragged from 20 to 80 |
+| 4:15 | B45 A click between two icons of the dock | Half as fast as it is. The terminal is minimised |
+| 4:21 | B58 After AI Boost: Super + I opens Settings | Real speed, while the mouse goes round in circles. On the left it stands still again and again |
+| 4:33 | B46 What a message is about | The same messages, before and after |
+| 4:41 | B36 An older app opens a menu | In the overview. Before, the menu counted as a window |
+| 4:49 | Settings, Motion, Icons: off | Real speed: then the pictures change at once, as before |
+| 4:55 | Only the real PC can answer | |
+
 ## Repair plan, Phase 4: windows into the dock and back
 
 | | |

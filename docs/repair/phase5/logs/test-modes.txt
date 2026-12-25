@@ -1,0 +1,50 @@
+37 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [69 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  Automatic says what it chose for this card  [['Premium on this PC']]
+PASS  and the desktop agrees
+PASS  Premium: chosen with one click
+SEEN  Premium: what Hyprland says it does  [{'blur:enabled': 1, 'blur:size': 9, 'blur:passes': 3, 'blur:xray': 0, 'blur:popups': 1, 'shadow:enabled': 1, 'enabled': 1}]
+SEEN  premium, quick: steps of brightness from row to row that text behind it makes, and how much brighter a white window makes it  [(0.12, 36.4)]
+SEEN  premium, launcher: steps of brightness from row to row that text behind it makes, and how much brighter a white window makes it  [(0.04, 29.8)]
+PASS  Balanced: chosen with one click
+SEEN  Balanced: what Hyprland says it does  [{'blur:enabled': 1, 'blur:size': 8, 'blur:passes': 2, 'blur:xray': 0, 'blur:popups': 1, 'shadow:enabled': 1, 'enabled': 1}]
+SEEN  balanced, quick: steps of brightness from row to row that text behind it makes, and how much brighter a white window makes it  [(0.13, 36.5)]
+SEEN  balanced, launcher: steps of brightness from row to row that text behind it makes, and how much brighter a white window makes it  [(0.12, 30.3)]
+PASS  Low resource: chosen with one click
+SEEN  Low resource: what Hyprland says it does  [{'blur:enabled': 1, 'blur:size': 9, 'blur:passes': 3, 'blur:xray': 1, 'blur:popups': 0, 'shadow:enabled': 0, 'enabled': 1}]
+SEEN  low, quick: steps of brightness from row to row that text behind it makes, and how much brighter a white window makes it  [(0.17, -0.4)]
+SEEN  low, launcher: steps of brightness from row to row that text behind it makes, and how much brighter a white window makes it  [(0.12, 0.0)]
+PASS  Solid: chosen with one click
+SEEN  Solid: what Hyprland says it does  [{'blur:enabled': 0, 'blur:size': 9, 'blur:passes': 3, 'blur:xray': 0, 'blur:popups': 1, 'shadow:enabled': 1, 'enabled': 1}]
+SEEN  solid, quick: steps of brightness from row to row that text behind it makes, and how much brighter a white window makes it  [(0.31, 5.4)]
+SEEN  solid, launcher: steps of brightness from row to row that text behind it makes, and how much brighter a white window makes it  [(0.07, 3.8)]
+PASS  Restore defaults: back to Automatic
+PASS  Hyprland does what each mode says  [{'premium': {'blur:enabled': 1, 'blur:size': 9, 'blur:passes': 3, 'blur:xray': 0, 'blur:popups': 1, 'shadow:enabled': 1, 'enabled': 1}, 'balanced': {'blur:enabl]
+PASS  quick: text behind it can't be read in any mode  [{'premium': 0.12, 'balanced': 0.13, 'low': 0.17, 'solid': 0.31}]
+PASS  quick: Premium and Balanced: the glass takes on the light behind it  [{'premium': 36.4, 'balanced': 36.5, 'low': -0.4, 'solid': 5.4}]
+PASS  quick: Low resource: it shows only the wallpaper, whatever is behind it  [{'premium': 36.4, 'balanced': 36.5, 'low': -0.4, 'solid': 5.4}]
+PASS  quick: Solid: hardly anything shines through  [{'premium': 36.4, 'balanced': 36.5, 'low': -0.4, 'solid': 5.4}]
+PASS  launcher: text behind it can't be read in any mode  [{'premium': 0.04, 'balanced': 0.12, 'low': 0.12, 'solid': 0.07}]
+PASS  launcher: Premium and Balanced: the glass takes on the light behind it  [{'premium': 29.8, 'balanced': 30.3, 'low': 0.0, 'solid': 3.8}]
+PASS  launcher: Low resource: it shows only the wallpaper, whatever is behind it  [{'premium': 29.8, 'balanced': 30.3, 'low': 0.0, 'solid': 3.8}]
+PASS  launcher: Solid: hardly anything shines through  [{'premium': 29.8, 'balanced': 30.3, 'low': 0.0, 'solid': 3.8}]
+PASS  the overview lies over the shell's own soft wallpaper in Balanced and Low resource  [{'premium': False, 'balanced': True, 'low': True, 'solid': False}]
+PASS  the bar looks the same in Premium, Balanced and Low resource  [{'premium': 24.4, 'balanced': 24.4, 'low': 24.4, 'solid': 21.4}]
+PASS  the dock looks the same in Premium, Balanced and Low resource  [{'premium': 43.5, 'balanced': 43.5, 'low': 43.5, 'solid': 61.8}]
+PASS  a mode is still there after the desktop's program and Hyprland start again  [('low', {'blur:enabled': 1, 'blur:size': 9, 'blur:passes': 3, 'blur:xray': 1, 'blur:popups': 0, 'shadow:enabled': 0, 'enabled': 1})]
+PASS  someone who had the old Low-resource switch on gets the Low resource mode
+SEEN  what a screen reader hears while typing 'cal' and pressing the down arrow  [['listening True', 'HEARD Calculator', 'HEARD Calculator', 'HEARD Calculator', 'HEARD Mochi AI']]
+PASS  the launcher tells a screen reader which result is chosen  [(['listening True', 'HEARD Calculator', 'HEARD Calculator', 'HEARD Calculator', 'HEARD Mochi AI'], ['Calculator', 'Calendar', 'LibreOffice Calc', 'Online Accoun]
+
+CHAPTERS
+0:00  Power on
+0:11  Settings, Graphics: Premium
+0:16  Premium: Quick Settings, launcher, overview
+0:25  Settings, Graphics: Balanced
+0:30  Balanced: Quick Settings, launcher, overview
+0:39  Settings, Graphics: Low resource
+0:43  Low resource: Quick Settings, launcher, overview
+0:52  Settings, Graphics: Solid
+0:57  Solid: Quick Settings, launcher, overview

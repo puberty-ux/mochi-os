@@ -1,0 +1,101 @@
+60 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [77 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  old: Wi-Fi: different shapes in 2 clicks  [3]
+SEEN  old: Bluetooth: different shapes in 2 clicks  [2]
+SEEN  old: Night Light: different shapes in 2 clicks  [1]
+SEEN  old: Do Not Disturb: different shapes in 2 clicks  [1]
+SEEN  old: Power mode: different shapes in 3 clicks  [3]
+SEEN  old: Airplane mode: different shapes in 2 clicks  [1]
+SEEN  old: Dark style: different shapes in 2 clicks  [1]
+SEEN  old: AI Boost: different shapes in 2 clicks  [1]
+SEEN  old: VPN: different shapes in 2 clicks  [3]
+SEEN  old: top bar: how often the picture of the bell changes  [2]
+SEEN  old: top bar: how often the picture of the sound changes  [6]
+SEEN  old: the panel is open, nothing happens: percent of a core, and how smooth  [{'Hyprland': 26.7, 'mochi-shell': 0.1, 'fps': 73.6, 'p95_ms': 13.4, 'worst_ms': 52.9}]
+SEEN  old: switches all the time, 1: percent of a core, and how smooth  [{'Hyprland': 197.3, 'mochi-shell': 11.7, 'fps': 31.9, 'p95_ms': 50.8, 'worst_ms': 66.5}]
+SEEN  old: switches all the time, 2: percent of a core, and how smooth  [{'Hyprland': 199.0, 'mochi-shell': 12.1, 'fps': 31.6, 'p95_ms': 50.2, 'worst_ms': 55.1}]
+SEEN  old: the panel is open again, nothing happens: percent of a core, and how smooth  [{'Hyprland': 31.5, 'mochi-shell': 0.4, 'fps': 73.3, 'p95_ms': 13.4, 'worst_ms': 50.0}]
+SEEN  old: the shell's memory over 120 changes, MiB  [[71.1, 71.1, 71.1]]
+SEEN  old: the desktop's log
+PASS  Wi-Fi: its picture moves  [11 different shapes in 2 clicks]
+PASS  Bluetooth: its picture moves  [8 different shapes in 2 clicks]
+PASS  Night Light: its picture moves  [57 different shapes in 2 clicks]
+PASS  Do Not Disturb: its picture moves  [26 different shapes in 2 clicks]
+PASS  Power mode: its picture moves  [35 different shapes in 3 clicks]
+PASS  Airplane mode: its picture moves  [43 different shapes in 2 clicks]
+PASS  Dark style: its picture moves  [21 different shapes in 2 clicks]
+PASS  AI Boost: its picture moves  [42 different shapes in 2 clicks]
+PASS  VPN: its picture moves  [12 different shapes in 2 clicks]
+PASS  top bar: the battery's pictures, 100, 64, 30, 7 percent, then the charger  [['battery-full', 'battery-high', 'battery-low', 'battery-warning', 'battery-charging']]
+PASS  each of them comes with a movement, and it rests afterwards  [[['battery-full', False, 'Battery: 100%, full'], ['battery-high', True, 'Battery: 64%, discharging'], ['battery-high', False, 'Battery: 64%, discharging'], ['ba]
+PASS  top bar: the bell moves  [its picture changes 60 times]
+PASS  top bar: the sound moves  [its picture changes 22 times]
+SEEN  new: the panel is open, nothing happens: percent of a core, and how smooth  [{'Hyprland': 26.0, 'mochi-shell': 0.1, 'fps': 74.4, 'p95_ms': 13.3, 'worst_ms': 47.3}]
+SEEN  new: switches all the time, 1: percent of a core, and how smooth  [{'Hyprland': 255.7, 'mochi-shell': 16.4, 'fps': 32.4, 'p95_ms': 52.1, 'worst_ms': 66.5}]
+SEEN  new: switches all the time, 2: percent of a core, and how smooth  [{'Hyprland': 253.7, 'mochi-shell': 16.6, 'fps': 33.0, 'p95_ms': 41.1, 'worst_ms': 68.7}]
+SEEN  new: the panel is open again, nothing happens: percent of a core, and how smooth  [{'Hyprland': 25.2, 'mochi-shell': 0.4, 'fps': 74.3, 'p95_ms': 13.4, 'worst_ms': 50.0}]
+PASS  a network that doesn't answer: the arcs go round  [{'icon': 'wifi-none', 'moves': True, 'busy': True}]
+SEEN  new: a network is being joined, the panel is closed: percent of a core, and how smooth  [{'Hyprland': 36.7, 'mochi-shell': 6.0, 'fps': 74.9, 'p95_ms': 13.3, 'worst_ms': 29.7}]
+PASS  afterwards the shell rests  [{'Hyprland': 25.2, 'mochi-shell': 0.4, 'fps': 74.3, 'p95_ms': 13.4, 'worst_ms': 50.0}]
+PASS  120 changes of an icon more: the shell's memory stays  [[66.8, 67.2, 67.2] MiB]
+SEEN  As usual: ms until Hyprland answers  [14]
+PASS  As usual: the bell on the switch moves  [7 different shapes]
+PASS  Mochi Settings: a click on the switch 'Icons'  [{'icons': False}]
+SEEN  Icons switched off in Settings: ms until Hyprland answers  [12]
+PASS  Icons switched off in Settings: the bell on the switch is there at once  [2 different shapes]
+SEEN  Reduce motion: ms until Hyprland answers  [14]
+PASS  Reduce motion: the bell on the switch is there at once  [2 different shapes]
+SEEN  Premium mode: ms until Hyprland answers  [25]
+PASS  Premium mode: the bell on the switch moves  [8 different shapes]
+SEEN  Balanced mode: ms until Hyprland answers  [11]
+PASS  Balanced mode: the bell on the switch moves  [10 different shapes]
+SEEN  Low mode: ms until Hyprland answers  [11]
+PASS  Low mode: the bell on the switch moves  [7 different shapes]
+SEEN  Solid mode: ms until Hyprland answers  [13]
+PASS  Solid mode: the bell on the switch moves  [10 different shapes]
+PASS  the desktop draws with OpenGL now  [GSK_RENDERER=gl 16]
+PASS  With OpenGL: Airplane mode: its picture moves  [37 different shapes in 2 clicks]
+PASS  With OpenGL: Do Not Disturb: its picture moves  [27 different shapes in 2 clicks]
+PASS  With OpenGL: Night Light: its picture moves  [55 different shapes in 2 clicks]
+PASS  nothing in the desktop's log
+
+CHAPTERS
+0:00  Power on
+0:12  Before: Wi-Fi
+0:15  Before: Bluetooth
+0:19  Before: Night Light
+0:22  Before: Do Not Disturb
+0:26  Before: Power mode
+0:30  Before: Airplane mode
+0:34  Before: Dark style
+0:37  Before: AI Boost
+0:42  Before: VPN
+0:46  Before: a message arrives
+0:50  Before: the battery
+0:56  Before: the sound
+1:02  Before: every switch, at real speed
+1:43  After: Wi-Fi
+1:46  After: Bluetooth
+1:50  After: Night Light
+1:53  After: Do Not Disturb
+1:56  After: Power mode
+2:01  After: Airplane mode
+2:04  After: Dark style
+2:08  After: AI Boost
+2:12  After: VPN
+2:15  After: a message arrives
+2:20  After: the battery
+2:27  After: the sound
+2:33  After: every switch, at real speed
+3:14  As usual
+3:19  Icons switched off in Settings
+3:24  Reduce motion
+3:29  Premium mode
+3:34  Balanced mode
+3:39  Low mode
+3:44  Solid mode
+3:49  With OpenGL: Airplane mode
+3:53  With OpenGL: Do Not Disturb
+3:56  With OpenGL: Night Light

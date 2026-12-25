@@ -1,0 +1,14 @@
+9 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [70 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  new: at the start  [{'MiB': {'files': 64.0, 'heap': 105.9, 'other memory of its own': 27.0, 'pictures (memfd)': 2.5}, 'pictures': 4, 'bigger than 3 MB, in KB': [4000]}]
+SEEN  new: after day 1, MiB  [481]
+SEEN  new: after day 2, MiB  [477]
+SEEN  new: after day 3, MiB  [486]
+SEEN  new: with OpenGL, MiB, day by day  [{'at the start': 200, 'the launcher opened 40 times': [36.0, -24.2, -18.0], '60 letters typed into it': [8.6, 7.4, 6.5], '40 menus of the bar': [8.5, -4.3, -1.5], '40 settings steps': [-0.0, 0.1, 0.3], '30 changes of the look': [2.4, 8.5, 7.5], '16 wallpapers': [12.5, 2.7, 3.7], '20 notifications': [23.4, 4.8, 3.6], 'the overview 12 times': [36.8, -3.9, -3.6], 'a second screen, 5 times': [2.1, 4.8]
+SEEN  new: at the end  [{'MiB': {'files': 65.8, 'heap': 335.5, 'other memory of its own': 72.6, 'pictures (memfd)': 11.7}, 'pictures': 15, 'bigger than 3 MB, in KB': [4000, 4000, 4000]}]
+PASS  with OpenGL, too: the second and the third day add little  [[-4, 9] MiB; {'at the start': 200, 'the launcher opened 40 times': [36.0, -24.2, -18.0], '60 letters typed into it': [8.6, 7.4, 6.5], '40 menus of the bar': [8.]
+
+CHAPTERS
+0:00  Power on
