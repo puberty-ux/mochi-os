@@ -87,15 +87,24 @@ def battery():
             "icon": dev.get("IconName") or "battery-missing-symbolic"}
 
 
+def _time_left(b):
+    h, m = divmod(b.get("minutes") or 0, 60)
+    return f"{h} h {m} min" if h else f"{m} min" if m else ""
+
+
 def battery_text(b):
     if not b.get("present"):
         return "No battery"
-    text = f"{b['percent']}%, {b['state']}"
-    if b.get("minutes"):
-        h, m = divmod(b["minutes"], 60)
-        left = f"{h} h {m} min" if h else f"{m} min"
+    text, left = f"{b['percent']}%, {b['state']}", _time_left(b)
+    if left:
         text += f" ({left} {'until full' if b['state'] == 'charging' else 'left'})"
     return text
+
+
+def battery_lines(b):
+    """The same in two short lines, for a narrow place."""
+    left = _time_left(b)
+    return f"Battery {b['percent']}%\n" + (b["state"] if not left else f"full in {left}" if b["state"] == "charging" else f"{left} left")
 
 
 # ---- power profiles ------------------------------------------------------
@@ -151,7 +160,7 @@ def backlights():
         except (OSError, ValueError):
             continue
         if top > 0:
-            out.append({"name": os.path.basename(dev), "max": top, "value": now, "type": kind,
+            out.append({"name": os.path.basename(dev), "path": dev, "max": top, "value": now, "type": kind,
                         "percent": round(100 * now / top)})
     # Firmware/platform interfaces are the ones that really drive laptop panels.
     rank = {"firmware": 0, "platform": 1, "raw": 2}

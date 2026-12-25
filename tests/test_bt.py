@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import dbus
 import dbusmock
@@ -93,6 +94,76 @@ class BtTests(dbusmock.DBusTestCase):
         self.assertNotIn(KEYBOARD, [d["address"] for d in self.bt.state()["devices"]])
         with self.assertRaisesRegex(self.bt.BtError, "No Bluetooth device"):
             self.bt.remove("00:00:00:00:00:00")
+
+    def lock(self, soft="0", hard="0", kind="bluetooth"):
+        """What the kernel says about a radio that is blocked."""
+        sysfs = tempfile.mkdtemp()
+        folder = os.path.join(sysfs, "class/rfkill/rfkill0")
+        os.makedirs(folder)
+        for name, text in (("type", kind), ("soft", soft), ("hard", hard)):
+            with open(os.path.join(folder, name), "w") as fh:
+                fh.write(text + "\n")
+        order = os.path.join(sysfs, "rfkill")
+        open(order, "w").close()
+        return mock.patch.dict(os.environ, MOCHI_SYSFS=sysfs, MOCHI_RFKILL=order), order
+
+    def test_words_for_people(self):
+        """Every reason in BlueZ's src/error.h why a device can't be connected."""
+        for reason in ("already-connected", "page-timeout", "profile-unavailable", "sdp-search", "create-socket", "invalid-argument", "adapter-not-powered",
+                       "not-supported", "bad-socket", "memory-allocation", "busy", "concurrent-connection-limit", "timeout", "refused", "aborted-by-remote",
+                       "aborted-by-local", "lmp-protocol-error", "canceled", "key-missing", "unknown", "gatt-browsing"):
+            for kind in ("br", "le"):
+                said = self.bt._friendly(GLib.Error(f"GDBus.Error:org.bluez.Error.Failed: {kind}-connection-{reason}"))
+                self.assertRegex(said, r"^[A-Z][^_]*\.$|^[A-Z].*\?$", reason)
+                self.assertNotIn("connection-", said)
+        self.assertIn("Is it on", self.bt._friendly(GLib.Error("GDBus.Error:org.bluez.Error.Failed: br-connection-page-timeout")))
+        self.assertIn("in use with a phone", self.bt._friendly(GLib.Error("GDBus.Error:org.bluez.Error.Failed: le-connection-refused")))
+        self.assertEqual(self.bt._friendly(GLib.Error("GDBus.Error:org.bluez.Error.Failed: br-connection-canceled")), "Stopped.")
+
+    def test_locked_by_the_kernel(self):
+        """After an airplane key, or a session that left it so, BlueZ alone can't switch Bluetooth on."""
+        self.two_devices()
+        self.bt.set_powered(False)
+        env, order = self.lock(soft="1")
+        with env:
+            self.assertEqual(self.bt.locks(), {"soft": True, "hard": False})
+            self.assertTrue(self.bt.set_powered(True))
+            self.assertTrue(self.bt.state()["adapters"][0]["powered"])
+            with open(order, "rb") as fh:
+                # struct rfkill_event: no single radio, kind Bluetooth, "all of them", not soft, not hard
+                self.assertEqual(fh.read(), b"\0\0\0\0" + bytes((2, 3, 0, 0)))
+            self.bt.set_powered(False)                       # switching off needs no key
+            with open(order, "rb") as fh:
+                self.assertEqual(len(fh.read()), 8)
+        env, order = self.lock(hard="1")
+        with env, self.assertRaisesRegex(self.bt.BtError, "hardware switch"):
+            self.bt.set_powered(True)
+        env, order = self.lock(soft="1", kind="wlan")
+        with env:
+            self.assertEqual(self.bt.locks(), {"soft": False, "hard": False}, "somebody else's lock")
+        env, order = self.lock(soft="1")
+        os.unlink(order)
+        with env, mock.patch.dict(os.environ, MOCHI_RFKILL=order + "/none"), self.assertRaisesRegex(self.bt.BtError, "blocked"):
+            self.bt.set_powered(True)
+
+    def test_bluez_needs_a_moment(self):
+        """Right after the lock is gone BlueZ may still say no: it is asked again, but not for ever."""
+        self.two_devices()
+        self.bt.set_powered(False)
+        env, _order = self.lock(soft="1")
+        real, tries = self.bt._set, []
+
+        def slow(*args, **kw):
+            tries.append(1)
+            if len(tries) < 4:
+                raise self.bt.BtError("Bluetooth is blocked (airplane mode or a hardware switch).")
+            return real(*args, **kw)
+        with env, mock.patch.object(self.bt, "_set", slow):
+            self.assertTrue(self.bt.set_powered(True))
+        self.assertEqual(len(tries), 4)
+        with env, mock.patch.object(self.bt, "_set", side_effect=self.bt.BtError("no")) as never, self.assertRaises(self.bt.BtError):
+            self.bt.set_powered(True, patience=.4)
+        self.assertGreater(never.call_count, 1)
 
     def test_no_adapter(self):
         with self.assertRaisesRegex(self.bt.BtError, "No Bluetooth adapter"):

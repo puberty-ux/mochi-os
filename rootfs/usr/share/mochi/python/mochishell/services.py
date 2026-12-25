@@ -6,14 +6,17 @@ and refreshed when the service itself says something changed:
   network        NetworkManager signals (system bus)
   bluetooth      BlueZ signals (system bus)
   battery/power  UPower and power-profiles signals (system bus)
+  brightness     the kernel wakes whoever waits on /sys/class/backlight/*/actual_brightness
   sound          `pw-dump --monitor` output (PipeWire has no D-Bus API)
-  notifications  Notify calls seen through a session-bus monitor (mako has
-                 no change signal); a slow poll covers buses that refuse
+  extra          Night Light and AI Boost: each of them leaves a file, which is watched
+  notifications  Notify calls seen through a session-bus monitor, and mako's
+                 own signal: its list or its modes (Do Not Disturb) changed
   windows        Hyprland's event socket
 
 Results land in `Hub` on the main loop; widgets subscribe with hub.on().
 """
 
+import contextlib
 import ctypes
 import datetime
 import json
@@ -27,7 +30,9 @@ import time
 from gi.repository import Gio, GLib
 
 import mochi_bt
+import mochi_graphics
 import mochi_hypr
+import mochi_look
 import mochi_net
 import mochi_notify
 import mochi_power
@@ -69,6 +74,13 @@ class Debounce:
         self.fn()
         return False
 
+    def now(self, then=None):
+        """Without waiting: whoever just changed something wants to see it. then() runs when it has been read."""
+        if self.source:
+            GLib.source_remove(self.source)
+            self.source = 0
+        self.fn(then)
+
 
 class Hub:
     def __init__(self):
@@ -76,6 +88,7 @@ class Hub:
         self.listeners = {}
         self.busy = set()
         self.again = set()
+        self.waiting = {}            # key -> who wants to know when it has been read
 
     def on(self, key, callback):
         self.listeners.setdefault(key, []).append(callback)
@@ -94,11 +107,14 @@ class Hub:
     def get(self, key, default=None):
         return self.state.get(key, default)
 
-    def refresh(self, key, fn, *args):
-        """Read fn(*args) in the background; one read per key at a time."""
+    def refresh(self, key, fn, *args, then=None):
+        """Read fn(*args) in the background; one read per key at a time. then() runs after one that began from now on."""
+        if then:
+            self.waiting.setdefault(key, []).append(then)
         if key in self.busy:
             self.again.add(key)
             return
+        told = self.waiting.pop(key, [])
 
         def done(result, error):
             self.busy.discard(key)
@@ -106,6 +122,8 @@ class Hub:
                 self.set(key, result)
             else:
                 self.set(key, {"available": False, "error": str(error)})
+            for tell in told:
+                tell()
             if key in self.again:
                 self.again.discard(key)
                 self.refresh(key, fn, *args)
@@ -133,19 +151,66 @@ def _sound_state():
 
 
 def _power_state():
-    return {"battery": mochi_power.battery(), "profiles": mochi_power.profiles(),
-            "brightness": mochi_power.brightness()}
+    return {"battery": mochi_power.battery(), "profiles": mochi_power.profiles()}
+
+
+LOWRAM = os.environ.get("MOCHI_LOWRAM_STATE", "/run/mochi/lowram.state")
+
+
+def lowram_state():
+    """Is AI Boost on? Its helper writes that down; asking the command would start another Python each time."""
+    try:
+        with open(LOWRAM, encoding="ascii") as f:
+            return f.read().strip() == "on"
+    except FileNotFoundError:
+        return False                         # never switched on since the PC started
+
+
+def set_lowram(on):
+    res = subprocess.run(["mochi-lowram", "on" if on else "off"], capture_output=True, text=True, timeout=120)
+    if res.returncode != 0:
+        raise RuntimeError((res.stderr or res.stdout).strip().splitlines()[-1] if (res.stderr or res.stdout)
+                           else "AI Boost couldn't change.")
+    return on
+
+
+def _extra_state():
+    """None: it couldn't be asked."""
+    boost = night = None
+    with contextlib.suppress(OSError, ValueError):
+        boost = lowram_state()
+    with contextlib.suppress(mochi_hypr.HyprError):
+        night = night_light_available() and night_light_on()
+    return {"boost": boost, "night": night}
 
 
 def _notify_state(hidden):
-    if not mochi_notify.available():
-        return {"available": False, "items": [], "dnd": False}
-    return {"available": True, "items": mochi_notify.everything(hidden), "dnd": mochi_notify.dnd()}
+    try:
+        return {"available": True, "dnd": mochi_notify.dnd(), "items": mochi_notify.everything(hidden)}
+    except mochi_notify.NotifyError as err:
+        return {"available": False, "items": [], "dnd": False, "error": str(err)}
+
+
+def patiently(ask, seconds=8.0):
+    """Hyprland answers and draws on one thread. While a heavy picture keeps it busy its answer is late, and that is no "no":
+    ask again. (Only in the background.)"""
+    until = time.monotonic() + seconds
+    while True:
+        try:
+            return ask()
+        except mochi_hypr.HyprError:
+            if time.monotonic() > until or not mochi_hypr.available():
+                raise
+            time.sleep(.2)
 
 
 def _windows_state():
     if not mochi_hypr.available():
         return {"available": False, "clients": [], "workspaces": [], "active": None, "active_ws": 1, "monitors": []}
+    return patiently(_windows_now)
+
+
+def _windows_now():
     screens = mochi_hypr.monitors()
     return {"available": True, "clients": mochi_hypr.clients(), "workspaces": mochi_hypr.workspaces(),
             "active": mochi_hypr.active_window(), "monitors": screens,
@@ -154,7 +219,7 @@ def _windows_state():
 
 def _keymap_state():
     """The layout in use now, short enough for the top bar."""
-    boards = mochi_hypr.query("devices").get("keyboards", [])
+    boards = patiently(lambda: mochi_hypr.query("devices")).get("keyboards", [])
     main = next((k for k in boards if k.get("main")), boards[0] if boards else None)
     if main is None:
         return {}
@@ -203,11 +268,6 @@ def weather():
         raise RuntimeError("No weather right now") from None
 
 
-def night_light_on():
-    res = subprocess.run(["systemctl", "--user", "is-active", "--quiet", NIGHT_UNIT], check=False)
-    return res.returncode == 0
-
-
 NIGHT_UNIT = "mochi-night-light.service"
 NIGHT_TEMPERATURE = "4500"
 
@@ -216,8 +276,27 @@ def night_light_available():
     return shutil.which("hyprsunset") is not None and mochi_hypr.available()
 
 
+def night_light_on():
+    """Warm colours have two ways to the screen, see set_night_light()."""
+    if subprocess.run(["systemctl", "--user", "is-active", "--quiet", NIGHT_UNIT], check=False).returncode == 0:
+        return True
+    return mochi_hypr.available() and patiently(lambda: mochi_hypr.query("getoption decoration:screen_shader")).get("str") == mochi_look.NIGHT
+
+
 def set_night_light(on):
-    """hyprsunset warms the screen colours while it runs; stopping it restores them."""
+    """hyprsunset warms the screen's colours while it runs: it asks Hyprland, and Hyprland asks the graphics card. Where the
+    card can't, or its driver isn't asked, nothing at all would happen: there Hyprland warms the picture while it draws it."""
+    if not mochi_graphics.tints():
+        problem = None
+        if night_light_on() != on:
+            path = mochi_look.NIGHT if on else ""
+            try:
+                mochi_hypr.evaluate(f'hl.config({{ decoration = {{ screen_shader = "{path}" }} }})')
+            except mochi_hypr.HyprError as err:
+                problem = err                # too busy to say yes, perhaps, but it has done it
+        if night_light_on() != on:
+            raise problem or RuntimeError("Night Light isn't supported by this screen or graphics driver.")
+        return on
     if on:
         if night_light_on():
             return True
@@ -244,11 +323,15 @@ class Sources:
         self.hidden = set()          # notification ids cleared in the centre
         self.first_seen = {}         # id -> datetime (mako keeps no times)
         self.subs = []
-        self.net = Debounce(400, lambda: hub.refresh("net", _net_state))
-        self.bt = Debounce(400, lambda: hub.refresh("bt", _bt_state))
-        self.power = Debounce(300, lambda: hub.refresh("power", _power_state))
-        self.sound = Debounce(150, lambda: hub.refresh("sound", _sound_state))
-        self.notes = Debounce(250, self.refresh_notifications)
+        self.connecting = 0          # Bluetooth devices that are just being connected from here
+        self.light = 0               # the watch on the screen's brightness
+        self.net = Debounce(200, lambda then=None: hub.refresh("net", _net_state, then=then))
+        self.bt = Debounce(200, lambda then=None: hub.refresh("bt", self._read_bluetooth, then=then))
+        self.power = Debounce(300, lambda then=None: hub.refresh("power", _power_state, then=then))
+        self.brightness = Debounce(30, lambda then=None: hub.refresh("brightness", mochi_power.brightness, then=then))
+        self.extra = Debounce(100, lambda then=None: hub.refresh("extra", _extra_state, then=then))
+        self.sound = Debounce(150, lambda then=None: hub.refresh("sound", _sound_state, then=then))
+        self.notes = Debounce(250, lambda then=None: hub.refresh("notes", self._read_notes, then=then))
         self.windows = Debounce(40, self._read_windows)
         self.keymap = Debounce(100, lambda: hub.refresh("keymap", _keymap_state))
         self.usage = Usage()
@@ -274,11 +357,13 @@ class Sources:
             self.system = None
         self._watch_sound()
         self._watch_notifications()
+        self._watch_brightness()
+        self._watch_extras()
         if mochi_hypr.available():
             mochi_hypr.Events(self._hypr_event, lambda cb, *a: GLib.idle_add(lambda: cb(*a) and False)).start()
         # Slow safety net: catches anything a signal didn't announce.
         GLib.timeout_add_seconds(30, self._slow_poll)
-        for d in (self.net, self.bt, self.power, self.sound, self.notes, self.windows):
+        for d in (self.net, self.bt, self.power, self.brightness, self.sound, self.extra, self.notes, self.windows):
             d()
         if mochi_hypr.available():
             self.keymap()
@@ -339,8 +424,58 @@ class Sources:
 
     def _slow_poll(self):
         self.power()
+        self._watch_brightness()             # a screen that came later
+        self.brightness()
         self.notes()
+        if (self.hub.get("windows") or {}).get("error"):
+            self.windows()                   # Hyprland didn't answer last time
         return True
+
+    # ---- Bluetooth: BlueZ doesn't say that it is trying to reach a device; whoever asked it to does
+    def _read_bluetooth(self):
+        return dict(_bt_state(), busy=self.connecting > 0)
+
+    def reach(self, on):
+        self.connecting += 1 if on else -1
+        if self.hub.get("bt"):
+            self.hub.set("bt", dict(self.hub.get("bt"), busy=self.connecting > 0))
+
+    # ---- brightness: the keys, other programs and this desktop all go through the kernel, and it says so
+    def _watch_brightness(self):
+        lights = mochi_power.backlights()
+        if self.light or not lights:
+            return
+        try:
+            fd = os.open(os.path.join(lights[0]["path"], "actual_brightness"), os.O_RDONLY | os.O_CLOEXEC)
+            os.read(fd, 32)
+        except OSError:
+            return                           # the slow poll will do
+
+        def changed(fd, _condition):
+            try:
+                os.lseek(fd, 0, os.SEEK_SET)
+                os.read(fd, 32)              # only then it can wake again
+            except OSError:
+                os.close(fd)                 # the screen is gone
+                self.light = 0
+                return False
+            self.brightness()
+            return True
+        self.light = GLib.io_add_watch(fd, GLib.PRIORITY_DEFAULT, GLib.IOCondition.PRI | GLib.IOCondition.ERR, changed)
+
+    # ---- Night Light and AI Boost: a keyboard shortcut, a watcher or Mochi Settings can switch them, too
+    def _watch_extras(self):
+        """AI Boost writes down its state. Night Light is a unit made on the spot, and systemd keeps a file as long as there
+        is one. (Not systemd's own signals: every question about a unit causes one, so asking never ends.)"""
+        units = os.path.join(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}", "systemd/transient")
+        with contextlib.suppress(OSError):
+            os.makedirs(units, exist_ok=True)
+        self.watched = []
+        for path in (LOWRAM, os.path.join(units, NIGHT_UNIT)):
+            with contextlib.suppress(GLib.Error):
+                watch = Gio.File.new_for_path(path).monitor_file(Gio.FileMonitorFlags.NONE, None)
+                watch.connect("changed", self.extra)
+                self.watched.append(watch)
 
     # ---- sound: pw-dump prints JSON whenever anything in PipeWire changes
     def _watch_sound(self):
@@ -382,6 +517,11 @@ class Sources:
         except GLib.Error:
             self.monitor = None
             GLib.timeout_add_seconds(5, lambda: self.notes() or True)
+        # Whoever switches Do Not Disturb (Mochi Settings, makoctl): the bell must know.
+        with contextlib.suppress(GLib.Error):
+            self.session = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            self.subs.append(self.session.signal_subscribe(None, "org.freedesktop.DBus.Properties", "PropertiesChanged", "/fr/emersion/Mako",
+                                                           None, Gio.DBusSignalFlags.NONE, lambda *_: self.notes()))
 
     def _monitor_filter(self, _conn, message, incoming, *_rest):
         if not incoming or message.get_message_type() in (Gio.DBusMessageType.METHOD_RETURN,
@@ -390,17 +530,12 @@ class Sources:
         GLib.idle_add(lambda: self.notes() and False)
         return None  # watched traffic: noted, never answered (monitors can't send)
 
-    def refresh_notifications(self):
-        def done(result, error):
-            if error is None:
-                now = datetime.datetime.now()
-                for n in result["items"]:
-                    n["time"] = self.first_seen.setdefault(n["id"], now if n["on_screen"] else None)
-                self.hub.set("notes", result)
-            else:
-                self.hub.set("notes", {"available": False, "items": [], "dnd": False, "error": str(error)})
-        run_bg(_notify_state, set(self.hidden), done=done)
+    def _read_notes(self):
+        st, now = _notify_state(set(self.hidden)), datetime.datetime.now()
+        for n in st["items"]:
+            n["time"] = self.first_seen.setdefault(n["id"], now if n["on_screen"] else None)
+        return st
 
     def hide_notifications(self, ids):
         self.hidden.update(ids)
-        self.refresh_notifications()
+        self.notes.now()

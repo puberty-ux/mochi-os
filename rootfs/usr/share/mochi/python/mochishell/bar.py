@@ -6,14 +6,19 @@ hardware behind them (no battery, no Bluetooth adapter) are left out, and
 errors show as an icon with the reason in its tooltip.
 """
 
+import collections
+
 from gi.repository import Gio, GLib, Gtk
 
+import mochi_apps
+import mochi_net
 import mochi_person
 import mochi_power
 
 from .common import (Edge, Layer, LayerShell, button, children, clear, forget, icon, label_for, layer_window, row,
                      set_icon, text)
 from .desktop import Frost
+from .symbol import Symbol
 
 CLOCK_SCHEMA = "org.gnome.desktop.interface"
 NARROW = 1180        # below this the Window, Go and Help menus live in the app menu
@@ -28,21 +33,44 @@ def wifi_icon(strength):
     return "wifi-none"
 
 
+Net = collections.namedtuple("Net", "icon tip problem busy", defaults=(False, False))
+
+
+def radio_on(st):
+    """Switched off counts at once, also while NetworkManager still takes the connection down."""
+    return st["wifi_enabled"] and st.get("wifi_hardware", True)
+
+
 def network_icon(st):
-    """(icon, text, problem) for the bar."""
+    """What the bar says about the network: how this PC is online, or why it isn't."""
     if not st or not st.get("available"):
-        return "network-slash", (st or {}).get("hint") or "Network service not running", True
-    connected = [d for d in st["devices"] if d["connected"]]
-    if connected:
-        d = connected[0]
+        return Net("network-slash", (st or {}).get("hint") or "Network service not running", problem=True)
+    d = mochi_net.in_use(st) or mochi_net.joining(st)
+    if d and (d["kind"] != "wifi" or radio_on(st)):
         if d["kind"] == "wifi":
-            return wifi_icon(d["strength"]), st["hint"], False
-        if d["kind"] == "mobile":
-            return "cell-signal-full", st["hint"], False
-        return "network", st["hint"], False
-    if any(d["kind"] == "wifi" for d in st["devices"]):
-        return ("wifi-slash" if not st["wifi_enabled"] else "wifi-x"), st["hint"], False
-    return "network-slash", st["hint"], False
+            return Net(wifi_icon(d["strength"]) if d["connected"] else "wifi-none", st["hint"], busy=not d["connected"])
+        return Net("cell-signal-full" if d["kind"] == "modem" else "network", st["hint"])
+    return Net(wifi_state(st).icon if any(d["kind"] == "wifi" for d in st["devices"]) else "network-slash", st["hint"])
+
+
+def wifi_state(st):
+    """The same for Wi-Fi alone, whatever else is connected. Without words when there are none to say."""
+    if not radio_on(st):
+        return Net("wifi-slash", "Off")
+    wifi = [d for d in st["devices"] if d["kind"] == "wifi"]
+    on = next((d for d in wifi if d["connected"]), None)
+    if on:
+        return Net(wifi_icon(on["strength"]), on["ssid"] or "Connected")
+    if mochi_net.joining({"devices": wifi}):
+        return Net("wifi-none", "Connecting…", busy=True)
+    return Net("wifi-x", "Not connected")
+
+
+def bluetooth_icon(st):
+    """On, off, or connected to something."""
+    if not st["adapters"] or not st["adapters"][0]["powered"]:
+        return "bluetooth-slash"
+    return "bluetooth-connected" if any(d["connected"] for d in st["devices"]) else "bluetooth"
 
 
 def volume_icon(dev):
@@ -144,6 +172,7 @@ class Bar:
         self.parts = {}
         self.menu_buttons = {}
         self.layout = None
+        self.rung = None                 # the newest notification that the bell has rung for (None: nothing heard yet)
         self.subs = [("windows", self.on_windows), ("net", self.on_net), ("bt", self.on_bt),
                      ("sound", self.on_sound), ("power", self.on_power), ("notes", self.on_notes),
                      ("usage", self.on_usage), ("weather", self.on_weather), ("keymap", self.on_keymap),
@@ -218,6 +247,10 @@ class Bar:
     def _status(self, symbol, name, callback, line=False):
         return self._button(icon(symbol, line=line), name, callback, ("bb", "k"))
 
+    def _state(self, symbol, name, callback, line=False):
+        """An icon that tells how something is, and moves when that changes."""
+        return self._button(Symbol(self.shell, symbol, line=line), name, callback, ("bb", "k"))
+
     def _menu(self, key, child, name, css=("bb",)):
         """A menu title: click opens it; with one menu open, pointing at another switches."""
         btn = button(child, name, lambda: self.shell.menus.toggle_for(key, self), css, tip=False)
@@ -261,23 +294,23 @@ class Bar:
         return self._status("sparkle", "Mochi AI (Super + A)", lambda: self.shell.assistant.toggle(self.monitor))
 
     def make_network(self):
-        return self._status("network-slash", "Network", lambda: self.shell.quick.open_page("wifi", self.monitor))
+        return self._state("network-slash", "Network", lambda: self.shell.quick.open_page("wifi", self.monitor))
 
     def make_bluetooth(self):
-        return self._status("bluetooth", "Bluetooth", lambda: self.shell.quick.open_page("bt", self.monitor), line=True)
+        return self._state("bluetooth", "Bluetooth", lambda: self.shell.quick.open_page("bt", self.monitor), line=True)
 
     def make_sound(self):
         box = row(spacing=2)
         self.mic = self._status("microphone-slash", "Microphone",
                                 lambda: self.shell.quick.open_page("sound-in", self.monitor))
         self.mic.set_visible(False)
-        self.vol = self._status("speaker-none", "Sound", lambda: self.shell.quick.open_page("sound-out", self.monitor))
+        self.vol = self._state("speaker-none", "Sound", lambda: self.shell.quick.open_page("sound-out", self.monitor))
         box.append(self.mic)
         box.append(self.vol)
         return box
 
     def make_battery(self):
-        self.bat_icon = icon("battery-full")
+        self.bat_icon = Symbol(self.shell, "battery-full")
         self.bat_text = Gtk.Label()
         btn = self._button(row(self.bat_icon, self.bat_text, spacing=6), "Battery",
                            lambda: self.shell.quick.toggle(self.monitor))
@@ -285,7 +318,7 @@ class Bar:
         return btn
 
     def make_notifications(self):
-        self.bell_icon = icon("bell")
+        self.bell_icon = Symbol(self.shell, "bell")
         self.badge = Gtk.Label(visible=False, valign=Gtk.Align.CENTER)
         self.badge.add_css_class("badge")
         return self._button(row(self.bell_icon, self.badge, spacing=5), "Notifications (Super + N)",
@@ -308,7 +341,7 @@ class Bar:
                             lambda: self.shell.spawn(["mochi-taskmanager"]))
 
     def make_profile(self):
-        btn = self._status("gauge", "Power mode", lambda: self.shell.quick.next_profile())
+        btn = self._state("gauge", "Power mode", lambda: self.shell.quick.next_profile())
         btn.set_visible(False)
         return btn
 
@@ -365,8 +398,9 @@ class Bar:
     def on_windows(self, st):
         win = st.get("active") if st.get("available") else None
         if "app" in self.parts:
-            app = self.shell.app_for_class(win["class"]) if win else None
-            self.app_name.set_label(app["short"] if app else ((win["class"] or win["title"]) if win else "") or "Mochi")
+            app = self.shell.app_for(win) if win else None
+            words = (win["title"], win["class"]) if win and mochi_apps.asks(win["class"]) else (win["class"], win["title"]) if win else ()
+            self.app_name.set_label(app["short"] if app else next(filter(None, words), "Mochi"))
         if "workspaces" in self.parts:
             self._workspaces(st)
 
@@ -422,16 +456,16 @@ class Bar:
         self.shell.window("step_workspace", 1 if dy > 0 else -1)
         return True
 
-    def _show(self, btn, symbol, tip, problem=False, visible=True, line=False):
+    def _show(self, btn, symbol, tip, problem=False, visible=True, busy=False):
         btn.set_visible(visible)
-        set_icon(btn.get_child(), symbol, line)
+        btn.get_child().show(symbol, busy)
         label_for(btn, tip)
         (btn.add_css_class if problem else btn.remove_css_class)("problem")
 
     def on_net(self, st):
         if "network" in self.parts:
-            symbol, tip, problem = network_icon(st)
-            self._show(self.parts["network"], symbol, tip, problem)
+            net = network_icon(st)
+            self._show(self.parts["network"], net.icon, net.tip, net.problem, busy=net.busy)
 
     def on_bt(self, st):
         btn = self.parts.get("bluetooth")
@@ -439,16 +473,13 @@ class Bar:
             return
         if not st.get("available"):
             # No adapter at all: nothing to show. An adapter without its service is a problem.
-            self._show(btn, "bluetooth-slash", st.get("hint") or "Bluetooth", True, bool(st.get("kernel_adapters")), True)
+            self._show(btn, "bluetooth-slash", st.get("hint") or "Bluetooth", True, bool(st.get("kernel_adapters")))
             return
         if not st["adapters"]:
             btn.set_visible(False)
             return
-        powered = st["adapters"][0]["powered"]
-        connected = powered and any(d["connected"] for d in st["devices"])
-        self._show(btn, "bluetooth-connected" if connected else ("bluetooth" if powered else "bluetooth-slash"),
-                   st["hint"], line=True)
-        (btn.remove_css_class if powered else btn.add_css_class)("off")
+        self._show(btn, bluetooth_icon(st), st["hint"], busy=bool(st.get("busy")))
+        (btn.remove_css_class if st["adapters"][0]["powered"] else btn.add_css_class)("off")
 
     def on_sound(self, st):
         if "sound" not in self.parts:
@@ -463,10 +494,9 @@ class Bar:
         self._show(self.vol, volume_icon(out), tip, out is None)
         mic = default_device([d for d in st["inputs"] if not d["virtual"]])
         # The microphone only shows when it is muted, so "off" is never a surprise.
+        self.mic.set_visible(bool(mic and mic["muted"]))
         if mic and mic["muted"]:
-            self._show(self.mic, "microphone-slash", f"Microphone muted: {mic['label']}")
-        else:
-            self.mic.set_visible(False)
+            label_for(self.mic, f"Microphone muted: {mic['label']}")
 
     def on_power(self, st):
         b = st.get("battery") or {}
@@ -474,7 +504,7 @@ class Bar:
             btn = self.parts["battery"]
             btn.set_visible(bool(b.get("present")))
             if b.get("present"):
-                set_icon(self.bat_icon, battery_icon(b))
+                self.bat_icon.show(battery_icon(b))
                 self.bat_text.set_label(f"{b['percent']}%")
                 label_for(btn, "Battery: " + mochi_power.battery_text(b))
         if "profile" in self.parts:
@@ -487,8 +517,12 @@ class Bar:
     def on_notes(self, st):
         if "notifications" not in self.parts:
             return
-        set_icon(self.bell_icon, "bell-slash" if st.get("dnd") else "bell")
+        self.bell_icon.show("bell-slash" if st.get("dnd") else "bell")
         unseen = [n for n in st.get("items", []) if n["id"] > self.shell.notes_seen_upto]
+        newest = max([n["id"] for n in unseen if n["app"] not in self.shell.prefs["quiet_apps"]], default=0)
+        if self.rung is not None and newest > self.rung and not st.get("dnd"):
+            self.bell_icon.do("ring")
+        self.rung = max(newest, self.rung or 0)
         self.badge.set_label(str(len(unseen)) if len(unseen) < 100 else "99+")
         self.badge.set_visible(bool(unseen))
         tip = "Notifications"

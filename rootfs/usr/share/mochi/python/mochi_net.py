@@ -29,6 +29,7 @@ TYPES = {1: "ethernet", 2: "wifi", 5: "bluetooth", 8: "modem", 30: "wifi-p2p"}
 STATES = {0: "unknown", 10: "unmanaged", 20: "unavailable", 30: "disconnected",
           40: "connecting", 50: "connecting", 60: "needs password", 70: "getting an address",
           80: "checking", 90: "connecting", 100: "connected", 110: "disconnecting", 120: "failed"}
+JOINING = range(40, 100)             # on its way to a connection
 # What kind of phone or adapter sits behind a USB network driver.
 PHONE_DRIVERS = {"rndis_host": "Android phone (USB tethering)",
                  "cdc_ncm": "Phone (USB tethering)",
@@ -159,7 +160,8 @@ def devices(bus=None):
                "ip4": _ip4(props.get("Ip4Config"), bus) if state == 100 else None,
                "connection": None, "ssid": None, "strength": None, "speed": None}
         active = props.get("ActiveConnection")
-        if active and active != "/":
+        dev["active"] = active if active and active != "/" else None
+        if dev["active"]:
             try:
                 dev["connection"] = _get(active, ACTIVE, "Id", bus)
             except NetError:
@@ -190,16 +192,29 @@ def devices(bus=None):
 def status():
     """Everything a status display needs, read from NetworkManager."""
     if not available():
-        return {"available": False, "devices": [], "wifi_enabled": False, "wifi_hardware": False,
-                "networking": False, "connectivity": "unknown"}
+        return {"available": False, "devices": [], "wifi_enabled": False, "wifi_hardware": False, "wwan_enabled": False,
+                "networking": False, "primary": None, "connectivity": "unknown"}
     bus = _bus()
     nm = _all(NM_PATH, NM, bus)
     connectivity = {1: "none", 2: "portal", 3: "limited", 4: "full"}.get(nm.get("Connectivity", 0), "unknown")
     return {"available": True, "devices": devices(bus),
             "wifi_enabled": bool(nm.get("WirelessEnabled", False)),
             "wifi_hardware": bool(nm.get("WirelessHardwareEnabled", True)),
-            "networking": bool(nm.get("NetworkingEnabled", True)),
+            "networking": bool(nm.get("NetworkingEnabled", True)), "wwan_enabled": bool(nm.get("WwanEnabled", True)),
+            "primary": nm.get("PrimaryConnection"),
             "connectivity": connectivity, "vpns": vpns(bus, nm.get("ActiveConnections", []))}
+
+
+def in_use(st):
+    """The adapter that this PC is online with: with a cable and Wi-Fi both connected, the one that NetworkManager
+    sends everything through. None: nothing is connected."""
+    on = [d for d in st["devices"] if d["connected"]]
+    return next((d for d in on if d["active"] and d["active"] == st.get("primary")), on[0] if on else None)
+
+
+def joining(st):
+    """The adapter that is just being connected, or None."""
+    return next((d for d in st["devices"] if d["state"] in JOINING), None)
 
 
 def vpns(bus=None, active_paths=None):
@@ -214,7 +229,7 @@ def vpns(bus=None, active_paths=None):
         except NetError:
             continue
         if props.get("State") in (1, 2):          # activating, activated
-            active[props.get("Connection")] = path
+            active[props.get("Connection")] = path, props["State"] == 2
     out = []
     for path in _call(SETTINGS_PATH, NM + ".Settings", "ListConnections", reply="(ao)", bus=bus)[0]:
         try:
@@ -222,7 +237,8 @@ def vpns(bus=None, active_paths=None):
         except NetError:
             continue
         if conn.get("type") in ("vpn", "wireguard"):
-            out.append({"name": conn.get("id", "VPN"), "path": path, "on": path in active, "active": active.get(path)})
+            where, on = active.get(path, (None, False))
+            out.append({"name": conn.get("id", "VPN"), "path": path, "on": on, "busy": bool(where) and not on, "active": where})
     return sorted(out, key=lambda v: v["name"].lower())
 
 
@@ -306,16 +322,24 @@ def scan(bus=None):
     return asked
 
 
+def _set_radios(kind, enabled, patience=1.5):
+    """NetworkManager says yes before the radio is on: the kernel has to tell it first. Whoever asks how things are right
+    after this should hear the truth, so wait for it, but not for long (a switch on the laptop can hold it off)."""
+    _call(NM_PATH, PROPS, "Set", GLib.Variant("(ssv)", (NM, kind, GLib.Variant("b", enabled))))
+    until = time.monotonic() + patience
+    while _get(NM_PATH, NM, kind) != enabled and time.monotonic() < until:
+        time.sleep(.03)
+    return enabled
+
+
 def set_wifi(enabled):
     """Turn Wi-Fi radios on or off."""
-    _call(NM_PATH, PROPS, "Set", GLib.Variant("(ssv)", (NM, "WirelessEnabled", GLib.Variant("b", enabled))))
-    return enabled
+    return _set_radios("WirelessEnabled", enabled)
 
 
 def set_wwan(enabled):
     """Turn mobile-broadband radios (modems) on or off; part of airplane mode."""
-    _call(NM_PATH, PROPS, "Set", GLib.Variant("(ssv)", (NM, "WwanEnabled", GLib.Variant("b", enabled))))
-    return enabled
+    return _set_radios("WwanEnabled", enabled)
 
 
 def valid_password(security, password):
@@ -425,11 +449,13 @@ def hint(st):
     if not st["available"]:
         return "NetworkManager is not running, so networks can't be shown."
     wifi = [d for d in st["devices"] if d["kind"] == "wifi"]
-    connected = [d for d in st["devices"] if d["connected"]]
-    if connected:
-        d = connected[0]
+    d = in_use(st)
+    if d:
         name = d["ssid"] or d["connection"] or d["label"]
         return f"Connected: {name} ({d['label']})."
+    d = joining(st)
+    if d:
+        return f"Connecting to {d['connection'] or d['ssid'] or d['label']}…"
     if not wifi and not st["devices"]:
         return "No network adapters found."
     if not wifi:

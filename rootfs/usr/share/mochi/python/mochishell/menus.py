@@ -210,7 +210,7 @@ class Menus(Popup):
 
     def items_app(self):
         shell, win = self.shell, self._active()
-        app = shell.app_for_class(win["class"]) if win else None
+        app = shell.app_for(win) if win else None
         extra = []
         if self.bar.narrow:
             extra = [SEPARATOR] + [Item(label, symbol, more=lambda k=k: self.items(k)) for k, label, symbol in
@@ -225,7 +225,7 @@ class Menus(Popup):
         own = [Item(app["info"].get_action_name(a), "plus", lambda a=a: shell.launch_action(app, a), outline=True)
                for a in (app["info"].list_actions() or [])[:5]]
         windows = [c for c in (shell.hub.get("windows") or {}).get("clients", [])
-                   if (shell.app_for_class(c["class"]) or {}).get("id") == app["id"]]
+                   if (shell.app_for(c) or {}).get("id") == app["id"]]
         count = len(windows)
         return [Item("New window", "app-window", lambda: shell.new_window(app)), *own, SEPARATOR,
                 Item("Remove from dock" if pinned else "Keep in dock", "push-pin-slash" if pinned else "push-pin",

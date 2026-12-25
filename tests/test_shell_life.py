@@ -10,7 +10,8 @@
 2. While a panel is open, its surface keeps its size, whatever happens in it: Hyprland stretches the old picture of a
    surface that gets another size. A card that slides in needs one new size, not one per picture. And the cards that are
    there glide aside for it: they neither blink nor lose a corner.
-3. A second screen that is plugged in or taken away must not touch the first one, and a screen with another
+3. However long a sentence in Quick Settings is, the panel stays as wide as it is.
+4. A second screen that is plugged in or taken away must not touch the first one, and a screen with another
    resolution gets a wallpaper, a dock and a bar that fit.
 """
 
@@ -116,6 +117,18 @@ def child():
         shell.toasts.stack.remove(card["room"])
         card["room"].let_go()
     notes = {"available": True, "dnd": False, "items": [dict(note(i), on_screen=False, time=None) for i in (1, 2, 3)]}
+
+    def states(n):
+        """Every status icon, in the bar and on the switches, sets out again before it has arrived."""
+        if not shell.quick.visible:
+            shell.quick.open()
+        wifi = {"kind": "wifi", "iface": "wlan0", "ssid": "Home", "strength": 25 * (n % 5), "active": "/x", "state": (100, 50, 100, 30)[n % 4], "connected": n % 2 == 0}
+        shell.hub.set("net", {"available": True, "hint": "x", "primary": None, "vpns": [], "wifi_enabled": n % 4 != 3, "devices": [wifi]})
+        shell.hub.set("bt", {"available": True, "hint": "x", "adapters": [{"powered": n % 3 > 0}], "busy": n % 3 == 1,
+                             "devices": [{"name": "Buds", "address": "x", "icon": "", "battery": 80, "paired": True, "connected": n % 3 > 1}]})
+        shell.hub.set("power", {"battery": {"present": True, "percent": 9 * n % 100, "minutes": 60, "state": ("discharging", "charging")[n % 2]}, "profiles": {}})
+        shell.hub.set("extra", {"boost": n % 2 == 0, "night": n % 2 == 1})
+        shell.hub.set("notes", dict(notes, dnd=n % 2 == 1))
     acts = (("a step of a slider in Settings", lambda n: shell.set_prefs(glass={"all": {"opacity": -(n % 20)}}), 60),
             ("another look", lambda n: shell.set_prefs(look_light=("pure", "silver")[n % 2]), 120),
             ("the launcher", lambda n: shell.launcher.toggle(), 260), ("a letter typed into it", typing, 60),
@@ -125,7 +138,7 @@ def child():
             ("the assistant", lambda n: shell.assistant.toggle(), 260), ("the session sheet", lambda n: shell.session.toggle(), 260),
             ("new icons on the desktop", lambda n: shell.per_monitor[0]["desktop"].fill_icons(), 60), ("other windows", windows, 60),
             ("the overview", overview, 90), ("a notification card", toast, 260), ("a card that is gone before it is there", cut_short, 60), ("other modules in the bar", lambda n: shell.set_prefs(
-                bar_right=(["clock", "user"], ["search", "clock", "user"])[n % 2]), 90))
+                bar_right=(["clock", "user"], ["search", "clock", "user"])[n % 2]), 90), ("status icons that move", states, 60))
 
     # ---- 2. surfaces
     sizes = {}
@@ -200,6 +213,7 @@ def child():
 
     # ---- one after the other
     def script():
+        real = dict(shell.hub.state)
         for name, act, gap in acts:
             for n in range(4):                              # what is built only once
                 act(n)
@@ -214,6 +228,8 @@ def child():
             yield 700
             after = alive()
             say(did=name, left={k: v - before.get(k, 0) for k, v in after.items() if v - before.get(k, 0) >= TIMES / 3})
+        for key in ("net", "bt", "power", "extra", "notes"):     # this PC as it is, not as the last act pretended
+            shell.hub.set(key, real[key])
         weighed = []
         for n in range(LETTERS * 2):                        # the first half fills what GTK keeps for the next time
             if n == LETTERS:
@@ -255,6 +271,21 @@ def child():
         say(beside=looks[::2], arriving=looks[1::2])
         shell.toasts.put_away()
         yield 700
+        words, wide = "Something isn't supported by this screen or graphics driver, and whoever wrote this sentence had time.", {}
+        shell.quick.open()
+        yield 600
+        shell.quick.show_error(words)
+        yield 300
+        wide["an error"] = shell.quick.rect()[2]
+        for page, kept in (("wifi", "wifi_list"), ("bt", "bt_list"), ("vpn", "vpn_list"), ("power", "power_list"), ("sound-out", "out_list")):
+            shell.quick.open_page(page)
+            yield 500
+            getattr(shell.quick, kept)["status"].set_label(words)
+            yield 300
+            wide["the page " + page] = shell.quick.rect()[2]
+        say(wide=wide)
+        shell.close_popups()
+        yield 500
         GLib.timeout_add(8, look)
         for panel in panels:
             yield from watched(*panel)
@@ -373,6 +404,8 @@ def main():
                   "it only glides down", [y for _a, _x, y, _h in there])
             check(len(coming) > 10 and {h for *_, h in coming} == {there[0][3]} and coming[0][0] < 1 == coming[-1][0] and coming[-1][1:3] == there[0][1:3],
                   "the one that comes is whole all the way", coming)
+        elif "wide" in t:
+            check(set(t["wide"].values()) == {336}, "Quick Settings: a long sentence gets more lines, the panel doesn't get wider", t["wide"])
         elif "surface" in t:
             s = t["sizes"]
             if t["surface"] == "cards":
