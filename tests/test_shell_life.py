@@ -48,7 +48,7 @@ def child():
     import mochi_sound
     from mochishell import services
     from mochishell.app import Shell
-    from mochishell.common import children
+    from mochishell.common import children, is_inside
     shell = Shell()
 
     def say(**told):
@@ -110,8 +110,9 @@ def child():
         shell.quick._ensure()
         clear(shell.quick.wifi_list["list"])
         for ssid in ("Home", "Cafe"):
-            shell.quick.wifi_list["list"].append(WifiRow(shell.quick, {"ssid": ssid, "strength": 60, "active": False, "known": False, "secure": True,
-                                                                      "security": "wpa", "security_text": "WPA2", "iface": "wlan0"}))
+            row = WifiRow(shell.quick)
+            row.put({"ssid": ssid, "strength": 60, "active": False, "known": False, "secure": True, "security": "wpa", "security_text": "WPA2", "iface": "wlan0"})
+            shell.quick.wifi_list["list"].append(row)
 
     def overview(n):
         """Not Hyprland, so it doesn't open by itself: fill it and empty it again."""
@@ -427,8 +428,91 @@ def child():
         shell.hub.set("net", dict(shell.hub.get("net"), wifi_enabled=False))
         yield 900
         say(nearby_and_off=len(list(children(shell.quick.wifi_list["list"]))))
+        # The list doesn't move under a hand. Somebody presses the button on the second network. Before it is up again the first one is out of
+        # reach, the third is the strongest now, and there is a new one.
+        def around(*found):
+            return [{"ssid": name, "strength": strength, "secure": secure, "security": "psk" if secure else "open", "security_text": "WPA2" if secure else "Open",
+                     "known": False, "active": False} for name, strength, secure in found]
+
+        def rows():
+            return list(children(shell.quick.wifi_list["list"]))
+
+        def order():
+            return [w.key for w in rows()]
+        before, after = around(("Attic", 90, True), ("Home", 70, True), ("Cafe", 60, False)), around(("Cafe", 95, False), ("Station", 80, False), ("Home", 40, True))
+        tried, mochi_net.join = [], lambda ssid, _password=None: tried.append(ssid)
+        mochi_net.networks = lambda: before
+        shell.sources.net.now()
+        shell.close_popups()
+        yield 500
+        shell.quick.open_page("wifi")
+        yield 900
+        sorted_, home = order(), rows()[1]
+        at, corner = home.line.compute_bounds(shell.quick.win)[1], shell.quick.origin_px()
+        hand.move(corner[0] + at.get_x() + 60, corner[1] + at.get_y() + at.get_height() / 2)
+        yield 200
+        hand.press(True)
+        yield 60
+        mochi_net.networks = lambda: after
+        shell.quick.render_wifi()
+        yield 300
+        pressed = order()
+        hand.press(False)
+        yield 300
+        shell.quick.render_wifi()
+        yield 300
+        open_, inside = [w.key for w in rows() if w.password.get_visible()], is_inside(shell.quick.win.get_focus(), home)
+        say(sorted=sorted_, pressed=pressed, clicked=open_, same=rows()[1] is home and inside, tried=tried,
+            says=[(w.line.face[2], w.line.get_sensitive()) for w in rows()])
+        # The keyboard: it stays on its network, too. And the next visit begins at the top, with the strongest first.
+        hand.move(800, 600)
+        home.let_go()
+        yield 100
+        focus = [is_inside(shell.quick.win.get_focus(), home.line)]
+        mochi_net.networks = lambda: after[:1] + before[:2]
+        shell.quick.render_wifi()
+        yield 300
+        focus.append(is_inside(shell.quick.win.get_focus(), home.line))
+        kept_, says = order(), home.line.face[2]
+        shell.quick.back()
+        yield 500
+        shell.quick.open_page("wifi")
+        yield 900
+        say(focus=focus, order=kept_, home=says, next_time=order(), top=shell.quick.win.get_focus() is shell.quick.wifi_list["back"])
+        # Nobody points at it: the strongest first, always.
+        mochi_net.networks = lambda: before
+        shell.quick.render_wifi()
+        yield 300
+        say(nobody=order())
         services._net_state, mochi_net.networks, mochi_net.scan, mochi_net.join = kept
         shell.sources.net.now()
+        shell.close_popups()
+        yield 500
+        # Headphones: their line says something else while the button is down on it.
+        kept, asked = shell.sources.reach, []
+        shell.sources.reach = lambda dev, _told: asked.append(dev["address"])
+
+        def devices(connected, battery):
+            return dict(shell.hub.get("bt") or {}, available=True, hint="x", adapters=[{"powered": True}], doing={}, devices=[
+                {"name": name, "address": name, "icon": "audio-headset", "battery": battery, "paired": True, "connected": connected and name == "Buds"} for name in ("Keys", "Buds")])
+        shell.hub.set("bt", devices(False, None))
+        shell.quick.open_page("bt")
+        yield 900
+        shell.hub.set("bt", devices(False, None))
+        lines = list(children(shell.quick.bt_list["list"]))
+        at = lines[1].compute_bounds(shell.quick.win)[1]
+        hand.move(corner[0] + at.get_x() + 60, corner[1] + at.get_y() + at.get_height() / 2)
+        yield 200
+        hand.press(True)
+        yield 60
+        shell.hub.set("bt", devices(True, 80))
+        yield 300
+        hand.press(False)
+        yield 300
+        say(line=lines[1].face[2], asked=asked, lines=len(list(children(shell.quick.bt_list["list"]))))
+        hand.move(800, 600)
+        shell.sources.reach = kept
+        shell.sources.bt.now()
         shell.close_popups()
         yield 500
         # The same in the calendar: the next month is asked for while the plans of this one are still being looked up.
@@ -575,9 +659,21 @@ def main():
             check(t["refused"][-1] == ["Not connected. Pick a Wi-Fi network.", "No."] and ["Connecting to Home…", "No."] not in t["refused"] and t["field"],
                   "a network says no: the list and the line above it say so together, and there is a field for another password", t["refused"])
         elif "nearby" in t:
-            check(t["nearby"] == ["Now"], "the list of networks shows the newest answer, not the one that came last", t["nearby"])
+            check("Now" in t["nearby"] and "Before" not in t["nearby"], "the list of networks shows the newest answer, not the one that came last", t["nearby"])
         elif "nearby_and_off" in t:
             check(t["nearby_and_off"] == 0, "and none when Wi-Fi was switched off meanwhile", t["nearby_and_off"])
+        elif "pressed" in t:
+            check(t["sorted"] == ["Attic", "Home", "Cafe"], "networks nearby: the strongest first", t["sorted"])
+            check(t["pressed"] == ["Attic", "Home", "Cafe", "Station"], "but none moves while the mouse is there: new ones come below", t["pressed"])
+            check(t["clicked"] == ["Home"] and t["same"] and not t["tried"], "a click that began before the change goes to the network it was meant for", t)
+            check(t["says"] == [["Out of reach", False], ["WPA2", True], ["Open", True], ["Open", True]], "one that is out of reach says so, and can't be clicked", t["says"])
+        elif "next_time" in t:
+            check(t["focus"] == [True, True] and t["order"] == ["Attic", "Home", "Cafe", "Station"], "the keyboard stays on its network", t)
+            check(t["next_time"] == ["Cafe", "Attic", "Home"] and t["top"], "the next visit begins at the top, the strongest first", t)
+        elif "nobody" in t:
+            check(t["nobody"] == ["Attic", "Home", "Cafe"], "nobody points at it: always the strongest first", t["nobody"])
+        elif "asked" in t:
+            check(t["asked"] == ["Buds"] and t["line"] == "Connected, battery 80%" and t["lines"] == 2, "headphones: a click counts although their line says something else meanwhile", t)
         elif "plans" in t:
             check(t["plans"] == [t["month"]], "and the calendar shows the plans of the month that is open", t)
         elif "surface" in t:

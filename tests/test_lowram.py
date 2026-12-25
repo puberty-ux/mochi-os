@@ -289,18 +289,37 @@ class HelperTests(unittest.TestCase):
     def test_squeeze_spares_the_ai_engine(self):
         self.helper("on")
         mb = 1024 * 1024
-        self.assertEqual(self.reclaimed("system.slice", "cups.service"), str(20 * mb))    # 50%
-        self.assertEqual(self.reclaimed("system.slice", "init.scope"), str(4 * mb))
+        self.assertEqual(self.reclaimed("system.slice", "cups.service"), f"{20 * mb} swappiness=max")    # 50%
+        self.assertEqual(self.reclaimed("system.slice", "init.scope"), f"{4 * mb} swappiness=max")
         self.assertEqual(self.reclaimed("system.slice", "ollama.service"), "")            # never
         self.assertEqual(self.reclaimed("system.slice", "systemd-journald.service"), "")  # PROTECT_UNITS
         self.assertEqual(self.reclaimed("system.slice", "tiny.service"), "")              # nothing to gain
-        self.assertEqual(self.reclaimed("user.slice", "user-1000.slice"), str(200 * mb))  # 25%
+        self.assertEqual(self.reclaimed("user.slice", "user-1000.slice"), f"{200 * mb} swappiness=max")  # 25%
+
+    def test_squeeze_leaves_the_programs_themselves_alone(self):
+        """Their files would have to be read from the USB stick again. An older kernel doesn't know the word for it, and is asked without."""
+        import errno
+        helper = load(HELPER, "lowram_helper")
+
+        def asked(refuses):
+            heard = []
+
+            def kernel(_knob, words):
+                heard.append(words)
+                if refuses in words:
+                    raise OSError(errno.EINVAL, "Invalid argument")
+                raise OSError(errno.EAGAIN, "Resource temporarily unavailable")
+            helper.write = kernel
+            helper.reclaim("knob", 1000)
+            return heard
+        self.assertEqual(asked("nothing"), ["1000 swappiness=max"])
+        self.assertEqual(asked("swappiness"), ["1000 swappiness=max", "1000"])
 
     def test_squeeze_percentages_and_switch(self):
         with open(self.conf, "a", encoding="utf-8") as handle:
             handle.write('SQUEEZE_SERVICES_PERCENT="10"\nSQUEEZE_SESSION_PERCENT="0"\nDROP_CACHES="yes"\n')
         self.helper("on")
-        self.assertEqual(self.reclaimed("system.slice", "cups.service"), str(4 * 1024 * 1024))
+        self.assertEqual(self.reclaimed("system.slice", "cups.service"), f"{4 * 1024 * 1024} swappiness=max")
         self.assertEqual(self.reclaimed("user.slice", "user-1000.slice"), "")
         self.assertEqual(self.read(os.path.join(self.vm_dir, "drop_caches")), "1")
         with open(self.conf, "a", encoding="utf-8") as handle:

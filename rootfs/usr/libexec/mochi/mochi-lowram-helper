@@ -9,12 +9,14 @@ from the root-owned /etc/mochi/lowram.conf, never from the caller.
   2. squeezes idle memory: asks the kernel (cgroup v2 memory.reclaim) to move
      the coldest memory of background services and of your session into
      compressed RAM (zram). Pages in use come straight back when touched.
+     Programs themselves stay where they are: see reclaim().
      The AI engine (ollama.service) and PROTECT_UNITS are never squeezed.
   3. compacts memory so big blocks are free for an AI model or a VM
   4. measures how much RAM became available, and saves it
 "off": restarts what "on" paused.
 """
 
+import errno
 import fcntl
 import json
 import os
@@ -108,6 +110,21 @@ def reclaim_targets(conf):
     return targets
 
 
+def reclaim(knob, amount):
+    """Only what programs have put into memory goes into compressed RAM ("swappiness=max"), not the files of the programs. Those count
+    as free memory anyway, so nothing is won by throwing them out; but the next time they are needed they have to be read from the disk and
+    unpacked again. The whole desktop stood still for seconds then, in a virtual PC with the live ISO once for more than ten. Kernels before 6.16 don't know that
+    word: there the kernel chooses."""
+    for words in (f"{amount} swappiness=max", str(amount)):
+        try:
+            write(knob, words)
+        except OSError as err:
+            if err.errno == errno.EINVAL:
+                continue
+            # EAGAIN: the kernel freed less than asked (e.g. no swap). Fine.
+        return
+
+
 def squeeze(conf):
     """Ask each cgroup to give back a share of its memory; returns bytes asked."""
     asked = 0
@@ -119,11 +136,7 @@ def squeeze(conf):
         amount = int(current) * pct // 100
         if amount < 1 * MB:
             continue
-        try:
-            write(knob, str(amount))
-        except OSError:
-            # EAGAIN: the kernel freed less than asked (e.g. no swap). Fine.
-            pass
+        reclaim(knob, amount)
         asked += amount
     return asked
 
