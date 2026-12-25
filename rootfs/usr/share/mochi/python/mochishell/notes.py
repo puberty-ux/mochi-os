@@ -76,7 +76,9 @@ def card(shell, note, when, on_dismiss, on_action, lines=3):
         label_for(many, f"{note['count']} like this")
         top.append(many)
     if when:
-        top.append(text(when, ("small", "dim"), valign=Gtk.Align.START, margin_top=1))
+        at = text(when, ("small", "dim"), valign=Gtk.Align.START, margin_top=1)
+        at.set_ellipsize(Pango.EllipsizeMode.NONE)       # in a long list the title took its room, and "now" became "n…"
+        top.append(at)
     close = icon_button("x", f"Dismiss: {note['summary']}", on_dismiss, ("bare",))
     close.set_valign(Gtk.Align.START)
     words = column(top, hexpand=True, spacing=1, valign=Gtk.Align.CENTER)
