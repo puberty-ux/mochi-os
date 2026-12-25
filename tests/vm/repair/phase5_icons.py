@@ -13,7 +13,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from phase0 import part, seen, share, usage  # noqa: E402
 from phase4_windows import keep  # noqa: E402
-from phase5_truth import Meanwhile, appears, cable, chosen, laptop, quick, ready, until  # noqa: E402
+from phase5_truth import Meanwhile, appears, awake, cable, chosen, laptop, quick, ready, until  # noqa: E402
 
 LAPTOP = True
 M = {"old": {}, "new": {}}
@@ -263,6 +263,11 @@ def still(t, v):
         time.sleep(1.5)
         t.guest("makoctl mode -r do-not-disturb; sleep 1")
         quick(t)
+        took = awake(t)
+        if M["old"]:                     # the last version's AI Boost was here before, in the same virtual PC, and that is still felt (B58)
+            seen(t, f"{name}: ms until Hyprland answers", took)
+        else:
+            t.check(took < 1500, f"{name}: Hyprland answers at once", f"{took} ms")
         x, y = t.where("Do Not Disturb is")
         spot = icon_of(t, "dnd", x, y)
 

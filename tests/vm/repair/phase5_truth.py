@@ -74,6 +74,12 @@ def quick(t, there=True):
         t.guest("mochi-shell-ctl quick-settings; sleep 1.2")
 
 
+def awake(t):
+    """How many ms Hyprland needs for an answer now. (After AI Boost it could stand still for 10 to 25 seconds: B58, phase5_boost.py.)"""
+    return int(t.guest("a=$(date +%s%3N); for i in $(seq 12); do timeout 10 hyprctl version > /dev/null && break; done; b=$(date +%s%3N); echo $((b - a))",
+                       timeout=85).split()[-1])
+
+
 def verdict(t, v, ok, what, detail=""):
     M[v][what] = bool(ok)
     if v == "new":
@@ -348,6 +354,45 @@ def over_the_air(t, v):
     verdict(t, v, isinstance(took, int), "the router is switched off: the bar notices", took)
     laptop(t, "router", "HomeNet", "on")
     t.guest("sleep 3; nmcli dev wifi rescan 2>/dev/null; sleep 4; nmcli con up HomeNet 2>&1 | tail -1; sleep 3")
+    under_the_hand(t, v)
+
+
+def under_the_hand(t, v):
+    """Somebody points at a network, and meanwhile another one becomes the strongest: Cafe, which joins without any question.
+    Which one gets the click?"""
+    for name, dbm in (("HomeNet", -45), ("Neighbours", -55), ("Cafe", -65)):
+        laptop(t, "signal", dbm, name)
+    look = "nmcli dev wifi list --rescan yes > /dev/null; sleep 1; "
+    t.guest("nmcli con delete HomeNet 2>/dev/null; sleep 2; " + look * 3)
+    found = {}
+
+    def go():
+        t.hook("page:wifi")
+        appears(t, "HomeNet, signal")
+        found["before"] = first(t)
+        spot = t.where("HomeNet, signal")
+        t.move(*spot, .5)
+        laptop(t, "signal", -38, "Cafe")
+        t.guest(look * 2)
+        found["after"] = first(t)
+        t.click(*spot, 1)
+        t.type("correct horse", .3)
+        t.key("ret", 7)
+        found["joined"] = t.guest("nmcli -g GENERAL.CONNECTION dev show wlan0")
+        t.key("esc", .5)
+        t.key("esc", .5)
+    with sign(t, "The Wi-Fi is connected to", "nmcli -g GENERAL.CONNECTION dev show wlan0", 330):
+        t.step(f"{TITLE[v]}: the list of networks, under the pointer", "Somebody points at HomeNet, then Cafe gets stronger. Then a click, and HomeNet's password", go)
+    M[v]["under the hand"] = found
+    verdict(t, v, found["joined"] == "HomeNet", "the list of networks changes under the pointer: the click goes to the network it was meant for", found)
+    for name in ("HomeNet", "Neighbours", "Cafe"):
+        laptop(t, "signal", -45, name)
+    t.guest("nmcli con delete Cafe 2>/dev/null; nmcli -g NAME con show | grep -qx HomeNet || nmcli dev wifi connect HomeNet password 'correct horse' > /dev/null 2>&1; sleep 3", timeout=60)
+
+
+def first(t):
+    """The first network in the list."""
+    return next((w.partition(", signal")[0] for w in t.state()["page_says"] if ", signal" in w), None)
 
 
 def mistyped(t):
@@ -402,9 +447,10 @@ def mistyped(t):
 
 
 def levels(t, v):
-    """How strong the signal is: the number that NetworkManager has, and the picture."""
+    """How strong the signal is: the number that NetworkManager has, and the picture. (When a network that is in use gets very weak,
+    NetworkManager itself doesn't say so here. The pictures for that are looked at with pretend numbers, in test_shell_ui.py.)"""
     out = []
-    for dbm in (-45, -72, -84, -30):
+    for dbm in (-45, -60, -72, -30):
         laptop(t, "signal", dbm, "HomeNet")
         time.sleep(11)
         real = int(t.guest("nmcli -g IN-USE,SIGNAL dev wifi list --rescan no | grep '^\\*' | cut -d: -f2") or -1)
@@ -415,6 +461,8 @@ def levels(t, v):
         if v == "new":
             t.check(shown == should, f"signal {dbm} dBm, {real}% for NetworkManager: {should}", shown)
             t.shot(f"signal{dbm}")
+    if v == "new":
+        t.check(len({row[2] for row in out}) > 1, "weaker and stronger are different pictures", [row[1:3] for row in out])
     M[v]["levels"] = out
     seen(t, f"{v}: signal levels (dBm, NetworkManager's percent, picture, words)", out)
 
