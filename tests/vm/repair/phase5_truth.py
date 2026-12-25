@@ -369,12 +369,11 @@ def under_the_hand(t, v):
     def go():
         t.hook("page:wifi")
         appears(t, "HomeNet, signal")
-        found["before"] = first(t)
         spot = t.where("HomeNet, signal")
         t.move(*spot, .5)
         laptop(t, "signal", -38, "Cafe")
         t.guest(look * 2)
-        found["after"] = first(t)
+        found["HomeNet went, px"] = t.where("HomeNet, signal")[1] - spot[1]
         t.click(*spot, 1)
         t.type("correct horse", .3)
         t.key("ret", 7)
@@ -388,11 +387,6 @@ def under_the_hand(t, v):
     for name in ("HomeNet", "Neighbours", "Cafe"):
         laptop(t, "signal", -45, name)
     t.guest("nmcli con delete Cafe 2>/dev/null; nmcli -g NAME con show | grep -qx HomeNet || nmcli dev wifi connect HomeNet password 'correct horse' > /dev/null 2>&1; sleep 3", timeout=60)
-
-
-def first(t):
-    """The first network in the list."""
-    return next((w.partition(", signal")[0] for w in t.state()["page_says"] if ", signal" in w), None)
 
 
 def mistyped(t):
@@ -599,11 +593,12 @@ def mutes(t, v):
         quick(t)
         spot = t.state()["at"]["quick"][0] + 40, t.where(line)[1]
         for want in (True, False):
-            t.click(*spot, 1.2)
-            real = "MUTED" in t.guest(f"wpctl get-volume {device}")
-            verdict(t, v, real == want, f"{name}: a click on its picture switches it {'off' if want else 'on'}", f"muted: {real}")
+            story = Meanwhile(t, "story", 4, f'["MUTED" in sh("wpctl get-volume {device}"), q.get("{key}", {{}}).get("icon")]', seconds=4)
+            t.click(*spot, .1)
+            told = story.told()
+            real, shown = told[-1][1]
+            verdict(t, v, real == want, f"{name}: a click on its picture switches it {'off' if want else 'on'}", f"muted: {real}; {told}")
             if v == "new":
-                shown = t.state()["quick"][key]["icon"]
                 t.check((shown == off) == want, f"{name}: and its picture shows that", shown)
             if key == "mic":
                 verdict(t, v, t.has("Microphone muted") == want, "the top bar has a crossed-out microphone just as long as it is off")
