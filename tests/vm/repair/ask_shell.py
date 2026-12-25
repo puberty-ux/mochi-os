@@ -27,10 +27,15 @@ bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 
 
 def state():
-    bus.call_sync("org.mochi.Shell", "/org/mochi/Shell", "org.gtk.Actions", "Activate",
-                  GLib.Variant("(sava{sv})", ("test", [GLib.Variant("s", "state")], {})), None, Gio.DBusCallFlags.NONE, 10000, None)
-    with open(STATE, encoding="utf-8") as f:
-        return json.load(f)
+    for _ in range(50):
+        bus.call_sync("org.mochi.Shell", "/org/mochi/Shell", "org.gtk.Actions", "Activate",
+                      GLib.Variant("(sava{sv})", ("test", [GLib.Variant("s", "state")], {})), None, Gio.DBusCallFlags.NONE, 10000, None)
+        try:
+            with open(STATE, encoding="utf-8") as f:
+                return json.load(f)
+        except (FileNotFoundError, ValueError):          # the test outside asks at the same moment, with the same file
+            time.sleep(.02)
+    raise RuntimeError("the desktop doesn't write down its state")
 
 
 def sh(command):

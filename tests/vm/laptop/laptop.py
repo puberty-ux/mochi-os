@@ -89,6 +89,7 @@ def wifi(module=None):
         signal(-45, ssid)
     subprocess.Popen(["ip", "netns", "exec", "air", "dnsmasq", "--keep-in-foreground", "--conf-file=/dev/null", "--no-resolv", "--no-hosts",
                       "--leasefile-ro", "--log-facility=" + RUN + "/dhcp.log", "--address=/#/192.168.77.1", "--dhcp-authoritative",
+                      "--dhcp-reply-delay=2",                      # like many a real router
                       *(f"--dhcp-range=192.168.{77 + n}.10,192.168.{77 + n}.99,1h" for n in range(len(ROUTERS)))], start_new_session=True)
 
 

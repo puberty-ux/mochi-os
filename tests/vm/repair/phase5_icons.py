@@ -235,11 +235,23 @@ def grows(t, v):
         seen(t, "old: the shell's memory over 120 changes, MiB", found)
 
 
+def settings(t):
+    """The window of Mochi Settings, as soon as it is there. (A window that comes closes an open panel.)"""
+    for _ in range(80):
+        win = next((c for c in t.clients() if c["class"] == "org.mochi.Settings"), None)
+        if win:
+            return win
+        time.sleep(.5)
+    raise RuntimeError("Mochi Settings never came: " + t.guest("tail -3 /tmp/drive.txt"))
+
+
 def still(t, v):
     """Reduce motion, the switch for icons, and the four modes."""
     if v == "old":
         return
-    t.guest("(MOCHI_DRIVE=1 setsid python3 /tmp/drive_settings.py /tmp/settings-answer.json motion > /tmp/drive.txt 2>&1 &); sleep 7")
+    t.guest("(MOCHI_DRIVE=1 setsid python3 /tmp/drive_settings.py /tmp/settings-answer.json motion > /tmp/drive.txt 2>&1 &); sleep 3")
+    settings(t)
+    time.sleep(3)
 
     def one(name, changes, moves, by=None):
         t.prefs(LOOKS)
@@ -265,8 +277,7 @@ def still(t, v):
         quick(t, False)
 
     def flip():
-        win = next(c for c in t.clients() if c["class"] == "org.mochi.Settings")
-        t.guest(f"hyprctl dispatch 'hl.dsp.focus({{ window = \"address:{win['address']}\" }})'")
+        t.guest(f"hyprctl dispatch 'hl.dsp.focus({{ window = \"address:{settings(t)['address']}\" }})'")
         time.sleep(1)
         t.set("Icons")
         t.shot("settings-motion-icons")

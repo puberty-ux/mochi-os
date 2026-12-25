@@ -378,7 +378,7 @@ def headphones(t, v):
         t.pause(1.6)
         for name in ("connected", "gone"):
             story = Meanwhile(t, "story", 7, '[icons.get("bluetooth", {}).get("icon"), icons.get("bluetooth", {}).get("busy"), bar["bluetooth"]["text"], q["bt"]["subtitle"], '
-                              'sh("busctl get-property org.bluez /org/bluez/hci0/dev_C0_98_E5_00_00_02 org.bluez.Device1 Connected")]', seconds=7)
+                              '[w for w in s.get("page_says", []) if w in ("Connecting…", "Disconnecting…")], sh("busctl get-property org.bluez /org/bluez/hci0/dev_C0_98_E5_00_00_02 org.bluez.Device1 Connected")]', seconds=7)
             t.press("Mochi Buds", 1)
             told[name] = story.told()
             if name == "connected":
@@ -393,6 +393,7 @@ def headphones(t, v):
     verdict(t, v, last[-1] == "b true" and "Mochi Buds" in last[2] and last[3] == "Mochi Buds", "headphones connected: the bar and the switch name them", last)
     if v == "new":
         t.check(last[0] == "bluetooth-connected" and any(row[1] for _at, row in told["connected"]), "and the sign moved while it was done", told["connected"])
+        t.check(any(row[4] == ["Connecting…"] and row[3] == "Connecting…" for _at, row in told["connected"]) and not last[4], "the list and the switch said 'Connecting…' meanwhile", told["connected"])
         t.check(told["gone"][-1][1][0] == "bluetooth" and told["gone"][-1][1][-1] == "b false", "disconnected: the plain sign", told["gone"][-1])
 
 
