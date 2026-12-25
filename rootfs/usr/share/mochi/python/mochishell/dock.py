@@ -14,6 +14,7 @@ import math
 
 from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk
 
+import mochi_apps
 from mochi_theme import ms
 from mochi_tiles import tile
 
@@ -177,9 +178,9 @@ class Dock:
         motion.connect("motion", lambda _c, x, y: self._move(x, y))
         motion.connect("leave", lambda *_: self._leave())
         self.row.add_controller(motion)
-        away = Gtk.GestureClick()
-        away.connect("released", lambda *_: self.shell.close_popups())
-        self.row.add_controller(away)
+        beside = Gtk.GestureClick(button=0)
+        beside.connect("released", self._beside)
+        self.row.add_controller(beside)
         drag = Gtk.GestureDrag()
         drag.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         drag.connect("drag-begin", self._drag_begin)
@@ -224,7 +225,9 @@ class Dock:
         groups = {}
         active = (st.get("active") or {}).get("address")
         for c in st.get("clients", []) if st.get("available") else []:
-            app = self.shell.app_for_class(c["class"])
+            if mochi_apps.asks(c["class"]) and not c["minimised"]:
+                continue                     # no app, no icon. (But whoever put it away needs a way back.)
+            app = self.shell.app_for(c)
             key = app["id"] if app else "class:" + c["class"]
             group = groups.setdefault(key, {"app": app, "windows": [], "focused": False})
             group["windows"].append(c)
@@ -531,6 +534,18 @@ class Dock:
                 self.tip.set_label(hovered.title)
         self.tip.set_opacity(1 if self.hovered is not None and self.dragged is None and not self.menu_open else 0)
         self._wake()
+
+    def _beside(self, click, _n, x, y):
+        """A click on the glass, not on an icon. Between two big icons it means the one whose name is shown."""
+        item, (left, top, wide, high) = self.hovered, self.bounds
+        inside = left <= x <= left + wide and top <= y <= top + high
+        button = click.get_current_button()
+        if item is None or not inside or self.dragged is not None or button not in (1, 3):
+            self.shell.close_popups()
+        elif button == 1:
+            self.activate(item)
+        else:
+            self.menu(item)
 
     def _leave(self):
         self.pointer = None

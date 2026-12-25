@@ -279,6 +279,33 @@ class HyprTests(unittest.TestCase):
             self.assertEqual(mochi_hypr.active_workspace(), 1)
             self.assertEqual(mochi_hypr.active_window()["address"], "0x1")
 
+    def test_hints_and_menus_of_x11_apps_are_no_windows(self):
+        """Hyprland's list has them, the one for docks doesn't: that one is asked, once for each that could be one."""
+        import mochi_still
+        plain = self.fake.answers["j/clients"]
+
+        def client(address, number, x11=True, floating=True):
+            return {"address": address, "class": "xapp", "title": "X", "pid": 9, "mapped": True, "workspace": {"id": 1}, "focusHistoryID": 5,
+                    "stableId": number, "xwayland": x11, "floating": floating}
+        try:
+            self.fake.answers["j/clients"] = json.dumps([client("0xa", "a1"), client("0xb", "b1"), client("0xc", "c1", floating=False), client("0xd", "d1", x11=False)])
+            with self.env(), mock.patch.dict(mochi_hypr._real, clear=True), mock.patch.object(mochi_still, "windows", return_value={"a1", "c1", "d1"}) as asked:
+                for _ in range(3):
+                    self.assertEqual([c["address"] for c in mochi_hypr.clients()], ["0xa", "0xc", "0xd"])
+                self.assertEqual(asked.call_count, 1, "a window stays what it is")
+                self.fake.answers["j/clients"] = json.dumps([client("0xa", "a1"), client("0xe", "e1")])
+                self.assertEqual([c["address"] for c in mochi_hypr.clients()], ["0xa"])
+                self.assertEqual(asked.call_count, 2)
+            with self.env(), mock.patch.dict(mochi_hypr._real, clear=True), mock.patch.object(mochi_still, "windows", side_effect=OSError("no")), \
+                    contextlib.redirect_stderr(io.StringIO()) as said:
+                self.assertEqual(len(mochi_hypr.clients()), 2, "not answered: all of them count, as before")
+            self.assertIn("X11", said.getvalue())
+        finally:
+            self.fake.answers["j/clients"] = plain
+        with self.env(), mock.patch.object(mochi_still, "windows") as asked:
+            mochi_hypr.clients()
+            asked.assert_not_called()
+
     def test_dispatchers_are_lua(self):
         with self.env():
             mochi_hypr.focus_window("0xabc")
@@ -372,6 +399,230 @@ class HyprTests(unittest.TestCase):
                 time.sleep(0.05)
             ev.stop.set()
         self.assertEqual(got[:2], [("openwindow", "0x9,1,firefox,Hi"), ("workspacev2", "2,2")])
+
+
+def shell_part(case, name):
+    """A module of the shell itself, where GTK and its layer shell are installed."""
+    try:
+        import gi
+        gi.require_version("Gtk4LayerShell", "1.0")
+        return __import__("mochishell." + name, fromlist=[name])
+    except (ImportError, ValueError):
+        case.skipTest("GTK layer shell not installed")
+
+
+class StatusTests(unittest.TestCase):
+    """What the icons in the top bar say, for every state that the services can be in."""
+
+    def net(self, *devices, primary="/", **more):
+        base = {"available": True, "wifi_enabled": True, "wifi_hardware": True, "wwan_enabled": True, "networking": True,
+                "primary": primary, "connectivity": "full", "vpns": [], "hint": "words"}
+        return dict(base, devices=[dict({"iface": d["kind"], "ssid": None, "strength": None, "active": "/" + d["kind"] if d["state"] > 30 else None,
+                                         "connected": d["state"] == 100}, **d) for d in devices], **more)
+
+    def test_network(self):
+        bar = shell_part(self, "bar")
+        cable, wifi, modem, phone = ({"kind": kind, "state": 100} for kind in ("ethernet", "wifi", "modem", "phone"))
+        wifi.update(ssid="HomeNet", strength=70)
+        for st, icon, busy, why in (
+                (self.net(cable), "network", False, "a cable"),
+                (self.net(wifi), "wifi-high", False, "Wi-Fi"),
+                (self.net(dict(wifi, strength=40)), "wifi-medium", False, "weaker"),
+                (self.net(dict(wifi, strength=0)), "wifi-none", False, "hardly there"),
+                (self.net(phone), "network", False, "a phone's internet over USB"),
+                (self.net(modem), "cell-signal-full", False, "mobile broadband"),
+                (self.net(wifi, cable, primary="/ethernet"), "network", False, "both: what NetworkManager uses"),
+                (self.net(wifi, cable, primary="/wifi"), "wifi-high", False, "both, the other way round"),
+                (self.net(dict(wifi, state=50, connected=False)), "wifi-none", True, "joining"),
+                (self.net(dict(wifi, state=70, connected=False), dict(cable, state=20, connected=False)), "wifi-none", True, "joining, no cable"),
+                (self.net(dict(wifi, state=50, connected=False), cable, primary="/ethernet"), "network", False, "joining, but the cable is in use"),
+                (self.net(dict(wifi, state=30)), "wifi-x", False, "not connected"),
+                (self.net(dict(wifi, state=120)), "wifi-x", False, "failed"),
+                (self.net(dict(wifi, state=20), wifi_enabled=False), "wifi-slash", False, "off"),
+                (self.net(dict(wifi, state=20), wifi_hardware=False), "wifi-slash", False, "off by a switch on the laptop"),
+                (self.net(wifi, wifi_enabled=False), "wifi-slash", False, "just switched off, NetworkManager still takes it down"),
+                (self.net(dict(cable, state=20)), "network-slash", False, "no cable, no Wi-Fi"),
+                (self.net(), "network-slash", False, "no adapter at all")):
+            got = bar.network_icon(st)
+            self.assertEqual((got.icon, got.busy, got.problem), (icon, busy, False), why)
+        for st in (None, {"available": False}, {"available": False, "hint": "NetworkManager is not running."}):
+            self.assertEqual(bar.network_icon(st)[0], "network-slash")
+            self.assertTrue(bar.network_icon(st).problem)
+        # The Wi-Fi switch tells about Wi-Fi, also with a cable plugged in.
+        self.assertEqual(bar.wifi_state(self.net(cable, dict(wifi, state=30), primary="/ethernet")), bar.Net("wifi-x", "Not connected"))
+        self.assertEqual(bar.wifi_state(self.net(cable, wifi, primary="/ethernet")), bar.Net("wifi-high", "HomeNet"))
+        self.assertEqual(bar.wifi_state(self.net(dict(wifi, state=60, connected=False))), bar.Net("wifi-none", "Connecting…", busy=True))
+
+    def test_bluetooth(self):
+        bar = shell_part(self, "bar")
+        for powered, connected, icon in ((True, True, "bluetooth-connected"), (True, False, "bluetooth"), (False, False, "bluetooth-slash"), (False, True, "bluetooth-slash")):
+            st = {"adapters": [{"powered": powered}], "devices": [{"connected": False}, {"connected": connected}]}
+            self.assertEqual(bar.bluetooth_icon(st), icon)
+        self.assertEqual(bar.bluetooth_icon({"adapters": [], "devices": []}), "bluetooth-slash")
+
+    def test_what_a_message_is_about(self):
+        notes = shell_part(self, "notes")
+        import mochi_icons
+        for icon, app, summary, tile in (("battery-low", "UPower", "10% left", "battery"), ("printer-symbolic", "cups", "Paper", "printer"),
+                                         ("", "Mochi", "Battery is low", "battery"), ("", "Mochi", "AI Boost is on", "boost"),
+                                         ("dialog-warning", "x", "Hello", "warning"), ("dialog-information", "x", "Hello", "info"),
+                                         ("audio-volume-high", "x", "Hello", "sound"), ("network-wireless", "x", "Hello", "network"),
+                                         ("drive-removable-media", "udiskie", "USB stick", "usb"), ("", "Firefox", "Battery is low", None), ("", "x", "Hi", None),
+                                         ("software-update-available", "x", "Hello", "updates"), ("", "Mochi", "3 updates are ready", "updates"),
+                                         ("media-record", "Screen recorder", "Recording saved", "recording"), ("system-lock-screen", "Mochi", "Off", "lock"),
+                                         ("alarm-clock", "Clocks", "Tea is ready", None), ("", "uBlock", "Hello", None)):
+            got = notes.about({"icon": icon, "app": app, "summary": summary})
+            self.assertEqual(got, tile, (icon, app, summary))
+            self.assertTrue(got is None or got in mochi_icons.EXTRA)
+
+
+class WhoseWindowTests(unittest.TestCase):
+    """Which icon in the dock a window belongs to."""
+
+    def desktop(self, *clients):
+        app = shell_part(self, "app")
+        apps = {"libreoffice-calc": {"id": "libreoffice-calc", "name": "LibreOffice Calc"}, "firefox": {"id": "firefox", "name": "Firefox"},
+                "xdg-desktop-portal-gtk": {"id": "xdg-desktop-portal-gtk", "name": "Portal"}}
+        stub = mock.Mock(hub={"windows": {"available": True, "clients": list(clients)}}, app_for_class=apps.get)
+        return lambda win: (app.Shell.app_for(stub, win) or {}).get("name")
+
+    def test_dialogs_that_have_no_name(self):
+        """LibreOffice's first dialog is called "soffice", and no app is. It belongs to the program that opened it."""
+        calc, dialog = ({"class": c, "pid": 7, "focus": n} for n, c in enumerate(("libreoffice-calc", "soffice")))
+        other, lost = {"class": "firefox", "pid": 8, "focus": 2}, {"class": "xterm", "pid": 9, "focus": 3}
+        name = self.desktop(dialog, calc, other, lost)
+        self.assertEqual([name(w) for w in (calc, dialog, other, lost)], ["LibreOffice Calc", "LibreOffice Calc", "Firefox", None])
+        self.assertIsNone(self.desktop({"class": "soffice", "pid": 0, "focus": 0}, dict(calc, pid=0))({"class": "soffice", "pid": 0}), "nobody knows whose it is")
+        self.assertIsNone(self.desktop({"class": "soffice", "focus": 0})({"class": "soffice"}), "labwc doesn't tell")
+
+    def test_questions_are_no_apps(self):
+        name = self.desktop({"class": "firefox", "pid": 8, "focus": 0})
+        for question in ("xdg-desktop-portal-gtk", "polkit-mate-authentication-agent-1", "gcr-prompter"):
+            self.assertTrue(mochi_apps.asks(question))
+            self.assertIsNone(name({"class": question, "pid": 8}))
+        for app in ("firefox", "org.gnome.Nautilus", "", None):
+            self.assertFalse(mochi_apps.asks(app))
+
+
+class ServiceTests(unittest.TestCase):
+    """How the shell reads what the services say."""
+
+    def loop(self, until, seconds=5):
+        from gi.repository import GLib
+        end = time.time() + seconds
+        while not until() and time.time() < end:
+            GLib.MainContext.default().iteration(False)
+            time.sleep(.005)
+        return until()
+
+    def test_whoever_asked_hears_of_a_reading_that_began_afterwards(self):
+        services = shell_part(self, "services")
+        hub, real, told, gate = services.Hub(), {"value": 1}, [], threading.Event()
+
+        def read():
+            seen = real["value"]
+            gate.wait(5)
+            return seen
+        hub.refresh("x", read)                       # one is under way …
+        time.sleep(.05)
+        real["value"] = 2                            # … and then something changes
+        hub.refresh("x", read, then=lambda: told.append(hub.get("x")))
+        hub.refresh("x", read)
+        self.assertEqual(told, [])
+        gate.set()
+        self.assertTrue(self.loop(lambda: told))
+        self.assertEqual(told, [2], "not the reading from before the change")
+        self.loop(lambda: False, .1)
+        self.assertEqual(told, [2], "and only once")
+
+        def broken():
+            raise OSError("gone")
+        hub.refresh("x", broken, then=lambda: told.append(hub.get("x")["error"]))
+        self.assertTrue(self.loop(lambda: len(told) > 1))
+        self.assertEqual(told[1], "gone", "an error is an answer, too")
+
+    def test_asking_at_once(self):
+        services = shell_part(self, "services")
+        seen = []
+        later = services.Debounce(60, lambda then=None: seen.append(then))
+        later()
+        later("a", "signal's", "arguments")
+        later.now("told")
+        self.assertEqual(seen, ["told"])
+        self.loop(lambda: False, .15)
+        self.assertEqual(seen, ["told"], "what was waiting has been read with it")
+        later()
+        self.assertTrue(self.loop(lambda: len(seen) > 1))
+        self.assertEqual(seen, ["told", None])
+
+    def test_ai_boost_is_read_from_its_file(self):
+        services = shell_part(self, "services")
+        folder = tempfile.mkdtemp()
+        with mock.patch.object(services, "LOWRAM", os.path.join(folder, "lowram.state")):
+            self.assertFalse(services.lowram_state(), "never switched on")
+            for text, on in (("on\n", True), ("off\n", False), ("", False)):
+                write(services.LOWRAM, text)
+                self.assertIs(services.lowram_state(), on)
+        with mock.patch.object(services, "LOWRAM", folder), mock.patch.object(services, "night_light_available", return_value=False):
+            self.assertEqual(services._extra_state(), {"boost": None, "night": False}, "can't be read: unknown, not off")
+
+    def test_night_light_two_ways(self):
+        services = shell_part(self, "services")
+        asked, shader = [], [""]
+
+        def query(what):
+            self.assertEqual(what, "getoption decoration:screen_shader")
+            return {"str": shader[0]}
+
+        def evaluate(code):
+            asked.append(code)
+            shader[0] = re.search(r'screen_shader = "(.*?)"', code)[1]
+        off = mock.Mock(returncode=3)
+        with mock.patch.object(services.mochi_graphics, "tints", return_value=False), mock.patch.object(services.subprocess, "run", return_value=off) as run, \
+                mock.patch.object(services.mochi_hypr, "available", return_value=True), \
+                mock.patch.object(services.mochi_hypr, "query", query), mock.patch.object(services.mochi_hypr, "evaluate", evaluate):
+            self.assertTrue(services.set_night_light(True))
+            self.assertTrue(services.set_night_light(True))
+            self.assertEqual(asked, ['hl.config({ decoration = { screen_shader = "/usr/share/mochi/hypr/night.frag" } })'], "once is enough")
+            self.assertTrue(services.night_light_on())
+            self.assertFalse(services.set_night_light(False))
+            self.assertFalse(services.night_light_on())
+            self.assertFalse(any("systemd-run" in c.args[0] for c in run.call_args_list), "no program for what it can't do")
+            shader[0] = "/home/me/my.frag"
+            self.assertFalse(services.night_light_on(), "a filter of the person's own isn't Night Light")
+            with mock.patch.object(services.mochi_hypr, "evaluate"), self.assertRaisesRegex(RuntimeError, "isn't supported"):
+                services.set_night_light(True)       # Hyprland took no notice: say so
+
+    def test_hyprland_is_busy(self):
+        """It answers late, or not at all: that is no "no"."""
+        services = shell_part(self, "services")
+        hypr, silent, shader = services.mochi_hypr, [0], [""]
+
+        def query(_what):
+            if silent[0]:
+                silent[0] -= 1
+                raise hypr.HyprError("Hyprland didn't answer: timed out")
+            return {"str": shader[0]}
+
+        def done_but_silent(code):
+            shader[0] = re.search(r'screen_shader = "(.*?)"', code)[1]
+            silent[0] = 3
+            raise hypr.HyprError("Hyprland didn't answer: timed out")
+        with mock.patch.object(services.mochi_graphics, "tints", return_value=False), mock.patch.object(services.subprocess, "run", return_value=mock.Mock(returncode=3)), \
+                mock.patch.object(services.time, "sleep"), mock.patch.object(services.shutil, "which", return_value="/usr/bin/hyprsunset"), \
+                mock.patch.object(hypr, "available", return_value=True) as there, mock.patch.object(hypr, "query", query):
+            with mock.patch.object(hypr, "evaluate", done_but_silent):
+                self.assertTrue(services.set_night_light(True), "it has done it, and that is what counts")
+            silent[0] = 2
+            self.assertIs(services._extra_state()["night"], True)
+            shader[0] = ""
+            with mock.patch.object(hypr, "evaluate", side_effect=hypr.HyprError("no such setting")), self.assertRaisesRegex(hypr.HyprError, "no such setting"):
+                services.set_night_light(True)
+            silent[0] = 10 ** 9
+            with mock.patch.object(services.time, "monotonic", side_effect=range(100)):
+                self.assertIsNone(services._extra_state()["night"], "never an answer: unknown, not off")
+            there.side_effect = [True, True, False]
+            self.assertIsNone(services._extra_state()["night"], "Hyprland is gone: nobody waits for it")
 
 
 class NotifyTests(unittest.TestCase):
@@ -491,6 +742,9 @@ class PowerTests(dbusmock.DBusTestCase if HAVE_DBUSMOCK else unittest.TestCase):
         self.assertEqual(b["state"], "discharging")
         self.assertEqual(b["minutes"], 60)
         self.assertEqual(self.mp.battery_text(b), "42%, discharging (1 h 0 min left)")
+        for state, minutes, lines in (("discharging", 126, "2 h 6 min left"), ("charging", 70, "full in 1 h 10 min"), ("charging", None, "charging"),
+                                      ("full", 0, "full"), ("discharging", 9, "9 min left")):
+            self.assertEqual(self.mp.battery_lines({"percent": 42, "state": state, "minutes": minutes}), "Battery 42%\n" + lines)
 
     def test_power_profiles(self):
         self.spawn("power_profiles_daemon")

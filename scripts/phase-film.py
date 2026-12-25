@@ -8,6 +8,7 @@ PLAN.json:
      "parts": [
         {"card": "Title", "lines": ["…"], "seconds": 5},
         {"clip": "recording.mp4", "from": 3.5, "to": 12, "speed": 2, "title": "…", "note": "…"},
+                                                          "zoom": 2, "x": 640, "y": 0 enlarges the piece that starts there
         {"pair": [{"clip": "old.mp4", "from": 3.5, "x": 100, "label": "Before"},
                   {"clip": "new.mp4", "from": 7, "x": 100, "label": "After"}],
          "seconds": 8, "speed": 1, "title": "…", "note": "…"},      two halves in real size, cut at x;
@@ -91,8 +92,10 @@ def build(plan, out):
                 name = part["title"]
             else:
                 source, seconds = ["-ss", str(part["from"]), "-i", part["clip"]], (part["to"] - part["from"]) / speed
-                vf = (f"setpts=(PTS-STARTPTS)/{speed},crop={W}:{H}:0:0,"
-                      + caption(part, plan["stamp"], tag))
+                zoom = part.get("zoom", 1)
+                cut = (f"crop={round(W / zoom)}:{round(H / zoom)}:{part.get('x', 0)}:{part.get('y', 0)},scale={W}:{H}:flags=lanczos,"
+                       if zoom != 1 else f"crop={W}:{H}:0:0,")
+                vf = f"setpts=(PTS-STARTPTS)/{speed}," + cut + caption(part, plan["stamp"], tag)
                 name = part["title"]
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *source, "-t", f"{seconds:.3f}", "-an",
                             "-filter_complex" if "pair" in part else "-vf", vf + ",fps=30,format=yuv420p",

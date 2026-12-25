@@ -50,20 +50,21 @@ changed is left alone and wins.
 | Clock | Local time; 12 or 24 h, weekday, date and seconds are Settings → Top bar |
 | Calendar's events | The files Calendar (Evolution Data Server) saved; read only |
 | Weather (off until you add it) | GNOME's weather library, for the first city in the Weather app; greyed out with the reason while there is no city or no network |
-| Network icon, Wi-Fi tile and list | NetworkManager over D-Bus (`mochi_net`), refreshed on its signals |
+| Network icon, Wi-Fi tile and list | NetworkManager over D-Bus (`mochi_net`), refreshed on its signals. The icon in the bar shows the connection that NetworkManager sends everything through; the tile always shows the Wi-Fi |
 | VPN tile | VPN connections NetworkManager knows; left out when there are none |
-| Bluetooth icon, tile, devices | BlueZ over D-Bus (`mochi_bt`); left out when the PC has no adapter |
+| Bluetooth icon, tile, devices | BlueZ over D-Bus (`mochi_bt`); left out when the PC has no adapter. When the kernel itself holds Bluetooth off (after an airplane key, or another system), the tile unlocks it (`/dev/rfkill`, open to the person at the PC) |
 | Volume, microphone, outputs | PipeWire (`pw-dump` state, `wpctl` changes), refreshed when `pw-dump --monitor` reports a device or a new default (not for every program that asks PipeWire something: asking is such a program too) |
 | Battery, power mode | UPower, power-profiles API (tuned-ppd); battery left out on desktops |
-| Brightness | `/sys/class/backlight` + logind `SetBrightness` (no root); left out where the screen has no backlight control |
+| Brightness | `/sys/class/backlight` + logind `SetBrightness` (no root), refreshed when the kernel says that it changed; left out where the screen has no backlight control |
 | Notifications | mako stays the one notification service. While the shell runs, a mako mode hides mako's own popups and the shell draws them; if the shell stops, mako draws them again |
-| Do Not Disturb, apps that may not interrupt | mako's `do-not-disturb` mode; per-app switches in Settings → Notifications |
-| Night Light | `hyprsunset` as a transient user service; greyed out in the safe session |
+| Do Not Disturb, apps that may not interrupt | mako's `do-not-disturb` mode, also when somebody else switches it; per-app switches in Settings → Notifications |
+| Picture of a notification | The app that sent it, the picture it brought, or what it is about (its icon name): battery, printer, network, Bluetooth, sound, a USB drive, a warning; a bell when nothing says more |
+| Night Light | `hyprsunset` as a transient user service, which tints the screen in the graphics card. Where the card or its driver can't (nouveau on older NVIDIA cards, virtual PCs), Hyprland tints the picture while it draws (`hypr/night.frag`). Greyed out in the safe session |
 | Light, dark, automatic | `shell.json` + `color-scheme`/`gtk-theme` (all apps), the generated files (mako, lock screens, fuzzel) |
-| Airplane mode | NetworkManager Wi-Fi + mobile radios and BlueZ power; greyed out when there are no radios |
-| AI Boost | `mochi-lowram on/off` (polkit) |
+| Airplane mode | NetworkManager Wi-Fi + mobile radios and BlueZ power (`mochi_radio`); what was on before is written down and comes back, nothing else; greyed out when there are no radios |
+| AI Boost | `mochi-lowram on/off` (polkit); its state is read from `/run/mochi/lowram.state`, also when a key or the memory watcher switched it |
 | Screen recording | `wf-recorder` through `mochi-record`; saved to Videos/Recordings; the bar shows a red stop button while it runs, also when it was started in a terminal (`mochi-record` tells the shell) |
-| Dock marks | The real window list, matched to desktop entries |
+| Dock marks | The real window list, matched to desktop entries; a window without a known name counts for the app whose program opened it. The menus and hints of X11 apps are no windows, though Hyprland lists them. A question of the system (your password, may an app use the camera) gets no icon, unless it is minimised |
 | Minimise (Hyprland has none) | The window waits on a hidden workspace; the dock shows it and brings it back to its place ([below](#minimised-windows)) |
 | Trash in the dock and on the desktop | The Trash of the home folder; "Empty" asks first |
 | Overview | Fresh still pictures, taken with grim when it opens |

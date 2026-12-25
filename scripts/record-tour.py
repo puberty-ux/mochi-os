@@ -477,7 +477,9 @@ def quick_works(t):
     t.key("meta_l-s", 1.5)
     for tile, words, test, want in (
             ("dnd", "Do Not Disturb", "makoctl mode", "do-not-disturb"),
-            ("night", "Night Light", "systemctl --user is-active mochi-night-light", "active"),
+            # Two ways to warm a screen: a program that asks the graphics card, or, where the card can't, Hyprland itself.
+            ("night", "Night Light", "hyprctl getoption decoration:screen_shader | grep -q night.frag && echo active || "
+             "systemctl --user is-active mochi-night-light", "active"),
             ("dark", "Dark style", "gsettings get org.gnome.desktop.interface color-scheme", "prefer-dark"),
             ("boost", "AI Boost", "mochi-lowram status | head -1 | cut -d' ' -f3", "on")):
         t.press(words, 3 if tile != "boost" else 6)
@@ -780,6 +782,12 @@ def safe_session(t):
     t.key("esc", 1)
     t.key("meta_l-s", 2)
     t.shot("safe-quick")
+    t.press("Do Not Disturb", 1.5)
+    s = t.state()
+    bell = s["bars"][0]["icons"]["notifications"]
+    t.check("do-not-disturb" in t.guest("makoctl mode") and s["quick"]["dnd"]["on"] and (bell["icon"], bell["moves"]) == ("bell-slash", False),
+            "safe session: Do Not Disturb really switches on, and the bell is crossed out at once", bell)
+    t.press("Do Not Disturb", 1)
     t.key("esc", 1)
     for _ in range(2):
         t.key("meta_l-ret", 2)

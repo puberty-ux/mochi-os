@@ -58,9 +58,12 @@ def same(t, v, what, before):
 
 
 def dock(t, key):
-    """A real click on an icon of the dock."""
-    spots = {k["key"]: k["at"] for k in t.state()["dock_spots"][0]}
-    t.click(spots[key], 745, 0)
+    """A real click on an icon of the dock. The icons step aside for the pointer: so go there, and look again."""
+    def spot():
+        return {k["key"]: k["at"] for k in t.state()["dock_spots"][0]}[key]
+    t.move(spot(), 745, .35)
+    t.pause(.2)
+    t.click(spot(), 745, 0)
 
 
 def again(t):
@@ -308,6 +311,11 @@ def kinds(t, v):
     if x11 is None:
         seen(t, f"{v}: no X11 window here", t.guest("tail -3 /tmp/x11.txt"))
         return
+    # A hint of an X11 app counts as a window, and it goes when the app goes: so the pointer rests beside the app.
+    hint = [(c["title"], c["size"]) for c in t.clients() if c.get("xwayland") and c["address"] != x11["address"]]
+    seen(t, f"{v}: little windows of the X11 app while the pointer rests on it", hint)
+    t.move(4, 400, .4)
+    time.sleep(1.5)
     before = where(t)
     put_away(t, x11["address"])
     gone = where(t)[x11["address"]][0]
@@ -775,7 +783,25 @@ def smooth(t, v):
     seen(t, f"{v}: memory only the desktop holds, just started, after 12 and after 24 times there and back, MiB", held)
     seen(t, f"{v}: work for one flight, milliseconds of a processor core", worked)
     if v == "new":
-        t.check(held[2]["all"] - held[1]["all"] < 12, "flights leave nothing behind", held)
+        # It goes up and down by 15 MiB: 96 times there and back on the test bench ended below where they had begun.
+        t.check(held[2]["all"] - held[1]["all"] < 25, "flights leave nothing behind", held)
+
+
+def long(t, v):
+    """Does anything stay behind when somebody minimises all day? 192 times there and back. Ten minutes, so only when run.json asks for it."""
+    t.prefs(PLAIN)
+    a = new_window(t, EDITOR)
+    t.guest("systemctl --user restart mochi-shell; sleep 30", 60)
+    held, times = [[0, weight(t)]], 0
+    for more in (12, 12, 24, 48, 48, 48):
+        for _ in range(more // 12):                     # (in small steps: the PC stops every command after 90 seconds)
+            t.guest(f"for i in $(seq 12); do mochi-shell-ctl minimise {a}; sleep .8; mochi-shell-ctl restore {a}; sleep .9; done")
+        time.sleep(30)
+        times += more
+        held.append([times, weight(t)])
+    seen(t, f"{v}: memory only the desktop holds, after so many times there and back, MiB", held)
+    if v == "new":
+        t.check(held[-1][1]["all"] - held[3][1]["all"] < 20, "144 more times there and back leave nothing behind", [(n, w["all"]) for n, w in held])
 
 
 PARTS = (("hand", hand), ("flight", flight), ("glass", glass), ("tiles", tiles), ("quickly", quickly), ("growing", growing), ("kinds", kinds), ("ways", ways), ("workspaces", spaces), ("screens", screens), ("others", others), ("panels", panels),
@@ -789,8 +815,8 @@ def round_of(t, v):
     t.guest("hyprctl eval 'hl.config({ debug = { disable_logs = false } })'")
     t.close_all()
     only = (os.environ.get("PARTS") or json.load(open(os.path.join(HERE, "run.json"))).get("parts", "")).split()
-    for name, fn in PARTS:
-        if not only or name in only:
+    for name, fn in PARTS + (("long", long),):
+        if name in only or not only and name != "long":
             t.key("meta_l-1", .6)
             part(t, f"{v}: {name}", lambda t_, fn=fn: fn(t_, v))
 

@@ -45,6 +45,7 @@ from .overview import Overview
 from .quick import QuickSettings
 from .record import RecordSheet
 from .session import Confirm, SessionMenu, Shortcuts
+from .symbol import Symbol
 
 APP_ID = "org.mochi.Shell"
 # Programs that the desktop starts by their command, and the app each of them opens.
@@ -140,7 +141,6 @@ class Shell:
         # Quick Settings subscribes to the hub when built; build it now so its
         # tiles are ready on first open.
         self.quick._ensure()
-        self.quick.refresh_extra()   # AI Boost and Night Light have no change signal
         self.notes._ensure()
         services.run_bg(self._own_notifications, True)
         self.sources.start()
@@ -254,6 +254,17 @@ class Shell:
             # Apps that hide from the launcher (the welcome guide) have a name and icon too.
             self.class_cache[wm_class] = mochi_apps.match_window(self.apps, wm_class) or mochi_apps.lookup(wm_class)
         return self.class_cache[wm_class]
+
+    def app_for(self, win):
+        """The app that a window belongs to: by its class, or by the other windows of the same program (LibreOffice's first
+        dialog is just called "soffice"). None for something unknown, and for a question of the system."""
+        if mochi_apps.asks(win["class"]):
+            return None
+        app = self.app_for_class(win["class"])
+        if app is None and win.get("pid"):
+            mates = [c for c in (self.hub.get("windows") or {}).get("clients", []) if c.get("pid") == win["pid"]]
+            app = next(filter(None, (self.app_for_class(c["class"]) for c in sorted(mates, key=lambda c: c["focus"]))), None)
+        return app
 
     def app_for_note(self, note):
         """The app a notification came from, by its desktop entry or its name."""
@@ -444,6 +455,8 @@ class Shell:
         self.apply_system_prefs()
         self.quick.render_tiles()
         self._extras()
+        if self.prefs["night_light"] != (self.hub.get("extra") or {}).get("night"):
+            self.sources.extra()             # Mochi Settings has the same switch
 
     def wallpaper_changed(self):
         """Another picture behind the glass: check that text is still readable on it."""
@@ -717,7 +730,7 @@ class Shell:
 
     def icon_key(self, client):
         """Which icon in the dock belongs to this window."""
-        app = self.app_for_class(client["class"])
+        app = self.app_for(client)
         return app["id"] if app else "class:" + client["class"]
 
     def minimise_active(self):
@@ -837,6 +850,10 @@ class Shell:
             if name == "sound":
                 w = b.vol
             return {"visible": w.get_visible(), "text": w.get_tooltip_text() or ""}
+
+        def seen(symbol):
+            """An icon that can move: which one it is, whether it moves now, and whether that is because something is under way."""
+            return {"icon": symbol.name, "moves": bool(symbol.ticking), "busy": symbol.busy}
         bars, docks, spots = [], [], []
         for m in self.per_monitor:
             b, d = m["bar"], m["dock"]
@@ -847,7 +864,8 @@ class Shell:
                          "network": tip(b, "network"), "bluetooth": tip(b, "bluetooth"), "sound": tip(b, "sound"),
                          "battery": tip(b, "battery"), "bell": tip(b, "notifications"),
                          "badge": b.badge.get_label() if "notifications" in b.parts and b.badge.get_visible() else "",
-                         "recording": b.rec.get_visible()})
+                         "recording": b.rec.get_visible(),
+                         "icons": {name: seen(find_symbol(w)) for name, w in b.parts.items() if find_symbol(w)}})
             docks.append([i.title + d.state(i.group) for i in d.items])
             spots.append([{"key": i.key, "at": round(getattr(i, "now", 0)), "scale": round(i.scale, 3)} for i in d.items])
         quick = {}
@@ -855,7 +873,10 @@ class Shell:
             t = getattr(self.quick, "t_" + name)
             quick[name] = {"on": t.button.has_css_class("on"), "subtitle": t.sub.get_label(),
                            "available": t.button.get_sensitive() or t.sub.get_label() == "Working…",
-                           "shown": t.box.get_visible()}
+                           "shown": t.box.get_visible(), **seen(t.icon)}
+        for name in ("bright", "vol", "mic"):
+            info = getattr(self.quick, name + "_row")
+            quick[name] = {"value": round(info["scale"].get_value()), "shown": info["box"].get_visible(), **seen(info["icon"])}
         t = self.theme
         return {"monitors": len(self.per_monitor), "bars": bars, "docks": docks, "dock_spots": spots, "quick": quick,
                 "session_buttons": {k: b.get_sensitive() for k, b in getattr(self.session, "buttons", {}).items()},
@@ -867,6 +888,8 @@ class Shell:
                 "wallpapers": [m["desktop"].shown[0] if m["desktop"].shown else "" for m in self.per_monitor],
                 "flights": {a: [one.home, round(one.way.at(GLib.get_monotonic_time()), 3), one.drawn] for a, one in self.ghost.flights.items()},
                 "popups": {p.name: p.visible for p in self.popups}, "toasts": len(self.toasts.cards),
+                "note_pictures": pictures_on(self.notes.panel.list) if self.notes.win else [],
+                "page_says": words_on(self.quick.stack.get_visible_child()) if self.quick.visible else [],
                 "at": {p.name: [round(v) for v in p.rect()] for p in self.popups if p.visible and p.room is not None},
                 "on": {p.name: [c for c in ("icons", "over") if any(pane.has_css_class(c) for pane in p.panes())] for p in self.popups if p.visible},
                 "frost": [[m["bar"].frost.get_mapped(), m["dock"].row.frost.get_mapped()] for m in self.per_monitor],
@@ -884,6 +907,20 @@ def words_on(widget):
     for child in children(widget):
         found += words_on(child)
     return [w for w in found if w]
+
+
+def find_symbol(widget):
+    """The first icon under `widget` that can move."""
+    if isinstance(widget, Symbol):
+        return widget
+    return next(filter(None, map(find_symbol, children(widget))), None)
+
+
+def pictures_on(widget):
+    """The pictures under `widget` that aren't part of a button, by name (for the tests)."""
+    if isinstance(widget, Gtk.Image):
+        return [widget.get_icon_name() or (widget.get_gicon().to_string() if widget.get_gicon() else "")]
+    return [name for child in children(widget) if not isinstance(child, Gtk.Button) for name in pictures_on(child)]
 
 
 def find_button(widget, text):

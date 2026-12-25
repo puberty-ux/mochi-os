@@ -1,59 +1,53 @@
 """Quick Settings (Super + S): tiles, sliders and short device lists, with the
 newest notifications underneath.
 
-A tile is only "on" when the service says so: clicking asks the service,
-shows "Working…", and the tile changes when the new state is read back.
+A tile is only "on" when the service says so: clicking asks the service, and
+the tile changes when the new state is read back ("Working…" if that takes long).
 Controls with nothing behind them (no Wi-Fi adapter, no battery, no
 backlight, no VPN set up) are shown greyed with the reason, or left out.
 """
 
-import json
-import subprocess
-
 from gi.repository import GLib, Gtk, Pango
 
 import mochi_bt
+import mochi_hover
 import mochi_net
 import mochi_notify
 import mochi_power
 import mochi_prefs
+import mochi_radio
 import mochi_sound
 
 from . import services
-from .bar import default_device, network_icon, profile_icon, volume_icon, wifi_icon
-from .common import (SHADOW, Popup, children, clear, column, icon, icon_button, label_for, row, set_icon, text)
+from .bar import bluetooth_icon, default_device, profile_icon, volume_icon, wifi_icon, wifi_state
+from .common import SHADOW, Popup, button, children, clear, column, icon, icon_button, label_for, row, text
 from .notes import NotesPanel
+from .services import lowram_state, set_lowram
+from .symbol import Symbol
 
 WIDE = 336
 LIST = 340                     # px: a longer list scrolls
 PAGE = LIST + 160              # a page with such a list: its title, two lines of text and the button under it
-
-
-def lowram_state():
-    out = subprocess.run(["mochi-lowram", "status", "--json"], capture_output=True, text=True,
-                         timeout=10, check=True).stdout
-    return json.loads(out)["lowram_mode"] == "on"
-
-
-def set_lowram(on):
-    res = subprocess.run(["mochi-lowram", "on" if on else "off"], capture_output=True, text=True, timeout=120)
-    if res.returncode != 0:
-        raise RuntimeError((res.stderr or res.stdout).strip().splitlines()[-1] if (res.stderr or res.stdout)
-                           else "AI Boost couldn't change.")
-    return on
+FEW = 10                       # characters: all the width that a text of changing length asks for; it gets the room there is.
+                               # (Else a battery's words or an error decided how wide the whole panel is.)
 
 
 class Tile:
-    def __init__(self, title, symbol, on_click, more=None, more_text=None, line=False):
-        self.name, self.line = title, line
-        self.icon = icon(symbol, 20, line)
+    """A switch: its icon, its name and how things are."""
+
+    def __init__(self, shell, title, symbol, on_click, more=None, more_text=None, line=False):
+        self.name = title
+        self.on = None                       # what it showed last (None: nothing, or it can't be switched)
+        self.waits = False                   # for the service: until then nothing is said, and clicks don't count
+        self.slow = 0                        # the clock that says "Working…"
+        self.icon = Symbol(shell, symbol, 20, line)
         self.icon.set_halign(Gtk.Align.START)
         self.title = text(title, ("name",))
         self.sub = text("…", ("sub",), chars=16)
         self.button = Gtk.Button(hexpand=True, child=column(
             self.icon, column(self.title, self.sub, valign=Gtk.Align.END, vexpand=True)))
         self.button.add_css_class("qs-tile")
-        self.button.connect("clicked", lambda *_: on_click())
+        self.button.connect("clicked", lambda *_: self.waits or on_click())
         self.box = Gtk.Overlay(child=self.button, hexpand=True)
         self.more = None
         if more:
@@ -64,15 +58,19 @@ class Tile:
             self.more.set_margin_end(9)
             self.box.add_overlay(self.more)
 
-    def show(self, on, subtitle, available=True, reason=None, symbol=None):
-        on = on and available
+    def show(self, on, subtitle, available=True, reason=None, symbol=None, busy=False):
+        if self.waits:
+            return
+        on = bool(on and available)
         (self.button.add_css_class if on else self.button.remove_css_class)("on")
         if self.more:
             (self.more.add_css_class if on else self.more.remove_css_class)("on-tile")
         self.button.set_sensitive(available)
         self.sub.set_label(subtitle)
-        if symbol:
-            set_icon(self.icon, symbol, self.line)
+        self.icon.show(symbol or self.icon.name, busy)
+        if available and self.on is not None and on != self.on:
+            self.icon.switched(on)
+        self.on = on if available else None
         state = "on" if on else "off"
         said = f"{self.name}: {subtitle}" if not available else f"{self.name} is {state}"
         if available and subtitle.casefold() != state:
@@ -80,9 +78,20 @@ class Tile:
         label_for(self.button, reason or said, tip=False)
         self.button.set_tooltip_text(reason)       # only when it says more than the tile does
 
-    def working(self):
+    def working(self, on=True):
+        """Most services answer in the blink of an eye. Only when one takes longer the switch says so: words that are there
+        and gone again look like a flicker."""
+        self.waits = on
+        if self.slow:
+            GLib.source_remove(self.slow)
+            self.slow = 0
+        if on:
+            self.slow = GLib.timeout_add(250, self._still_working)
+
+    def _still_working(self):
+        self.slow = 0
         self.sub.set_label("Working…")
-        self.button.set_sensitive(False)
+        return False
 
 
 class WifiRow(Gtk.Box):
@@ -101,7 +110,7 @@ class WifiRow(Gtk.Box):
         btn.connect("clicked", lambda b: b.get_parent().clicked())
         self.password = Gtk.PasswordEntry(show_peek_icon=True, visible=False, placeholder_text="Password")
         self.password.connect("activate", lambda e: e.get_parent().join(e.get_text()))
-        self.status = Gtk.Label(visible=False, wrap=True, xalign=0)
+        self.status = Gtk.Label(visible=False, wrap=True, xalign=0, max_width_chars=FEW)
         self.status.add_css_class("small")
         self.status.add_css_class("dim")
         for w in (btn, self.password, self.status):
@@ -150,6 +159,7 @@ class QuickSettings(Popup):
     namespace = "mochi-quick"
     origin = (0.78, 0.0)
     first = "main"                 # the page it opens with
+    bt_trouble = ""                # why the last thing asked for on the Bluetooth page didn't work
 
     def build(self):
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vhomogeneous=False,
@@ -173,8 +183,8 @@ class QuickSettings(Popup):
         self.panel.set_size_request(WIDE, -1)
         self.notes = NotesPanel(self.shell, self, limit=3)
         self.notes.box.set_visible(False)
-        self.subs = [("net", self.on_net), ("bt", self.on_bt), ("sound", self.on_sound),
-                     ("power", self.on_power), ("notes", self.on_notes)]
+        self.subs = [("net", self.on_net), ("bt", self.on_bt), ("sound", self.on_sound), ("power", self.on_power),
+                     ("brightness", self.on_brightness), ("extra", lambda _st: self.render_tiles()), ("notes", self.on_notes)]
         for key, cb in self.subs:
             self.shell.hub.on(key, cb)
         return column(self.panel, self.notes.box, spacing=10)
@@ -194,15 +204,16 @@ class QuickSettings(Popup):
     def _main_page(self):
         self.grid = Gtk.Grid(column_spacing=8, row_spacing=8, column_homogeneous=True)
         page = self.open_page
-        self.t_wifi = Tile("Wi-Fi", "wifi-high", self.toggle_wifi, lambda: page("wifi"), "Wi-Fi networks")
-        self.t_bt = Tile("Bluetooth", "bluetooth", self.toggle_bt, lambda: page("bt"), "Bluetooth devices", line=True)
-        self.t_night = Tile("Night Light", "moon", self.toggle_night)
-        self.t_dnd = Tile("Do Not Disturb", "bell-slash", self.toggle_dnd)
-        self.t_profile = Tile("Power mode", "gauge", self.next_profile, lambda: page("power"), "Power modes")
-        self.t_air = Tile("Airplane mode", "airplane-tilt", self.toggle_airplane)
-        self.t_dark = Tile("Dark style", "circle-half", self.toggle_dark)
-        self.t_boost = Tile("AI Boost", "rocket-launch", self.toggle_boost)
-        self.t_vpn = Tile("VPN", "shield-check", self.toggle_vpn, lambda: page("vpn"), "VPN connections")
+        shell = self.shell
+        self.t_wifi = Tile(shell, "Wi-Fi", "wifi-high", self.toggle_wifi, lambda: page("wifi"), "Wi-Fi networks")
+        self.t_bt = Tile(shell, "Bluetooth", "bluetooth", self.toggle_bt, lambda: page("bt"), "Bluetooth devices", line=True)
+        self.t_night = Tile(shell, "Night Light", "moon", self.toggle_night)
+        self.t_dnd = Tile(shell, "Do Not Disturb", "bell", self.toggle_dnd)
+        self.t_profile = Tile(shell, "Power mode", "gauge", self.next_profile, lambda: page("power"), "Power modes")
+        self.t_air = Tile(shell, "Airplane mode", "airplane-tilt", self.toggle_airplane)
+        self.t_dark = Tile(shell, "Dark style", "circle-half", self.toggle_dark)
+        self.t_boost = Tile(shell, "AI Boost", "rocket-launch", self.toggle_boost)
+        self.t_vpn = Tile(shell, "VPN", "shield", self.toggle_vpn, lambda: page("vpn"), "VPN connections")
         for i, t in enumerate((self.t_wifi, self.t_bt, self.t_night, self.t_dnd, self.t_profile, self.t_air,
                                self.t_dark, self.t_boost, self.t_vpn)):
             self.grid.attach(t.box, i % 2, i // 2, 2 if t is self.t_vpn else 1, 1)
@@ -214,10 +225,9 @@ class QuickSettings(Popup):
                                         lambda: page("sound-in"))
         sliders = column(self.bright_row["box"], self.vol_row["box"], self.mic_row["box"], css=("card", "sliders"),
                          spacing=4)
-        self.error_label = Gtk.Label(wrap=True, xalign=0, visible=False, wrap_mode=Pango.WrapMode.WORD_CHAR)
+        self.error_label = Gtk.Label(wrap=True, xalign=0, visible=False, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=FEW)
         self.error_label.add_css_class("error")
-        self.battery_label = text("", ("small", "dim"), hexpand=True, margin_start=6, lines=2)
-        shell = self.shell
+        self.battery_label = text("", ("small", "dim"), hexpand=True, margin_start=6, chars=FEW)
         foot = row(self.battery_label, spacing=8)
         for symbol, tip, run in (("camera", "Screenshot (Print)", lambda: shell.screenshot("region")),
                                  ("record", "Record the screen", shell.start_recording),
@@ -225,42 +235,55 @@ class QuickSettings(Popup):
                                  ("gear-fine", "Mochi Settings (Super + I)", shell.open_settings)):
             foot.append(icon_button(symbol, tip, lambda r=run: (self.close(), r()), ("round",)))
         self.night_ok = services.night_light_available()
-        self.night_on = False
-        self.boost_on = None
         return column(self.grid, sliders, self.error_label, foot, spacing=10)
 
     def _slider_row(self, symbol, name, on_change, on_mute=None, on_more=None):
-        picture = icon(symbol, 18)
-        mute = icon_button(symbol, f"{name}: mute or unmute", on_mute, ("bare",), size=18) if on_mute else picture
-        if not on_mute:
-            picture.set_size_request(26, 26)
-        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        picture = Symbol(self.shell, symbol, 18)
+        if on_mute:
+            mute = button(picture, f"{name}: mute or unmute", on_mute, ("bare",))
+            mute.set_valign(Gtk.Align.CENTER)
+        else:
+            mute = row(picture, hexpand=False)       # said outright: the picture in its middle would stretch the whole row
+            mute.set_size_request(26, 26)
+            picture.set_hexpand(True)
+        scale = mochi_hover.follow(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1))
         scale.set_hexpand(True)
         scale.set_draw_value(False)
         scale.update_property([Gtk.AccessibleProperty.LABEL], [name])
         more = icon_button("caret-right", f"Choose the {name.lower()} device", on_more, ("bare",), line=True) \
             if on_more else None
-        info = {"box": row(mute, scale, more, spacing=8), "scale": scale, "mute": mute, "updating": False, "source": 0,
-                "name": name}
+        info = {"box": row(mute, scale, more, spacing=8), "scale": scale, "mute": mute, "icon": picture, "name": name,
+                "updating": False, "source": 0, "sending": False, "wanted": False}
 
         def changed(_s):
-            if info["updating"]:
-                return
-            if info["source"]:
-                GLib.source_remove(info["source"])
-            info["source"] = GLib.timeout_add(60, lambda: self._slider_send(info, on_change))
+            if symbol == "sun":
+                picture.follow(scale.get_value() / 100)
+            if not info["updating"]:
+                info["wanted"] = True
+                self._slider_send(info, on_change)
         scale.connect("value-changed", changed)
         return info
 
     def _slider_send(self, info, on_change):
-        info["source"] = 0
-        on_change(int(info["scale"].get_value()))
-        return False
+        """The sound follows the hand: a new value every 40 ms, but only one on its way at a time, so that the last one wins."""
+        def send():
+            info.update(source=0, wanted=False, sending=True)
+            on_change(int(info["scale"].get_value()), sent)
+            return False
+
+        def sent():
+            """Is there another one?"""
+            info["sending"] = False
+            if info["wanted"]:
+                self._slider_send(info, on_change)
+            return info["wanted"]
+        if not info["source"] and not info["sending"]:
+            info["source"] = GLib.timeout_add(40, send)
 
     def _slider_show(self, info, value, label, sensitive=True, visible=True):
         info["box"].set_visible(visible)
         info["updating"] = True
-        if value is not None and not info["source"]:
+        if value is not None and not (info["source"] or info["sending"]):
             info["scale"].set_value(value)
         info["updating"] = False
         info["scale"].set_sensitive(sensitive)
@@ -269,7 +292,7 @@ class QuickSettings(Popup):
     def _list_page(self, name, title, extra_label, extra_cb):
         back = icon_button("caret-left", "Back", self.back, ("round", "tiny"), line=True)
         head = row(back, text(title, ("title",), hexpand=True), spacing=10)
-        status = Gtk.Label(wrap=True, xalign=0, wrap_mode=Pango.WrapMode.WORD_CHAR)
+        status = Gtk.Label(wrap=True, xalign=0, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=FEW)
         status.add_css_class("dim")
         status.add_css_class("body")
         lst = column(spacing=2)
@@ -297,8 +320,8 @@ class QuickSettings(Popup):
         self.stack.set_transition_duration(self.shell.time(300, "panels"))
         # The glass glides to the other page's height only where there is power to spare; else it has it at once.
         self.stack.set_interpolate_size(self.shell.theme.performance == "premium")
-        self.refresh_extra()
-        self.shell.sources.power()
+        for read in (self.shell.sources.power, self.shell.sources.brightness, self.shell.sources.extra):
+            read()
 
     def most(self):
         return self.whole[0], max(self.whole[1], PAGE + SHADOW[0] + SHADOW[2])
@@ -341,6 +364,7 @@ class QuickSettings(Popup):
             services.run_bg(mochi_net.scan, done=lambda *_: None)
             self.render_wifi()
         elif name == "bt":
+            self.bt_trouble = ""
             self.render_bt()
         elif name == "vpn":
             self.render_vpn()
@@ -359,31 +383,23 @@ class QuickSettings(Popup):
             return True
         return False
 
-    def refresh_extra(self):
-        """States no signal announces (AI Boost, Night Light): read on open."""
-        def read():
-            try:
-                boost = lowram_state()
-            except Exception:  # noqa: BLE001 - shown as "unknown"
-                boost = None
-            return boost, services.night_light_on() if self.night_ok else False
+    # ---- actions (each one: ask the service, then read how things are)
+    def act(self, tile, fn, *args, then):
+        """The tile waits until the services in `then` have said how things are now."""
+        tile.working()
+        left = list(then)
 
-        def done(result, _error):
-            self.boost_on, self.night_on = result or (None, False)
-            self.render_tiles()
-        services.run_bg(read, done=done)
-
-    # ---- actions (each one: ask the service, then re-read)
-    def act(self, tile, fn, *args, then=None):
-        if tile:
-            tile.working()
+        def told():
+            left.pop()
+            if not left:
+                tile.working(False)
+                self.render_tiles()
 
         def done(_result, error):
             if error:
                 self.show_error(str(error))
-            for refresh in (then or []):
-                refresh()
-            self.render_tiles()
+            for source in then:
+                source.now(told)
         services.run_bg(fn, *args, done=done)
 
     def show_error(self, message):
@@ -405,53 +421,27 @@ class QuickSettings(Popup):
 
     def toggle_vpn(self):
         vpns = (self.shell.hub.get("net") or {}).get("vpns") or []
-        on = [v for v in vpns if v["on"]]
+        on = [v for v in vpns if v["active"]]
         if len(vpns) == 1 or on:
             v = (on or vpns)[0]
-            self.act(self.t_vpn, mochi_net.set_vpn, v["path"], not v["on"], then=[self.shell.sources.net])
+            self.act(self.t_vpn, mochi_net.set_vpn, v["path"], not on, then=[self.shell.sources.net])
         else:
             self.open_page("vpn")
 
     def toggle_night(self):
         def flip():
-            on = not services.night_light_on()
-            services.set_night_light(on)
-            return on
-
-        def done(result, error):
-            if error:
-                self.show_error(str(error))
-            else:
-                self.shell.set_prefs(night_light=result)
-            self.refresh_extra()
-        self.t_night.working()
-        services.run_bg(flip, done=done)
+            on = services.set_night_light(not services.night_light_on())
+            GLib.idle_add(lambda: self.shell.set_prefs(night_light=on) and False)       # and after the next login
+        self.act(self.t_night, flip, then=[self.shell.sources.extra])
 
     def toggle_dark(self):
         self.shell.set_prefs(mode="light" if self.shell.dark else "dark")
         self.render_tiles()
 
     def toggle_airplane(self):
-        net = self.shell.hub.get("net") or {}
-        bt = self.shell.hub.get("bt") or {}
-        radios_on = bool(net.get("wifi_enabled")) or bool(bt.get("adapters") and bt["adapters"][0]["powered"])
-
-        def apply(turn_off):
-            errors = []
-            if net.get("available"):
-                try:
-                    mochi_net.set_wifi(not turn_off)
-                    mochi_net.set_wwan(not turn_off)
-                except mochi_net.NetError as err:
-                    errors.append(str(err))
-            if bt.get("available") and bt.get("adapters"):
-                try:
-                    mochi_bt.set_powered(not turn_off)
-                except mochi_bt.BtError as err:
-                    errors.append(str(err))
-            if errors:
-                raise RuntimeError(" ".join(errors))
-        self.act(self.t_air, apply, radios_on, then=[self.shell.sources.net, self.shell.sources.bt])
+        net, bt = self.shell.hub.get("net") or {}, self.shell.hub.get("bt") or {}
+        self.act(self.t_air, mochi_radio.airplane, any(mochi_radio.sending(net, bt).values()), net, bt,
+                 then=[self.shell.sources.net, self.shell.sources.bt])
 
     def next_profile(self):
         p = (self.shell.hub.get("power") or {}).get("profiles") or {}
@@ -462,50 +452,41 @@ class QuickSettings(Popup):
         self.act(self.t_profile, mochi_power.set_profile, nxt, then=[self.shell.sources.power])
 
     def toggle_boost(self):
-        def flip():
-            return set_lowram(not lowram_state())
-
-        def done(_result, error):
-            if error:
-                self.show_error(str(error))
-            self.refresh_extra()
-        self.t_boost.working()
-        services.run_bg(flip, done=done)
+        self.act(self.t_boost, lambda: set_lowram(not lowram_state()), then=[self.shell.sources.extra])
 
     def _device(self, kind):
         return default_device((self.shell.hub.get("sound") or {}).get(kind, []))
 
-    def set_volume(self, value):
-        dev = self._device("outputs")
-        if dev:
-            services.run_bg(mochi_sound.set_volume, dev["id"], value, done=self._sound_done)
-
-    def set_mic(self, value):
-        dev = self._device("inputs")
-        if dev:
-            services.run_bg(mochi_sound.set_volume, dev["id"], value, done=self._sound_done)
-
-    def toggle_mute_out(self):
-        dev = self._device("outputs")
-        if dev:
-            services.run_bg(mochi_sound.set_mute, dev["id"], "toggle", done=self._sound_done)
-
-    def toggle_mute_in(self):
-        dev = self._device("inputs")
-        if dev:
-            services.run_bg(mochi_sound.set_mute, dev["id"], "toggle", done=self._sound_done)
-
-    def _sound_done(self, _result, error):
-        if error:
-            self.show_error(str(error))
-        self.shell.sources.sound()
-
-    def set_brightness(self, value):
-        def done(_r, error):
+    def _change(self, fn, *args, reads, sent=None):
+        """One order for a slider or a mute button; then the service is asked how things are. (Not while a slider has its next
+        order ready: asking takes longer than ordering, and the hand would have to wait.)"""
+        def done(_result, error):
             if error:
                 self.show_error(str(error))
-            self.shell.sources.power()
-        services.run_bg(mochi_power.set_brightness, value, done=done)
+            if not (sent and sent()):
+                reads.now()
+        services.run_bg(fn, *args, done=done)
+
+    def set_volume(self, value, sent=None, kind="outputs"):
+        dev = self._device(kind)
+        if dev:
+            self._change(mochi_sound.set_volume, dev["id"], value, reads=self.shell.sources.sound, sent=sent)
+        elif sent:
+            sent()
+
+    def set_mic(self, value, sent=None):
+        self.set_volume(value, sent, "inputs")
+
+    def toggle_mute_out(self, kind="outputs"):
+        dev = self._device(kind)
+        if dev:
+            self._change(mochi_sound.set_mute, dev["id"], "toggle", reads=self.shell.sources.sound)
+
+    def toggle_mute_in(self):
+        self.toggle_mute_out("inputs")
+
+    def set_brightness(self, value, sent=None):
+        self._change(mochi_power.set_brightness, value, reads=self.shell.sources.brightness, sent=sent)
 
     # ---- rendering from the hub
     def _on_page(self, name):
@@ -530,32 +511,35 @@ class QuickSettings(Popup):
 
     def on_power(self, st):
         b = st.get("battery") or {}
-        self.battery_label.set_label("Battery " + mochi_power.battery_text(b) if b.get("present") else "Plugged in")
-        br = st.get("brightness") or {}
-        self._slider_show(self.bright_row, br.get("percent"), f"{br['percent']}%" if br.get("available") else "",
-                          visible=bool(br.get("available")))
+        self.battery_label.set_label(mochi_power.battery_lines(b) if b.get("present") else "Plugged in")
         self.render_tiles()
         if self._on_page("power"):
             self.render_power()
 
+    def on_brightness(self, st):
+        self._slider_show(self.bright_row, st.get("percent"), f"{st['percent']}%" if st.get("available") else "",
+                          visible=bool(st.get("available")))
+
     def on_sound(self, st):
         if not st.get("available"):
             self._slider_show(self.vol_row, None, st.get("hint") or "Sound isn't available", sensitive=False)
+            self.vol_row["icon"].show(volume_icon(None))
             self.mic_row["box"].set_visible(False)
         else:
             out = default_device(st["outputs"])
             if out:
                 self._slider_show(self.vol_row, min(out["volume"], 100),
                                   "muted" if out["muted"] else f"{out['volume']}%")
-                set_icon(self.vol_row["mute"].get_child(), volume_icon(out))
+                self.vol_row["icon"].show(volume_icon(out))
                 label_for(self.vol_row["mute"], f"{out['label']}: {'unmute' if out['muted'] else 'mute'}")
             else:
                 self._slider_show(self.vol_row, None, "no speakers or headphones", sensitive=False)
+                self.vol_row["icon"].show(volume_icon(None))
             mic = default_device(st["inputs"])
             if mic:
                 self._slider_show(self.mic_row, min(mic["volume"], 100),
                                   "muted" if mic["muted"] else f"{mic['volume']}%")
-                set_icon(self.mic_row["mute"].get_child(), "microphone-slash" if mic["muted"] else "microphone")
+                self.mic_row["icon"].show("microphone-slash" if mic["muted"] else "microphone")
                 label_for(self.mic_row["mute"], f"{mic['label']}: {'unmute' if mic['muted'] else 'mute'}")
             else:
                 self.mic_row["box"].set_visible(False)
@@ -574,10 +558,8 @@ class QuickSettings(Popup):
         elif not net.get("wifi_hardware", True):
             self.t_wifi.show(False, "Hardware switch off", False, net["hint"], "wifi-slash")
         else:
-            on_dev = next((d for d in wifi_devs if d["connected"]), None)
-            sub = on_dev["ssid"] if on_dev else ("Not connected" if net["wifi_enabled"] else "Off")
-            self.t_wifi.show(net["wifi_enabled"], sub or "Connected",
-                             symbol=wifi_icon(on_dev["strength"]) if on_dev else network_icon(net)[0])
+            now = wifi_state(net)
+            self.t_wifi.show(net["wifi_enabled"], now.tip, symbol=now.icon, busy=now.busy)
 
         bt = self.shell.hub.get("bt") or {}
         if not bt.get("available") or not bt.get("adapters"):
@@ -585,32 +567,34 @@ class QuickSettings(Popup):
                            False, bt.get("hint"), "bluetooth-slash")
         else:
             a = bt["adapters"][0]
-            connected = [d["name"] for d in bt["devices"] if d["connected"]]
-            self.t_bt.show(a["powered"], (connected[0] if connected else "On") if a["powered"] else "Off",
-                           symbol="bluetooth" if a["powered"] else "bluetooth-slash")
+            now = [what + "…" for what in (bt.get("doing") or {}).values()] or [d["name"] for d in bt["devices"] if d["connected"]] or ["On"]
+            self.t_bt.show(a["powered"], now[0] if a["powered"] else "Off",
+                           symbol=bluetooth_icon(bt), busy=bool(bt.get("doing")))
 
         notes = self.shell.hub.get("notes") or {}
         if notes.get("available"):
-            self.t_dnd.show(notes["dnd"], "On" if notes["dnd"] else "Off")
+            self.t_dnd.show(notes["dnd"], "On" if notes["dnd"] else "Off", symbol="bell-slash" if notes["dnd"] else "bell")
         else:
-            self.t_dnd.show(False, "Not available", False, "The notification service isn't running")
+            self.t_dnd.show(False, "Not available", False, "The notification service isn't running", "bell-slash")
 
-        if self.night_ok:
-            self.t_night.show(self.night_on, "Warm colours" if self.night_on else "Off")
-        else:
+        extra = self.shell.hub.get("extra") or {}
+        night, boost = extra.get("night"), extra.get("boost")
+        if not self.night_ok:
             self.t_night.show(False, "Not available", False,
                               "Night Light needs the full desktop (not in safe graphics)")
+        elif night is None:
+            self.t_night.show(False, "Unknown", False, "Night Light's status couldn't be read")
+        else:
+            self.t_night.show(night, "Warm colours" if night else "Off")
 
         mode = self.shell.prefs["mode"]
         self.t_dark.show(mochi_prefs.dark_now(mode), {"light": "Off", "dark": "On", "auto": "Automatic"}[mode])
 
-        radios = bool(wifi_devs) or bool(bt.get("adapters"))
+        radios = mochi_radio.sending(net, bt)
         if not radios:
             self.t_air.show(False, "No radios", False, "No Wi-Fi or Bluetooth adapter to switch off")
         else:
-            any_on = bool(net.get("wifi_enabled") and wifi_devs) or bool(
-                bt.get("adapters") and bt["adapters"][0]["powered"])
-            self.t_air.show(not any_on, "Radios off" if not any_on else "Off")
+            self.t_air.show(not any(radios.values()), "Off" if any(radios.values()) else "Radios off")
 
         p = (self.shell.hub.get("power") or {}).get("profiles") or {}
         if p.get("available") and p.get("choices"):
@@ -620,15 +604,16 @@ class QuickSettings(Popup):
         else:
             self.t_profile.show(False, "Not available", False, "No power-profile service")
 
-        if self.boost_on is None:
+        if boost is None:
             self.t_boost.show(False, "Unknown", False, "AI Boost status couldn't be read")
         else:
-            self.t_boost.show(self.boost_on, "Memory freed" if self.boost_on else "Off")
+            self.t_boost.show(boost, "Memory freed" if boost else "Off")
 
         vpns = net.get("vpns") or []
         self.t_vpn.box.set_visible(bool(vpns))
-        on = [v["name"] for v in vpns if v["on"]]
-        self.t_vpn.show(bool(on), on[0] if on else "Off")
+        on, busy = [v["name"] for v in vpns if v["on"]], any(v["busy"] for v in vpns)
+        self.t_vpn.show(bool(on), on[0] if on else "Connecting…" if busy else "Off", symbol="shield-check" if on else "shield",
+                        busy=busy and not on)
 
     # ---- the lists
     def _item(self, symbol, title, detail, on_click, active=False, line=False):
@@ -667,22 +652,24 @@ class QuickSettings(Popup):
     def render_bt(self):
         st = self.shell.hub.get("bt") or {}
         page = self.bt_list
-        page["status"].set_label(st.get("hint") or "")
+        page["status"].set_label(self.bt_trouble or st.get("hint") or "")
         clear(page["list"])
-        paired = [d for d in st.get("devices", []) if d["paired"]]
+        paired, doing = [d for d in st.get("devices", []) if d["paired"]], st.get("doing") or {}
         for d in paired:
-            detail = ("Connected" if d["connected"] else "Not connected") + (
+            detail = f"{doing[d['address']]}…" if d["address"] in doing else ("Connected" if d["connected"] else "Not connected") + (
                 f", battery {d['battery']}%" if d["battery"] is not None else "")
 
             def go(dev=d):
-                fn = mochi_bt.disconnect if dev["connected"] else mochi_bt.connect
-                page["status"].set_label(f"{'Disconnecting' if dev['connected'] else 'Connecting'} {dev['name']}…")
+                if dev["address"] in doing:
+                    return
+                self.bt_trouble = ""
+                self.shell.sources.reach(dev["address"], "Disconnecting" if dev["connected"] else "Connecting")
 
                 def done(_r, error):
-                    if error:
-                        page["status"].set_label(str(error))
-                    self.shell.sources.bt()
-                services.run_bg(fn, dev["address"], done=done)
+                    self.bt_trouble = str(error or "")          # stays until something else is done here
+                    self.shell.sources.reach(dev["address"])
+                    self.shell.sources.bt.now()
+                services.run_bg(mochi_bt.disconnect if dev["connected"] else mochi_bt.connect, dev["address"], done=done)
             page["list"].append(self._item("headphones" if "audio" in (d["icon"] or "") else "bluetooth", d["name"],
                                            detail, go, d["connected"], line="audio" not in (d["icon"] or "")))
         if st.get("available") and st.get("adapters") and not paired:
@@ -695,8 +682,8 @@ class QuickSettings(Popup):
         page["status"].set_label("" if vpns else "No VPN is set up. Network settings can add a WireGuard file.")
         for v in vpns:
             page["list"].append(self._item(
-                "shield-check", v["name"], "On" if v["on"] else "Off",
-                lambda v=v: self.act(self.t_vpn, mochi_net.set_vpn, v["path"], not v["on"],
+                "shield-check" if v["on"] else "shield", v["name"], "On" if v["on"] else "Connecting…" if v["busy"] else "Off",
+                lambda v=v: self.act(self.t_vpn, mochi_net.set_vpn, v["path"], not v["active"],
                                      then=[self.shell.sources.net]), v["on"]))
 
     def render_power(self):
@@ -721,6 +708,6 @@ class QuickSettings(Popup):
                 page["list"].append(self._item(
                     "headphones" if "head" in d["label"].lower() else symbol, d["label"],
                     "Virtual device" if d["virtual"] else "",
-                    lambda i=d["id"]: services.run_bg(mochi_sound.set_default, i, done=self._sound_done), d["default"]))
+                    lambda i=d["id"]: self._change(mochi_sound.set_default, i, reads=self.shell.sources.sound), d["default"]))
             if not st.get(key):
                 page["list"].append(text("No devices found.", ("dim",)))

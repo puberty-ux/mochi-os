@@ -62,7 +62,7 @@ jobs:
           github-token: ${{ github.token }}
       - name: Install QEMU and video tools
         timeout-minutes: 25
-        run: bash scripts/ci-tools.sh qemu-system-x86 xorriso ffmpeg fonts-dejavu-core dosfstools mtools exfatprogs ntfs-3g
+        run: bash scripts/ci-tools.sh qemu-system-x86 xorriso ffmpeg fonts-dejavu-core dosfstools mtools exfatprogs ntfs-3g acpica-tools
       - name: Packages this branch adds
         run: |
           mkdir -p rpms

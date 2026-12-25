@@ -361,7 +361,7 @@ def resolve(prefs, now=None, wall=None, safe=False, look=None, slow=None):
     if t.high_contrast:
         for p in t.parts.values():
             p["line"], p["hard"] = .9, True
-    m = {"windows": True, "workspaces": True, "launcher": True, "dock": True, "panels": True, "notifications": True,
+    m = {"windows": True, "workspaces": True, "launcher": True, "dock": True, "panels": True, "notifications": True, "icons": True,
          **prefs["motion_parts"]}
     still = prefs["reduced_motion"]
     t.motion = {"on": not still, "speed": 1.6 if t.low else prefs["motion_speed"],

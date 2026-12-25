@@ -71,6 +71,13 @@ EXTRA = {
     "bell": ("bell", "d", "#ff9b8f", "#d8463a"), "screenshot": ("image", "d", "#8be07a", "#2f9b48"),
     "updates": ("arrow-clockwise", "d", "#7fd0ff", "#2c7fd0"), "more": ("list", "s", "#a9b1c2", "#5a6276"),
     "hand": ("hand", "d", "#b8a7ff", "#6a4be0"),
+    # What a message can be about (mochishell/notes.py)
+    "warning": ("warning", "l", "#ffd75e", "#e09a14"), "info": ("info", "s", "#b0b8c8", "#5d677c"),
+    "battery": ("battery-low", "d", "#ff9b8f", "#d8463a"), "network": ("wifi-high", "s", "#6fdcff", "#1d86b4"),
+    "sound": ("speaker-high", "s", "#ff86c8", "#c22c9a"), "bluetooth": ("bluetooth", "d", "#8db8ff", "#2f66d0"),
+    "printer": ("printer", "s", "#a9b1c2", "#4b5468"), "lock": ("lock", "d", "#a9b1c2", "#5a6276"),
+    "usb": ("usb", "s", "#a9b1c2", "#5a6276"), "clipboard": ("clipboard-text", "l", "#ffd75e", "#e09a14"),
+    "recording": ("video-camera", "d", "#ff9b8f", "#d8463a"), "boost": ("rocket-launch", "d", "#b8a7ff", "#6a4be0"),
 }
 
 MONO = {"d": ("#3d3f44", "#131416", "#ffffff", .34), "l": ("#fdfdfe", "#c6c9ce", "#1a1b1d", .90),

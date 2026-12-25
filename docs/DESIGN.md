@@ -11,7 +11,8 @@ What must stay true everywhere:
 * The wallpaper stays visible behind panels, and text stays readable on it.
 * Wallpaper, interface colours and glass are independent settings.
 * Every control does something real. No sample values.
-* Movement explains where something came from. Nothing bounces or loops.
+* Movement explains where something came from. Nothing bounces, and nothing goes on for longer than what it
+  shows: the arcs of the Wi-Fi go round only while a network is being joined.
 
 ## Looks
 
@@ -144,7 +145,7 @@ accent, app icon (dark tile `#45474d` to `#101113`, light tile `#fdfdfe` to
 
 Curves: *glide* `.22,1,.36,1` for things that appear, *settle* `.32,.72,0,1` for
 things that move, *leave* `.4,0,1,1` for things that go, *swap* `.65,0,.35,1`
-for colour changes.
+for colour changes, *draw* `.3,.2,.3,1` for the parts of an icon.
 
 | What | Time (ms) | How |
 |---|---|---|
@@ -162,10 +163,17 @@ for colour changes.
 | Dock hide, show | 300 | Slides over the edge |
 | Lock / unlock | 500 / 450 | Blurs in, clock settles |
 | Hover | 140 | Background only |
+| A status icon turns into another one | 160 to 520 | Only its parts move: the Wi-Fi fills up from its foot, a slash is drawn from left to right, the battery's charge glides, the sound's waves spread, the sun's rays are as long as the screen is bright |
+| Its switch goes on or off | 520 to 1050 | The airplane takes off and lands, the moon rises and sets, the rocket starts, the disc of light and dark turns over once |
+| A new message | 1000 | The bell swings 17 degrees, less and less, once |
+| A network is being joined, headphones are being connected | 1250 and 1000 a round | The arcs fill and fade, the Bluetooth sign sends something out: only as long as it takes |
 
-One speed setting and one strength setting apply to all of them, and six parts
+One speed setting and one strength setting apply to all of them, and seven parts
 can be switched off on their own. Reduce motion turns them into plain cuts.
 Animations never block input.
+
+An icon that stands still is always GTK's own picture of it, to the last pixel:
+the moving ones are put together from the same drawings (`mochishell/symbol.py`).
 
 ## What the pictures can't promise
 

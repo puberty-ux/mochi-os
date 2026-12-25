@@ -229,6 +229,9 @@ try:
     quick = s["quick"]
     check(not quick["wifi"]["available"] and not quick["wifi"]["on"], "Quick Settings: Wi-Fi tile disabled (no NetworkManager), not shown as on")
     check(quick["dnd"]["available"] and not quick["dnd"]["on"], "Quick Settings: Do Not Disturb available and off")
+    s = when(lambda s: s["quick"]["vol"]["icon"] == "speaker-none", 6)
+    check((s["quick"]["vol"]["icon"], s["bars"][0]["icons"]["sound"]["icon"]) == ("speaker-none", "speaker-none"),
+          f"no sound service: a silent speaker, in the bar and beside the slider ({s['quick']['vol']})")
     check(not quick["vpn"]["shown"], "Quick Settings: no VPN tile when no VPN is set up")
     check(wait_for(lambda: "mochi-shell" in modes()), "mako leaves drawing notifications to the shell")
     check([k["key"] for k in s["dock_spots"][0]][:3] == ["launcher", "org.mozilla.firefox", "org.gnome.Nautilus"],
@@ -371,16 +374,40 @@ try:
     click(300, 500)
     check(not when(lambda s: not s["popups"]["notifications"], 4)["popups"]["notifications"], "and a click on the desktop closes them")
 
+    def bell(s):
+        return s["bars"][0]["icons"]["notifications"]
     action("test", "click:dnd")
     s = when(lambda s: s["quick"]["dnd"]["on"])
     check("do-not-disturb" in modes(), "Do Not Disturb tile switches mako's do-not-disturb mode on")
     check(s["quick"]["dnd"]["on"], "Do Not Disturb tile shows on after mako confirms")
+    s = when(lambda s: bell(s)["icon"] == "bell-slash" and not bell(s)["moves"])
+    check((bell(s)["icon"], s["quick"]["dnd"]["icon"]) == ("bell-slash", "bell-slash"), f"the bell is crossed out, in the bar and on the tile ({bell(s)})")
     run("notify-send", "-a", "Tester", "Quiet", "please", env=env)
-    time.sleep(1)
-    check(state()["toasts"] == 0, "Do Not Disturb: no card slides in")
+    rang = [bell(state())["moves"] for _ in range(8) if not time.sleep(.12)]
+    check(state()["toasts"] == 0 and not any(rang), f"Do Not Disturb: no card slides in, and the bell doesn't move ({rang})")
     action("test", "click:dnd")
     when(lambda s: not s["quick"]["dnd"]["on"])
     check("do-not-disturb" not in modes(), "and off again")
+    s = when(lambda s: bell(s)["icon"] == "bell" and not bell(s)["moves"])
+    check((bell(s)["icon"], s["quick"]["dnd"]["icon"]) == ("bell", "bell"), "and the bell is a bell again")
+    for way, icon in (("-a", "bell-slash"), ("-r", "bell")):
+        run("makoctl", "mode", way, "do-not-disturb", env=env)     # as Mochi Settings does it, or a script
+        s = when(lambda s: bell(s)["icon"] == icon, 3)
+        check((bell(s)["icon"], s["quick"]["dnd"]["on"]) == (icon, way == "-a"), f"switched by somebody else: the bell knows, too ({icon})")
+    run("notify-send", "-a", "Tester", "Hello", "again", env=env)
+    s = when(lambda s: bell(s)["moves"], 3)
+    check(bell(s)["moves"], "a new message: the bell rings")
+    s = when(lambda s: not bell(s)["moves"], 3)
+    check(not bell(s)["moves"] and s["toasts"] == 1, "once, and then it hangs still")
+    settings("{'motion_parts': {'icons': False}}")
+    when(lambda s: s["prefs"]["motion_parts"].get("icons") is False)
+    run("notify-send", "-a", "Tester", "Hello", "a third time", env=env)
+    rang = [bell(state())["moves"] for _ in range(8) if not time.sleep(.12)]
+    check(state()["toasts"] == 2 and not any(rang), f"with moving icons switched off in Settings it doesn't ({rang})")
+    settings("{'motion_parts': {}}")
+    when(lambda s: s["prefs"]["motion_parts"].get("icons", True))
+    run("makoctl", "dismiss", "--all", env=env)
+    when(lambda s: not s["toasts"])
 
     # A button on a card feels the mouse, however slowly the card unfolds (a slow PC, slow animations).
     for speed in (.25, 1.0):
@@ -613,6 +640,8 @@ try:
     works("flip:Reduce motion", lambda s: s["motion"]["on"], "Motion: and back")
     works("slide:Speed=2", lambda s: s["motion"]["speed"] == 2, "Motion: speed")
     works("flip:Dock", lambda s: s["motion"]["parts"]["dock"] is False, "Motion: one kind of movement off")
+    works("flip:Icons", lambda s: s["motion"]["parts"]["icons"] is False and not s["motion"]["parts"]["dock"], "Motion: the icons that move, off")
+    works("flip:Icons", lambda s: s["motion"]["parts"]["icons"], "Motion: and on again")
     do("press:Restore defaults")
     do("page:access", 1)
     works("flip:High contrast", lambda s: s["alpha"]["quick"] >= .97, "Accessibility: high contrast")
@@ -662,6 +691,31 @@ try:
     action("test", "dock:org.gnome.Ptyxis")
     s = when(lambda s: any("1 minimised" in d and "focused" in d for d in s["docks"][0]))
     check(any("1 minimised" in d and "focused" in d for d in s["docks"][0]), "clicking its icon brings one back")
+
+    # Icons that grow move apart, and a hand doesn't always meet one. Between two of them a click means the one that is named.
+    def beside(key):
+        """In the gap at the right of an icon, nearer to it than to the next: the icons move under the mouse, so look again."""
+        s = state()
+        size, (top, high) = s["prefs"]["dock_size"], s["dock_at"][0][1::2]
+        y = top + high // 2
+        x = next(i["at"] for i in s["dock_spots"][0] if i["key"] == key)
+        for _ in range(12):
+            hand.move(x, y)
+            time.sleep(.3)
+            row = state()["dock_spots"][0]
+            n = [i["key"] for i in row].index(key)
+            ends, begins = (row[n]["at"] + size * row[n]["scale"] / 2, row[n + 1]["at"] - size * row[n + 1]["scale"] / 2)
+            if ends + 1 < x < (ends + begins) / 2:
+                return x, y, round(begins - ends, 1), row[n]["scale"]
+            x = round(ends + 2)
+        return None
+    spot = beside("org.gnome.Ptyxis")
+    check(bool(spot) and spot[3] > 1.1, f"dock: there is a gap beside a big icon ({spot})")
+    if spot:
+        click(*spot[:2])
+        s = when(lambda s: not any("minimised" in d for d in s["docks"][0] if d.startswith("Terminal")), 4)
+        check(not any("minimised" in d for d in s["docks"][0] if d.startswith("Terminal")), "dock: a click in it counts for the icon whose name is shown")
+    hand.move(800, 300)
     for p in (a, b):
         p.terminate()
     check(not any("running" in d for d in when(lambda s: not any("running" in d for d in s["docks"][0]))["docks"][0]),
@@ -698,7 +752,13 @@ try:
         pp, _pp_obj = fakes.spawn_server_template("power_profiles_daemon", {}, stdout=subprocess.DEVNULL)
         login_log = open(os.path.join(OUT, "logind.log"), "w")
         login, _login_obj = fakes.spawn_server_template("logind", {}, stdout=login_log)
-        procs += [nm, up, pp, login]
+        bz, bz_obj = fakes.spawn_server_template("bluez5", {}, stdout=subprocess.DEVNULL)
+        fake_bz = dbus.Interface(bz_obj, "org.bluez.Mock")
+        fake_bz.AddAdapter("hci0", "test-pc")
+        buds = "AA:BB:CC:DD:EE:01"
+        fake_bz.AddDevice("hci0", buds, "Mochi Buds")
+        fake_bz.PairDevice("hci0", buds)
+        procs += [nm, up, pp, login, bz]
         fake_nm = dbus.Interface(nm_obj, dbusmock.MOCK_IFACE)
         wifi = fake_nm.AddWiFiDevice("wifi0", "wlan0", DeviceState.DISCONNECTED)
         for ap, ssid, strength, sec in (("ap1", "HomeNet", 82, "NM_802_11_AP_SEC_KEY_MGMT_PSK"),
@@ -715,8 +775,103 @@ try:
               f"Wi-Fi tile: on, not connected ({s['quick']['wifi']})")
         check(s["quick"]["profile"]["subtitle"] == "Balanced", "power mode tile: the service's own mode")
         action("test", "click:profile")
-        s = when(lambda s: s["quick"]["profile"]["subtitle"] != "Balanced" and s["quick"]["profile"]["subtitle"] != "Working…")
+        s = when(lambda s: s["quick"]["profile"]["subtitle"] not in ("Balanced", "Working…"))
         check(s["quick"]["profile"]["subtitle"] in ("Performance", "Power saver"), f"one click: the next mode ({s['quick']['profile']})")
+
+        # Every state of the services, and the icon that goes with it.
+        def shows(part, icon, what, busy=False, tile=None, says=None):
+            """The icon in the top bar (or on a switch), at rest or moving for as long as something is under way."""
+            def there(s):
+                seen = s["quick"][tile] if tile else s["bars"][0]["icons"][part]
+                return seen["icon"] == icon and seen["busy"] == busy and seen["moves"] == busy and (says is None or s["quick"][tile]["subtitle"] == says)
+            s = when(there)
+            check(there(s), f"{what} ({s['quick'][tile] if tile else s['bars'][0]['icons'][part]})")
+        nm_props = dbus.Interface(nm_obj, dbusmock.MOCK_IFACE)
+
+        def device(path, **changes):
+            for name, value in changes.items():
+                nm_props.SetProperty(path, "org.freedesktop.NetworkManager.Device" + (".Wireless" if name == "ActiveAccessPoint" else ""), name, value)
+        shows("network", "wifi-x", "Wi-Fi on, but not connected: the bar says so")
+        shows(None, "wifi-x", "and the switch, too", tile="wifi", says="Not connected")
+        device(wifi, State=dbus.UInt32(50))
+        shows("network", "wifi-none", "joining a network: the arcs go round", busy=True)
+        action("quick-settings")
+        shows(None, "wifi-none", "on the switch, too, when the panel opens", busy=True, tile="wifi", says="Connecting…")
+        shot("icons-joining")
+        action("quick-settings")
+        shows(None, "wifi-none", "and with the panel closed nothing moves there", tile="wifi", says="Connecting…")
+        ap = "/org/freedesktop/NetworkManager/AccessPoint/ap1"
+        dbus.Interface(fakes.get_dbus(system_bus=True).get_object("org.freedesktop.NetworkManager", wifi), dbusmock.MOCK_IFACE).AddProperty(
+            "org.freedesktop.NetworkManager.Device.Wireless", "ActiveAccessPoint", dbus.ObjectPath("/"))
+        device(wifi, ActiveAccessPoint=dbus.ObjectPath(ap), State=dbus.UInt32(100))
+        shows("network", "wifi-high", "joined: they stop, and show how strong it is")
+        shows(None, "wifi-high", "the switch says which network", tile="wifi", says="HomeNet")
+        nm_props.SetProperty(ap, "org.freedesktop.NetworkManager.AccessPoint", "Strength", dbus.Byte(30))
+        device(wifi, State=dbus.UInt32(100))
+        shows("network", "wifi-low", "a weak signal: only the smallest arc is full")
+        shot("icons-wifi-low")
+        action("test", "click:wifi")
+        shows(None, "wifi-slash", "Wi-Fi switched off with its switch: crossed out", tile="wifi", says="Off")
+        action("test", "click:wifi")
+        shows(None, "wifi-low", "and on again", tile="wifi", says="HomeNet")
+        device(wifi, State=dbus.UInt32(30), ActiveAccessPoint=dbus.ObjectPath("/"))
+        for percent, state_, icon in ((55, 2, "battery-medium"), (30, 2, "battery-low"), (7, 2, "battery-warning"), (7, 1, "battery-charging"), (100, 4, "battery-full"), (78, 2, "battery-high")):
+            dbus.Interface(up_obj, dbusmock.MOCK_IFACE).SetupDisplayDevice(2, state_, float(percent), 0.0, 0.0, 0.0, 14400, 0, True, "x", 0)
+            shows("battery", icon, f"battery at {percent}%{', charging' if state_ == 1 else ''}")
+        wide = set()
+        for percent, state_, seconds in ((100, 4, 0), (42, 2, 7560), (64, 1, 38700), (7, 2, 540)):
+            dbus.Interface(up_obj, dbusmock.MOCK_IFACE).SetupDisplayDevice(2, state_, float(percent), 0.0, 0.0, 0.0, seconds if state_ == 2 else 0,
+                                                                           seconds if state_ == 1 else 0, True, "x", 0)
+            when(lambda s: f"{percent}%" in s["bars"][0]["battery"]["text"])
+            action("quick-settings")
+            when(lambda s: s["popups"]["quick"])
+            time.sleep(.6)
+            wide.add(state()["at"]["quick"][2])
+            shot(f"battery-{percent}")
+            action("quick-settings")
+            when(lambda s: not s["popups"]["quick"])
+        check(wide == {336}, f"Quick Settings are as wide with a battery as without one, whatever it says ({wide})")
+        dbus.Interface(up_obj, dbusmock.MOCK_IFACE).SetupDisplayDevice(2, 2, 78.0, 0.0, 0.0, 0.0, 14400, 0, True, "x", 0)
+        shows("bluetooth", "bluetooth", "Bluetooth is on")
+        # Headphones that take their time, and then can't be reached; and again, and then they can.
+        dev = dbus.Interface(fakes.get_dbus(system_bus=True).get_object("org.bluez", "/org/bluez/hci0/dev_" + buds.replace(":", "_")), dbusmock.MOCK_IFACE)
+        action("test", "page:bt")
+        for end, says in (("raise dbus.exceptions.DBusException('br-connection-page-timeout', name='org.bluez.Error.Failed')", "Couldn't reach the device. Is it on and close by?"),
+                          ("self.UpdateProperties('org.bluez.Device1', {'Connected': True})", "Connected: Mochi Buds.")):
+            dev.AddMethod("org.bluez.Device1", "Connect", "", "", "import time; time.sleep(1.8); " + end)
+            when(lambda s: "Not connected" in s["page_says"])
+            action("test", "press:Mochi Buds")
+            s = when(lambda s: "Connecting…" in s["page_says"], 3)
+            check("Connecting…" in s["page_says"] and "Connecting Mochi Buds…" in s["page_says"], f"headphones are being connected: the list says so ({s['page_says']})")
+            shows("bluetooth", "bluetooth", "and the sign in the bar sends something out", busy=True)
+            shot("bluetooth-connecting")
+            when(lambda s, says=says: says in s["page_says"], 6)
+            time.sleep(1.5)
+            s = state()
+            check(says in s["page_says"] and "Connecting…" not in s["page_says"], f"then it says how that ended, and goes on saying it ({s['page_says']})")
+            check(s["at"]["quick"][2] == 336, f"the panel is as wide as before ({s['at']['quick']})")
+            shot("bluetooth-ended")
+        action("quick-settings")
+        when(lambda s: not s["popups"]["quick"])
+        fake_bz.DisconnectDevice("hci0", buds)
+        shows("bluetooth", "bluetooth", "gone again")
+        fake_bz.ConnectDevice("hci0", buds)
+        shows("bluetooth", "bluetooth-connected", "headphones connected: the sign has its two dots")
+        shows(None, "bluetooth-connected", "on the switch, too, with their name", tile="bt", says="Mochi Buds")
+        fake_bz.DisconnectDevice("hci0", buds)
+        action("test", "click:bt")
+        shows(None, "bluetooth-slash", "Bluetooth switched off with its switch", tile="bt", says="Off")
+        action("test", "click:air")
+        shows(None, "wifi-slash", "airplane mode: Wi-Fi is off", tile="wifi", says="Off")
+        s = when(lambda s: s["quick"]["air"]["on"])
+        check(s["quick"]["air"]["on"], f"and its switch is on ({s['quick']['air']})")
+        action("test", "click:air")
+        shows(None, "wifi-x", "airplane mode off: Wi-Fi is back", tile="wifi", says="Not connected")
+        time.sleep(1)
+        s = state()
+        check(not s["quick"]["air"]["on"] and s["quick"]["bt"]["icon"] == "bluetooth-slash", f"Bluetooth was off before, and still is ({s['quick']['bt']})")
+        action("test", "click:bt")
+        shows(None, "bluetooth", "until somebody switches it on", tile="bt", says="On")
         action("test", "page:wifi")
         time.sleep(1.5)
         shot("wifi-list")

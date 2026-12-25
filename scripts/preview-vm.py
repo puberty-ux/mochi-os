@@ -52,6 +52,7 @@ def overlay(t, rpms):
                       "cd /tmp; rm -rf /tmp/rpms", timeout=300))
     t.guest(f"curl -s -o /tmp/rootfs.tgz {SHARE}/rootfs.tgz; {SUDO} tar xzf /tmp/rootfs.tgz -C / --no-same-owner; "
             f"{SUDO} sh -c 'glib-compile-schemas /usr/share/glib-2.0/schemas; dconf update; systemctl daemon-reload; /usr/libexec/mochi/mochi-identity; "
+            "[ ! -e /usr/lib/tmpfiles.d/mochi.conf ] || systemd-tmpfiles --create /usr/lib/tmpfiles.d/mochi.conf; "
             "gtk4-update-icon-cache -qtf /usr/share/icons/hicolor'; "
             "cp -rf /etc/skel/. ~/; rm -f ~/.config/mochi/shell.json; systemctl --user daemon-reload; "
             # The portals tell apps the icon theme and colours; they read the old defaults when they started.
@@ -77,6 +78,8 @@ def main():
         return
     mod = load("scene", scene)
     os.environ["VM_GRAPHICS"] = getattr(mod, "GRAPHICS", "std")
+    if getattr(mod, "LAPTOP", False):
+        os.environ["VM_LAPTOP"] = load("laptop", os.path.join(ROOT, "tests/vm/laptop/host.py")).table()
     t = tour.Tour(iso, out)
     t.restart = lambda: restart(t)
     try:

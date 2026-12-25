@@ -145,3 +145,12 @@ def take(window, patience=.4, hold=None):
         return camera.picture(window, hold)
     finally:
         camera.close()
+
+
+def windows(patience=.4):
+    """The ids of everything that is a window for people. (Hyprland's own list has an X11 app's hints and menus, too.)"""
+    camera = Camera(patience)
+    try:
+        return set(camera.windows)
+    finally:
+        camera.close()

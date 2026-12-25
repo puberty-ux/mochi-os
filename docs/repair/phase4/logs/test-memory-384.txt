@@ -1,0 +1,22 @@
+17 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [76 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  new: memory only the desktop holds, after so many times there and back, MiB  [[[0, {'all': 129, 'own': 110, 'programs': 19, 'pictures': 0}, {}, 0], [12, {'all': 151, 'own': 131, 'programs': 19, 'pictures': 0}, {'used': 184.46, 'free': 14.89, 'big': 30.71, 'bigs': 13, 'blocks': 158870, 'objects': 38375}, '4'], [24, {'all': 162, 'own': 142, 'programs': 19, 'pictures': 0}, {'used': 187.51, 'free': 12.76, 'big': 25.63, 'bigs': 11, 'blocks': 159034, 'objects': 38376}, '5'], [48,]
+PASS  144 more times there and back leave nothing behind  [[(0, 129), (12, 151), (24, 162), (48, 167), (96, 164), (144, 165), (192, 164), (240, 142), (288, 150), (336, 155), (384, 141)]]
+SEEN  held  [[0, {'all': 129, 'own': 110, 'programs': 19, 'pictures': 0}, {}, 0]]
+SEEN  held  [[12, {'all': 151, 'own': 131, 'programs': 19, 'pictures': 0}, {'used': 184.46, 'free': 14.89, 'big': 30.71, 'bigs': 13, 'blocks': 158870, 'objects': 38375}, '4']]
+SEEN  held  [[24, {'all': 162, 'own': 142, 'programs': 19, 'pictures': 0}, {'used': 187.51, 'free': 12.76, 'big': 25.63, 'bigs': 11, 'blocks': 159034, 'objects': 38376}, '5']]
+SEEN  held  [[48, {'all': 167, 'own': 147, 'programs': 19, 'pictures': 0}, {'used': 190.52, 'free': 9.58, 'big': 26.52, 'bigs': 12, 'blocks': 159212, 'objects': 38374}, '6']]
+SEEN  held  [[96, {'all': 164, 'own': 144, 'programs': 19, 'pictures': 0}, {'used': 187.48, 'free': 12.62, 'big': 29.7, 'bigs': 12, 'blocks': 159314, 'objects': 38376}, '7']]
+SEEN  held  [[144, {'all': 165, 'own': 146, 'programs': 19, 'pictures': 0}, {'used': 188.52, 'free': 11.63, 'big': 28.69, 'bigs': 11, 'blocks': 159379, 'objects': 38374}, '8']]
+SEEN  held  [[192, {'all': 164, 'own': 144, 'programs': 19, 'pictures': 0}, {'used': 186.68, 'free': 13.47, 'big': 29.7, 'bigs': 12, 'blocks': 159442, 'objects': 38375}, '9']]
+SEEN  held  [[240, {'all': 142, 'own': 122, 'programs': 19, 'pictures': 0}, {'used': 155.76, 'free': 44.44, 'big': 18.32, 'bigs': 9, 'blocks': 159547, 'objects': 38374}, '10']]
+SEEN  held  [[288, {'all': 150, 'own': 130, 'programs': 19, 'pictures': 0}, {'used': 184.74, 'free': 15.49, 'big': 33.73, 'bigs': 16, 'blocks': 159581, 'objects': 38377}, '11']]
+SEEN  held  [[336, {'all': 155, 'own': 135, 'programs': 19, 'pictures': 0}, {'used': 187.8, 'free': 12.57, 'big': 30.71, 'bigs': 13, 'blocks': 159642, 'objects': 38377}, '12']]
+SEEN  held  [[384, {'all': 141, 'own': 121, 'programs': 19, 'pictures': 0}, {'used': 155.9, 'free': 44.49, 'big': 19.33, 'bigs': 10, 'blocks': 159676, 'objects': 38374}, '13']]
+SEEN  programs of the desktop that crashed  [0]
+PASS  every picture was taken without grim  [[3315]: default Dec 24 22:04:16 localhost-live systemd[1482]: mochi-shell.service: Consumed 4.745s CPU time over 14.084s wall clock time, 201M memory peak. Dec ]
+
+CHAPTERS
+0:00  Power on

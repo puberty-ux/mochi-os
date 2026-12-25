@@ -11,7 +11,10 @@ terminal and a window can show a dialog.
 Shared by the `mochi-bt` command and the Mochi Connections window.
 """
 
+import glob
 import os
+import struct
+import time
 
 from gi.repository import Gio, GLib
 
@@ -28,6 +31,10 @@ ICONS = {"audio-headset": "Headset", "audio-headphones": "Headphones", "audio-ca
          "input-keyboard": "Keyboard", "input-mouse": "Mouse", "input-gaming": "Game controller",
          "input-tablet": "Drawing tablet", "phone": "Phone", "computer": "Computer",
          "camera-video": "Camera", "printer": "Printer", "watch": "Watch"}
+
+
+AWAY = "Couldn't reach the device. Is it on and close by?"
+BUSY = "The device said no. It may be in use with a phone or another PC."
 
 
 class BtError(Exception):
@@ -50,12 +57,23 @@ def _friendly(err):
              ("org.bluez.Error.AuthenticationCanceled", "Pairing was cancelled."),
              ("org.bluez.Error.AuthenticationRejected", "Pairing was rejected."),
              ("org.bluez.Error.AuthenticationTimeout", "The device didn't answer in time. Put it in pairing mode and try again."),
-             ("org.bluez.Error.ConnectionAttemptFailed", "Couldn't reach the device. Is it on and close by?"),
+             ("org.bluez.Error.ConnectionAttemptFailed", AWAY),
              ("org.bluez.Error.AlreadyExists", "Already paired."),
              ("org.bluez.Error.AlreadyConnected", "Already connected."),
              ("org.bluez.Error.NotConnected", "Not connected."),
              ("org.bluez.Error.InProgress", "Already busy with this device. Wait a moment."),
              ("org.bluez.Error.DoesNotExist", "That device is gone. Search again."),
+             # What BlueZ says when connecting fails: "br-connection-page-timeout", "le-connection-refused" …
+             ("connection-canceled", "Stopped."), ("aborted-by-local", "Stopped."),
+             ("connection-page-timeout", AWAY), ("connection-timeout", AWAY), ("connection-create-socket", AWAY),
+             ("connection-refused", BUSY), ("aborted-by-remote", BUSY),
+             ("connection-key-missing", "The device doesn't know this PC any more. Remove it here and pair it again."),
+             ("connection-profile-unavailable", "This PC can't use what the device offers."),
+             ("connection-not-supported", "This PC can't use what the device offers."),
+             ("connection-adapter-not-powered", "Bluetooth is off. Turn it on first."),
+             ("connection-already-connected", "Already connected."),
+             ("connection-busy", "Already busy with this device. Wait a moment."),
+             ("br-connection-", "Couldn't connect. Try again."), ("le-connection-", "Couldn't connect. Try again."),
              ("AccessDenied", "Not allowed: Bluetooth is only for the person at this computer."),
              ("ServiceUnknown", "The Bluetooth service is not running."),
              ("was not provided by any", "The Bluetooth service is not running.")]
@@ -139,10 +157,51 @@ def _device(address, st=None):
     raise BtError(f"No Bluetooth device '{address}'. Search first, and put the device in pairing mode.")
 
 
-def set_powered(on):
+def locks():
+    """What keeps Bluetooth off below BlueZ: {"soft": airplane keys and earlier sessions, "hard": a real switch}."""
+    found = {"soft": False, "hard": False}
+    for lock in glob.glob(os.path.join(os.environ.get("MOCHI_SYSFS", "/sys"), "class/rfkill/*")):
+        try:
+            with open(os.path.join(lock, "type"), encoding="ascii") as f:
+                if f.read().strip() != "bluetooth":
+                    continue
+            for kind in found:
+                with open(os.path.join(lock, kind), encoding="ascii") as f:
+                    found[kind] = found[kind] or f.read().strip() == "1"
+        except OSError:
+            continue                         # unplugged meanwhile
+    return found
+
+
+def unlock():
+    """Take the soft lock away. The person at the PC may write to this file; it takes one small order
+    (struct rfkill_event: all of a kind, kind 2 is Bluetooth, order 3 is "change all", then soft, hard)."""
+    try:
+        fd = os.open(os.environ.get("MOCHI_RFKILL", "/dev/rfkill"), os.O_WRONLY)
+        try:
+            os.write(fd, struct.pack("=IBBBB", 0, 2, 3, 0, 0))
+        finally:
+            os.close(fd)
+    except OSError as err:
+        raise BtError("Bluetooth is blocked (airplane mode or a hardware switch).") from err
+
+
+def set_powered(on, patience=3.0):
     adapter = _adapter()
-    _set(adapter["path"], ADAPTER, "Powered", GLib.Variant("b", on))
-    return on
+    lock = locks() if on else {}
+    if lock.get("hard"):
+        raise BtError("Bluetooth is switched off by a hardware switch or key.")
+    if lock.get("soft"):
+        unlock()
+    until = time.monotonic() + (patience if lock.get("soft") else 0)
+    while True:
+        try:
+            _set(adapter["path"], ADAPTER, "Powered", GLib.Variant("b", on))
+            return on
+        except BtError:                      # BlueZ hears of the lock a moment later, or is already at it
+            if time.monotonic() > until:
+                raise
+            time.sleep(.15)
 
 
 def start_discovery():

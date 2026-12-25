@@ -8,35 +8,61 @@ Dismissing, actions and "Clear all" go back to mako.
 """
 
 import datetime
+import os
+import re
 
-from gi.repository import Gio, GLib, Graphene, Gsk, Gtk, Pango
+from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango
 
 import mochi_notify
 from mochi_tiles import tile
 
 from . import services
-from .common import (SHADOW, Edge, Layer, LayerShell, Popup, Room, ago, clear, column, context_menu, icon_button,
+from .common import (SHADOW, Edge, Layer, LayerShell, Popup, Room, ago, button, clear, column, context_menu, icon_button,
                      input_area, label_for, layer_window, row, text)
 from .ease import LEAVE, SETTLE, Tween
+from .symbol import Symbol
 
 WIDE = 336
 SHOWN = 4               # cards on screen at once
 GAP = 10                # between two cards
 
 
+# A message can name a picture from the common list of icon names, or come from one of Mochi's own commands.
+ABOUT = (("battery", "battery"), ("bluetooth", "bluetooth"), ("printer", "printer"), ("lock", "lock"), ("clipboard", "clipboard"),
+         ("record|recorder|recording", "recording"), ("audio|volume|sound", "sound"), ("network|wireless", "network"),
+         ("drive|removable", "usb"), ("updates?", "updates"), ("ai boost", "boost"), ("warning|error", "warning"), ("information", "info"))
+
+
+def about(note):
+    """What a message is about, as the name of a tile: "battery" for one that names "battery-low", or None. Whole words count:
+    an alarm clock isn't a lock."""
+    name = f"{note['icon']} {note['app']} {note['summary'] if note['app'].lower().startswith('mochi') else ''}".lower()
+    return next((tile for words, tile in ABOUT if re.search(rf"\b({words})\b", name)), None)
+
+
 def picture(shell, note, size=38):
-    """The tile of the app that sent it, or the picture it came with."""
+    """The tile of the app that sent it, the picture it came with, or a tile for what it is about."""
     app = shell.app_for_note(note)
-    custom = shell.prefs["icon_custom"]
+    custom, name = shell.prefs["icon_custom"], note["icon"] or ""
+    if name.startswith("file:"):
+        name = Gio.File.new_for_uri(name).get_path() or ""
     if app:
         return tile(size, app=app, custom=custom, own=shell.theme.icons == "theme")
-    name = note["icon"] or ""
-    if "screenshot" in name or note["summary"].startswith("Screenshot"):
+    if "screenshot" in name.lower() or note["summary"].startswith("Screenshot"):
         return tile(size, key="screenshot", custom=custom)
-    if name.startswith("/"):
+    if os.path.isfile(name) and Gio.content_type_guess(name, None)[0].startswith("image/"):
         img = Gtk.Image.new_from_gicon(Gio.FileIcon.new(Gio.File.new_for_path(name)))
         img.set_pixel_size(size)
         return img
+    key = about(note)
+    if key:
+        return tile(size, key=key, custom=custom)
+    if name and not name.startswith("/"):
+        sender = next((a for a in shell.apps if a["icon"] and a["icon"].to_string() == name), None)
+        if sender:
+            return tile(size, app=sender, custom=custom, own=shell.theme.icons == "theme")
+        if Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).has_icon(name) and not name.endswith("-symbolic"):
+            return tile(size, app={"id": "", "icon": Gio.ThemedIcon.new(name)})
     return tile(size, key="hand" if note["app"].lower().startswith("mochi") else "bell", custom=custom)
 
 
@@ -102,7 +128,9 @@ class NotesPanel:
 
     def __init__(self, shell, popup, limit=None):
         self.shell, self.popup, self.limit = shell, popup, limit
-        self.quiet = icon_button("bell-slash", "Do Not Disturb", self.toggle_quiet, ("round", "tiny"))
+        self.bell = Symbol(shell, "bell")
+        self.quiet = button(self.bell, "Do Not Disturb", self.toggle_quiet, ("round", "tiny"))
+        self.quiet.set_valign(Gtk.Align.CENTER)
         self.clear_btn = Gtk.Button(child=Gtk.Label(label="Clear all"))
         self.clear_btn.add_css_class("chip")
         self.clear_btn.connect("clicked", lambda *_: self.clear_all())
@@ -120,10 +148,11 @@ class NotesPanel:
         clear(self.list)
         available = st.get("available")
         self.quiet.set_sensitive(bool(available))
+        self.bell.show("bell-slash" if st.get("dnd") or not available else "bell")
         (self.quiet.add_css_class if st.get("dnd") else self.quiet.remove_css_class)("on")
         label_for(self.quiet, "Do Not Disturb is on" if st.get("dnd") else "Do Not Disturb")
         if not available:
-            note = Gtk.Label(label=st.get("error") or "The notification service (mako) isn't running.", wrap=True, xalign=0)
+            note = Gtk.Label(label=st.get("error") or "The notification service (mako) isn't running.", wrap=True, xalign=0, max_width_chars=10)
             note.add_css_class("error")
             self.list.append(note)
             self.clear_btn.set_sensitive(False)

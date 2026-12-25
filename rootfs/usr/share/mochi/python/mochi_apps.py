@@ -139,6 +139,15 @@ def search(apps, query):
     return [a for s, a in sorted(hits, key=lambda h: (-h[0], fold(h[1]["name"]))) if s > 0]
 
 
+# Windows that ask something for an app or for the system: which file, may it use the camera, your password.
+QUESTIONS = ("xdg-desktop-portal", "polkit-mate-authentication-agent", "gcr-prompter")
+
+
+def asks(wm_class):
+    """Is this window a question, and not an app?"""
+    return (wm_class or "").startswith(QUESTIONS)
+
+
 def match_window(apps, wm_class):
     """Which installed app a window belongs to (by its class / app id)."""
     if not wm_class:

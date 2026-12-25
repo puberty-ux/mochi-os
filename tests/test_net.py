@@ -7,7 +7,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 import dbus
 import dbusmock
@@ -169,6 +171,22 @@ class NetTests(dbusmock.DBusTestCase):
         nm = self.dbus_con.get_object("org.freedesktop.NetworkManager", MANAGER_OBJ)
         self.assertFalse(nm.Get(MANAGER_IFACE, "WirelessEnabled", dbus_interface=dbus.PROPERTIES_IFACE))
 
+    def test_the_kernel_needs_a_moment(self):
+        """NetworkManager says yes at once, and says that Wi-Fi is on only when the kernel has told it so."""
+        self.wifi()
+        real, asked = self.net._get, []
+
+        def slow(path, iface, name, bus=None):
+            asked.append(name)
+            return False if name == "WirelessEnabled" and len(asked) < 4 else real(path, iface, name, bus)
+        with mock.patch.object(self.net, "_get", slow):
+            self.assertTrue(self.net.set_wifi(True))
+        self.assertEqual(asked, ["WirelessEnabled"] * 4)
+        began = time.monotonic()
+        with mock.patch.object(self.net, "_get", return_value=False):          # a switch on the laptop holds it off
+            self.net.set_wifi(True)
+        self.assertTrue(1.4 < time.monotonic() - began < 2.5, "but it isn't waited for for ever")
+
     def test_hint_without_wifi_adapter(self):
         self.mock.AddEthernetDevice("eth0", "enp1s0", DeviceState.UNAVAILABLE)
         self.assertIn("No Wi-Fi adapter", self.net.hint(self.net.status()))
@@ -177,6 +195,49 @@ class NetTests(dbusmock.DBusTestCase):
         out = subprocess.run([sys.executable, CLI, "status"], env=env, capture_output=True, text=True)
         self.assertIn("Wi-Fi: no adapter", out.stdout)
         self.assertEqual(self.net.scan(), 0)
+
+    def test_the_connection_that_is_used(self):
+        """A cable and Wi-Fi at once: NetworkManager says which one everything goes through."""
+        wifi = self.wifi(DeviceState.ACTIVATED)
+        cable = self.mock.AddEthernetDevice("eth0", "enp1s0", DeviceState.ACTIVATED)
+        self.set_dev(wifi, "ActiveConnection", dbus.ObjectPath("/active/wifi"))
+        self.set_dev(cable, "ActiveConnection", dbus.ObjectPath("/active/cable"))
+        manager = self.dbus_con.get_object("org.freedesktop.NetworkManager", MANAGER_OBJ)
+        manager.AddProperty(MANAGER_IFACE, "PrimaryConnection", dbus.ObjectPath("/"), dbus_interface=dbusmock.MOCK_IFACE)
+        for primary, iface in (("/active/cable", "enp1s0"), ("/active/wifi", "wlan0")):
+            self.mock.SetProperty(MANAGER_OBJ, MANAGER_IFACE, "PrimaryConnection", dbus.ObjectPath(primary))
+            st = self.net.status()
+            self.assertEqual(self.net.in_use(st)["iface"], iface)
+        self.mock.SetProperty(MANAGER_OBJ, MANAGER_IFACE, "PrimaryConnection", dbus.ObjectPath("/"))
+        self.assertIsNotNone(self.net.in_use(self.net.status()), "a network without internet still counts")
+        for dev in (wifi, cable):
+            self.set_dev(dev, "State", dbus.UInt32(DeviceState.DISCONNECTED))
+        self.assertIsNone(self.net.in_use(self.net.status()))
+
+    def test_on_its_way(self):
+        dev = self.wifi()
+        self.assertIsNone(self.net.joining(self.net.status()))
+        for state in (DeviceState.PREPARE, DeviceState.CONFIG, DeviceState.NEED_AUTH, DeviceState.IP_CONFIG):
+            self.set_dev(dev, "State", dbus.UInt32(state))
+            st = self.net.status()
+            self.assertEqual(self.net.joining(st)["iface"], "wlan0", state)
+            self.assertIn("Connecting", self.net.hint(st))
+        for state in (DeviceState.ACTIVATED, DeviceState.FAILED, DeviceState.UNAVAILABLE):
+            self.set_dev(dev, "State", dbus.UInt32(state))
+            self.assertIsNone(self.net.joining(self.net.status()), state)
+
+    def test_a_vpn_on_its_way(self):
+        """Off, being connected, on: a VPN that is only trying isn't on yet."""
+        settings = dbus.Interface(self.dbus_con.get_object("org.freedesktop.NetworkManager", SETTINGS_OBJ), SETTINGS_IFACE)
+        about = dbus.Dictionary({"id": "Office", "type": "wireguard", "uuid": "0b0b"}, signature="sv")
+        path = settings.AddConnection(dbus.Dictionary({"connection": about}, signature="sa{sv}"))
+        self.assertEqual([(v["name"], v["on"], v["busy"]) for v in self.net.vpns()], [("Office", False, False)])
+        active = self.mock.AddActiveConnection(dbus.Array([], signature="s"), path, "/", "office", 1)
+        self.assertEqual([(v["on"], v["busy"]) for v in self.net.vpns()], [(False, True)])
+        self.mock.SetProperty(active, "org.freedesktop.NetworkManager.Connection.Active", "State", dbus.UInt32(2))
+        self.assertEqual([(v["on"], v["busy"]) for v in self.net.vpns()], [(True, False)])
+        self.net.set_vpn(path, False)
+        self.assertEqual(len(self.calls("DeactivateConnection")), 1)
 
     def test_adapter_not_ready(self):
         dev = self.mock.AddWiFiDevice("wifi0", "wlan0", DeviceState.UNAVAILABLE)

@@ -161,7 +161,7 @@ class Overview(Popup):
             self.cards[0]["box"].grab_focus()
 
     def _name(self, c):
-        app = self.shell.app_for_class(c["class"])
+        app = self.shell.app_for(c)
         return app["name"] if app else c["class"]
 
     @staticmethod
@@ -179,7 +179,7 @@ class Overview(Popup):
         return best[0], max(180, round(best[1])), max(124, round(best[2]))
 
     def _card(self, c, w, h):
-        app = self.shell.app_for_class(c["class"])
+        app = self.shell.app_for(c)
         custom = self.shell.prefs["icon_custom"]
         small = tile(22, app=app or {"id": "", "icon": None}, custom=custom, own=self.shell.theme.icons == "theme")
         title = text(c["title"] or self._name(c), ("strong",), hexpand=True)

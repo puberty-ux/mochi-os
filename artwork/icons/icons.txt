@@ -7,7 +7,7 @@ globe-hemisphere-west folder file-text table presentation-chart terminal sparkle
 cloud-sun music-notes play-circle camera book-open-text image note-pencil calculator user-circle chart-line-up
 clock hard-drives chart-pie-slice file-zip cube plugs-connected lightbulb users clock-countdown cloud
 squares-four info download-simple paint-brush files envelope chat-circle film-strip radio code game-controller
-translate text-aa printer keyboard palette map-pin database broadcast function flow-arrow shield-check bug
+translate text-aa printer keyboard palette map-pin database broadcast function flow-arrow shield shield-check bug
 video-camera archive
 
 # status

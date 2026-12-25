@@ -1,4 +1,4 @@
-"""Mochi's four movement curves, for things the stylesheet can't move itself."""
+"""Mochi's movement curves, for things the stylesheet can't move itself."""
 
 
 def bezier(x1, y1, x2, y2):
@@ -25,6 +25,8 @@ def bezier(x1, y1, x2, y2):
 GLIDE = bezier(.22, 1, .36, 1)      # things that appear
 SETTLE = bezier(.32, .72, 0, 1)     # things that move
 LEAVE = bezier(.4, 0, 1, 1)         # things that go
+SWAP = bezier(.65, 0, .35, 1)       # things that change where they are
+DRAW = bezier(.3, .2, .3, 1)        # lines that are drawn, levels that rise and fall: starts at once, arrives softly
 
 
 class Tween:

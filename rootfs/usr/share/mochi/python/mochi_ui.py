@@ -404,7 +404,7 @@ paint.known = set()
 def slider(value, low, high, changed, say=lambda v: str(v), step=1, wide=None):
     """A line to drag, with its value in words beside it. changed(v) runs at most
     every 60 ms while dragging, so the desktop follows without falling behind."""
-    scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
+    scale = mochi_hover.follow(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step))
     scale.set_value(value)
     scale.set_hexpand(True)
     scale.set_draw_value(False)
