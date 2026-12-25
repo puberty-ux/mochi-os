@@ -113,7 +113,7 @@ def reclaim_targets(conf):
 def reclaim(knob, amount):
     """Only what programs have put into memory goes into compressed RAM ("swappiness=max"), not the files of the programs. Those count
     as free memory anyway, so nothing is won by throwing them out; but the next time they are needed they have to be read from the disk and
-    unpacked again. On a live USB stick the whole desktop stood still for 10 to 25 seconds then. Kernels before 6.16 don't know that
+    unpacked again. The whole desktop stood still for seconds then, in a virtual PC with the live ISO once for more than ten. Kernels before 6.16 don't know that
     word: there the kernel chooses."""
     for words in (f"{amount} swappiness=max", str(amount)):
         try:

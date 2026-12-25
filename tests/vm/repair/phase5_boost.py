@@ -1,5 +1,5 @@
 """Phase 5: AI Boost and the desktop (B57, B58). It makes room for a big app and squeezes everybody else's memory. Afterwards the desktop
-must go on as if nothing had been, also when something new is opened. In 0.5-test4 it stood still for 10 to 25 seconds then: the
+must go on as if nothing had been, also when something new is opened. In 0.5-test4 it stood still for seconds then, in the icon test for more than ten: the
 programs' own files had been thrown out of the memory, and were read from the ISO and unpacked again. And that looked like a shortage
 of memory, so AI Boost switched itself on again, after somebody had switched it off.
 

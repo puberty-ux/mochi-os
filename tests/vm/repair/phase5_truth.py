@@ -75,7 +75,7 @@ def quick(t, there=True):
 
 
 def awake(t):
-    """How many ms Hyprland needs for an answer now. (After AI Boost it could stand still for 10 to 25 seconds: B58, phase5_boost.py.)"""
+    """How many ms Hyprland needs for an answer now. (After AI Boost it could stand still for more than ten seconds: B58, phase5_boost.py.)"""
     return int(t.guest("a=$(date +%s%3N); for i in $(seq 12); do timeout 10 hyprctl version > /dev/null && break; done; b=$(date +%s%3N); echo $((b - a))",
                        timeout=85).split()[-1])
 
