@@ -88,8 +88,29 @@ def clients():
                     "fullscreen": bool(c.get("fullscreen")), "full": c.get("fullscreen") or 0,      # 1: maximised, 2: all of the screen
                     "monitor": c.get("monitor", 0), "pinned": bool(c.get("pinned")),
                     "minimised": MINIMISED in (ws.get("address"), ws.get("name"), f"special:{ws.get('name')}"),
-                    "id": c.get("stableId") or ""})
-    return out
+                    "id": c.get("stableId") or "", "x11": bool(c.get("xwayland"))})
+    return _without_hints(out)
+
+
+_real = {}                           # id of a floating X11 window -> is it one, or a hint or a menu of its app?
+
+
+def _without_hints(found):
+    """Hyprland lists the hints and menus of an X11 app like its windows, and doesn't say which is which. The list that it
+    gives to docks leaves them out: ask that one, once for every new window that could be one."""
+    new = [c["id"] for c in found if c["x11"] and c["floating"] and c["id"] and c["id"] not in _real]
+    if new:
+        try:
+            import mochi_still               # not before there is such a window: it takes room
+            known = mochi_still.windows()
+        except Exception as err:  # noqa: BLE001 - then every one of them counts, as before
+            print(f"mochi: X11 windows: {err!r}", file=sys.stderr)
+            return found
+        for wid in new:
+            _real[wid] = wid in known
+        for old in list(_real)[:-300]:
+            del _real[old]
+    return [c for c in found if _real.get(c["id"], True)]
 
 
 def monitors():
