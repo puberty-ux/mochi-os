@@ -7,26 +7,29 @@
 #
 # Memory is "tight" when, for two checks in a row, either
 #   - apps spent AUTO_PRESSURE % or more of the last 10 s waiting for memory
-#     (Linux pressure stall information, /proc/pressure/memory), or
+#     (Linux pressure stall information, /proc/pressure/memory), and less than
+#     AUTO_MAX_FREE % of RAM is available: else there is no need to make room, or
 #   - less than AUTO_MIN_FREE % of RAM is available.
 # If AI Boost was switched on by this watcher and memory stays calm for
 # AUTO_OFF_AFTER seconds, it is switched off again. If you switch it off
-# yourself, the watcher leaves it alone for AUTO_BACKOFF seconds.
+# yourself, the watcher leaves it alone for AUTO_BACKOFF seconds, whoever had
+# switched it on: what was squeezed comes back then, and that alone looks tight.
 
 conf="${MOCHI_LOWRAM_CONF:-/etc/mochi/lowram.conf}"
 pressure_file="${MOCHI_PRESSURE:-/proc/pressure/memory}"
 meminfo="${MOCHI_MEMINFO:-/proc/meminfo}"
 state_file="${MOCHI_LOWRAM_STATE:-/run/mochi/lowram.state}"
 lowram="${MOCHI_LOWRAM_CMD:-mochi-lowram}"
+mark="${XDG_RUNTIME_DIR:-/tmp}/mochi-aiboost-watch"      # two empty files: when the last checks were
 interval="${MOCHI_WATCH_INTERVAL:-5}"
 max_checks="${MOCHI_WATCH_CHECKS:-0}"       # tests: stop after N checks (0 = forever)
 
-AUTO=yes AUTO_PRESSURE=10 AUTO_MIN_FREE=8 AUTO_OFF_AFTER=300 AUTO_BACKOFF=1800
+AUTO=yes AUTO_PRESSURE=10 AUTO_MAX_FREE=60 AUTO_MIN_FREE=8 AUTO_OFF_AFTER=300 AUTO_BACKOFF=1800
 while IFS='=' read -r key value; do
     value=${value%\"}; value=${value#\"}
     case "$key" in
         AUTO) AUTO=$value ;;
-        AUTO_PRESSURE|AUTO_MIN_FREE|AUTO_OFF_AFTER|AUTO_BACKOFF)
+        AUTO_PRESSURE|AUTO_MAX_FREE|AUTO_MIN_FREE|AUTO_OFF_AFTER|AUTO_BACKOFF)
             [[ $value =~ ^[0-9]+$ ]] && printf -v "$key" '%s' "$value" ;;
     esac
 done < "$conf"
@@ -67,17 +70,19 @@ read_free_percent() {
 boost_on() { local s; read -r s < "$state_file" 2>/dev/null; [ "$s" = on ]; }
 
 we_turned_it_on=0 tight=0 calm_since=0 backoff_until=0 checks=0
+: > "$mark.0"
 while :; do
+    : > "$mark.$(( (checks + 1) % 2 ))"
     read_pressure; read_free_percent; printf -v t '%(%s)T' -1
-    if (( p >= AUTO_PRESSURE || f < AUTO_MIN_FREE )); then
+    if (( p >= AUTO_PRESSURE && f < AUTO_MAX_FREE || f < AUTO_MIN_FREE )); then
         tight=$((tight + 1)); calm_since=0
     else
         tight=0
         (( calm_since == 0 )) && calm_since=$t
     fi
 
-    if (( we_turned_it_on )) && ! boost_on; then
-        # Switched off by hand: respect that for a while.
+    if ! boost_on && [ "$state_file" -nt "$mark.$(( checks % 2 ))" ]; then
+        # Switched off by hand since the last check: respect that for a while.
         we_turned_it_on=0 backoff_until=$((t + AUTO_BACKOFF))
         echo "AI Boost switched off by hand; waiting ${AUTO_BACKOFF}s"
     fi
@@ -89,6 +94,7 @@ while :; do
             && boost_on && (( f >= AUTO_MIN_FREE * 3 )); then
         echo "memory calm for ${AUTO_OFF_AFTER}s (${f}% free): AI Boost off"
         "$lowram" off --auto && we_turned_it_on=0
+        : > "$mark.$(( (checks + 1) % 2 ))"              # that wasn't anybody's hand
     fi
 
     checks=$((checks + 1))

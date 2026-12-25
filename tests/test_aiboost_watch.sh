@@ -31,7 +31,7 @@ run() {  # name, expected calls (joined by |), conf lines, checks, [extra env...
     rm -f "$work/calls"; echo off > "$work/state"
     env WORK="$work" MOCHI_LOWRAM_CONF="$work/conf" MOCHI_PRESSURE="$work/pressure" \
         MOCHI_MEMINFO="$work/meminfo" MOCHI_LOWRAM_STATE="$work/state" MOCHI_LOWRAM_CMD="$work/mochi-lowram" \
-        MOCHI_WATCH_INTERVAL=0.2 MOCHI_WATCH_CHECKS="$checks" MOCHI_WATCH_ANY_USER=1 "$@" \
+        MOCHI_WATCH_INTERVAL=0.2 MOCHI_WATCH_CHECKS="$checks" MOCHI_WATCH_ANY_USER=1 XDG_RUNTIME_DIR="$work" "$@" \
         bash "$watch" > "$work/log" 2>&1
     got=$(paste -sd'|' "$work/calls" 2>/dev/null)
     if [ "$got" = "$expect" ]; then
@@ -68,6 +68,20 @@ pressure 25.40; free_pct 50
 (sleep 0.9; echo off > "$work/state") &   # the user switches it off by hand mid-run
 run "switched off by hand -> leaves it alone" "on --auto" 'AUTO="yes"' 12
 wait
+
+# Switched on by hand and off again, in less time than between two checks. What was squeezed comes back, which looks tight.
+pressure 0.00; free_pct 50
+(sleep 0.7; echo on > "$work/state"; echo off > "$work/state"; pressure 25.40) &
+run "switched on and off by hand -> leaves it alone, too" "" 'AUTO="yes"' 14
+wait
+
+pressure 0.00; free_pct 50
+(sleep 0.7; echo on > "$work/state"; echo off > "$work/state"; pressure 25.40) &
+run "... until AUTO_BACKOFF is over" "on --auto" 'AUTO="yes"\nAUTO_BACKOFF="1"' 20
+wait
+
+pressure 25.40; free_pct 81
+run "apps wait, but most of the memory is free -> nothing to make room for" "" 'AUTO="yes"' 5
 
 pressure 25.40; free_pct 50
 run "AUTO=no -> watcher does nothing" "" 'AUTO="no"' 5
