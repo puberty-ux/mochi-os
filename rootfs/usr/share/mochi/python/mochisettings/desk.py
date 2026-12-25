@@ -267,7 +267,8 @@ def page_dock(app, page):
 # ---------------------------------------------------------------- Motion
 PARTS = (("windows", "Windows", "Open, close, minimise, tile"), ("workspaces", "Workspaces", "Slide from one to the next"),
          ("launcher", "Launcher", "Grows from its corner while the screen dims"), ("dock", "Dock", "Magnifying, hiding, apps starting"),
-         ("panels", "Menus and panels", "Open from the place you clicked"), ("notifications", "Notifications", "Slide in and out"))
+         ("panels", "Menus and panels", "Open from the place you clicked"), ("notifications", "Notifications", "Slide in and out"),
+         ("icons", "Icons", "The bell swings, the Wi-Fi fills up, the moon rises"))
 
 
 MINIMISE = (("fly", "Fly"), ("genie", "Genie"))

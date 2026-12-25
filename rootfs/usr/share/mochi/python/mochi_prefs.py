@@ -46,7 +46,7 @@ BAR_MODULES = {
     "clock": "Clock and date", "user": "You and power", "quick": "Quick Settings", "monitor": "System monitor",
     "profile": "Power profile", "weather": "Weather", "layout": "Keyboard layout",
 }
-MOTION_PARTS = ("windows", "workspaces", "launcher", "dock", "panels", "notifications")
+MOTION_PARTS = ("windows", "workspaces", "launcher", "dock", "panels", "notifications", "icons")
 RECENT_MAX = 10
 
 
