@@ -222,11 +222,13 @@ class VM:
         # VM_GRAPHICS=virtio: a graphics card with a pointer chip, which logs every order for it.
         screen = (["-device", "virtio-vga", "-msg", "timestamp=on", "-trace", "enable=virtio_gpu_update_cursor"]
                   if os.environ.get("VM_GRAPHICS") == "virtio" else ["-vga", "std"])
+        # VM_LAPTOP: a table that gives it a battery and a charger, translated from tests/vm/laptop/laptop.asl.
+        laptop = ["-acpitable", f"file={os.environ['VM_LAPTOP']}"] if os.environ.get("VM_LAPTOP") else []
         cmd = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(smp), *drives, *boot,
                *screen, "-display", "none", "-nic", "user,model=virtio-net-pci",
                "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci",
                "-audiodev", "none,id=snd0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=snd0",
-               *usb,
+               *usb, *laptop,
                "-qmp", f"unix:{self.ctl_sock},server,nowait", "-qmp", f"unix:{self.rec_sock},server,nowait",
                "-serial", f"file:{os.path.join(self.dir, 'serial.log')}"]
         self.proc = subprocess.Popen(cmd, stdout=open(os.path.join(self.dir, "qemu.log"), "w"),
@@ -818,7 +820,7 @@ for t in dnd profile night boost dark; do
     case $t in
         dnd) say "   mako modes: $(makoctl mode | tr '\n' ' ')" ;;
         profile) say "   power profile: $(busctl get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile 2>&1)" ;;
-        night) say "   mochi-night-light: $(systemctl --user is-active mochi-night-light.service); $(journalctl --user -b -u mochi-night-light --no-pager -n 3 2>&1 | tail -2 | tr '\n' ' ')" ;;
+        night) say "   Hyprland's filter: $(hyprctl getoption decoration:screen_shader | head -1); mochi-night-light: $(systemctl --user is-active mochi-night-light.service); $(journalctl --user -b -u mochi-night-light --no-pager -n 3 2>&1 | tail -2 | tr '\n' ' ')" ;;
         boost) say "   AI Boost: $(mochi-lowram status | head -1)" ;;
         dark) say "   color-scheme $(gsettings get org.gnome.desktop.interface color-scheme), gtk-theme $(gsettings get org.gnome.desktop.interface gtk-theme), mako $(makoctl mode | tr '\n' ' ')"
               shot desktop-dark; act quick-settings; sleep 2; shot quick-dark; act quick-settings; act notifications; sleep 2; shot notifications-dark; act notifications ;;
