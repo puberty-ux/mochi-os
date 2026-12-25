@@ -68,7 +68,7 @@ def opened(t):
         circles(t, 10)
         t.guest("rm -f /tmp/opened; (a=$(date +%s%3N); until hyprctl clients | grep -q org.mochi.Settings; do sleep .1; done; echo $(($(date +%s%3N) - a)) > /tmp/opened) > /dev/null 2>&1 &")
         t.key("meta_l-i", .1)
-        circles(t, 9)
+        circles(t, 13)
     t.step(f"{'After' if t.new else 'Before'}: AI Boost on, off, then Mochi Settings", "The mouse goes round in circles all the time", go)
     time.sleep(12)
     t.shot("after-ai-boost")
