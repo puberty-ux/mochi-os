@@ -52,8 +52,8 @@ jobs:
         run: |
           set -euo pipefail
           link=https://nightly.link/puberty-ux/mochi-os/actions/runs/51649413011/mochi-os-iso.zip
-          # The service was down in the night of 24 December. Tried every five minutes, for almost five hours.
-          for turn in $(seq 55); do
+          # The service was down in the night of 24 December. Tried every five minutes, for half an hour.
+          for turn in $(seq 6); do
               curl -fL --silent --show-error --max-time 1500 -o one.zip -w "try $turn: answer %{http_code}, %{size_download} bytes in %{time_total} s\n" "$link" && break
               rm -f one.zip
               sleep 240
