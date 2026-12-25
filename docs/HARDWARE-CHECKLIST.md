@@ -71,6 +71,21 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
 - [ ] **Super + F twice** with a window next to another one: no gap and no notch at its corners while it shrinks.
 - [ ] Two screens: a window minimised on the second one comes back there.
 
+## Repair plan, Phase 5: icons and switches (0.5-test5)
+
+- [ ] **Super + S**, then click every switch, on and off. Its picture moves: the airplane takes off, the moon rises, the bell is
+      crossed out, the rocket starts. Smooth, a bit jerky, or slow? Is it too much, or too little?
+- [ ] **Night Light**: the whole screen gets warmer, and as before when it goes off. (On a GTX 750 to GTX 10 with the open driver it
+      said "On" and did nothing.) A screenshot (Print) keeps the real colours.
+- [ ] **Bluetooth headphones**: click them in the list (the arrow on the Bluetooth switch). The sign sends something out until they are
+      connected, then it has two dots, and the switch says their name.
+- [ ] **Airplane mode** on, then off: what was off before stays off.
+- [ ] **Wi-Fi**: join a network in the list. In the top bar the arcs go round until it is done.
+- [ ] **Volume**: hold the round knob for two seconds, then drag it slowly while music plays. You hear it all the way.
+- [ ] **A message**: open the terminal (Super + Enter), type `notify-send Hello`, Enter. The bell swings once.
+- [ ] **Settings > Motion > Icons**: off, and the pictures change at once. On again.
+- [ ] Laptop: the brightness keys. The screen changes, and in Quick Settings the sun's rays get longer and shorter with it.
+
 ## Step 2: live USB, display, RAM
 
 - [ ] USB boots on **UEFI** (most PCs since ~2012) and shows the Mochi boot menu.
