@@ -26,6 +26,8 @@ NEW = (("Premium", 'performance="premium"'), ("Premium, Lens", 'performance="pre
        ("Low resource", 'performance="low"'), ("Solid", 'performance="solid"'),
        # What the softening alone costs: the same as Premium, without it.
        ("Premium, no blur", 'performance="premium", blur_off=True'))
+FEW = "Premium", "Balanced, Lens, 8 px", "Solid"            # with "parts": "compare" in run.json: enough to compare two versions
+KNOWS = {"old": False, "new": True}                         # does this version have the four modes?
 # (Hyprland's other way to time its pictures, render:new_render_scheduling, made no difference here: run 51560296728.)
 
 
@@ -80,8 +82,9 @@ WORK = (("nothing", nothing), ("launcher", launcher), ("dock", dock), ("workspac
 def speed(t, v):
     share(t, "fps_probe.py")
     out = M[v].setdefault("speed", {})
-    for name, prefs in OLD if v == "old" else NEW:
-        t.prefs(f"{LOOK}, {PLAIN[v]}")
+    plain = PLAIN["new" if KNOWS[v] else "old"]
+    for name, prefs in [(n, p) for n, p in NEW if "compare" not in wanted() or n in FEW] if KNOWS[v] else OLD:
+        t.prefs(f"{LOOK}, {plain}")
         if prefs:
             t.prefs(prefs)
         time.sleep(3)
@@ -102,7 +105,7 @@ def speed(t, v):
             hypr, shell, fps, slow, worst = (round(sum(g[i] for g in got) / len(got), 1) for i in range(5))
             out.setdefault(name, {})[what] = {"fps": fps, "slowest_5_percent_ms": slow, "worst_ms": worst, "hyprland": hypr, "shell": shell}
             seen(t, f"{v}, {name}, {what}", f"{fps:.1f} pictures/s, slowest 5% {slow:.0f} ms, worst {worst:.0f} ms, Hyprland {hypr:.0f}% of a core, shell {shell:.0f}%")
-    t.prefs(f"{LOOK}, {PLAIN[v]}")
+    t.prefs(f"{LOOK}, {plain}")
     t.close_all()
 
 
@@ -136,7 +139,7 @@ GROW = (("the launcher opened 40 times", "for i in $(seq 40); do mochi-shell-ctl
 
 
 def growth(t, v):
-    t.prefs(f"{LOOK}, {PLAIN[v]}")
+    t.prefs(f"{LOOK}, {PLAIN['new' if KNOWS[v] else 'old']}")
     t.guest("systemctl --user restart mochi-shell")
     time.sleep(15)
     last = usage(t)["mochi-shell"][1] / 1024
@@ -159,10 +162,16 @@ def growth(t, v):
     seen(t, f"{v}: memory of the desktop's program, MiB", out)
 
 
+def wanted():
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "run.json"), encoding="utf-8") as fh:
+        return (os.environ.get("PARTS") or json.load(fh).get("parts", "")).split()
+
+
 def round_of(t, v):
+    KNOWS[v] = "performance" in t.guest("grep -o '\"performance\"' /usr/share/mochi/python/mochi_prefs.py")
     t.share_port = type(t).share.rsplit(":", 1)[1]
     t.close_all()
-    only = os.environ.get("PARTS", "").split()
+    only = [w.replace("compare", "speed") for w in wanted()]
     for name, fn in (("rest", rest), ("growth", growth), ("speed", speed)):
         if not only or name in only:
             part(t, f"{v}: {name}", lambda t_, fn=fn: fn(t_, v))
@@ -177,7 +186,7 @@ def scene(t):
     modes = "performance" in t.guest("grep -o '\"performance\"' /usr/share/mochi/python/mochi_prefs.py")
     round_of(t, "new" if modes else "old")
     print("RESULT " + json.dumps(M), flush=True)
-    if modes:
+    if modes and "compare" not in wanted():
         part(t, "verdict", verdict)
     say(t, "complaints", "hyprctl configerrors; journalctl --user -b --no-pager -u mochi-shell | grep -v 'Started\\|Stopp' | tail -20")
 

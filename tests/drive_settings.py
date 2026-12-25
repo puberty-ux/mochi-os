@@ -138,8 +138,8 @@ class Driven(Settings):
             view.scroll_to(w, None)
         ok, box = w.compute_bounds(self.win)
         x, wide = box.get_x(), box.get_width()
-        if isinstance(w, Gtk.Scale):          # the knob is 20 px wide and stays inside
-            x, wide = x + 10, wide - 20
+        if isinstance(w, Gtk.Scale):          # the knob is 22 px wide and stays inside
+            x, wide = x + 11, wide - 22
         self.spot = [round(x + wide * (float(value) / 100 if value else .5)), round(box.get_y() + box.get_height() / 2)]
         return ok
 

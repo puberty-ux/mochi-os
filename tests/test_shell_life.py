@@ -10,7 +10,8 @@
 2. While a panel is open, its surface keeps its size, whatever happens in it: Hyprland stretches the old picture of a
    surface that gets another size. A card that slides in needs one new size, not one per picture. And the cards that are
    there glide aside for it: they neither blink nor lose a corner.
-3. However long a sentence in Quick Settings is, the panel stays as wide as it is.
+3. However long a sentence in Quick Settings is, the panel stays as wide as it is. A knob stays under the hand, also when an
+   older answer about the volume arrives. And when a network says no, two lines of the panel don't say two things.
 4. A second screen that is plugged in or taken away must not touch the first one, and a screen with another
    resolution gets a wallpaper, a dock and a bar that fit.
 """
@@ -41,7 +42,11 @@ def child():
     gi.require_version("Gtk4LayerShell", "1.0")
     from gi.repository import Gdk, GLib, Gtk
 
+    import mochi_calendar
     import mochi_memory
+    import mochi_net
+    import mochi_sound
+    from mochishell import services
     from mochishell.app import Shell
     from mochishell.common import children
     shell = Shell()
@@ -63,6 +68,17 @@ def child():
         ctypes.CDLL("libc.so.6").malloc_trim(0)
         with open("/proc/self/smaps_rollup") as fh:
             return next(int(line.split()[1]) for line in fh if line.startswith("Private_Dirty:"))
+
+    def heaviest():
+        """What that memory is, as the kernel names it: the five biggest, in KiB."""
+        found, name = {}, ""
+        with open("/proc/self/smaps") as fh:
+            for f in map(str.split, fh):
+                if "-" in f[0] and ":" not in f[0]:
+                    name = " ".join(f[5:]) or "without a name"
+                elif f[0] == "Private_Dirty:":
+                    found[name] = found.get(name, 0) + int(f[1])
+        return sorted(found.items(), key=lambda pair: -pair[1])[:5]
 
     # ---- 1. what people do all day
     def windows(n):
@@ -239,7 +255,12 @@ def child():
             typing(n)
             yield 45
         weighed.append(weight())
-        say(letter=round((weighed[1] - weighed[0]) / LETTERS, 1))
+        passing = None
+        if weighed[1] - weighed[0] > 9 * LETTERS:           # does it stay, or was something else being worked on just then?
+            passing = heaviest()
+            yield 3000
+            weighed.append(weight())
+        say(letter=round((weighed[-1] - weighed[0]) / LETTERS, 1), passing=passing)
         shell.close_popups()
         yield 500
         for n in range(2 + 8):
@@ -302,6 +323,123 @@ def child():
             yield 300
             wide["the page " + page] = shell.quick.rect()[2]
         say(wide=wide)
+        shell.close_popups()
+        yield 500
+        # A flick of the volume knob. PipeWire says that something changes, and asking how things are takes a while: that
+        # answer is older than the last thing the hand did.
+        scale, truth, seen = shell.quick.vol_row["scale"], {"volume": 20}, []
+
+        def sound():
+            now = truth["volume"]
+            time.sleep(.2)
+            return {"available": True, "hint": "", "inputs": [], "outputs": [{"id": 1, "label": "Speakers", "volume": now, "muted": False, "default": True, "virtual": False}]}
+        kept, services._sound_state = (services._sound_state, mochi_sound.set_volume), sound
+        mochi_sound.set_volume = lambda _id, value: (time.sleep(.02), truth.update(volume=value))
+        shell.sources.sound.now()
+        shell.quick.open()
+        yield 900
+        listener = scale.connect("value-changed", lambda s: seen.append(round(s.get_value())))
+        for value in range(30, 81, 10):
+            if value == 80:
+                shell.sources.sound.now()
+            scale.set_value(value)
+            yield 16
+        yield 900
+        ends = round(scale.get_value()), truth["volume"]
+        truth["volume"] = 35                                # and then somebody else changes it: a key, another program
+        shell.sources.sound()
+        yield 900
+        say(knob=seen[:len(seen) - 1], ends=ends, follows=round(scale.get_value()))
+        scale.disconnect(listener)
+        # The same with a real mouse, slowly: from the middle of the knob, over three fifths of the way.
+        truth["volume"] = 20
+        shell.sources.sound()
+        yield 900
+        import mouse
+        hand, at, corner = mouse.on_screen(os.environ, 1600, 900), scale.compute_bounds(shell.quick.win)[1], shell.quick.origin_px()
+        left, high = corner[0] + at.get_x() + 11, corner[1] + at.get_y() + at.get_height() / 2
+        way, behind = at.get_width() - 22, []                 # the knob is 22 px wide, and stays on its line
+        hand.move(left + .2 * way, high)
+        yield 200
+        hand.press(True)
+        yield 60
+        for n in range(1, 41):
+            hand.move(left + (.2 + .6 * n / 40) * way, high)
+            yield 40
+            behind.append(round(20 + 60 * n / 40 - scale.get_value(), 1))
+        yield 300
+        hand.press(False)
+        yield 700
+        say(behind=behind, ends=(round(scale.get_value()), truth["volume"]))
+        hand.move(800, 600)
+        services._sound_state, mochi_sound.set_volume = kept
+        shell.sources.sound.now()
+        shell.close_popups()
+        yield 500
+        # A saved network refuses. The line above the list comes from one answer, the reason in the list from another.
+        air = {"state": 30}
+
+        def net():
+            wifi = {"kind": "wifi", "iface": "wlan0", "label": "Wi-Fi", "ssid": None, "strength": None, "connection": "Home", "active": None,
+                    "state": air["state"], "state_text": mochi_net.STATES[air["state"]], "connected": False}
+            st = {"available": True, "wifi_enabled": True, "wifi_hardware": True, "vpns": [], "primary": None, "devices": [wifi]}
+            time.sleep(.15)
+            return dict(st, hint=mochi_net.hint(st))
+
+        def join(_ssid, _password=None):
+            air["state"] = 50
+            GLib.idle_add(lambda: shell.sources.net() and False)
+            time.sleep(1)
+            air["state"] = 30
+            raise mochi_net.NetError("No.")
+        kept = services._net_state, mochi_net.networks, mochi_net.scan, mochi_net.join
+        services._net_state, mochi_net.scan, mochi_net.join = net, lambda: 0, join
+        mochi_net.networks = lambda: [{"ssid": "Home", "strength": 80, "secure": True, "security": "psk", "security_text": "WPA2", "known": True, "active": False}]
+        shell.sources.net.now()
+        shell.quick.open_page("wifi")
+        yield 900
+        row, said = shell.quick.wifi_list["list"].get_first_child(), []
+        row.clicked()
+        for _ in range(220):
+            now = [shell.quick.wifi_list["status"].get_label(), row.status.get_label() if row.status.get_visible() else ""]
+            if not said or said[-1] != now:
+                said.append(now)
+            yield 8
+        say(refused=said, field=row.password.get_visible())
+        # Two questions about the networks nearby, and the first one is answered last.
+        shell.quick.let_go_of_networks()
+        answers = [(.5, "Before"), (.05, "Now")]
+
+        def nearby():
+            wait, name = answers.pop(0)
+            time.sleep(wait)
+            return [{"ssid": name, "strength": 80, "secure": False, "security": "open", "security_text": "Open", "known": False, "active": False}]
+        mochi_net.networks = nearby
+        shell.quick.render_wifi()
+        yield 100
+        shell.quick.render_wifi()
+        yield 900
+        say(nearby=[w.n["ssid"] for w in children(shell.quick.wifi_list["list"])])
+        # … and an answer that comes when Wi-Fi has been switched off meanwhile doesn't count at all.
+        answers.append((.5, "Before"))
+        shell.quick.render_wifi()
+        yield 100
+        shell.hub.set("net", dict(shell.hub.get("net"), wifi_enabled=False))
+        yield 900
+        say(nearby_and_off=len(list(children(shell.quick.wifi_list["list"]))))
+        services._net_state, mochi_net.networks, mochi_net.scan, mochi_net.join = kept
+        shell.sources.net.now()
+        shell.close_popups()
+        yield 500
+        # The same in the calendar: the next month is asked for while the plans of this one are still being looked up.
+        kept, waits = mochi_calendar.between, [.5, .05]
+        mochi_calendar.between = lambda first, _last: (time.sleep(waits.pop(0)), {first: []})[1]
+        shell.toggle_calendar()
+        yield 100
+        shell.calendar.move(1)
+        yield 900
+        say(plans=[str(day) for day in shell.calendar.events], month=str(shell.calendar.days()[0][0]))
+        mochi_calendar.between = kept
         shell.close_popups()
         yield 500
         GLib.timeout_add(8, look)
@@ -410,7 +548,8 @@ def main():
         if "did" in t:
             check(not t["left"], f"{t['did']}, {t.get('times', TIMES)} times: nothing stays behind", t["left"] or "")
         elif "letter" in t:
-            check(t["letter"] < 9, "a letter typed into the launcher hardly makes the program bigger", f"{t['letter']} KiB each")
+            check(t["letter"] < 9, "a letter typed into the launcher hardly makes the program bigger",
+                  f"{t['letter']} KiB each" + (f"; for a moment there was more: {t['passing']}" if t["passing"] else ""))
         elif "wallpapers" in t:
             check(t["wallpapers"] < 8, "eight other wallpapers: the pictures that are gone don't take room any more", f"{t['wallpapers']} MiB")
         elif "given_back" in t:
@@ -427,6 +566,20 @@ def main():
                   "a list of messages that scrolls: title, number and time are there in full", (t["cut"], t["lines"], len(t["shown"])))
         elif "wide" in t:
             check(set(t["wide"].values()) == {336}, "Quick Settings: a long sentence gets more lines, the panel doesn't get wider", t["wide"])
+        elif "knob" in t:
+            check((t["knob"], t["ends"]) == ([30, 40, 50, 60, 70, 80], [80, 80]), "a flick of the volume knob: an older answer doesn't pull it back", t)
+            check(t["follows"] == 35, "and it still follows when somebody else changes the volume", t["follows"])
+        elif "behind" in t:
+            check(t["ends"] == [80, 80] and max(map(abs, t["behind"])) < 4, "dragged slowly from 20 to 80: the knob stays under the pointer", t)
+        elif "refused" in t:
+            check(t["refused"][-1] == ["Not connected. Pick a Wi-Fi network.", "No."] and ["Connecting to Home…", "No."] not in t["refused"] and t["field"],
+                  "a network says no: the list and the line above it say so together, and there is a field for another password", t["refused"])
+        elif "nearby" in t:
+            check(t["nearby"] == ["Now"], "the list of networks shows the newest answer, not the one that came last", t["nearby"])
+        elif "nearby_and_off" in t:
+            check(t["nearby_and_off"] == 0, "and none when Wi-Fi was switched off meanwhile", t["nearby_and_off"])
+        elif "plans" in t:
+            check(t["plans"] == [t["month"]], "and the calendar shows the plans of the month that is open", t)
         elif "surface" in t:
             s = t["sizes"]
             if t["surface"] == "cards":

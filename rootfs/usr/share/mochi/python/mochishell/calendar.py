@@ -134,11 +134,12 @@ class CalendarPanel(Popup):
         return weeks
 
     def load(self):
-        weeks = self.days()
+        weeks, month = self.days(), self.shown
 
         def done(events, _error):
-            self.events = events or {}
-            self.render()
+            if month == self.shown:          # else somebody has gone on to another one meanwhile
+                self.events = events or {}
+                self.render()
         services.run_bg(mochi_calendar.between, weeks[0][0], weeks[-1][-1], done=done)
 
     def render(self):

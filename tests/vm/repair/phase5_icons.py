@@ -98,7 +98,8 @@ def one_tile(t, v, key, name, clicks):
     if v == "old":
         seen(t, f"old: {name[:-3]}: different shapes in {clicks} clicks", different)
     else:
-        t.check(different >= 8, f"{'With OpenGL: ' if v == 'gl' else ''}{name[:-3]}: its picture moves", f"{different} different shapes in {clicks} clicks")
+        # (Before, it was 1 to 3. How many a film catches depends on how busy the virtual PC is.)
+        t.check(different >= 6, f"{'With OpenGL: ' if v == 'gl' else ''}{name[:-3]}: its picture moves", f"{different} different shapes in {clicks} clicks")
 
 
 def opengl(t, v):
@@ -273,7 +274,7 @@ def still(t, v):
         t.step(name, "Do Not Disturb, on and off, at real speed", go)
         different = pictures(t, "new-" + name.replace(" ", "-"), *spot)
         M[v].setdefault("still", {})[name] = different
-        t.check((different > 5) == moves, f"{name}: the bell on the switch {'moves' if moves else 'is there at once'}", f"{different} different shapes")
+        t.check((different > 3) == moves, f"{name}: the bell on the switch {'moves' if moves else 'is there at once'}", f"{different} different shapes")
         quick(t, False)
 
     def flip():

@@ -541,6 +541,72 @@ class ServiceTests(unittest.TestCase):
         self.assertTrue(self.loop(lambda: len(told) > 1))
         self.assertEqual(told[1], "gone", "an error is an answer, too")
 
+    def test_an_older_answer_does_not_wipe_away_that_headphones_are_being_connected(self):
+        """BlueZ doesn't say that it tries to reach a device: only the desktop knows. An answer can be on its way when somebody clicks."""
+        services = shell_part(self, "services")
+        asked = threading.Event()
+
+        def says():
+            asked.set()
+            return {"available": True, "adapters": [{"powered": True}], "hint": "",
+                    "devices": [{"address": "AA:01", "name": "Buds", "connected": False}]}
+        with mock.patch.object(services, "_bt_state", says):
+            hub = services.Hub()
+            here = services.Sources(hub)
+            here.bt.now()
+            self.assertTrue(self.loop(lambda: "bt" in hub.state))
+            self.assertEqual((hub.get("bt")["doing"], hub.get("bt")["hint"]), ({}, "Bluetooth is on. No device connected."))
+            asked.clear()
+            here.bt.now()                            # BlueZ is asked, and has answered …
+            self.assertTrue(asked.wait(5))
+            time.sleep(.1)
+            here.under_way("AA:01", "Connecting")    # … but the click comes first
+            for _ in range(2):                       # this answer, and the next one
+                self.assertTrue(self.loop(lambda: "bt" not in hub.busy))
+                self.assertEqual((hub.get("bt")["doing"], hub.get("bt")["hint"]), ({"AA:01": "Connecting"}, "Connecting Buds…"))
+                here.bt.now()
+            self.assertTrue(self.loop(lambda: "bt" not in hub.busy))
+            here.under_way("AA:01")
+            self.assertEqual((hub.get("bt")["doing"], hub.get("bt")["hint"]), ({}, "Bluetooth is on. No device connected."))
+
+    def test_headphones_go_straight_from_connecting_to_connected(self):
+        """And back, and when it fails: nothing in between that was true before."""
+        services = shell_part(self, "services")
+        real, seen, told = {"connected": False}, [], []
+
+        def says():
+            now = real["connected"]
+            time.sleep(.05)
+            return {"available": True, "adapters": [{"powered": True}], "hint": "",
+                    "devices": [{"address": "AA:01", "name": "Buds", "connected": now}]}
+
+        def connect(_address):
+            time.sleep(.1)
+            if real.get("broken"):
+                raise services.mochi_bt.BtError("Too far away.")
+            real["connected"] = not real["connected"]
+        with mock.patch.object(services, "_bt_state", says), mock.patch.object(services.mochi_bt, "connect", connect), \
+                mock.patch.object(services.mochi_bt, "disconnect", connect):
+            hub = services.Hub()
+            here = services.Sources(hub)
+
+            def look(st):                            # one for all that is set before the next picture is drawn
+                from gi.repository import GLib
+                GLib.idle_add(lambda: seen.append(hub.get("bt")["hint"]) and False)
+            here.bt.now()
+            self.assertTrue(self.loop(lambda: "bt" in hub.state))
+            hub.on("bt", look)
+            for broken in (False, False, True):
+                real["broken"] = broken
+                here.reach(hub.get("bt")["devices"][0], lambda error: told.append(str(error or "")))
+                here.bt()                            # BlueZ says that something changes, too
+                self.assertTrue(self.loop(lambda: len(told) and not here.reaching and "bt" not in hub.busy))
+                self.loop(lambda: False, .3)
+        self.assertEqual([h for n, h in enumerate(seen) if n == 0 or h != seen[n - 1]],
+                         ["Connecting Buds…", "Connected: Buds.", "Disconnecting Buds…", "Bluetooth is on. No device connected.",
+                          "Connecting Buds…", "Bluetooth is on. No device connected."])
+        self.assertEqual(told, ["", "", "Too far away."])
+
     def test_asking_at_once(self):
         services = shell_part(self, "services")
         seen = []

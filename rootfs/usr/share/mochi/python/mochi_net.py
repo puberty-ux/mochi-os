@@ -7,6 +7,7 @@ rules decide what a user may do (nothing here runs as root).
 Shared by the `mochi-net` command and the Mochi Connections window.
 """
 
+import contextlib
 import subprocess
 import time
 
@@ -376,6 +377,11 @@ def connect(ssid, password=None):
     A network joined before reconnects with its saved settings; a new one is
     saved by NetworkManager (system-wide, password stored root-only).
     """
+    return _connect(ssid, password)[0]
+
+
+def _connect(ssid, password):
+    """The path of the attempt, the path of what NetworkManager saved for it just now (or None), and the network."""
     bus = _bus()
     found = [n for n in networks(bus) if n["ssid"] == ssid]
     if not found:
@@ -384,7 +390,7 @@ def connect(ssid, password=None):
     known = _known_ssids(bus).get(ssid)
     if known and not password:
         return _call(NM_PATH, NM, "ActivateConnection",
-                     GLib.Variant("(ooo)", (known[0], net["device"], "/")), "(o)", bus=bus)[0]
+                     GLib.Variant("(ooo)", (known[0], net["device"], "/")), "(o)", bus=bus)[0], None, net
     if net["security"] == "enterprise":
         raise NetError("This network signs in with a user name (WPA Enterprise); that comes with Mochi Settings.")
     if net["security"] == "wep":
@@ -398,27 +404,40 @@ def connect(ssid, password=None):
                 _call(path, CONN, "Delete", bus=bus)
             except NetError:
                 pass
-    res = _call(NM_PATH, NM, "AddAndActivateConnection",
-                GLib.Variant("(a{sa{sv}}oo)", (_wifi_settings(ssid, net["security"], password),
-                                               net["device"], net["ap"])), "(oo)", bus=bus)
-    return res[1]
+    saved, attempt = _call(NM_PATH, NM, "AddAndActivateConnection",
+                           GLib.Variant("(a{sa{sv}}oo)", (_wifi_settings(ssid, net["security"], password),
+                                                          net["device"], net["ap"])), "(oo)", bus=bus)
+    return attempt, saved, net
 
 
-def wait_connected(iface=None, timeout=30.0, poll=0.5):
-    """Wait until a device (or any Wi-Fi device) is connected or failed."""
-    deadline = time.monotonic() + timeout
-    last = None
+def join(ssid, password=None, timeout=75.0, poll=0.3):
+    """Join a Wi-Fi network and wait for how that ends: its adapter, or a NetError that says why not.
+
+    The adapter says "failed" only for a blink. But NetworkManager gives every attempt an object of its own, and
+    throws it away when it gives up. A new network that refused isn't kept: saved with a wrong password it would be
+    tried again and again, and nobody would be asked for another one.
+    """
+    (attempt, saved, net), deadline, dev = _connect(ssid, password), time.monotonic() + timeout, None
     while time.monotonic() < deadline:
-        for dev in devices():
-            if (iface and dev["iface"] == iface) or (not iface and dev["kind"] == "wifi"):
-                last = dev
-                if dev["connected"]:
-                    return dev
-                if dev["state_text"] in ("failed", "needs password") and time.monotonic() > deadline - timeout + 2:
-                    raise NetError("Could not connect: wrong password, or the network refused.")
+        try:
+            state = _get(attempt, ACTIVE, "State")
+        except NetError:
+            if not available():
+                raise
+            state = 4
+        if state > 2:                        # on its way out, or gone
+            if dev and dev["state"] >= 70:
+                raise NetError("The network let this PC in, but gave it no address. Try again, or restart the router.")
+            if saved:
+                with contextlib.suppress(NetError):
+                    _call(saved, CONN, "Delete")
+            raise NetError("Could not connect: wrong password, or the network refused." if net["secure"]
+                           else "Could not connect: the network refused, or it is too far away.")
+        dev = next((d for d in devices() if d["active"] == attempt), dev)
+        if dev and dev["active"] == attempt and dev["connected"]:
+            return dev
         time.sleep(poll)
-    raise NetError("Still not connected after %d seconds%s." %
-                   (timeout, f" (state: {last['state_text']})" if last else ""))
+    raise NetError("Still not connected after %d seconds%s." % (timeout, f" (state: {dev['state_text']})" if dev else ""))
 
 
 def disconnect(iface):

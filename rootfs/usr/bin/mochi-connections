@@ -292,7 +292,7 @@ class Connections(Adw.ApplicationWindow):
 
     def connect_wifi(self, n):
         if n["security"] in ("open", "owe") or n["known"]:
-            self.run(lambda: (net.connect(n["ssid"]), net.wait_connected())[1],
+            self.run(lambda: net.join(n["ssid"]),
                      lambda dev: f"Connected to {dev['ssid'] or n['ssid']}.")
             return
         dialog = Adw.AlertDialog(heading=f"Join {n['ssid']}", body=f"{n['security_text']} network. Enter its password.")
@@ -311,7 +311,7 @@ class Connections(Adw.ApplicationWindow):
             if problem:
                 self.toast(problem)
                 return
-            self.run(lambda: (net.connect(n["ssid"], password), net.wait_connected())[1],
+            self.run(lambda: net.join(n["ssid"], password),
                      lambda dev: f"Connected to {dev['ssid'] or n['ssid']}.")
         dialog.connect("response", answered)
         dialog.present(self)

@@ -83,8 +83,7 @@ def main(argv):
             password = None
             if match and match[0]["secure"] and not match[0]["known"]:
                 password = sys.stdin.readline().rstrip("\n") if stdin_pw else getpass.getpass(f"Password for {ssid}: ")
-            net.connect(ssid, password)
-            dev = net.wait_connected()
+            dev = net.join(ssid, password)
             print(f"Connected to {dev['ssid'] or ssid}" + (f", address {dev['ip4']}." if dev["ip4"] else "."))
         elif cmd == "disconnect" and len(rest) == 1:
             net.disconnect(rest[0])
