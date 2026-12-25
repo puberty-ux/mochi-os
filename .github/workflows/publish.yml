@@ -60,4 +60,4 @@ jobs:
           done
           [ -s one.zip ] || { echo "The service never answered."; exit 1; }
           unzip -q one.zip && ls -lR
-          echo "94ded5bf4f3c91fe636da53baf3fe158b72ce81f1f0c67db03930dc2885e14fd  mochi-os-0.5-test5-x86_64.iso" | sha256sum -c
+          echo "e5a5eef5d3e1d42da56f899fa77a35c40ce84c36d762cfe9e9bfe8609a27e2e3  mochi-os-0.5-test5-x86_64.iso" | sha256sum -c
