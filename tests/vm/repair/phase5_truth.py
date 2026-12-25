@@ -340,12 +340,50 @@ def over_the_air(t, v):
         net = now["bars"][0]["icons"]["network"]
         t.check(net["icon"].startswith("wifi-") and not net["busy"], "and the arcs rest", net)
     levels(t, v)
+    if v == "new":
+        mistyped(t)
     # The router loses its power, and gets it back.
     laptop(t, "router", "HomeNet", "off")
     took = until(t, '"HomeNet" not in bar["network"]["text"] or "Connecting" in bar["network"]["text"]', seconds=40)
     verdict(t, v, isinstance(took, int), "the router is switched off: the bar notices", took)
     laptop(t, "router", "HomeNet", "on")
     t.guest("sleep 3; nmcli dev wifi rescan 2>/dev/null; sleep 4; nmcli con up HomeNet 2>&1 | tail -1; sleep 3")
+
+
+def mistyped(t):
+    """A password with a typing mistake, and a network whose router got another password: a click on it must not be a dead end."""
+    t.guest("nmcli con delete HomeNet 2>/dev/null; sleep 3; nmcli dev wifi list --rescan yes > /dev/null; sleep 1")
+    no, times = "Could not connect: wrong password, or the network refused.", []
+    for what in ("a wrong password", "a network that is saved with an old password"):
+        if times:
+            t.check("HomeNet" not in t.guest("nmcli -g NAME con show"), "a password that is wrong isn't saved", t.guest("nmcli -g NAME,TYPE con show"))
+            t.guest("nmcli con add type wifi con-name HomeNet ssid HomeNet autoconnect no wifi-sec.key-mgmt wpa-psk wifi-sec.psk 'old password' > /dev/null")
+        t.hook("page:wifi")
+        appears(t, "HomeNet, signal")
+        if times:
+            until(t, "'Saved' in s['page_says']")
+        t.press("HomeNet, signal", 1)
+        if not times:
+            t.type("wrong horse", .3)
+            t.key("ret", .2)
+        took = until(t, f"{no!r} in s['page_says']", seconds=60)
+        says = t.state()["page_says"]
+        t.check(isinstance(took, int) and no in says and ("Saved" in says) == bool(times), f"{what}: the panel says that it is wrong", (took, says))
+        times.append(took)
+        t.shot(f"new-wrong-password{len(times)}")
+        if len(times) == 1:
+            t.key("esc", .5)
+            t.key("esc", .5)
+    t.type("correct horse", .3)
+    t.key("ret", .2)
+    took = until(t, "'Connected' in s['page_says'] and q['wifi']['subtitle'] == 'HomeNet'", seconds=60)
+    says = t.state()["page_says"]
+    t.check(isinstance(took, int) and no not in says, "and the right one can be typed at once: connected", (took, says))
+    t.shot("new-right-password")
+    M["new"]["a wrong password, until it is said, ms"] = times
+    seen(t, "new: a wrong password: ms until the panel says so, for a new and for a saved network", times)
+    t.key("esc", .5)
+    t.key("esc", .5)
 
 
 def levels(t, v):
@@ -395,6 +433,10 @@ def headphones(t, v):
         t.check(last[0] == "bluetooth-connected" and any(row[1] for _at, row in told["connected"]), "and the sign moved while it was done", told["connected"])
         t.check(any(row[4] == ["Connecting…"] and row[3] == "Connecting…" for _at, row in told["connected"]) and not last[4], "the list and the switch said 'Connecting…' meanwhile", told["connected"])
         t.check(told["gone"][-1][1][0] == "bluetooth" and told["gone"][-1][1][-1] == "b false", "disconnected: the plain sign", told["gone"][-1])
+        for name, first, end in (("connected", "Connecting", "Connected: Mochi Buds."), ("gone", "Disconnecting", "Bluetooth is on. No device connected.")):
+            words = [row[2] for _at, row in told[name]]
+            later = words[next((n for n, w in enumerate(words) if w.startswith(first)), len(words)):]
+            t.check(later and {w for w in later if not w.startswith(first)} == {end}, f"from '{first}…' it goes straight to '{end}'", words)
 
 
 # ---------------------------------------------------------------- sliders
@@ -412,6 +454,13 @@ def drag(t, start, end, seconds, hold=0, wait=True):
     t.guest("python3 /tmp/hand.py " + " ".join(str(round(n)) for n in (*start, *end)) + f" {seconds} {hold}" + ("" if wait else " &"))
 
 
+def reading(t, line, truth):
+    """The volume or the brightness as the service has it, in percent."""
+    if line == "volume":
+        return float(t.guest(truth).split()[1]) * 100
+    return float(t.guest("brightnessctl -m -c backlight").split(",")[3].rstrip("%"))
+
+
 def sliders(t, v):
     share(t, "hand.py")
     shutil.copy(os.path.join(HERE, "../../mouse.py"), t.serve)
@@ -422,11 +471,11 @@ def sliders(t, v):
         t.guest("sleep 1")
         quick(t)
         time.sleep(1.5)
-        out, name = {}, "wpctl get-volume" if line == "volume" else "the kernel"
+        out, name, here, there = {}, "wpctl get-volume" if line == "volume" else "the kernel", spots(t, line, 20), spots(t, line, 80)
 
-        def go(line=line, truth=truth, out=out):
+        def go(truth=truth, out=out, here=here, there=there):
             story = Meanwhile(t, "truth", 4, truth, seconds=4)
-            drag(t, spots(t, line, 20), spots(t, line, 80), 2.0, wait=False)
+            drag(t, here, there, 2.0)
             out["way"] = story.told()
         with sign(t, f"What {name} says", truth):
             t.step(f"{TITLE[v]}: the {line} follows the hand", "Only when the hand rests" if v == "old" else "All the way", go)
@@ -436,22 +485,33 @@ def sliders(t, v):
         M[v][f"{line} while dragging"] = (steps, longest)
         verdict(t, v, steps >= 8 and longest < 400, f"{line}: the knob is dragged for 2 s, and it follows all the way", f"{steps} steps, longest wait {longest} ms: {out['way'][:12]}")
         t.shot(f"{v}-{line}-80")
+        got = reading(t, line, truth)
+        M[v][f"{line} after the drag to 80"] = got
+        verdict(t, v, abs(got - 80) <= 2, f"{line}: the hand ends at 80, and so does the knob", got)
         # Again, without the film's sign and watched by something light: asking a program again and again slows this PC down.
         t.guest(start + "; sleep 1")
         story = Meanwhile(t, "light", 4, "volume" if line == "volume" else t.guest("ls /sys/class/backlight/*/actual_brightness"), seconds=4)
-        drag(t, spots(t, line, 20), spots(t, line, 80), 2.0, wait=False)
+        drag(t, here, there, 2.0)
         way = [at for at, _said in story.told() if at > 600]
         steps, longest = len(way), max([b - a for a, b in zip(way, way[1:])], default=9999)
         M[v][f"{line} while dragging, measured lightly"] = (steps, longest, (way or [0])[-1] - (way or [0])[0])
         verdict(t, v, steps >= 15 and longest < 300, f"{line}: the same, not slowed down by the measuring", f"{steps} steps in {(way or [0])[-1] - (way or [0])[0]} ms, longest wait {longest} ms")
+        # A quick flick: an answer from before its end must not pull the knob back.
+        if v == "new":
+            t.guest(start + "; sleep 1")
+            story = Meanwhile(t, "story", 3, f'q["{"vol" if line == "volume" else "bright"}"]["value"]', seconds=3)
+            drag(t, here, there, .25)
+            values = [value for _at, value in story.told()]
+            M[v][f"{line}, a quick flick"] = values
+            t.check(abs(values[0] - 20) <= 1 and abs(values[-1] - 80) <= 2 and values == sorted(values), f"{line}: a quick flick, and the knob stays where the hand left it", values)
         # A hand that rests on the knob for more than a second first (B23).
         t.guest(start.replace("0.2", "0.8").replace("20%", "80%"))
         time.sleep(1)
-        drag(t, spots(t, line, 80), spots(t, line, 20), 1.0, hold=1.5)
+        drag(t, there, here, 1.0, hold=1.5)
         time.sleep(1.2)
-        got = float(t.guest(truth).split()[1]) * 100 if line == "volume" else float(t.guest("brightnessctl -m -c backlight").split(",")[3].rstrip("%"))
+        got = reading(t, line, truth)
         M[v][f"{line} held first"] = got
-        verdict(t, v, abs(got - 20) <= 4, f"{line}: held for 1.5 s, then dragged from 80 to 20", got)
+        verdict(t, v, abs(got - 20) <= 2, f"{line}: held for 1.5 s, then dragged from 80 to 20", got)
         quick(t, False)
     # The same in Mochi Settings: the opacity of the glass.
     shutil.copy(os.path.join(HERE, "../../drive_settings.py"), t.serve)
@@ -463,7 +523,7 @@ def sliders(t, v):
         time.sleep(1)
         got = round(t.settings_say("value:Opacity")["value"])
         M[v]["Settings, held first"] = (now, got)
-        verdict(t, v, abs(got - 10) <= 4, "Mochi Settings: the opacity is held for 1.5 s, then dragged to 10", f"{now} -> {got}")
+        verdict(t, v, abs(got - 10) <= 2, "Mochi Settings: the opacity is held for 1.5 s, then dragged to 10", f"{now} -> {got}")
         t.settings_say("press:Restore defaults")
     finally:
         t.close_all()
