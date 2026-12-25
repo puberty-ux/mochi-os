@@ -10,7 +10,8 @@
 2. While a panel is open, its surface keeps its size, whatever happens in it: Hyprland stretches the old picture of a
    surface that gets another size. A card that slides in needs one new size, not one per picture. And the cards that are
    there glide aside for it: they neither blink nor lose a corner.
-3. However long a sentence in Quick Settings is, the panel stays as wide as it is.
+3. However long a sentence in Quick Settings is, the panel stays as wide as it is. And a knob stays where the hand left it,
+   also when an older answer about the volume arrives after that.
 4. A second screen that is plugged in or taken away must not touch the first one, and a screen with another
    resolution gets a wallpaper, a dock and a bar that fit.
 """
@@ -42,6 +43,8 @@ def child():
     from gi.repository import Gdk, GLib, Gtk
 
     import mochi_memory
+    import mochi_sound
+    from mochishell import services
     from mochishell.app import Shell
     from mochishell.common import children
     shell = Shell()
@@ -63,6 +66,17 @@ def child():
         ctypes.CDLL("libc.so.6").malloc_trim(0)
         with open("/proc/self/smaps_rollup") as fh:
             return next(int(line.split()[1]) for line in fh if line.startswith("Private_Dirty:"))
+
+    def heaviest():
+        """What that memory is, as the kernel names it: the five biggest, in KiB."""
+        found, name = {}, ""
+        with open("/proc/self/smaps") as fh:
+            for f in map(str.split, fh):
+                if "-" in f[0] and ":" not in f[0]:
+                    name = " ".join(f[5:]) or "without a name"
+                elif f[0] == "Private_Dirty:":
+                    found[name] = found.get(name, 0) + int(f[1])
+        return sorted(found.items(), key=lambda pair: -pair[1])[:5]
 
     # ---- 1. what people do all day
     def windows(n):
@@ -239,7 +253,12 @@ def child():
             typing(n)
             yield 45
         weighed.append(weight())
-        say(letter=round((weighed[1] - weighed[0]) / LETTERS, 1))
+        passing = None
+        if weighed[1] - weighed[0] > 9 * LETTERS:           # does it stay, or was something else being worked on just then?
+            passing = heaviest()
+            yield 3000
+            weighed.append(weight())
+        say(letter=round((weighed[-1] - weighed[0]) / LETTERS, 1), passing=passing)
         shell.close_popups()
         yield 500
         for n in range(2 + 8):
@@ -302,6 +321,57 @@ def child():
             yield 300
             wide["the page " + page] = shell.quick.rect()[2]
         say(wide=wide)
+        shell.close_popups()
+        yield 500
+        # A flick of the volume knob. PipeWire says that something changes, and asking how things are takes a while: that
+        # answer is older than the last thing the hand did.
+        scale, truth, seen = shell.quick.vol_row["scale"], {"volume": 20}, []
+
+        def sound():
+            now = truth["volume"]
+            time.sleep(.2)
+            return {"available": True, "hint": "", "inputs": [], "outputs": [{"id": 1, "label": "Speakers", "volume": now, "muted": False, "default": True, "virtual": False}]}
+        kept, services._sound_state = (services._sound_state, mochi_sound.set_volume), sound
+        mochi_sound.set_volume = lambda _id, value: (time.sleep(.02), truth.update(volume=value))
+        shell.sources.sound.now()
+        shell.quick.open()
+        yield 900
+        listener = scale.connect("value-changed", lambda s: seen.append(round(s.get_value())))
+        for value in range(30, 81, 10):
+            if value == 80:
+                shell.sources.sound.now()
+            scale.set_value(value)
+            yield 16
+        yield 900
+        ends = round(scale.get_value()), truth["volume"]
+        truth["volume"] = 35                                # and then somebody else changes it: a key, another program
+        shell.sources.sound()
+        yield 900
+        say(knob=seen[:len(seen) - 1], ends=ends, follows=round(scale.get_value()))
+        scale.disconnect(listener)
+        # The same with a real mouse, slowly: from the middle of the knob, over three fifths of the way.
+        truth["volume"] = 20
+        shell.sources.sound()
+        yield 900
+        import mouse
+        hand, at, corner = mouse.on_screen(os.environ, 1600, 900), scale.compute_bounds(shell.quick.win)[1], shell.quick.origin_px()
+        left, high = corner[0] + at.get_x() + 11, corner[1] + at.get_y() + at.get_height() / 2
+        way, behind = at.get_width() - 22, []                 # the knob is 22 px wide, and stays on its line
+        hand.move(left + .2 * way, high)
+        yield 200
+        hand.press(True)
+        yield 60
+        for n in range(1, 41):
+            hand.move(left + (.2 + .6 * n / 40) * way, high)
+            yield 40
+            behind.append(round(20 + 60 * n / 40 - scale.get_value(), 1))
+        yield 300
+        hand.press(False)
+        yield 700
+        say(behind=behind, ends=(round(scale.get_value()), truth["volume"]))
+        hand.move(800, 600)
+        services._sound_state, mochi_sound.set_volume = kept
+        shell.sources.sound.now()
         shell.close_popups()
         yield 500
         GLib.timeout_add(8, look)
@@ -410,7 +480,8 @@ def main():
         if "did" in t:
             check(not t["left"], f"{t['did']}, {t.get('times', TIMES)} times: nothing stays behind", t["left"] or "")
         elif "letter" in t:
-            check(t["letter"] < 9, "a letter typed into the launcher hardly makes the program bigger", f"{t['letter']} KiB each")
+            check(t["letter"] < 9, "a letter typed into the launcher hardly makes the program bigger",
+                  f"{t['letter']} KiB each" + (f"; for a moment there was more: {t['passing']}" if t["passing"] else ""))
         elif "wallpapers" in t:
             check(t["wallpapers"] < 8, "eight other wallpapers: the pictures that are gone don't take room any more", f"{t['wallpapers']} MiB")
         elif "given_back" in t:
@@ -427,6 +498,11 @@ def main():
                   "a list of messages that scrolls: title, number and time are there in full", (t["cut"], t["lines"], len(t["shown"])))
         elif "wide" in t:
             check(set(t["wide"].values()) == {336}, "Quick Settings: a long sentence gets more lines, the panel doesn't get wider", t["wide"])
+        elif "knob" in t:
+            check((t["knob"], t["ends"]) == ([30, 40, 50, 60, 70, 80], [80, 80]), "a flick of the volume knob: an older answer doesn't pull it back", t)
+            check(t["follows"] == 35, "and it still follows when somebody else changes the volume", t["follows"])
+        elif "behind" in t:
+            check(t["ends"] == [80, 80] and max(map(abs, t["behind"])) < 4, "dragged slowly from 20 to 80: the knob stays under the pointer", t)
         elif "surface" in t:
             s = t["sizes"]
             if t["surface"] == "cards":

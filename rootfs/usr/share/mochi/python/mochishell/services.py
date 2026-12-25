@@ -89,6 +89,8 @@ class Hub:
         self.busy = set()
         self.again = set()
         self.waiting = {}            # key -> who wants to know when it has been read
+        self.began = {}              # key -> when the question was asked whose answer came last
+        self.complete = {}           # key -> adds to an answer what only the desktop knows, and it does so when the answer arrives
 
     def on(self, key, callback):
         self.listeners.setdefault(key, []).append(callback)
@@ -114,12 +116,13 @@ class Hub:
         if key in self.busy:
             self.again.add(key)
             return
-        told = self.waiting.pop(key, [])
+        told, began = self.waiting.pop(key, []), time.monotonic()
 
         def done(result, error):
             self.busy.discard(key)
+            self.began[key] = began
             if error is None:
-                self.set(key, result)
+                self.set(key, self.complete[key](result) if key in self.complete else result)
             else:
                 self.set(key, {"available": False, "error": str(error)})
             for tell in told:
@@ -324,9 +327,10 @@ class Sources:
         self.first_seen = {}         # id -> datetime (mako keeps no times)
         self.subs = []
         self.reaching = {}           # Bluetooth address -> "Connecting" or "Disconnecting", as asked for from here
+        hub.complete["bt"] = self._with_reaching
         self.light = 0               # the watch on the screen's brightness
         self.net = Debounce(200, lambda then=None: hub.refresh("net", _net_state, then=then))
-        self.bt = Debounce(200, lambda then=None: hub.refresh("bt", self._read_bluetooth, then=then))
+        self.bt = Debounce(200, lambda then=None: hub.refresh("bt", _bt_state, then=then))
         self.power = Debounce(300, lambda then=None: hub.refresh("power", _power_state, then=then))
         self.brightness = Debounce(30, self._read_brightness)
         self.extra = Debounce(100, lambda then=None: hub.refresh("extra", _extra_state, then=then))
@@ -430,19 +434,27 @@ class Sources:
         return True
 
     # ---- Bluetooth: BlueZ doesn't say that it is trying to reach a device; whoever asked it to does
-    def _read_bluetooth(self):
-        return self._with_reaching(_bt_state())
-
     def _with_reaching(self, st):
         doing = {d["address"]: (self.reaching[d["address"]], d["name"]) for d in st["devices"] if d["address"] in self.reaching}
         return dict(st, doing={address: what for address, (what, _name) in doing.items()},
                     hint=" ".join(f"{what} {name}…" for what, name in doing.values()) or mochi_bt.hint(st))
 
-    def reach(self, address, what=None):
+    def under_way(self, address, what=None):
         """what: "Connecting" or "Disconnecting". None: that is over."""
         self.reaching = {a: w for a, w in {**self.reaching, address: what}.items() if w}
         if (self.hub.get("bt") or {}).get("available"):
             self.hub.set("bt", self._with_reaching(self.hub.get("bt")))
+
+    def reach(self, device, told):
+        """Connect a device, or disconnect it; told(error) runs when that is over. It counts as under way until an answer is
+        there that knows how it ended: the one from before says the opposite, and would be seen for a moment."""
+        address, on = device["address"], device["connected"]
+        self.under_way(address, "Disconnecting" if on else "Connecting")
+
+        def done(_result, error):
+            told(error)
+            self.bt.now(lambda: self.under_way(address))
+        run_bg(mochi_bt.disconnect if on else mochi_bt.connect, address, done=done)
 
     # ---- brightness: the keys, other programs and this desktop all go through the kernel, and it says so
     def _read_brightness(self, then=None):

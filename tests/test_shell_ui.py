@@ -873,6 +873,26 @@ try:
         check(not s["quick"]["air"]["on"] and s["quick"]["bt"]["icon"] == "bluetooth-slash", f"Bluetooth was off before, and still is ({s['quick']['bt']})")
         action("test", "click:bt")
         shows(None, "bluetooth", "until somebody switches it on", tile="bt", says="On")
+        # This pretend NetworkManager has joined a network the moment it is asked to; a real one has to try first.
+        manager = dbus.Interface(fakes.get_dbus(system_bus=True).get_object("org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager"), dbusmock.MOCK_IFACE)
+        for name, takes, gives, does in (("AddAndActivateConnection", "a{sa{sv}}oo", "oo", "add_and_activate_connection"), ("ActivateConnection", "ooo", "o", "activate_connection")):
+            manager.AddMethod("org.freedesktop.NetworkManager", name, takes, gives, f"""import dbusmock
+ret = self.{does}(self, *args)
+dbusmock.get_object(ret if isinstance(ret, str) else ret[1]).UpdateProperties('org.freedesktop.NetworkManager.Connection.Active', {{'State': dbus.UInt32(1)}})
+dbusmock.get_object(args[1]).UpdateProperties('org.freedesktop.NetworkManager.Device', {{'State': dbus.UInt32(50)}})""")
+        now = dbus.Interface(fakes.get_dbus(system_bus=True).get_object("org.freedesktop.NetworkManager", wifi), dbus.PROPERTIES_IFACE)
+
+        def attempt():
+            return now.Get("org.freedesktop.NetworkManager.Device", "ActiveConnection")
+
+        def given_up():
+            if attempt() != "/":
+                fake_nm.RemoveActiveConnection(wifi, attempt())
+
+        def joined(point):
+            """… and then it is."""
+            nm_props.SetProperty(attempt(), "org.freedesktop.NetworkManager.Connection.Active", "State", dbus.UInt32(2))
+            device(wifi, ActiveAccessPoint=dbus.ObjectPath(point), State=dbus.UInt32(100))
         action("test", "page:wifi")
         time.sleep(1.5)
         shot("wifi-list")
@@ -880,9 +900,10 @@ try:
         time.sleep(.6)
 
         def asked(word):
+            """How often NetworkManager heard it."""
             nm_log.flush()
             with open(os.path.join(OUT, "nm.log")) as fh:
-                return word in fh.read()
+                return fh.read().count(word)
         run("wtype", "short", env=env)
         run("wtype", "-k", "Return", env=env)
         time.sleep(.8)
@@ -895,9 +916,62 @@ try:
               "Wi-Fi: a good password is sent to NetworkManager")
         time.sleep(1)
         shot("wifi-connecting")
-        run("wtype", "-k", "Escape", env=env)
-        run("wtype", "-k", "Escape", env=env)
-        when(lambda s: not s["popups"]["quick"])
+        # A network that says no. A saved one, too (its router has another password now): whoever clicks it must be told, and
+        # get a chance to type another one.
+        no = "Could not connect: wrong password, or the network refused."
+
+        def refused(what):
+            given_up()
+            when(lambda s: no in s["page_says"], 4)
+            time.sleep(1.5)                      # meanwhile the list would have been renewed
+            says = state()["page_says"]
+            check(no in says, f"{what}: the reason is there, and stays ({says})")
+
+        def closed():
+            run("wtype", "-k", "Escape", env=env)
+            run("wtype", "-k", "Escape", env=env)
+            when(lambda s: not s["popups"]["quick"])
+        refused("Wi-Fi: a wrong password")
+        closed()
+        action("test", "page:wifi")
+        s = when(lambda s: "WPA2" in s["page_says"] and no not in s["page_says"], 4)
+        check("WPA2" in s["page_says"] and "Saved" not in s["page_says"], f"Wi-Fi: a password that is wrong isn't saved ({s['page_says']})")
+        fake_nm.AddWiFiConnection(wifi, "mochiold", "HomeNet", "wpa-psk")
+        fake_nm.AddAccessPoint(wifi, "ap2b", "Neighbours", "00:11:22:33:44:23", InfrastructureMode.NM_802_11_MODE_INFRA, 5180, 54000, 20, NM80211ApSecurityFlags.NM_802_11_AP_SEC_NONE)
+        check("Saved" in when(lambda s: "Saved" in s["page_says"], 6)["page_says"], "Wi-Fi: the same network, saved with an old password")
+        action("test", "press:HomeNet")
+        wait_for(lambda: attempt() != "/", 6)
+        refused("Wi-Fi: a saved network with a wrong password")
+        shot("wifi-saved-and-refused")
+        before = asked("AddAndActivateConnection")
+        run("wtype", "battery staple", env=env)
+        run("wtype", "-k", "Return", env=env)
+        check(wait_for(lambda: asked("AddAndActivateConnection") > before, 6), "and a new password can be typed at once")
+        joined(ap)
+        when(lambda s: "Connected" in s["page_says"], 6)
+        time.sleep(1)
+        says = state()["page_says"]
+        check("Connected" in says and no not in says and "Saved" not in says, f"which is right: the list says so ({says})")
+        given_up()
+        # A password that nobody typed to its end must not keep the list as it was.
+        fake_nm.AddAccessPoint(wifi, "ap3", "Library", "00:11:22:33:44:03", InfrastructureMode.NM_802_11_MODE_INFRA, 5180, 54000, 60,
+                               NM80211ApSecurityFlags.NM_802_11_AP_SEC_KEY_MGMT_PSK)
+        when(lambda s: "Library" in s["page_says"], 6)
+        action("test", "press:Library")
+        time.sleep(.5)
+        closed()
+        fake_nm.AddAccessPoint(wifi, "ap4", "Station", "00:11:22:33:44:04", InfrastructureMode.NM_802_11_MODE_INFRA, 5180, 54000, 50, NM80211ApSecurityFlags.NM_802_11_AP_SEC_NONE)
+        action("test", "page:wifi")
+        check("Station" in when(lambda s: "Station" in s["page_says"], 5)["page_says"], "Wi-Fi: a password field that was left open doesn't keep the list as it was")
+        action("test", "press:Library")
+        time.sleep(.5)
+        action("test", "press:Station")
+        wait_for(lambda: attempt() != "/", 6)
+        joined("/org/freedesktop/NetworkManager/AccessPoint/ap4")
+        check("Connected" in when(lambda s: "Connected" in s["page_says"], 6)["page_says"], "nor does one when another network is clicked instead")
+        shot("wifi-another-one")
+        given_up()
+        closed()
         action("session")
         when(lambda s: s["popups"]["session"])
         time.sleep(.6)

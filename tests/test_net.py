@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from unittest import mock
 
 import dbus
@@ -145,6 +146,67 @@ class NetTests(dbusmock.DBusTestCase):
         active = self.net.connect("HomeNet")
         self.assertTrue(active.startswith("/org/freedesktop/NetworkManager/ActiveConnection"))
         self.assertEqual(len(self.connections()), 1, "no duplicate saved")
+
+    def try_first(self, dev, state):
+        """This pretend NetworkManager has joined the moment it is asked to; a real one has to try first."""
+        manager = dbus.Interface(self.dbus_con.get_object("org.freedesktop.NetworkManager", MANAGER_OBJ), dbusmock.MOCK_IFACE)
+        manager.AddMethod(MANAGER_IFACE, "AddAndActivateConnection", "a{sa{sv}}oo", "oo", f"""import dbusmock
+ret = self.add_and_activate_connection(self, *args)
+dbusmock.get_object(ret[1]).UpdateProperties('{MANAGER_IFACE}.Connection.Active', {{'State': dbus.UInt32(1)}})
+dbusmock.get_object(args[1]).UpdateProperties('{DEVICE_IFACE}', {{'State': dbus.UInt32({state})}})""")
+
+    def attempt(self, dev):
+        """The path of the attempt that is under way, as soon as there is one."""
+        props = dbus.Interface(self.dbus_con.get_object("org.freedesktop.NetworkManager", dev), dbus.PROPERTIES_IFACE)
+        for _ in range(200):
+            path = props.Get(DEVICE_IFACE, "ActiveConnection")
+            if str(path) != "/":
+                return path
+            time.sleep(.02)
+        self.fail("nobody tries to join")
+
+    def test_joining(self):
+        dev = self.wifi()
+        got = self.net.join("HomeNet", "correct horse battery", poll=.05)
+        self.assertEqual((got["iface"], got["connected"]), ("wlan0", True))
+        self.mock.RemoveActiveConnection(dev, self.attempt(dev))
+        # NetworkManager gives up: its adapter is "failed" for a blink, then as if nothing had been. That must be known at
+        # once, and not after the longest time a network may take.
+        for state, words, kept in ((50, "wrong password", 0), (70, "no address", 1)):
+            self.try_first(dev, state)
+            with ThreadPoolExecutor(1) as pool:
+                ends = pool.submit(self.net.join, "HomeNet", "wrong horse battery", 20, .05)
+                path = self.attempt(dev)
+                time.sleep(.4)
+                self.assertFalse(ends.done(), "while it tries, nobody says anything")
+                self.mock.RemoveActiveConnection(dev, path)
+                began = time.monotonic()
+                with self.assertRaisesRegex(self.net.NetError, words):
+                    ends.result(10)
+                self.assertLess(time.monotonic() - began, 1.5)
+            self.assertEqual(len(self.connections()), kept, "a network isn't saved with a password that is wrong")
+        self.try_first(dev, 50)
+        with ThreadPoolExecutor(1) as pool:
+            ends = pool.submit(self.net.join, "Cafe Free", None, 20, .05)
+            path = self.attempt(dev)
+            time.sleep(.2)
+            self.mock.RemoveActiveConnection(dev, path)
+            with self.assertRaisesRegex(self.net.NetError, "too far away"):
+                ends.result(10)
+        self.try_first(dev, 70)
+        with self.assertRaisesRegex(self.net.NetError, r"after 1 seconds \(state: getting an address\)"):
+            self.net.join("HomeNet", "wrong horse battery", 1, .05)
+
+    def test_joining_while_the_service_goes_away(self):
+        dev = self.wifi()
+        self.try_first(dev, 50)
+        with ThreadPoolExecutor(1) as pool:
+            ends = pool.submit(self.net.join, "HomeNet", "correct horse battery", 20, .05)
+            self.attempt(dev)
+            self.p_mock.terminate()
+            self.p_mock.wait()
+            with self.assertRaisesRegex(self.net.NetError, "not running"):
+                ends.result(10)
 
     def test_forget(self):
         dev = self.wifi()

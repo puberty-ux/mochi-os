@@ -7,6 +7,8 @@ Controls with nothing behind them (no Wi-Fi adapter, no battery, no
 backlight, no VPN set up) are shown greyed with the reason, or left out.
 """
 
+import time
+
 from gi.repository import GLib, Gtk, Pango
 
 import mochi_bt
@@ -103,7 +105,8 @@ class WifiRow(Gtk.Box):
     def __init__(self, quick, n):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         self.quick, self.n = quick, n
-        self.typing = False                  # a password: the list isn't renewed meanwhile
+        self.stays = False                   # somebody types a password here, or wants to know how it ends: the list isn't renewed meanwhile
+        self.waits = False                   # for that answer
         detail = "Connected" if n["active"] else ("Saved" if n["known"] else n["security_text"])
         btn = quick._item(wifi_icon(n["strength"]), n["ssid"], detail, None, n["active"])
         label_for(btn, f"{n['ssid']}, signal {n['strength']}%, {detail}")
@@ -120,11 +123,18 @@ class WifiRow(Gtk.Box):
         self.status.set_label(message)
         self.status.set_visible(True)
 
+    def let_go(self):
+        """Somebody went elsewhere. The list may be renewed again."""
+        self.stays = False
+        self.password.set_visible(False)
+        self.status.set_visible(False)
+
     def clicked(self):
-        if self.n["active"]:
+        if self.n["active"] or self.waits:
             return
+        self.quick.let_go_of_networks(but=self)
+        self.stays = True
         if self.n["secure"] and not self.n["known"]:
-            self.typing = True
             self.password.set_visible(True)
             self.password.grab_focus()
         else:
@@ -133,25 +143,23 @@ class WifiRow(Gtk.Box):
     def join(self, password=None):
         n = self.n
         problem = mochi_net.valid_password(n["security"], password) if password is not None else None
-        if problem:
-            self.say(problem)
+        if problem or self.waits:
+            self.say(problem or self.status.get_label())
             return
+        self.waits = True
         self.say(f"Connecting to {n['ssid']}…")
 
-        def work():
-            mochi_net.connect(n["ssid"], password)
-            return mochi_net.wait_connected(n["iface"])
-
-        def done(ok, error):
-            self.typing = bool(error)
-            if error:
+        def done(_device, error):
+            self.waits = False
+            if error and self.stays:         # said here, and with a chance to type another password, also for a saved network
                 self.say(str(error))
-                if n["secure"]:
-                    self.password.set_visible(True)
-            else:
-                self.say("Connected." if ok else "Couldn't connect. Check the password and try again.")
+                self.password.set_visible(n["secure"])
+                self.password.grab_focus()
+            elif not error:
+                self.stays = False
+                self.say("Connected.")
             self.quick.shell.sources.net()
-        services.run_bg(work, done=done)
+        services.run_bg(mochi_net.join, n["ssid"], password, done=done)
 
 
 class QuickSettings(Popup):
@@ -253,7 +261,7 @@ class QuickSettings(Popup):
         more = icon_button("caret-right", f"Choose the {name.lower()} device", on_more, ("bare",), line=True) \
             if on_more else None
         info = {"box": row(mute, scale, more, spacing=8), "scale": scale, "mute": mute, "icon": picture, "name": name,
-                "updating": False, "source": 0, "sending": False, "wanted": False}
+                "updating": False, "source": 0, "sending": False, "wanted": False, "ordered": 0}
 
         def changed(_s):
             if symbol == "sun":
@@ -268,12 +276,12 @@ class QuickSettings(Popup):
         """The sound follows the hand: a new value every 40 ms, but only one on its way at a time, so that the last one wins."""
         def send():
             info.update(source=0, wanted=False, sending=True)
-            on_change(int(info["scale"].get_value()), sent)
+            on_change(round(info["scale"].get_value()), sent)
             return False
 
         def sent():
             """Is there another one?"""
-            info["sending"] = False
+            info.update(sending=False, ordered=time.monotonic())
             if info["wanted"]:
                 self._slider_send(info, on_change)
             return info["wanted"]
@@ -283,7 +291,10 @@ class QuickSettings(Popup):
     def _slider_show(self, info, value, label, sensitive=True, visible=True):
         info["box"].set_visible(visible)
         info["updating"] = True
-        if value is not None and not (info["source"] or info["sending"]):
+        # An answer to a question from before the last order would pull the knob back for a moment. And one that says what the
+        # knob shows already, but in whole percents, would take it from under the pointer by a pixel.
+        older = self.shell.hub.began.get("brightness" if info is self.bright_row else "sound", 0) < info["ordered"]
+        if value is not None and not (info["source"] or info["sending"] or older) and abs(value - info["scale"].get_value()) >= 1:
             info["scale"].set_value(value)
         info["updating"] = False
         info["scale"].set_sensitive(sensitive)
@@ -361,6 +372,7 @@ class QuickSettings(Popup):
         if name == "main":
             return
         if name == "wifi":
+            self.let_go_of_networks()        # what was left open the last time
             services.run_bg(mochi_net.scan, done=lambda *_: None)
             self.render_wifi()
         elif name == "bt":
@@ -637,7 +649,7 @@ class QuickSettings(Popup):
             return
 
         def done(nets, error):
-            if any(isinstance(w, WifiRow) and w.typing for w in children(page["list"])):
+            if any(isinstance(w, WifiRow) and w.stays for w in children(page["list"])):
                 return                         # don't take the password box away while someone types
             clear(page["list"])
             if error:
@@ -648,6 +660,11 @@ class QuickSettings(Popup):
             for n in nets[:20]:
                 page["list"].append(WifiRow(self, n))
         services.run_bg(mochi_net.networks, done=done)
+
+    def let_go_of_networks(self, but=None):
+        for w in children(self.wifi_list["list"]):
+            if isinstance(w, WifiRow) and w is not but:
+                w.let_go()
 
     def render_bt(self):
         st = self.shell.hub.get("bt") or {}
@@ -663,13 +680,10 @@ class QuickSettings(Popup):
                 if dev["address"] in doing:
                     return
                 self.bt_trouble = ""
-                self.shell.sources.reach(dev["address"], "Disconnecting" if dev["connected"] else "Connecting")
 
-                def done(_r, error):
+                def told(error):
                     self.bt_trouble = str(error or "")          # stays until something else is done here
-                    self.shell.sources.reach(dev["address"])
-                    self.shell.sources.bt.now()
-                services.run_bg(mochi_bt.disconnect if dev["connected"] else mochi_bt.connect, dev["address"], done=done)
+                self.shell.sources.reach(dev, told)
             page["list"].append(self._item("headphones" if "audio" in (d["icon"] or "") else "bluetooth", d["name"],
                                            detail, go, d["connected"], line="audio" not in (d["icon"] or "")))
         if st.get("available") and st.get("adapters") and not paired:

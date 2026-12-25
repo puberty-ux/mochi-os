@@ -85,9 +85,9 @@ def css(t):
 .mochi-app switch:checked > slider {{ background-color: {onacc}; }}
 .mochi-app switch image {{ opacity: 0; min-width: 0; }}
 .mochi-app scale {{ min-height: 24px; padding: 0; margin: 0; }}
-.mochi-app scale > trough {{ min-height: 6px; border-radius: 9px; border: none; outline: none; background-color: var(--mochi-track); }}
-.mochi-app scale > trough > highlight {{ min-height: 6px; margin: 0; border-radius: 9px; border: none; background: {acc}; }}
-.mochi-app scale > trough > slider {{ min-width: 20px; min-height: 20px; margin: -7px 0; border-radius: 99px; background: #ffffff;
+.mochi-app scale > trough {{ min-height: 6px; padding: 0 11px; border-radius: 9px; border: none; outline: none; background-color: var(--mochi-track); }}
+.mochi-app scale > trough > highlight {{ min-width: 22px; min-height: 6px; margin: 0 -11px; border-radius: 9px; border: none; background: {acc}; }}
+.mochi-app scale > trough > slider {{ min-width: 20px; min-height: 20px; margin: -7px -11px; border-radius: 99px; background: #ffffff;
   border: 1px solid rgba(0,0,0,.18); box-shadow: 0 2px 6px rgba(0,0,0,.30); }}
 .mochi-app scale:focus-visible > trough > slider {{ outline: 2px solid {acc}; outline-offset: 2px; }}
 .mochi-app levelbar > trough {{ min-height: 6px; padding: 0; border: none; border-radius: 9px; background-color: var(--mochi-track); }}

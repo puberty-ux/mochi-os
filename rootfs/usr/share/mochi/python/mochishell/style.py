@@ -202,9 +202,9 @@ button.qs-more:hover {{ background-color: {rgba(k['fg'], .14)}; }}
 button.qs-more.on-tile {{ color: {onacc}; }}
 .sliders {{ padding: 6px 14px; }}
 scale {{ min-height: 24px; padding: 0; margin: 0; }}
-scale > trough {{ min-height: 6px; border-radius: 9px; border: none; background-color: {rgba(k['trk'])}; box-shadow: none; }}
-scale > trough > highlight {{ min-height: 6px; margin: 0; border-radius: 9px; border: none; background: {acc}; box-shadow: none; }}
-scale > trough > slider {{ min-width: 20px; min-height: 20px; margin: -7px 0; border-radius: 99px; background: #ffffff;
+scale > trough {{ min-height: 6px; padding: 0 11px; border-radius: 9px; border: none; background-color: {rgba(k['trk'])}; box-shadow: none; }}
+scale > trough > highlight {{ min-width: 22px; min-height: 6px; margin: 0 -11px; border-radius: 9px; border: none; background: {acc}; box-shadow: none; }}
+scale > trough > slider {{ min-width: 20px; min-height: 20px; margin: -7px -11px; border-radius: 99px; background: #ffffff;
   border: 1px solid rgba(0,0,0,.18); box-shadow: 0 2px 6px rgba(0,0,0,.30); transition: {move('transform', 140)}; }}
 scale > trough > slider:active {{ transform: scale(1.14); }}
 scale:disabled {{ opacity: .45; }}
@@ -224,8 +224,11 @@ switch image {{ opacity: 0; min-width: 0; }}
 .day.today {{ background-color: {acc}; color: {onacc}; font-weight: 600; }}
 .day.picked {{ box-shadow: inset 0 0 0 2px {acc}; }}
 .day-dot {{ min-width: 4px; min-height: 4px; border-radius: 9px; background-color: currentColor; }}
-.panel-entry, .glass entry.field, .glass passwordentry, .glass password {{ min-height: 36px; padding: 0 12px; border-radius: {r(11)}px;
+.panel-entry, .glass entry.field, .glass entry.password {{ min-height: 36px; padding: 0 12px; border-radius: {r(11)}px;
   background-color: {rgba(k['trk2'])}; border: none; box-shadow: none; outline: none; color: {k['fg']}; }}
+.glass entry.password:focus-within {{ outline: 2px solid {acc}; outline-offset: -2px; }}
+.glass entry.password > text > placeholder {{ color: {k['fg2']}; opacity: 1; }}
+.glass entry.password > text > selection {{ background-color: {rgba(acc, .30)}; color: {k['fg']}; }}
 .glass list, .glass row, .glass scrolledwindow, .glass viewport {{ background: transparent; }}
 .glass row {{ border-radius: {r(12)}px; padding: 0; }}
 .glass row:hover {{ background-color: {card}; }}
