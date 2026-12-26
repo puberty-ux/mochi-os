@@ -32,7 +32,11 @@ def script():
     for name, what in RPM.items():
         lines.append(f"o=$(dnf install --assumeno --enablerepo='rpmfusion*' {what} 2>&1); echo \"RPM {name} | $(grep -E 'Need to download|extra will be used|Nothing to do|No match|not found|Problem' <<<\"$o\" "
                      "| tr '\\n' ' ' | cut -c1-330) | $(grep -cE '^ [a-zA-Z0-9]' <<<\"$o\") lines, i686: $(grep -c ' i686 ' <<<\"$o\")\"")
-    lines.append("echo \"remotes: $(flatpak remotes --columns=name,options | tr '\\n' ' ')\"")
+    lines += ["sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo",     # only in this live PC
+              "echo \"remotes: $(flatpak remotes --columns=name | tr '\\n' ' ')\"",
+              "echo \"installer: $(grep -rhE '^default_scheme|^file_system_type' /etc/anaconda /usr/share/anaconda 2>/dev/null | sort | uniq -c | tr '\\n' ' ')\"",
+              "echo \"crashes: $(rpm -qf /usr/bin/coredumpctl 2>&1 | head -1); store: $(systemd-analyze cat-config systemd/coredump.conf 2>/dev/null | grep -E '^(Storage|MaxUse)' | tr '\\n' ' ')\"",
+              "echo \"updates: $(sudo -u liveuser dbus-run-session gsettings get org.gnome.software download-updates 2>&1 | tail -1), $(systemctl is-enabled fwupd-refresh.timer 2>&1)\""]
     for name, what in FLATPAK.items():
         lines.append(f"echo \"FLATPAK {name} | $(flatpak remote-info flathub {what} 2>&1 | grep -E 'Version|Runtime:|Download|Installed|rror' | tr -s ' ' | tr '\\n' ' ' | cut -c1-300)\"; "
                      f"echo n | sudo flatpak install --system flathub {what} 2>&1 | grep -E '^ *[0-9]+\\.|rror' | tr -s ' \\t' ' ' | cut -c1-150")
