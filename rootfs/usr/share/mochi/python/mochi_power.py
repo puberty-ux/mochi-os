@@ -191,12 +191,14 @@ ACTIONS = {"poweroff": ("CanPowerOff", "PowerOff"), "reboot": ("CanReboot", "Reb
 
 
 def can(action):
-    """'yes', 'challenge' (asks for a password), 'no' or 'na' (not supported)."""
+    """'yes', 'challenge' (asks for a password), 'held' (something must not be cut off now, see `busy`; doing it all the same asks for a password),
+    'no' or 'na' (not supported)."""
     check, _ = ACTIONS[action]
     try:
-        return _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", check, reply="(s)")[0]
+        said = _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", check, reply="(s)")[0]
     except PowerError:
         return "na"
+    return "held" if "inhibit" in said else said                 # "inhibitor-blocked", "challenge-inhibitor-blocked"
 
 
 def busy():
@@ -209,11 +211,18 @@ def busy():
     return list(dict.fromkeys(why for what, _who, why, mode, _uid, _pid in locks if mode.startswith("block") and "shutdown" in what.split(":")))
 
 
+INTERACTIVE, SKIP_INHIBITORS = 1, 1 << 4                          # logind's own numbers (sd-login)
+
+
 def do(action):
+    """Whoever calls this has asked the person before, and has said what `busy` says."""
     if action not in ACTIONS:
         raise PowerError(f"Unknown action: {action}")
     _, method = ACTIONS[action]
-    _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", method, GLib.Variant("(b)", (True,)))
+    if can(action) == "held":
+        _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", method + "WithFlags", GLib.Variant("(t)", (INTERACTIVE | SKIP_INHIBITORS,)), timeout=120000)
+    else:
+        _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", method, GLib.Variant("(b)", (True,)))
 
 
 def log_out():

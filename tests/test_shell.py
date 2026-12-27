@@ -833,6 +833,18 @@ class PowerTests(dbusmock.DBusTestCase if HAVE_DBUSMOCK else unittest.TestCase):
         with self.assertRaises(self.mp.PowerError):
             self.mp.do("format-disk")
 
+    def test_all_the_same(self):
+        """While something holds the PC, logind says "challenge-inhibitor-blocked" and refuses the usual way. Who still wants it is asked for the password."""
+        for said in ("challenge-inhibitor-blocked", "inhibitor-blocked"):
+            login = dbus.Interface(self.spawn("logind", {"CanPowerOff": said}), dbusmock.MOCK_IFACE)
+            login.AddMethod("org.freedesktop.login1.Manager", "PowerOffWithFlags", "t", "", "")
+            self.assertEqual((self.mp.can("poweroff"), self.mp.can("reboot")), ("held", "yes"))
+            self.mp.do("poweroff")
+            self.assertEqual([[int(a) for a in args] for _when, args in login.GetMethodCalls("PowerOffWithFlags")], [[17]])
+            self.assertEqual(len(login.GetMethodCalls("PowerOff")), 0)
+            self.tearDown()
+            self.setUp()
+
     def test_what_must_not_be_cut_off(self):
         login = dbus.Interface(self.spawn("logind"), dbusmock.MOCK_IFACE)
         self.assertEqual(self.mp.busy(), [])
