@@ -10,6 +10,7 @@ code: it prints its own as "code 123456") and a keyboard (the PC shows a code th
 test writes into /tmp/laptop/typed). With "phone" there is a phone that sends and takes files (phone.py)."""
 
 import asyncio
+import logging
 import os
 import sys
 
@@ -95,6 +96,7 @@ async def main():
     more = [await another(air, "Mochi Speaker", 0x0841, 3, Screen(kinds.DISPLAY_OUTPUT_AND_YES_NO_INPUT)),
             await another(air, "Mochi Keys", 0x03C1, 4, Keys(kinds.KEYBOARD_INPUT_ONLY))] if "more" in sys.argv else []
     if "phone" in sys.argv:
+        logging.basicConfig(filename="/tmp/laptop/radio.log", level=logging.DEBUG, format="%(relativeCreated)d %(name)s %(message)s")
         more.append(await phone(air, "Mochi Phone", "C0:98:E5:00:00:05", "/tmp/laptop/phone"))
         todo = asyncio.create_task(orders(more[-1], "C0:98:E5:00:00:01", "/tmp/laptop/phone-send"))
         todo.add_done_callback(lambda _t: print("the phone takes no more orders", flush=True))

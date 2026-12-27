@@ -222,6 +222,7 @@ def browser(t):
         iphone.goto("http://127.0.0.1:5050/")
         iphone.fill("input", "123 456" if s["digits"] != "123456" else "654 321")
         iphone.locator("#go").tap()
+        iphone.wait_for_function("document.querySelector('#trouble').innerText != ''", timeout=6000)
         t.check(iphone.locator("#trouble").inner_text() != "" and s["key"] not in iphone.url, "wrong digits: no way in", iphone.locator("#trouble").inner_text())
         iphone.fill("input", s["digits"])
         iphone.locator("#go").tap()
@@ -326,7 +327,7 @@ def bluetooth(t):
     click(t, "Bluetooth", 1.5)
     t.shot("bluetooth")
     log = "journalctl -b -u mochi-buds --no-pager -o cat | grep -vE 'Unsupported|HCI|^ ' | tail -12"
-    t.guest(f"{SUDO} systemd-run --quiet --collect --unit=btmon sh -c 'btmon -T > /tmp/btmon.txt 2>&1'")
+    t.guest(f"{SUDO} systemd-run --quiet --collect --unit=btmon btmon -w /tmp/btmon.snoop")
 
     def take():
         click(t, "Receive over Bluetooth", 2.5)
@@ -353,7 +354,7 @@ def bluetooth(t):
     t.check("Hello from the PC" in got, "a file from the PC is on the phone", (got, t.guest(log), talk(t, "look:")["side"]))
     t.shot("bluetooth-sent")
     with open(os.path.join(os.path.dirname(t.steps), "radio.txt"), "w") as fh:       # what the adapter and the kernel said to each other
-        fh.write(t.guest(f"{SUDO} systemctl stop btmon; cut -c1-150 /tmp/btmon.txt | tail -700; echo =====; journalctl -b --no-pager -o short-monotonic -u bluetooth -u mochi-buds | tail -80; journalctl --user -b --no-pager -o short-monotonic -u obex | tail -30"))
+        fh.write(t.guest(f"{SUDO} systemctl stop btmon; {SUDO} btmon -T -r /tmp/btmon.snoop | cut -c1-150 | tail -900; echo =====; grep -v 'LE_\\|Advertising' /tmp/laptop/radio.log | cut -c1-260 | tail -900; echo =====; journalctl -b --no-pager -o short-monotonic -u bluetooth -u mochi-buds | tail -80; journalctl --user -b --no-pager -o short-monotonic -u obex | tail -30"))
     end(t)
     t.check("no" in t.guest("bluetoothctl show | grep Discoverable:"), "closed: nobody finds this PC any more")
 

@@ -1,0 +1,375 @@
+#!/usr/bin/python3
+"""mochi-earlier: the system as it was before. It is remembered before every change, and you can go back to it.
+
+    mochi-earlier list [--json]     what is remembered
+    mochi-earlier make [KIND]       remember it now. KIND: hand (the usual one), update, driver, feature
+    mochi-earlier back NAME         from the next start on everything is as it was then
+    mochi-earlier forget NAME       delete one
+    mochi-earlier switch on|off     by itself before every installation, update and removal
+
+As root. Settings > System > Updates does the same with buttons.
+
+How it works: Fedora's installer puts the system into a Btrfs disk, in a part ("subvolume") called root; the people's own files are in another one,
+home, and are never touched. Btrfs can keep a copy of such a part in no time and without taking room: only what changes afterwards takes some. Going
+back makes the copy the root and keeps the present one, so there is a way back from the way back. /boot isn't on that disk; what the boot menu said
+is remembered with each copy (NAME.json) and put back with it, and a kernel that is missing there is made anew.
+
+dnf, Software and the automatic updates all use libdnf5, which calls "make update" before it changes anything
+(/etc/dnf/libdnf5-plugins/actions.d/mochi.actions)."""
+
+import argparse
+import contextlib
+import ctypes
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+ROOT = os.environ.get("MOCHI_EARLIER_ROOT", "/")             # the tests have a small system of their own there
+BOOT = os.environ.get("MOCHI_BOOT", "/boot")
+OFF = os.path.join(ROOT, "etc/mochi/earlier.off")
+TOP, STATES = "/run/mochi/top", "mochi-states"
+KINDS = {"update": "Before an update", "driver": "Before the graphics driver", "feature": "Before something was installed", "hand": "Remembered by hand", "back": "Before going back"}
+SELF = ("update", "driver", "feature")                        # made without being asked
+KEEP, KEEP_BACK, APART = 6, 2, 30 * 60                       # how many of those; of those from going back; seconds between two of them
+ROOM = 4 * 10 ** 9                                           # bytes that stay free on the disk
+NEW = ".mochi-new"
+
+
+class No(Exception):
+    """Something the person should read."""
+
+
+def run(*argv, may_fail=False, **more):
+    res = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL, env=dict(os.environ, LC_ALL="C.UTF-8"), **more)
+    if res.returncode and not may_fail:
+        said = [line for line in (res.stderr or res.stdout).splitlines() if line.strip() and "dmesg(1)" not in line]
+        raise No(f"{argv[0]}: {said[-1].strip() if said else res.returncode}")
+    return res.stdout
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def write(path, text, mode=0o600):
+    with open(path + ".new", "w", encoding="utf-8") as fh:
+        fh.write(text)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.chmod(path + ".new", mode)
+    os.replace(path + ".new", path)
+
+
+def here():
+    """The disk that the system is on, and its part: {"uuid", "part"}."""
+    try:
+        fs = json.loads(run("findmnt", "-J", "-o", "UUID,FSTYPE,OPTIONS", ROOT))["filesystems"][0]
+    except (ValueError, LookupError) as err:
+        raise No("The disk can't be read.") from err
+    if fs["fstype"] == "overlay" or "rd.live.image" in read("/proc/cmdline").split() and ROOT == "/":
+        raise No("Mochi runs from the USB stick: there is nothing to go back to.")
+    if fs["fstype"] != "btrfs":
+        raise No(f"This needs the disk format Btrfs, the installer's usual choice. This disk has {fs['fstype']}.")
+    part = re.search(r"(?:^|,)subvol=/?([^,]*)", fs["options"])
+    if not part or not part[1] or "/" in part[1].removeprefix(STATES + "/"):
+        raise No("The system isn't in a part of its own on this disk, as the installer makes it.")
+    return {"uuid": fs["uuid"], "part": part[1]}
+
+
+@contextlib.contextmanager
+def opened():
+    """The whole disk with all its parts, where nobody else sees it: it is gone with this program, whatever happens."""
+    place = here()
+    os.unshare(os.CLONE_NEWNS)
+    run("mount", "--make-rprivate", "/")
+    os.makedirs(TOP, exist_ok=True)
+    run("mount", "-t", "btrfs", "-o", "subvolid=5,noatime", "UUID=" + place["uuid"], TOP)
+    try:
+        os.makedirs(os.path.join(TOP, STATES), mode=0o700, exist_ok=True)
+        yield place["part"]
+    finally:
+        run("umount", "-R", TOP, may_fail=True)
+
+
+def part_id(path):
+    """The number of a part, or None when that folder isn't one."""
+    try:
+        if os.stat(path).st_ino != 256:
+            return None
+        return int(re.search(r"Subvolume ID:\s+(\d+)", run("btrfs", "subvolume", "show", path))[1])
+    except (OSError, No, TypeError):
+        return None
+
+
+# ---------------------------------------------------------------- the boot menu
+def kernels(root):
+    """The kernels in a system, the newest first."""
+    found = [p.split("/")[-2] for p in glob.glob(os.path.join(root, "usr/lib/modules/*/vmlinuz"))]
+    return sorted(found, key=lambda v: [int(n) for n in re.findall(r"\d+", v)], reverse=True)
+
+
+def menu():
+    """What the boot menu says now. {} when /boot is on the same disk: then it is remembered with everything else."""
+    if not os.path.ismount(BOOT):
+        return {}
+    entries = {os.path.basename(p): read(p) for p in glob.glob(os.path.join(BOOT, "loader/entries/*.conf"))}
+    chosen = re.search(r"^saved_entry=(.+)$", run("grub2-editenv", os.path.join(BOOT, "grub2/grubenv"), "list", may_fail=True), re.M)
+    return {"entries": entries, "custom": read(os.path.join(BOOT, "grub2/custom.cfg")), "chosen": chosen[1] if chosen else ""}
+
+
+def in_boot(version):
+    return all(os.path.exists(os.path.join(BOOT, f"{what}-{version}{end}")) for what, end in (("vmlinuz", ""), ("initramfs", ".img")))
+
+
+def add_kernel(uuid, version):
+    """The kernel's files for /boot, made by the system that is to start with it."""
+    new = "/run/mochi/new"
+    os.makedirs(new, exist_ok=True)
+    run("mount", "-t", "btrfs", "-o", "subvol=" + NEW, "UUID=" + uuid, new)
+    try:
+        for part in ("dev", "proc", "sys", "run"):
+            run("mount", "--rbind", "/" + part, os.path.join(new, part))
+        run("mount", "--rbind", BOOT, os.path.join(new, "boot"))
+        run("chroot", new, "kernel-install", "add", version, f"/usr/lib/modules/{version}/vmlinuz")
+    finally:
+        run("umount", "-R", "-l", new, may_fail=True)
+    if not in_boot(version):
+        raise No(f"The kernel {version} couldn't be put back into the boot menu.")
+
+
+def put_menu(said, there):
+    """The boot menu as it was: its lines for the kernels that this system has, with the words they had then."""
+    folder = os.path.join(BOOT, "loader/entries")
+    now = {os.path.basename(p) for p in glob.glob(os.path.join(folder, "*.conf"))}
+    kernel = lambda text: (re.search(r"^version\s+(\S+)", text, re.M) or ["", ""])[1]
+    wanted = {name: text for name, text in said["entries"].items() if "-0-rescue" not in name and kernel(text) in there and in_boot(kernel(text))}
+    if not wanted:                                               # nothing is known about it: better a line too many than none
+        return
+    for name, text in wanted.items():
+        write(os.path.join(folder, name), text, 0o644)
+    for name in now:
+        if "-0-rescue" not in name and name not in wanted:
+            os.unlink(os.path.join(folder, name))
+    custom = os.path.join(BOOT, "grub2/custom.cfg")
+    if said["custom"]:
+        write(custom, said["custom"])
+    elif os.path.exists(custom):
+        os.unlink(custom)
+    newest = max(wanted, key=lambda n: [int(x) for x in re.findall(r"\d+", kernel(wanted[n]))])
+    chosen = said["chosen"] if said["chosen"] + ".conf" in wanted else newest.removesuffix(".conf")
+    run("grub2-editenv", os.path.join(BOOT, "grub2/grubenv"), "set", "saved_entry=" + chosen, may_fail=True)
+
+
+# ---------------------------------------------------------------- what is remembered
+def states(top=TOP):
+    """[{"name", "when", "kind", "kernels", "runs"}], the newest first."""
+    mine, found = part_id(ROOT), []
+    for path in glob.glob(os.path.join(top, STATES, "*")):
+        name = os.path.basename(path)
+        said = re.fullmatch(r"(\d+)-(\w+)", name)
+        if said and said[2] in KINDS and os.path.isdir(path) and os.stat(path).st_ino == 256:
+            found.append({"name": name, "when": int(said[1]), "kind": said[2], "kernels": kernels(path), "runs": part_id(path) == mine})
+    return sorted(found, key=lambda s: s["when"], reverse=True)
+
+
+def name_for(kind):
+    now = int(time.time())
+    while glob.glob(os.path.join(TOP, STATES, f"{now}-*")):
+        now += 1
+    return f"{now}-{kind}"
+
+
+def note(name):
+    write(os.path.join(TOP, STATES, name + ".json"), json.dumps({"menu": menu(), "version": 1}))
+
+
+def delete(name):
+    path = os.path.join(TOP, STATES, name)
+    if part_id(path) == part_id(ROOT):
+        raise No("The PC runs from this one until it restarts.")
+    run("btrfs", "subvolume", "delete", "-R", path)
+    with contextlib.suppress(OSError):
+        os.unlink(path + ".json")
+
+
+def tidy():
+    """Not more than needed, and always room on the disk. What a person made by hand stays."""
+    there = [s for s in states() if not s["runs"]]
+    old = [s for s in there if s["kind"] in SELF][KEEP:] + [s for s in there if s["kind"] == "back"][KEEP_BACK:]
+    for s in old:
+        delete(s["name"])
+    left = [s for s in states() if not s["runs"] and s["kind"] in (*SELF, "back")]
+    while len(left) > 1 and shutil.disk_usage(TOP).free < ROOM:
+        delete(left.pop()["name"])
+        run("btrfs", "subvolume", "sync", TOP, may_fail=True)
+
+
+def sweep(part):
+    """Files in /boot of kernels that no system has any more, neither this one nor a remembered one. (They have no line in the menu.)"""
+    if not os.path.ismount(BOOT):
+        return
+    known = {v for root in (ROOT, os.path.join(TOP, part), *(os.path.join(TOP, STATES, s["name"]) for s in states())) for v in kernels(root)}
+    lines = "".join(read(p) for p in glob.glob(os.path.join(BOOT, "loader/entries/*.conf")))
+    for path in glob.glob(os.path.join(BOOT, "vmlinuz-*")):
+        version = os.path.basename(path).removeprefix("vmlinuz-")
+        if known and "rescue" not in version and version not in known and version not in lines:
+            for name in (f"vmlinuz-{version}", f"initramfs-{version}.img", f"System.map-{version}", f"config-{version}", f"symvers-{version}.xz", f"symvers-{version}.zst", f".vmlinuz-{version}.hmac"):
+                with contextlib.suppress(OSError):
+                    os.unlink(os.path.join(BOOT, name))
+
+
+def lighten(root):
+    """Packages that were downloaded for the change that is about to happen: nobody needs them in the copy, and they would take room as long as it is kept."""
+    for path in glob.glob(os.path.join(root, "var/cache/libdnf5/*/packages/*.rpm")) + glob.glob(os.path.join(root, "var/cache/PackageKit/**/*.rpm"), recursive=True):
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+
+
+def forget_updates(root):
+    """An update that was waiting for the restart then must not begin now: perhaps it is the reason for going back."""
+    for path in ("system-update", "etc/system-update"):
+        with contextlib.suppress(OSError):
+            os.unlink(os.path.join(root, path))
+    for path in ("usr/lib/sysimage/libdnf5/offline", "var/lib/PackageKit/prepared-update"):
+        path = os.path.join(root, path)
+        shutil.rmtree(path, ignore_errors=True) if os.path.isdir(path) else os.path.exists(path) and os.unlink(path)
+
+
+def make(kind):
+    if kind in SELF and os.path.exists(OFF):
+        return ""
+    with opened() as part:
+        if part.startswith(STATES):
+            if kind in SELF:
+                return ""
+            raise No("You have gone back. Restart the PC first.")
+        if kind in SELF and any(time.time() - s["when"] < APART for s in states() if s["kind"] in SELF):
+            return ""                                            # the state before this round of changes is there already
+        tidy()
+        if shutil.disk_usage(TOP).free < ROOM / 2:
+            if kind in SELF:
+                return ""
+            raise No("There isn't enough room on the disk for it.")
+        name = name_for(kind)
+        note(name)                                               # first the words, then the copy: a copy is never without them
+        path = os.path.join(TOP, STATES, name)
+        run("btrfs", "subvolume", "snapshot", ROOT, path)
+        lighten(path)
+        run("btrfs", "property", "set", "-ts", path, "ro", "true")
+        tidy()
+        sweep(part)
+        return name
+
+
+def swap(one, two):
+    """Two folders change their names, in one step: there is a root at every moment, also when the power fails now."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.renameat2(-100, os.fsencode(one), -100, os.fsencode(two), 2):
+        raise No(f"The two systems couldn't change places: {os.strerror(ctypes.get_errno())}.")
+
+
+def back(name):
+    with opened() as part:
+        if part.startswith(STATES):
+            raise No("You have gone back already. Restart the PC.")
+        old, new, now = os.path.join(TOP, STATES, name), os.path.join(TOP, NEW), os.path.join(TOP, part)
+        if not re.fullmatch(r"\d+-\w+", name) or part_id(old) is None:
+            raise No("That state isn't there any more.")
+        if part_id(now) != part_id(ROOT):
+            raise No("The disk isn't as the installer makes it: the running system has another name on it.")
+        said = json.loads(read(old + ".json") or "{}").get("menu") or {}
+        if os.path.exists(new):                                  # left behind by a power cut
+            run("btrfs", "subvolume", "delete", "-R", new)
+        run("btrfs", "subvolume", "snapshot", old, new)
+        try:
+            forget_updates(new)
+            there = kernels(new)
+            if said and there and not in_boot(there[0]):
+                add_kernel(here()["uuid"], there[0])
+                line = next((p for p in glob.glob(os.path.join(BOOT, "loader/entries/*.conf")) if there[0] in p), None)
+                if line and os.path.basename(line) not in said["entries"]:
+                    said["entries"][os.path.basename(line)] = read(line)
+            if said and not any(in_boot(v) for v in there):
+                raise No("There is no kernel left that fits to that state.")
+            present = name_for("back")
+            note(present)
+            swap(now, new)
+        except No:
+            run("btrfs", "subvolume", "delete", "-R", new, may_fail=True)
+            raise
+        os.rename(new, os.path.join(TOP, STATES, present))
+        if said:
+            put_menu(said, there)
+        os.sync()
+        return present
+
+
+def told():
+    """For the window: {"possible", "why", "on", "restart", "states"}."""
+    try:
+        with opened() as part:
+            found = states()
+    except No as err:
+        return {"possible": False, "why": str(err), "on": False, "restart": False, "states": []}
+    return {"possible": True, "why": "", "on": not os.path.exists(OFF), "restart": part.startswith(STATES), "states": [dict(s, says=KINDS[s["kind"]]) for s in found]}
+
+
+def main(argv):
+    parser = argparse.ArgumentParser(prog="mochi-earlier", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="do", required=True)
+    sub.add_parser("list").add_argument("--json", action="store_true")
+    p = sub.add_parser("make")
+    p.add_argument("kind", nargs="?", choices=[k for k in KINDS if k != "back"], default="hand")
+    p.add_argument("--quiet", action="store_true", help="nobody is waiting for an answer: a trouble is only a word in the log")
+    for name in ("back", "forget"):
+        sub.add_parser(name).add_argument("name")
+    sub.add_parser("switch").add_argument("on", choices=("on", "off"))
+    a = parser.parse_args(argv)
+    try:
+        if os.geteuid():
+            raise No("this needs administrator rights: use sudo, or Settings > System > Updates.")
+        if a.do == "list":
+            said = told()
+            if a.json:
+                print(json.dumps(said))
+            elif not said["possible"]:
+                print(said["why"])
+            for s in [] if a.json else said["states"]:
+                print(f"{s['name']:20} {time.strftime('%a %e %b %H:%M', time.localtime(s['when']))}  {KINDS[s['kind']]}{' (runs until the restart)' if s['runs'] else ''}")
+        elif a.do == "make":
+            name = make(a.kind)
+            if not a.quiet:
+                print(name or "Nothing to do: it was remembered a moment ago, or this is switched off.")
+        elif a.do == "back":
+            back(a.name)
+            print("Restart the PC: then everything is as it was. The present state is kept, too.")
+        elif a.do == "forget":
+            with opened() as part:
+                if a.name not in [s["name"] for s in states()]:
+                    raise No("That state isn't there any more.")
+                delete(a.name)
+                sweep(part)
+        else:
+            if a.on == "on":
+                with contextlib.suppress(OSError):
+                    os.unlink(OFF)
+            else:
+                os.makedirs(os.path.dirname(OFF), exist_ok=True)
+                write(OFF, "Settings > System > Updates: Mochi doesn't remember the system by itself.\n", 0o644)
+    except No as err:
+        print(f"mochi-earlier: {err}", file=sys.stderr)
+        return 0 if a.do == "make" and a.quiet else 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
