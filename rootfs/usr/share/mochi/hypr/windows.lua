@@ -490,11 +490,12 @@ end)
 -- click without a movement (a tap on a touchpad) went to whatever had been there before. So it looks again when the window
 -- has its size: in the usual time, and once more for slow movement.
 hl.on("window.open", function (new)
-    for _, ms in ipairs({ 350, 900 }) do
-        later(new.address, ms, function (w)
-            local p = hl.get_cursor_pos()
-            if p and inside(p, w.at.x, w.at.y, w.size.x, w.size.y) then run(dsp.cursor.move({ x = p.x, y = p.y })) end
-        end)
+    local address = new.address
+    for _, ms in ipairs({ 350, 900 }) do                    -- not later(): that keeps one timer for each window, for its picture
+        hl.timer(function ()
+            local w, p = window(address), hl.get_cursor_pos()
+            if w and p and inside(p, w.at.x, w.at.y, w.size.x, w.size.y) then run(dsp.cursor.move({ x = p.x, y = p.y })) end
+        end, { timeout = ms, type = "oneshot" })
     end
 end)
 
