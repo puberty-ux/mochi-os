@@ -33,8 +33,8 @@ FEATURES = {
         "name": "Windows apps", "symbol": "app-window", "about": "Wine runs many Windows programs, not all", "size": (640, 2100), "packages": ("wine",), "opens": ("mochi-windows",),
         "note": "Wine is no cage: a Windows program can read and change all your files, as on Windows. Only open what you trust."},
     "bottles": {
-        "name": "Bottles", "symbol": "archive", "about": "For tinkerers: every Windows program in a box of its own, with its own version of Wine", "size": (843, 2360), "flatpak": "com.usebottles.bottles",
-        "runtime": "org.gnome.Platform/x86_64/50", "base": (732, 2070), "opens": ("flatpak", "run", "com.usebottles.bottles"),
+        "name": "Bottles", "symbol": "archive", "about": "For tinkerers: every Windows program in a box of its own, with its own version of Wine", "size": (660, 1780), "flatpak": "com.usebottles.bottles",
+        "runtime": "org.gnome.Platform/x86_64/50", "base": (555, 1520), "opens": ("flatpak", "run", "com.usebottles.bottles"),
         "note": "It comes from Flathub, the big app store for Linux, which Software then shows, too. At its first start it downloads its own Wine."},
 }
 

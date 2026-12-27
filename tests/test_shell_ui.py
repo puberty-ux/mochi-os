@@ -1374,7 +1374,7 @@ dbusmock.get_object(args[1]).UpdateProperties('org.freedesktop.NetworkManager.De
     do("press:Restore defaults")
     s = when(lambda s: s["prefs"]["drawing"] == "auto")
     check((s["prefs"]["drawing"], s["prefs"]["pointer"]) == ("auto", "auto") and reads("Drawn by the graphics card: the usual way."),
-          "Settings: Graphics: one click back")
+          f"Settings: Graphics: one click back ({s['prefs']['drawing'], s['prefs']['pointer'], [w for w in do('look:')['says'] if w.startswith('Drawn')]})")
     # The four modes: each one asks less of the card, and the shell, Hyprland's rules and the pages all agree on it.
     check(reads("Balanced on this PC: its graphics card can't run at full speed"), "Settings: Graphics: Automatic says what it chose, and why")
     live = '"^(mochi-overview)$" }, blur = '

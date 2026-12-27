@@ -118,6 +118,8 @@ def groups(app, page):
     noticed = ui.box(vertical=True)
     page.append(noticed)
 
+    looks = {"left": 5}
+
     def say(name, text):
         rows[name].words.get_last_child().set_label(text)
 
@@ -141,6 +143,9 @@ def groups(app, page):
         else:
             who = "Drawn by the desktop" if real == "desktop" else "Drawn by the graphics card"
             say("pointer", f"{who}: {why}." if real == want else f"{who} right now.")
+            if real != want and looks["left"]:                   # a slow desktop hasn't passed it on yet: look again, not for ever
+                looks["left"] -= 1
+                GLib.timeout_add(1500, lambda: refresh() and False)
 
         want, why = choice["drawing"]
         if not want and not graphics.has_3d():
@@ -194,6 +199,7 @@ def groups(app, page):
         refresh()
 
     def follow(prefs, _theme):
+        looks["left"] = 5
         pointer.set_selected([v for v, _t in POINTERS].index(prefs["pointer"]))
         apps.set_selected([v for v, _t in DRAWINGS].index(prefs["drawing"]))
         refresh()
