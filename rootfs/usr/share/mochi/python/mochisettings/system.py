@@ -35,6 +35,8 @@ def monitors_lua():
 
 
 def start(argv, name=None):
+    if argv[0] != "mochi-shell-ctl":                         # that one opens a panel, no window
+        mochi_hypr.in_front()
     try:
         mochi_apps.start_scoped(argv, name)
     except OSError:

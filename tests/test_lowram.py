@@ -208,8 +208,13 @@ class HelperTests(unittest.TestCase):
             #!/bin/sh
             echo "$@" >> "{self.calls}"
             if [ "$1" = is-active ]; then grep -qx "$3" "{self.active}"; exit $?; fi
-            if [ "$1" = stop ]; then grep -vx "$2" "{self.active}" > "{self.active}.new"; mv "{self.active}.new" "{self.active}"; printf 'MemTotal: 4000000 kB\\nMemAvailable: 1126400 kB\\n' > "{base}/meminfo"; fi
-            if [ "$1" = start ]; then echo "$2" >> "{self.active}"; fi
+            did=$1; shift
+            for unit; do case $did in
+                # a service that needs its socket (Requires=, as avahi and cups do) ends with it
+                stop) grep -vx -e "$unit" -e "$(echo "$unit" | sed 's/[.]socket$/.service/')" "{self.active}" > "{self.active}.new"; mv "{self.active}.new" "{self.active}"
+                    printf 'MemTotal: 4000000 kB\\nMemAvailable: 1126400 kB\\n' > "{base}/meminfo" ;;
+                start) echo "$unit" >> "{self.active}" ;;
+            esac; done
             exit 0
             """))
         os.chmod(self.systemctl, os.stat(self.systemctl).st_mode | stat.S_IEXEC)
@@ -277,14 +282,23 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(self.helper("on").returncode, 0)
         self.assertEqual(self.read(os.path.join(self.run_dir, "lowram.state")), "on")
         stopped = self.read(os.path.join(self.run_dir, "lowram.stopped")).split()
-        # the socket goes first, or it would start its service right back up
-        self.assertEqual(stopped, ["avahi-daemon.socket", "avahi-daemon.service", "cups.service"])
+        self.assertEqual(sorted(stopped), ["avahi-daemon.service", "avahi-daemon.socket", "cups.service"])
         calls = self.read(self.calls)
+        # In one go: a socket that is left alone would start its service again, and so would a program that asks for it.
+        self.assertEqual([c.split()[0] for c in calls.splitlines()].count("stop"), 1)
         self.assertNotIn("stop ModemManager.service", calls)  # it wasn't running
         self.assertNotIn("evil", calls)                        # bad unit names are ignored
         self.assertNotIn("user.slice", calls)                  # slices can't be paused
         self.assertEqual(self.read(os.path.join(self.vm_dir, "drop_caches")), "0")  # off by default
         self.assertEqual(self.read(os.path.join(self.vm_dir, "compact_memory")), "1")
+
+    def test_off_starts_everything_that_ran_before(self):
+        """B64: the socket went first and took its service along, so the service counted as "wasn't running" and stayed off."""
+        before = sorted(self.read(self.active).split())
+        self.helper("on")
+        self.assertEqual(self.read(self.active).split(), [])
+        self.helper("off")
+        self.assertEqual(sorted(self.read(self.active).split()), before)
 
     def test_squeeze_spares_the_ai_engine(self):
         self.helper("on")
@@ -332,7 +346,7 @@ class HelperTests(unittest.TestCase):
         self.helper("on")
         result = json.loads(self.read(os.path.join(self.run_dir, "lowram.result")))
         self.assertEqual(result["freed"], 100 * 1024 * 1024)
-        self.assertEqual(result["paused"], ["avahi-daemon.socket", "avahi-daemon.service", "cups.service"])
+        self.assertEqual(sorted(result["paused"]), ["avahi-daemon.service", "avahi-daemon.socket", "cups.service"])
         self.assertGreater(result["squeeze_asked"], 0)
 
     def test_without_cgroup_v2(self):

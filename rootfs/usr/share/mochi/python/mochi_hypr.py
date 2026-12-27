@@ -254,6 +254,15 @@ def landed(address):
     _ours(f"landed({lua_string(address)})")
 
 
+def in_front():
+    """The next window that opens comes in front of the floating ones. (Hyprland keeps tiled windows behind them. labwc doesn't: nothing to do.)"""
+    if available():
+        try:
+            _ours("in_front()")
+        except (HyprError, OSError):
+            pass
+
+
 def snap(address, side):
     """Fill the left or right half of its screen. Next to another tiled window it
     simply takes that side; alone, it floats over exactly half."""

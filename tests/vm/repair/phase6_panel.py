@@ -99,7 +99,7 @@ def sounds(t):
         t.press("Video Player: mute", 1.6)
         t.press("Video Player: unmute", 1.2)
         t.press("Video Player: mute", 1.2)
-    with sign(t, "What wpctl says", "wpctl status | grep -A20 Streams: | grep -vE 'output_|monitor' | head -9 | cut -c1-60", 330):
+    with sign(t, "What wpctl says", "wpctl status | grep -oE '[0-9]+\\. (Firefox|Video Player)' | while IFS='. ' read -r n name; do echo \"$name  $(wpctl get-volume $n)\"; done", 330):
         t.step("Quick Settings: a volume for every app that plays", "Firefox gets quieter, the film is muted, the rest stays", slide)
     after, film = level("Firefox"), level("Video Player")
     t.check(fox and after and after[0] < 60 <= fox[0] and not after[1], "the mouse on Firefox' slider: PipeWire says Firefox is quieter", (fox, after))

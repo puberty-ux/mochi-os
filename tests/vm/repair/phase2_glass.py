@@ -221,12 +221,12 @@ def settings(t, v):
             p = pixels(t)
             t.shot(f"{v}-settings-{style}")
             out[style] = lines(p, x + 165, x + 205, y + 100, y + 560)
-        t.move(x + 570, y + 352, .6)                                # the last row of a card
+        t.move(x + 570, y + 405, .6)                                # the last row of a card, below the tabs of its group
         time.sleep(1.5)
         p = pixels(t)
         t.shot(f"{v}-settings-row")
-        corner, beside = (piece(p, x + dx, x + dx + 2, y + dy, y + dy + 2) for dx, dy in ((255, 376), (255, 383)))
-        row = piece(p, x + 400, x + 420, y + 370, y + 374)
+        corner, beside = (piece(p, x + dx, x + dx + 2, y + dy, y + dy + 2) for dx, dy in ((255, 429), (255, 436)))
+        row = piece(p, x + 400, x + 420, y + 423, y + 427)
         out["corner"] = {"corner": round(sum(corner) / 4), "beside the card": round(sum(beside) / 4), "row": round(sum(row) / len(row))}
     t.step(f"{TITLE[v]}: Settings over a page of text", "Frosted, then Lens; then the mouse on the last row of a card", show)
     out["list"] = t.settings_say("chosen:")["value"]

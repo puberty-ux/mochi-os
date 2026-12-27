@@ -34,6 +34,8 @@ instead of on the stick.
 | B61 | **The window for choosing a file was higher than the screen**: on a small screen (1280x800) its buttons "Open" and "Cancel" were behind the top bar. Now it fits between bar and dock |
 | B62 | **A click could go nowhere.** When a window opened under a mouse that rests, and somebody clicked without moving it first (a tap on a touchpad does that), the click never reached the new window: 0 of 10. Now 10 of 10 ([test](../../tests/vm/repair/phase6_click.py)) |
 | B63 | The print window offered "Print to LPR", a command that Mochi doesn't have |
+| B64 | **AI Boost didn't wake everything up again.** It stops some services and starts them afterwards, one by one. The one that finds PCs and printers by name stayed off after that; and when Files had its Network place open, it crashed on the way. Found by the new list of crashes itself. Now they stop and start in one go ([test](../../tests/vm/repair/phase6_boost.py)) |
+| B65 | **A program that was opened from Settings came up behind Settings**, so "Open" seemed to do nothing. Now it is in front, as big as Settings. Programs opened any other way are placed as before |
 
 ## 3. How it was tested
 
@@ -81,7 +83,7 @@ along. The plan called that "not measured yet". Mochi says the whole size before
 * Newer firmware: the virtual PC has no part that fwupd knows, so only "nothing newer" was seen.
 * Updates that install themselves: the timer is switched for real and `dnf5 automatic` accepts its settings; a whole night's update was not waited for.
 * A VPN that wants a new code at every sign-in isn't supported.
-* An app that is opened from Settings comes up behind the Settings window, as before: Hyprland keeps floating windows above the others.
+* A program that is opened from the dock or the launcher while Settings is open still comes up behind Settings, as before: Hyprland keeps floating windows above the others.
 * The second half of Phase 6 has not begun: Windows apps, NVIDIA driver, first start, phones, backup by itself, going back to an earlier state.
 
 ## 7. Film

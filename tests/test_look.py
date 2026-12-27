@@ -898,6 +898,16 @@ class OtherTests(unittest.TestCase):
             self.assertEqual(app.arguments(["--page", old]), (new, None))
             self.assertIn(new, mochi_pages.KEYS)
 
+    def test_what_settings_opens_comes_in_front_of_it(self):
+        """A tiled window is always behind a floating one like Settings: Hyprland is asked for a floating one first."""
+        from mochisettings import system
+        order = []
+        with mock.patch.object(system.mochi_hypr, "in_front", side_effect=lambda: order.append("in front")), \
+                mock.patch.object(system.mochi_apps, "start_scoped", side_effect=lambda argv, name=None: order.append(argv[0])):
+            system.start(["gnome-logs"])
+            system.start(["mochi-shell-ctl", "shortcuts"])      # a panel, no window
+        self.assertEqual(order, ["in front", "gnome-logs", "mochi-shell-ctl"])
+
     def test_saved_displays(self):
         from mochisettings import system
         path = os.path.join(TMP, "config", "mochi", "monitors.lua")
