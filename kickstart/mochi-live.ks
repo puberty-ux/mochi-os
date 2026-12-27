@@ -172,6 +172,8 @@ NetworkManager-openvpn
 NetworkManager-config-connectivity-fedora
 # Updates that install themselves: off until somebody switches it on (Settings > Updates).
 dnf5-plugin-automatic
+# Tells mochi-earlier before anything is installed, updated or removed: then the system can go back (144 KB)
+libdnf5-plugin-actions
 # Phones and modems (Phase 1): mobile broadband; USB tethering uses kernel
 # drivers, iPhones also usbmuxd + libimobiledevice (already pulled in).
 ModemManager

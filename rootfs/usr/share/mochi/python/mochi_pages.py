@@ -32,7 +32,8 @@ PAGES = [
     ("storage", "Storage", "hard-drives", "disk space usb free"),
     ("features", "More Features", "puzzle-piece", "install optional printer printing scanner scanning backup deja dup localsend send files phone extras add remove"),
     ("power", "Power", "battery-high", "battery sleep suspend performance saver brightness"),
-    ("updates", "Updates", "arrow-clockwise", "update upgrade automatic new version firmware bios security software"),
+    ("updates", "Updates", "arrow-clockwise", "update upgrade automatic new version firmware bios security software "
+     "earlier state go back restore point rollback snapshot undo broken"),
     ("ai", "Mochi AI", "sparkle", "assistant model ollama chat engine"),
     ("aiboost", "AI Boost", "rocket-launch", "memory ram low"),
     ("about", "About", "info", "version system memory processor computer name logs"),

@@ -23,6 +23,7 @@ import time
 
 sys.path.insert(0, os.environ.get("MOCHI_PYTHON", "/usr/share/mochi/python"))
 import mochi_care  # noqa: E402
+import mochi_earlier  # noqa: E402
 import mochi_features as mf  # noqa: E402
 import mochi_language  # noqa: E402
 
@@ -126,6 +127,9 @@ def remove(work, name):
 
 def work(doing, name):
     job = Work(name, doing)
+    if "flatpak" not in mf.feature(name):
+        job.say(says="Remembering the system as it is")
+        mochi_earlier.before("feature")
     try:
         (install if doing == "install" else remove)(job, name)
     except (mf.FeatureError, OSError) as err:

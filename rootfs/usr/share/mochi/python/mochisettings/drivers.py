@@ -15,6 +15,13 @@ DOING = {"install": "Installing", "remove": "Taking NVIDIA's driver away", "trus
 DONE = {"install": "The driver is installed", "remove": "The open driver comes back with the next start", "trust": "The blue screen comes with the next start"}
 
 
+def ask_restart(app, why=""):
+    """The question, and then logind does it: whoever must not be cut off can still say so."""
+    def go():
+        ui.background(lambda: mochi_power.do("reboot"), done=lambda _r, error: error and app.toast(error))
+    ui.ask(app.win, "Restart now?", (why + " " if why else "") + "Open apps close, and unsaved work in them is lost.", "Restart", go)
+
+
 class DriverPart:
     """One sheet that always says how it stands now."""
 
@@ -138,6 +145,4 @@ class DriverPart:
                "You can install it again whenever you like.", "Take it away", lambda: self.start("remove"), danger=True)
 
     def restart(self):
-        def go():
-            ui.background(lambda: mochi_power.do("reboot"), done=lambda _r, error: error and self.app.toast(error))
-        ui.ask(self.app.win, "Restart now?", "Open apps close, and unsaved work in them is lost.", "Restart", go)
+        ask_restart(self.app)

@@ -379,6 +379,12 @@ def way_back(remove=False):
     return made
 
 
+def remember_first():
+    """The system as it is now can be had back (mochi-earlier; on a Btrfs disk). Never a reason to stop."""
+    if SYSROOT == "/" and os.path.exists("/usr/bin/mochi-earlier"):
+        subprocess.run(["/usr/bin/mochi-earlier", "make", "driver", "--quiet"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def kernel_for(info):
     """The kernel that the driver will be built for: the running one, if Fedora still has its headers, else the newest."""
     version = info["kernel"].rsplit(".", 1)[0]
@@ -465,6 +471,8 @@ def remove(info, assume_yes, quiet=False):
              ("Let the open driver start again", ["grubby", "--update-kernel=ALL", "--remove-args", " ".join(
                  f"{a}={b}" for a in ("rd.driver.blacklist", "modprobe.blacklist") for b in ("nouveau", "nouveau,nova_core")) + " nvidia-drm.modeset=1 nvidia-drm.fbdev=1"]),
              ("Renew the first files that the PC loads (takes a minute)", ["dracut", "--force", "--regenerate-all"])]
+    if not quiet:                                                # (quiet: an install that failed; the state before it is there already)
+        remember_first()
     good = True
     for n, (desc, argv) in enumerate(steps):
         progress(desc, n / len(steps), doing="remove")
@@ -589,6 +597,7 @@ def install(info, with_rocm, assume_yes):
         return 1
     # A short one-time password for the blue "MOK manager" screen at restart.
     mok_password = "".join(secrets.choice("23456789") for _ in range(8))
+    remember_first()
     ok, count = True, len(p["steps"])
     for n, (desc, argv) in enumerate(p["steps"]):
         progress(desc, n / count, doing="install")
