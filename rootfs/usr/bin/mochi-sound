@@ -30,6 +30,10 @@ def show(st):
             level = "muted" if d["muted"] else f"{d['volume']}%"
             extra = " (Bluetooth)" if d["bluetooth"] else ""
             print(f" {mark} {d['id']:>4}  {d['label']:<36} {level}{extra}")
+    if st["apps"]:
+        print("Apps that play (use the name with volume and mute):")
+        for a in st["apps"]:
+            print(f"      {a['label']:<40} {'muted' if a['muted'] else str(a['volume']) + '%'}")
 
 
 def main(argv):

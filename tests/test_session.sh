@@ -18,7 +18,11 @@ cat > "$work/bin/labwc" << 'EOF'
 #!/bin/sh
 echo "labwc reason=$MOCHI_SAFE_REASON renderer=$WLR_RENDERER gsk=$GSK_RENDERER" >> "$OUT"
 EOF
-chmod +x "$work/bin/start-hyprland" "$work/bin/labwc"
+cat > "$work/bin/xdg-user-dirs-update" << 'EOF'
+#!/bin/sh
+mkdir -p "$HOME/Documents"
+EOF
+chmod +x "$work/bin/start-hyprland" "$work/bin/labwc" "$work/bin/xdg-user-dirs-update"
 
 # Fake /sys: a desktop with an NVIDIA card on the nvidia driver, and a laptop
 # where Intel drives the screen and the NVIDIA card only helps out.
@@ -36,6 +40,7 @@ mkdir -p "$work/sys-none"
 
 pass=0
 fail=0
+# A crash "after 0s" is one "after 1s" when the clock's second ends in between (seen once on a busy CI runner).
 run_case() {  # name, cmdline, dri dir, hyprland exit code, expected output (lines joined by |), [fake sysfs]
     local name=$1 cmdline=$2 dri=$3 rc=$4 expect=$5 sysfs=${6:-sys-none} got
     printf '%s\n' "$cmdline" > "$work/cmdline"
@@ -43,7 +48,7 @@ run_case() {  # name, cmdline, dri dir, hyprland exit code, expected output (lin
     env -u GSK_RENDERER HOME="$work/home" XDG_STATE_HOME="$work/state" PATH="$work/bin:$PATH" OUT="$work/out" \
         MOCHI_CMDLINE="$work/cmdline" MOCHI_DRI_DIR="$work/$dri" FAKE_HYPR_RC="$rc" \
         MOCHI_SYSFS="$work/$sysfs" bash "$session" > /dev/null 2>&1
-    got=$(paste -sd'|' "$work/out")
+    got=$(paste -sd'|' "$work/out" | sed 's/after 1s/after 0s/')
     if [ "$got" = "$expect" ]; then
         pass=$((pass + 1))
         echo "ok   $name"
@@ -73,6 +78,12 @@ run_case "NVIDIA driver on the main screen -> NVIDIA video decoding" \
     "quiet" dri-yes 0 "hyprland libva=nvidia" sys-nvidia
 run_case "laptop: Intel screen + NVIDIA helper -> no NVIDIA settings" \
     "quiet" dri-yes 0 "hyprland" sys-hybrid
+
+if [ -d "$work/home/Documents" ]; then
+    pass=$((pass + 1)); echo "ok   the home folder gets its usual folders at login"
+else
+    fail=$((fail + 1)); echo "FAIL the home folder gets its usual folders at login"
+fi
 
 # The same with the real mochi-graphics: who draws the pointer and the apps. The fake
 # cards can't answer the question about "atomic", so the open NVIDIA driver counts as old
@@ -149,7 +160,7 @@ chmod +x "$work/bin/dbus-update-activation-environment" "$work/bin/systemctl"
 env -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u MOCHI_SAFE_GRAPHICS -u MOCHI_SAFE_REASON \
     PATH="$work/bin:$PATH" OUT="$work/out" WAYLAND_DISPLAY=wayland-1 XDG_CURRENT_DESKTOP=Hyprland \
     XDG_SESSION_TYPE=wayland sh "$ready" > /dev/null 2>&1
-got=$(paste -sd'|' "$work/out")
+got=$(paste -sd'|' "$work/out" | sed 's/after 1s/after 0s/')
 expect="dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE|systemctl --user start mochi-session.target"
 if [ "$got" = "$expect" ]; then
     pass=$((pass + 1)); echo "ok   session-ready shares the display and announces the session"
@@ -180,7 +191,7 @@ lock_case() {  # name, config folder, marker, Hyprland's signature (or nothing),
     : > "$work/out"
     env XDG_CONFIG_HOME="$work/$2" PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$work/$3" \
         HYPRLAND_INSTANCE_SIGNATURE="$4" LOCKED="$5" sh "$lock" > /dev/null 2>&1
-    got=$(paste -sd'|' "$work/out")
+    got=$(paste -sd'|' "$work/out" | sed 's/after 1s/after 0s/')
     if [ "$got" = "$6" ]; then
         pass=$((pass + 1)); echo "ok   mochi-lock: $1"
     else

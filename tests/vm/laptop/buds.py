@@ -1,11 +1,16 @@
 #!/usr/bin/python3
-"""A Bluetooth adapter for the PC, and a pair of headphones in range of it.  buds.py FOLDER_WITH_BUMBLE
+"""A Bluetooth adapter for the PC, and a pair of headphones in range of it.  buds.py FOLDER_WITH_BUMBLE [more]
 
 The kernel's /dev/vhci is an adapter without hardware: what BlueZ sends to it ends up here, in the virtual radio of
 Bumble (Google, Apache-2.0, https://google.github.io/bumble). The headphones are a second Bumble device in the same
-air. Everything above, BlueZ first of all, is real."""
+air. Everything above, BlueZ first of all, is real.
+
+With "more" there are two others, as strict as real ones can be: a speaker with a small screen (both have to show the same
+code: it prints its own as "code 123456") and a keyboard (the PC shows a code that has to be typed on it: that is what the
+test writes into /tmp/laptop/typed)."""
 
 import asyncio
+import os
 import sys
 
 sys.path.insert(0, sys.argv[1])
@@ -15,7 +20,7 @@ from bumble.device import Device  # noqa: E402
 from bumble.hci import Address, LeFeatureMask  # noqa: E402
 from bumble.host import Host  # noqa: E402
 from bumble.link import LocalLink  # noqa: E402
-from bumble.pairing import PairingConfig  # noqa: E402
+from bumble.pairing import PairingConfig, PairingDelegate  # noqa: E402
 from bumble.profiles.battery_service import BatteryService  # noqa: E402
 from bumble.transport import open_transport  # noqa: E402
 from bumble.transport.common import AsyncPipeSink  # noqa: E402
@@ -35,6 +40,34 @@ class Air(LocalLink):
             super().send_acl_data(sender_controller, destination_address, transport, data)
         else:
             asyncio.get_running_loop().call_soon(there.on_link_acl_data, link.self_address, transport, data)
+
+
+class Screen(PairingDelegate):
+    async def compare_numbers(self, number, digits):
+        print(f"code {number:0{digits}}", flush=True)
+        return True
+
+
+class Keys(PairingDelegate):
+    async def get_number(self):
+        print("waits for a code", flush=True)
+        while not os.path.exists("/tmp/laptop/typed"):
+            await asyncio.sleep(.2)
+        with open("/tmp/laptop/typed", encoding="utf-8") as fh:
+            return int(fh.read())
+
+
+async def another(air, name, looks, end, delegate):
+    """One more device in the air, that wants a code before it is paired."""
+    chip = Controller(name, link=air)
+    dev = Device(name=name, address=Address(f"C0:98:E5:00:00:{end:02}", Address.RANDOM_DEVICE_ADDRESS), host=Host(chip, AsyncPipeSink(chip)))
+    dev.pairing_config_factory = lambda _connection: PairingConfig(sc=True, mitm=True, bonding=True, delegate=delegate)
+    dev.add_service(BatteryService(lambda _connection: 55))
+    dev.advertising_data = bytes(AdvertisingData([(AdvertisingData.FLAGS, bytes([6])), (AdvertisingData.COMPLETE_LOCAL_NAME, name.encode()),
+                                                  (AdvertisingData.APPEARANCE, looks.to_bytes(2, "little"))]))
+    await dev.power_on()
+    await dev.start_advertising(auto_restart=True)
+    return dev
 
 
 async def main():
@@ -57,7 +90,10 @@ async def main():
     buds.on("disconnection", lambda *_: print("gone", flush=True))
     await buds.power_on()
     await buds.start_advertising(auto_restart=True)
-    print("in range", flush=True)
+    kinds = PairingDelegate.IoCapability
+    more = [await another(air, "Mochi Speaker", 0x0841, 3, Screen(kinds.DISPLAY_OUTPUT_AND_YES_NO_INPUT)),
+            await another(air, "Mochi Keys", 0x03C1, 4, Keys(kinds.KEYBOARD_INPUT_ONLY))] if "more" in sys.argv else []
+    print("in range", *(d.name for d in more), flush=True)
     await asyncio.get_running_loop().create_future()
 
 

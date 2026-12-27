@@ -622,7 +622,7 @@ def bar_and_dock(t):
 
 def every_page(t):
     keys = ("icons", "motion", "access", "network", "bluetooth", "sound", "display", "notifications", "power", "keyboard", "storage",
-            "apps", "users", "datetime", "ai", "aiboost", "graphics", "about", "home")
+            "apps", "features", "users", "privacy", "datetime", "updates", "ai", "aiboost", "graphics", "about", "home")
     bad = []
     for key in keys:
         got = t.settings_say("page:" + key)
@@ -644,6 +644,7 @@ def accessibility(t):
     t.set("Restore defaults", 2)
     t.set("Magnifier", 2)
     t.move(300, 300, 1)
+    t.pause(.6)                              # in the middle of a movement a picture of the screen is half old, half new
     t.shot("access-magnifier")
     t.move(900, 500, 1)
     t.set("Magnifier", 1.2)

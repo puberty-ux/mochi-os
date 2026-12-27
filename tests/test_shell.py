@@ -585,7 +585,7 @@ class ServiceTests(unittest.TestCase):
             if real.get("broken"):
                 raise services.mochi_bt.BtError("Too far away.")
             real["connected"] = not real["connected"]
-        with mock.patch.object(services, "_bt_state", says), mock.patch.object(services.mochi_bt, "connect", connect), \
+        with mock.patch.object(services, "_bt_state", says), mock.patch.object(services.mochi_bt, "join", connect), \
                 mock.patch.object(services.mochi_bt, "disconnect", connect):
             hub = services.Hub()
             here = services.Sources(hub)

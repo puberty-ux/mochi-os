@@ -7,13 +7,14 @@
 #
 # Saved as ~/Pictures/Screenshots/Screenshot_YYYY-MM-DD_HH-MM-SS.png and
 # copied to the clipboard, so it can be pasted straight into a chat or document.
+# The message has a button to draw on the picture (Swappy): arrows, text, blurred parts.
 # Uses grim + slurp (Fedora), which work in Hyprland and in the labwc safe session.
 set -u
 
 mode=${1:-region}
 case "$mode" in
     region|full|output) ;;
-    -h|--help|help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help|help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "mochi-screenshot: unknown mode '$mode' (region, full or output)" >&2; exit 2 ;;
 esac
 
@@ -80,5 +81,18 @@ fi
 
 copied=" and copied"
 wl-copy --type image/png < "$file" > /dev/null 2>&1 || copied=""
-say "Screenshot saved$copied" "${file/#"$HOME"/\~}" "$file"
+title="Screenshot saved$copied" body="${file/#"$HOME"/\~}"
+if command -v swappy > /dev/null && command -v notify-send > /dev/null; then
+    # The message has a button. Whether it is pressed is waited for in the background.
+    # Swappy saves next to the screenshot, as a picture of its own.
+    conf="${XDG_CONFIG_HOME:-$HOME/.config}/swappy/config"
+    if [ ! -e "$conf" ] && mkdir -p "${conf%/*}" 2> /dev/null; then
+        printf '[Default]\nsave_dir=%s\nsave_filename_format=Screenshot_%%Y-%%m-%%d_%%H-%%M-%%S_drawn.png\nshow_panel=true\nearly_exit=true\n' "$dir" > "$conf"
+    fi
+    (answer=$(notify-send -a "Screenshot" -i "$file" -A "draw=Draw on it" "$title" "$body")
+     [ "$answer" != draw ] || exec swappy -f "$file") > /dev/null 2>&1 &
+    printf '%s: %s\n' "$title" "$body" >&2
+else
+    say "$title" "$body" "$file"
+fi
 printf '%s\n' "$file"

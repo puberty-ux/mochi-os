@@ -61,36 +61,32 @@ No adapter is promised to work until it is tested on real hardware.
 
 NetworkManager connects USB tethering automatically, like a cable.
 
-## Quick Share (Android nearby sharing)
+## Hotel and café Wi-Fi
 
-Nothing is installed yet. Research findings:
+Every five minutes, and whenever a connection changes, NetworkManager asks for a small page of fedoraproject.org. When
+something else comes back, the network wants a sign-in first: Mochi says so in a message and in the Wi-Fi list, and one
+click opens the network's own page. Whoever doesn't want that asking switches it off in Settings → Users & Privacy → Privacy.
 
-| | RQuickShare | Packet |
-|---|---|---|
-| What | Rust/Tauri Quick Share client | GTK4 Quick Share client (fits Mochi's GTK apps) |
-| Latest release | v0.11.5, February 2025 ([releases](https://github.com/Martichou/rquickshare/releases)) | Active in 2025 ([project](https://github.com/nozwock/packet)) |
-| Ways to install | AppImage, .deb, .rpm, AUR, Nix ([README](https://github.com/Martichou/rquickshare)) | Flathub `io.github.nozwock.Packet`, AUR, nixpkgs |
-| In Fedora 45 or the Hyprland COPR | No (checked) | No |
-| Needs | Bluetooth on, same Wi-Fi network (LAN only) | Bluetooth on, same Wi-Fi network with mDNS |
-| Extras | Tray icon | Nautilus "Send with Packet" plugin |
-| License | GPL-3.0 | GPL-3.0 |
+## VPN
 
-Compatibility, reported separately as asked:
+Settings → Wi-Fi & Network → Add a VPN takes the file that the provider gives out: WireGuard (`.conf`) or OpenVPN (`.ovpn`,
+with `NetworkManager-openvpn`). When an OpenVPN file wants a user name and a password, Mochi asks for them once and
+NetworkManager keeps them where only root can read. A VPN that wants a new code every time isn't supported yet.
 
-- **Android:** both projects target Android's Quick Share over the same Wi-Fi.
-  RQuickShare notes that Samsung's Quick Share may not work with its
-  workaround. Not tested by Mochi yet.
-- **Windows:** neither project documents Windows (Quick Share for Windows)
-  support. Treated as unsupported until tested.
+## Shared folders of other PCs
 
-Plan: Packet through Flathub when Software and Flathub arrive (Phase 2), then
-a real transfer test with an Android phone before calling it supported.
-Two things to fix first:
+Settings → Wi-Fi & Network → Open a shared folder takes the address as Windows writes it (`\\PC\Folder`) or as Linux does
+(`smb://PC/Folder`) and opens it in Files (`gvfs-smb`). Mochi itself shares nothing.
 
-- **AI Boost pauses `avahi-daemon`** (mDNS). Quick Share discovery needs it, so
-  Quick Share must keep avahi running while it is open.
-- **firewalld** blocks incoming connections in its default zone; receiving files
-  needs the app's port opened while it runs.
+## Sending files between phone and PC without a cable
+
+Settings → Apps & Storage → More Features installs [LocalSend](https://localsend.org) from Flathub: 23 MB for itself, and
+about 600 MB (1.2 GB on the disk) for the base system that all apps from Flathub share, when it is the first of them. The phone needs the same app (Android, iPhone, Windows, Mac). Both must be in the same network; no internet and
+no account are needed. Mochi opens the one port that it uses (53317) in the firewall, and closes it again when it is removed.
+
+Chosen instead of Quick Share clients (Packet, RQuickShare: Android only, and Samsung's version often refuses them) and
+KDE Connect (62 MB / 239 MB with 92 packages of KDE; it does the same and shows the phone's messages). Only one of them is
+offered, so that there aren't two apps for one thing.
 
 Wi-Fi Direct and Bluetooth file transfer are not set up: they need hardware
 that supports them and a tested app.

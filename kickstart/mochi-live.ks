@@ -109,10 +109,18 @@ wl-clipboard
 cliphist
 grim
 slurp
-# Files: Nautilus; gvfs-mtp/afc open Android phones and iPhones plugged in by USB.
+# Documents, Downloads, Music, Pictures and Videos in every home folder (made by mochi-session).
+xdg-user-dirs
+# Drawing on a screenshot (the button in its message); the symbols on its buttons are letters of that font.
+swappy
+fontawesome4-fonts
+# Files: Nautilus; gvfs-mtp/afc open Android phones and iPhones plugged in by USB,
+# gvfs-gphoto2 cameras, gvfs-smb the shared folders of Windows PCs.
 nautilus
 gvfs-mtp
 gvfs-afc
+gvfs-gphoto2
+gvfs-smb
 # Archives (zip, 7z, tar…) in Files.
 file-roller
 
@@ -143,6 +151,8 @@ gnome-weather
 gnome-clocks
 gnome-calculator
 gnome-boxes
+# What the system and its programs wrote down (Settings > Privacy, About).
+gnome-logs
 # System-wide settings defaults (compiled in %post with dconf update).
 dconf
 brightnessctl
@@ -152,6 +162,12 @@ pipewire-pulseaudio
 wireplumber
 NetworkManager-wifi
 NetworkManager-tui
+# VPN: WireGuard is built in; this adds OpenVPN (Settings > Network > Add a VPN).
+NetworkManager-openvpn
+# Hotels and cafés: notices that a network wants a sign-in (switch: Settings > Privacy).
+NetworkManager-config-connectivity-fedora
+# Updates that install themselves: off until somebody switches it on (Settings > Updates).
+dnf5-plugin-automatic
 # Phones and modems (Phase 1): mobile broadband; USB tethering uses kernel
 # drivers, iPhones also usbmuxd + libimobiledevice (already pulled in).
 ModemManager
@@ -166,6 +182,8 @@ google-noto-sans-fonts
 # Chinese/Japanese/Korean (31 MB more) is left out: google-noto-sans-cjk-vf-fonts.
 default-fonts-other-sans
 default-fonts-core-emoji
+# Spelling in Persian, for all apps that check it (0.7 MB).
+hunspell-fa
 adwaita-icon-theme
 
 # ---- Codecs: every common video and audio format (docs/APPS.md)
@@ -253,10 +271,12 @@ systemctl enable greetd.service
 systemctl set-default graphical.target
 
 # --- lean defaults: keep idle RAM low (Low-RAM mode can pause more on demand)
-for unit in dnf-makecache.timer sshd.service; do
+for unit in dnf-makecache.timer dnf5-automatic.timer sshd.service; do
     systemctl disable "$unit" 2>/dev/null || :
 done
 systemctl enable systemd-oomd.service 2>/dev/null || :
+# Reading what the firewall lets through asks for no password, changing it does: Fedora's rules for its desktops.
+ln -sf org.fedoraproject.FirewallD1.desktop.policy.choice /usr/share/polkit-1/actions/org.fedoraproject.FirewallD1.policy
 # The AI engine starts only when Mochi AI needs it (no memory used until then).
 systemctl disable ollama.service 2>/dev/null || :
 # Automatic AI Boost, in every desktop session (settings: /etc/mochi/lowram.conf).

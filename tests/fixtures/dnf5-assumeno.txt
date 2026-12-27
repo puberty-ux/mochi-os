@@ -1,0 +1,30 @@
+Updating and loading repositories:
+Last metadata expiration check: 0:08:07 ago on 2026-12-27 05:39:28.
+Repositories loaded.
+Package                         Arch   Version                       Repository      Size
+Installing:
+ sane-airscan                   x86_64 0:0.99.38-1.fc45              updates    174.4 KiB
+ simple-scan                    x86_64 0:50.0-3.fc45                 fedora       3.6 MiB
+Installing dependencies:
+ PackageKit-glib                x86_64 0:1.4.1-2.fc45                updates    537.3 KiB
+ gd                             x86_64 0:2.3.3-22.fc45               fedora     407.5 KiB
+ libXpm                         x86_64 0:3.5.19-4.fc45               fedora     160.6 KiB
+ libexif                        x86_64 0:0.6.26-2.fc45               fedora       2.9 MiB
+ libgphoto2                     x86_64 0:2.5.33-4.fc45               fedora       6.4 MiB
+ libieee1284                    x86_64 0:0.2.11-50.fc45              fedora      85.6 KiB
+ libimagequant                  x86_64 0:4.1.0-3.fc45                fedora     678.9 KiB
+ libsane-airscan                x86_64 0:0.99.38-1.fc45              updates    287.7 KiB
+ lockdev                        x86_64 0:1.0.4-0.55.20111007git.fc45 fedora      70.2 KiB
+ sane-backends                  x86_64 0:1.4.0-9.fc45                fedora       3.1 MiB
+ sane-backends-libs             x86_64 0:1.4.0-9.fc45                fedora      96.0 KiB
+Installing weak dependencies:
+ ipp-usb                        x86_64 0:0.9.34-3.fc45               fedora       6.9 MiB
+ sane-backends-drivers-cameras  x86_64 0:1.4.0-9.fc45                fedora     485.9 KiB
+ sane-backends-drivers-scanners x86_64 0:1.4.0-9.fc45                fedora      12.0 MiB
+
+Transaction Summary:
+ Installing:        16 packages
+
+Total size of inbound packages is 11 MiB. Need to download 11 MiB.
+After this operation, 38 MiB extra will be used (install 38 MiB, remove 0 B).
+Operation aborted by the user.

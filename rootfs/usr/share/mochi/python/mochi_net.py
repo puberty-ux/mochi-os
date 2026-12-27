@@ -8,8 +8,11 @@ Shared by the `mochi-net` command and the Mochi Connections window.
 """
 
 import contextlib
+import os
+import re
 import subprocess
 import time
+import urllib.parse
 
 from gi.repository import Gio, GLib
 
@@ -22,6 +25,7 @@ WIRED = NM + ".Device.Wired"
 AP = NM + ".AccessPoint"
 ACTIVE = NM + ".Connection.Active"
 CONN = NM + ".Settings.Connection"
+PORTAL = "http://fedoraproject.org/static/hotspot.txt"
 PROPS = "org.freedesktop.DBus.Properties"
 
 # NMDeviceType
@@ -255,16 +259,71 @@ def set_vpn(path, on):
     return False
 
 
-def add_wireguard(filename):
-    """Add a WireGuard .conf file as a VPN (NetworkManager's own import)."""
+def add_vpn(filename):
+    """Add a VPN from the file that its provider gives out: WireGuard (.conf) or OpenVPN (.ovpn). NetworkManager's own import.
+    Returns {"name", "path", "login": whether it wants a user name and a password}."""
+    kind = "openvpn" if filename.lower().endswith(".ovpn") else "wireguard"
     try:
-        res = subprocess.run(["nmcli", "connection", "import", "type", "wireguard", "file", filename],
-                             capture_output=True, text=True, timeout=30)
+        res = subprocess.run(["nmcli", "connection", "import", "type", kind, "file", filename],
+                             capture_output=True, text=True, timeout=30, env=dict(os.environ, LC_ALL="C.UTF-8"))
     except (OSError, subprocess.SubprocessError) as err:
         raise NetError(f"Couldn't read that file: {err}") from err
     if res.returncode != 0:
-        raise NetError((res.stderr or res.stdout).strip().replace("Error: ", "") or "That isn't a WireGuard file.")
-    return True
+        raise NetError((res.stderr or res.stdout).strip().replace("Error: ", "") or "That isn't a VPN file.")
+    uuid = re.search(r"\(([0-9a-f-]{36})\)", res.stdout)
+    if not uuid:
+        return {"name": "VPN", "path": None, "login": False}
+    bus = _bus()
+    path = _call(SETTINGS_PATH, NM + ".Settings", "GetConnectionByUuid", GLib.Variant("(s)", (uuid[1],)), "(o)", bus=bus)[0]
+    conn = _call(path, CONN, "GetSettings", reply="(a{sa{sv}})", bus=bus)[0]
+    return {"name": conn["connection"].get("id", "VPN"), "path": path, "login": "password" in conn.get("vpn", {}).get("data", {}).get("connection-type", "")}
+
+
+def vpn_login(path, user, password):
+    """Give a VPN its user name and password. NetworkManager keeps them where only root can read."""
+    bus = _bus()
+    try:
+        now = bus.call_sync(NM, path, CONN, "GetSettings", None, GLib.VariantType("(a{sa{sv}})"), Gio.DBusCallFlags.NONE, 10000, None).get_child_value(0)
+    except GLib.Error as err:
+        raise NetError(_friendly(err)) from err
+    parts = {}
+    for i in range(now.n_children()):
+        part = now.get_child_value(i)
+        inside = part.get_child_value(1)
+        parts[part.get_child_value(0).get_string()] = {
+            e.get_child_value(0).get_string(): e.get_child_value(1).get_variant() for e in map(inside.get_child_value, range(inside.n_children()))}
+    parts["vpn"]["data"] = GLib.Variant("a{ss}", {**parts["vpn"]["data"].unpack(), "username": user, "password-flags": "0"})
+    parts["vpn"]["secrets"] = GLib.Variant("a{ss}", {"password": password})
+    _call(path, CONN, "Update", GLib.Variant("(a{sa{sv}})", (parts,)), bus=bus)
+
+
+def portal_page():
+    """The page to open where a hotel or café wants a sign-in first: any plain one, because the network answers with its own instead."""
+    try:
+        return _get(NM_PATH, NM, "ConnectivityCheckUri") or PORTAL
+    except NetError:
+        return PORTAL
+
+
+def checks_portal():
+    """Whether NetworkManager looks if a network wants a sign-in. None: it can't."""
+    try:
+        return _get(NM_PATH, NM, "ConnectivityCheckEnabled") if _get(NM_PATH, NM, "ConnectivityCheckAvailable") else None
+    except NetError:
+        return None
+
+
+def set_checks_portal(on):
+    _call(NM_PATH, "org.freedesktop.DBus.Properties", "Set", GLib.Variant("(ssv)", (NM, "ConnectivityCheckEnabled", GLib.Variant("b", on))))
+
+
+def shared_folder(typed):
+    """What somebody types for a folder on another PC, as the address that Files opens: \\\\PC\\Music, PC/Music or smb://PC/Music."""
+    kind, _, rest = typed.strip().replace("\\", "/").rpartition("://")
+    rest = rest.strip("/")
+    if not rest or " " in rest.split("/")[0]:
+        raise NetError("An address looks like this: \\\\PC\\Folder")
+    return f"{kind or 'smb'}://" + urllib.parse.quote(rest, safe="/@:%")
 
 
 def _wifi_devices(bus):
@@ -471,7 +530,7 @@ def hint(st):
     d = in_use(st)
     if d:
         name = d["ssid"] or d["connection"] or d["label"]
-        return f"Connected: {name} ({d['label']})."
+        return f"{name} wants you to sign in first." if st["connectivity"] == "portal" else f"Connected: {name} ({d['label']})."
     d = joining(st)
     if d:
         return f"Connecting to {d['connection'] or d['ssid'] or d['label']}…"

@@ -112,6 +112,7 @@ def css(t):
 .mochi-app button.nav {{ min-height: 34px; padding: 0 12px; border-radius: {r(11)}px; font-size: 13.5px; font-weight: 500; -gtk-icon-size: 18px; }}
 .mochi-app button.nav:hover {{ background-color: var(--mochi-card); }}
 .mochi-app button.nav.on {{ background-color: {acc}; color: {onacc}; }}
+.mochi-app button.nav.on .dim {{ color: inherit; }}
 .mochi-app .find {{ min-height: 38px; padding: 0 12px; border-radius: {r(15)}px; background-color: var(--mochi-card);
   {edge or 'border: none;'} box-shadow: none; outline: none; }}
 .mochi-app .find:focus-within {{ box-shadow: inset 0 0 0 2px {acc}; }}
@@ -297,6 +298,20 @@ def button(child, run, name, css_classes=("chip",), tip=True):
 def chip(text, run, symbol=None, line=False):
     child = box(icon(symbol, 14, line), Gtk.Label(label=text), spacing=6) if symbol else Gtk.Label(label=text)
     return button(child, run, text, tip=False)
+
+
+def ask(win, heading, body, yes=None, run=None, danger=False):
+    """A question with two answers. run() after `yes`; anything else changes nothing. Without `yes`: only something to know."""
+    from gi.repository import Adw            # not every program with these widgets has it
+    dialog = Adw.AlertDialog(heading=heading, body=body)
+    dialog.add_response("no", "Cancel" if yes else "Close")
+    if yes:
+        dialog.add_response("yes", yes)
+        dialog.set_response_appearance("yes", Adw.ResponseAppearance.DESTRUCTIVE if danger else Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("yes")
+    dialog.set_close_response("no")
+    dialog.connect("response", lambda _dialog, what: what == "yes" and run())
+    dialog.present(win)
 
 
 def group(*rows, title=None, sub=None):

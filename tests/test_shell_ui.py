@@ -22,6 +22,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -32,6 +33,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PYDIR = os.path.join(ROOT, "rootfs/usr/share/mochi/python")
+sys.path.insert(0, PYDIR)
+import mochi_pages  # noqa: E402
 OUT = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp(prefix="mochi-ui-")
 os.makedirs(OUT, exist_ok=True)
 failures = []
@@ -553,7 +556,19 @@ try:
     print("== 1b. Mochi Settings changes the running desktop")
     answer = os.path.join(OUT, "settings-answer.json")
     said = {"count": 0}
-    window = start([sys.executable, os.path.join(HERE, "drive_settings.py"), answer], "settings.log")
+    # A pretend system behind the pages that change the real one; its tools say what the real ones said.
+    from test_features import TOOLS
+    machine = tempfile.mkdtemp(prefix="mochi-machine-")
+    for name in ("bin", "have", "on", "unknown", "flatpaks"):
+        os.mkdir(os.path.join(machine, name))
+    for name, does in {**TOOLS, "nautilus": "", "pkexec": f'shift; exec {sys.executable} {ROOT}/rootfs/usr/bin/mochi-features "$@"'}.items():
+        with open(os.path.join(machine, "bin", name), "w") as fh:
+            fh.write(f'#!/bin/bash\necho "{name} $*" >> "$W/log"\n{does}\n')
+        os.chmod(fh.name, 0o755)
+    window = start([sys.executable, os.path.join(HERE, "drive_settings.py"), answer], "settings.log", {
+        "W": machine, "PATH": os.path.join(machine, "bin") + ":" + env["PATH"], "FIXTURES": os.path.join(HERE, "fixtures"), "MOCHI_PYTHON": PYDIR, "MOCHI_FEATURES_TEST": "1",
+        "MOCHI_FEATURES_STATE": machine + "/run/state.json", "MOCHI_FEATURES_ADDED": machine + "/added.json", "MOCHI_FEATURES_LOG": machine + "/log.txt",
+        "MOCHI_FLATPAKS": machine + "/flatpaks", "CRASHED": '[{"time": 1766800000000000, "pid": 5, "sig": 11, "exe": "/usr/bin/showtime"}]'})
 
     def do(command, wait=.25):
         """Press something in Settings; returns what the window shows afterwards."""
@@ -658,8 +673,62 @@ try:
     check(wait_for(lambda: "1.0" in run("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor", env=env).stdout),
           "Settings: Accessibility: normal text again")
     found = do("find:wifi")
-    check(found["pages"] == ["network"], f"Settings: typing 'wifi' leaves the Network page ({found['pages']})")
-    do("find:")
+    check(found["pages"] == ["network"] and not found["groups"], f"Settings: typing 'wifi' leaves the Network page ({found['pages']})")
+    found = do("find:")
+    check(len(found["groups"]) == 12 and not found["pages"], f"Settings: the list shows Home and eleven groups ({found['groups']})")
+    lost, wide = [], set()
+    for key, title, _symbol, tabs in mochi_pages.GROUPS:
+        seen = [do("group:" + key, .4)]
+        for tab in tabs[1:]:
+            seen.append(do(f"press:{title}: {mochi_pages.TABS.get(tab, mochi_pages.TITLES[tab])}", .4))
+        opened = [s["page"] for s in seen]
+        lost += [f"{title}: {opened}"] if opened != list(tabs) else []
+        wide |= {s["side"] for s in seen}
+        if key in ("look", "system"):
+            shot("settings-group-" + key)
+    check(not lost, f"Settings: every page is a tab of its group ({'; '.join(lost) or 'all 24'})")
+    check(len(wide) == 1, f"Settings: the list on the left stays as wide as it is ({wide})")
+    # The pages about the whole system: what they show is what its services say, before and after.
+    def tells(what, *words, seconds=6):
+        """The open page says all this, soon."""
+        got = {}
+
+        def there():
+            got.update(do("chosen:", .2))
+            return all(any(w in line for line in got["says"]) for w in words)
+        check(bool(wait_for(there, seconds)), f"{what} ({[w for w in words if not any(w in line for line in got['says'])] or 'all there'})")
+        return got
+    do("page:privacy", .8)
+    tells("Settings: Privacy: the firewall is off and says what that means; what crashed", "Off: other devices in the network", "Memory fault", "SIGSEGV")
+    do("flip:Firewall", 1)
+    tells("Settings: Privacy: switched on, it says what it lets through", "except for: finding it by its name")
+    check(os.path.exists(machine + "/on/firewalld.service"), "Settings: Privacy: the switch turns the real service on")
+    shot("settings-privacy")
+    do("page:updates", .8)
+    do("flip:Install updates by themselves", 1)
+    check(os.path.exists(machine + "/on/dnf5-automatic.timer"), "Settings: Updates: and this one the timer that installs them")
+    tells("Settings: Updates: says that there is no newer firmware", "No newer firmware for this PC")
+    shot("settings-updates")
+    do("page:features", .8)
+    tells("Settings: More Features: everything with its size", "Printers of the last ten years", "About 11 MB to download, 38 MB on the disk.")
+    shot("settings-features")
+    do("press:Install Scanning", 1.2)
+    asked = do("chosen:", .3)["dialog"]
+    check("Install Scanning?" in asked and any("11 MB to download, 38 MB on the disk" in w for w in asked), f"Settings: More Features: first the real numbers, then the question ({asked})")
+    shot("settings-features-question")
+    do("press:Install", .6)
+    tells("Settings: More Features: it is installed, and can be opened", "with drivers for scanners by cable or in your network. Installed.")
+    check(do("chosen:")["ok"] and os.path.exists(machine + "/have/simple-scan"), "the real package is there")
+    do("press:Remove Scanning", 1.2)
+    check("Remove Scanning?" in do("chosen:", .3)["dialog"], "Settings: More Features: removing asks, too")
+    do("press:Remove", .6)
+    tells("Settings: More Features: and it is gone again", "scanners by cable or in your network. About 11 MB")
+    check(not os.path.exists(machine + "/have/simple-scan"), "so is the package")
+    do("page:network", .6)
+    do("type:Open a shared folder=\\\\PC\\My Music", .8)
+    with open(machine + "/log") as fh:
+        check("nautilus --new-window smb://PC/My%20Music" in fh.read(), "Settings: Network: \\\\PC\\Folder, as Windows writes it, opens in Files")
+    shot("settings-network")
     for page in ("home", "icons", "network", "bluetooth", "sound", "display", "notifications", "power", "keyboard", "storage", "apps",
                  "users", "datetime", "ai", "aiboost", "graphics", "about"):
         got = do("page:" + page, .4)
@@ -667,6 +736,8 @@ try:
         if page in ("home", "about", "keyboard"):
             shot("settings-" + page)
     # On a small screen the window shrinks after it has opened: the open page (now the last one) stays in sight.
+    do("size:420=560", 1)
+    shot("settings-narrow")
     do("size:900=480", 1)
     top, foot, high = do("chosen:")["value"]
     check(top >= 0 and foot <= high < 480, f"Settings: a smaller window doesn't cut the open page off in the list ({top}-{foot} of {high})")
@@ -806,6 +877,25 @@ try:
         device(wifi, ActiveAccessPoint=dbus.ObjectPath(ap), State=dbus.UInt32(100))
         shows("network", "wifi-high", "joined: they stop, and show how strong it is")
         shows(None, "wifi-high", "the switch says which network", tile="wifi", says="HomeNet")
+
+        # A hotel's network: connected, but it wants a sign-in before anything works.
+        def messages():
+            return run("makoctl", "list", env=env).stdout
+
+        def internet(how):
+            nm_props.SetProperty("/org/freedesktop/NetworkManager", "org.freedesktop.NetworkManager", "Connectivity", dbus.UInt32(how))
+        internet(2)
+        check(wait_for(lambda: "HomeNet wants you to sign in" in messages() and "Open the page" in messages(), 6), f"a network that wants a sign-in: a message with a button ({messages()[-160:]})")
+        action("test", "page:wifi")
+        s = when(lambda s: "Sign in to this network" in s["page_says"])
+        check("Sign in to this network" in s["page_says"] and "HomeNet wants you to sign in first." in s["page_says"], f"the panel says it, too ({s['page_says'][:6]})")
+        shot("wifi-sign-in")
+        internet(4)
+        check(wait_for(lambda: "wants you to sign in" not in messages(), 6), "signed in: the message goes away by itself")
+        s = when(lambda s: "Sign in to this network" not in s["page_says"])
+        check("Sign in to this network" not in s["page_says"], "and so does the button")
+        action("quick-settings")
+        when(lambda s: not s["popups"]["quick"])
         nm_props.SetProperty(ap, "org.freedesktop.NetworkManager.AccessPoint", "Strength", dbus.Byte(30))
         device(wifi, State=dbus.UInt32(100))
         shows("network", "wifi-low", "a weak signal: only the smallest arc is full")
@@ -852,8 +942,84 @@ try:
             check(says in s["page_says"] and "Connecting…" not in s["page_says"], f"then it says how that ended, and goes on saying it ({s['page_says']})")
             check(s["at"]["quick"][2] == 336, f"the panel is as wide as before ({s['at']['quick']})")
             shot("bluetooth-ended")
+        # New devices are found and paired in the same place. This BlueZ asks its questions like the real one: from inside "Pair".
+        speaker, keys, beacon = "AA:BB:CC:DD:EE:02", "AA:BB:CC:DD:EE:03", "AA:BB:CC:DD:EE:04"
+        system = fakes.get_dbus(system_bus=True)
+        owners = [n for n in system.list_names() if n.startswith(":") and system.get_object("org.freedesktop.DBus", "/", introspect=False).GetConnectionUnixProcessID(
+            n, dbus_interface="org.freedesktop.DBus") == shell.pid]
+
+        def comes(address, name, question):
+            """A new device appears, and asks this when it is being paired."""
+            fake_bz.AddDevice("hci0", address, name)
+            path = "/org/bluez/hci0/dev_" + address.replace(":", "_")
+            dbus.Interface(system.get_object("org.bluez", path), dbusmock.MOCK_IFACE).AddMethod("org.bluez.Device1", "Pair", "", "", f"""import dbus
+for name in {[str(n) for n in owners]}:
+    agent = dbus.Interface(dbus.SystemBus(private=True).get_object(name, '/org/mochi/bluetooth/agent', introspect=False), 'org.bluez.Agent1')
+    try:
+        said = agent.{question}
+        break
+    except dbus.exceptions.DBusException as err:
+        if 'Unknown' not in err.get_dbus_name():
+            raise dbus.exceptions.DBusException('Authentication Canceled', name='org.bluez.Error.AuthenticationCanceled')
+else:
+    raise dbus.exceptions.DBusException('nobody answers', name='org.bluez.Error.Failed')
+if said in (None, '0000'):
+    self.PairDevice('hci0', '{address}')
+else:
+    raise dbus.exceptions.DBusException('Authentication Failed', name='org.bluez.Error.AuthenticationFailed')""")
+            return path
+
+        def paired(address):
+            path = "/org/bluez/hci0/dev_" + address.replace(":", "_")
+            return bool(system.get_object("org.bluez", path).Get("org.bluez.Device1", "Paired", dbus_interface=dbus.PROPERTIES_IFACE))
+        action("test", "press:Pair a new device")
+        s = when(lambda s: "Stop searching" in s["page_says"])
+        check("Searching. Put the new device in pairing mode." in s["page_says"] and "Nothing found yet…" in s["page_says"],
+              f"Bluetooth: new devices are looked for in the panel itself ({s['page_says']})")
+        comes(speaker, "Mochi Speaker", "RequestConfirmation(dbus.ObjectPath(self.path), dbus.UInt32(42), timeout=20)")
+        comes(beacon, beacon.replace(":", "-"), "RequestAuthorization(dbus.ObjectPath(self.path), timeout=20)")
+        s = when(lambda s: "Mochi Speaker" in s["page_says"])
+        time.sleep(1)
+        shot("bluetooth-searching")
+        s = state()
+        check("Mochi Speaker" in s["page_says"] and not any("CC-DD" in w for w in s["page_says"]), f"one is found; a beacon without a name isn't shown ({s['page_says']})")
+        action("test", "press:Mochi Speaker")
+        s = when(lambda s: "000042" in s["page_says"])
+        check("Does Mochi Speaker show the same code?" in s["page_says"] and "000042" in s["page_says"] and "Pairing…" in s["page_says"],
+              f"Bluetooth: its question is asked right there ({s['page_says']})")
+        check(s["at"]["quick"][2] == 336, f"and the panel is as wide as before ({s['at']['quick']})")
+        shot("bluetooth-question")
+        action("test", "press:Yes, pair")
+        s = when(lambda s: "Mochi Speaker" in s["page_says"] and "Connected" in s["page_says"] and "000042" not in s["page_says"], 6)
+        check(paired(speaker) and "Connected" in s["page_says"] and "Yes, pair" not in s["page_says"], f"Yes: it is paired and connected ({s['page_says']})")
+        shot("bluetooth-paired")
+        action("test", "press:Pair a new device")
+        comes(keys, "Mochi Keys", "RequestPinCode(dbus.ObjectPath(self.path), timeout=20)")
+        for typed, works in (("77", False), ("0000", True)):
+            when(lambda s: "Mochi Keys" in s["page_says"] and "Pairing…" not in s["page_says"])
+            action("test", "press:Mochi Keys")
+            when(lambda s: any("0000 or 1234" in w for w in s["page_says"]))
+            time.sleep(.3)
+            shot("bluetooth-pin")
+            run("wtype", typed, env=env)
+            run("wtype", "-k", "Return", env=env)
+            wait_for(lambda: paired(keys), 3)
+            time.sleep(.5)
+            check(paired(keys) == works, f"Bluetooth: the code {typed}: {'paired' if works else 'refused'} ({state()['page_says'][:6]})")
+        for address in (keys, beacon):
+            system.get_object("org.bluez", "/org/bluez/hci0").RemoveDevice("/org/bluez/hci0/dev_" + address.replace(":", "_"), dbus_interface="org.bluez.Adapter1")
+        comes(keys, "Mochi Keys", "RequestConfirmation(dbus.ObjectPath(self.path), dbus.UInt32(7), timeout=20)")
+        action("test", "press:Pair a new device")
+        when(lambda s: "Mochi Keys" in s["page_says"])
+        action("test", "press:Mochi Keys")
+        when(lambda s: "000007" in s["page_says"])
         action("quick-settings")
         when(lambda s: not s["popups"]["quick"])
+        time.sleep(1)
+        check(not paired(keys) and not system.get_object("org.bluez", "/org/bluez/hci0").Get("org.bluez.Adapter1", "Discovering", dbus_interface=dbus.PROPERTIES_IFACE),
+              "Bluetooth: whoever closes the panel instead of answering has said no, and nobody searches any more")
+        for address in (keys, speaker):
+            system.get_object("org.bluez", "/org/bluez/hci0").RemoveDevice("/org/bluez/hci0/dev_" + address.replace(":", "_"), dbus_interface="org.bluez.Adapter1")
         fake_bz.DisconnectDevice("hci0", buds)
         shows("bluetooth", "bluetooth", "gone again")
         fake_bz.ConnectDevice("hci0", buds)
@@ -873,6 +1039,48 @@ try:
         check(not s["quick"]["air"]["on"] and s["quick"]["bt"]["icon"] == "bluetooth-slash", f"Bluetooth was off before, and still is ({s['quick']['bt']})")
         action("test", "click:bt")
         shows(None, "bluetooth", "until somebody switches it on", tile="bt", says="On")
+        # A real PipeWire, and real programs that play: each has a volume of its own.
+        if not shutil.which("pacat") or not shutil.which("wireplumber"):
+            print("  skip  no PipeWire here")
+        else:
+            from test_sound import play_silence, start_pipewire
+            procs += start_pipewire(env, open(os.path.join(OUT, "pipewire.log"), "w"))
+            shows("sound", "speaker-high", "sound is there now: the sign in the bar says so")
+            music = play_silence(env, "Radio Mochi", "application.process.binary=radio")
+            film = play_silence(env, "Film", "application.process.binary=film")
+            procs += [music, film]
+            action("test", "page:sound-out")
+            s = when(lambda s: "Film" in s["page_says"] and "Radio Mochi" in s["page_says"], 8)
+            check(s["page_says"].count("100%") == 2 and "Speakers" in s["page_says"], f"Sound: the apps that play stand under the speakers ({s['page_says']})")
+            action("test", "press:Film: mute")
+            s = when(lambda s: "Muted" in s["page_says"])
+
+            def level(name):
+                import mochi_sound
+                os.environ["XDG_RUNTIME_DIR"], old = env["XDG_RUNTIME_DIR"], os.environ.get("XDG_RUNTIME_DIR", "")
+                try:
+                    return next(((a["volume"], a["muted"]) for a in mochi_sound.apps() if a["label"] == name), None)
+                finally:
+                    os.environ["XDG_RUNTIME_DIR"] = old
+            check(level("Film") == (100, True) and level("Radio Mochi") == (100, False), f"a click on its picture: only that app is silent ({level('Film')}, {level('Radio Mochi')})")
+            shot("sound-apps")
+            action("test", "where:Radio Mochi: mute")
+            x, y = state()["spot"]
+            hand.click(x + 100, y + 10)
+            quiet = wait_for(lambda: (level("Radio Mochi") or (100,))[0] < 60, 4)
+            check(quiet and level("Film") == (100, True), f"its slider, with the mouse: only that app gets quieter ({level('Radio Mochi')}, {level('Film')})")
+            music.kill()
+            s = when(lambda s: "Not playing" in s["page_says"])
+            check("Radio Mochi" in s["page_says"], f"it stops, and stays where it is as long as the mouse is there ({s['page_says']})")
+            shot("sound-app-stopped")
+            hand.move(300, 500)
+            s = when(lambda s: "Radio Mochi" not in s["page_says"])
+            check("Radio Mochi" not in s["page_says"] and "Film" in s["page_says"], f"then it is gone ({s['page_says']})")
+            film.kill()
+            s = when(lambda s: "No app plays anything right now." in s["page_says"])
+            check("No app plays anything right now." in s["page_says"], f"and when nothing plays, that is said ({s['page_says']})")
+            action("quick-settings")
+            when(lambda s: not s["popups"]["quick"])
         # This pretend NetworkManager has joined a network the moment it is asked to; a real one has to try first.
         manager = dbus.Interface(fakes.get_dbus(system_bus=True).get_object("org.freedesktop.NetworkManager", "/org/freedesktop/NetworkManager"), dbusmock.MOCK_IFACE)
         for name, takes, gives, does in (("AddAndActivateConnection", "a{sa{sv}}oo", "oo", "add_and_activate_connection"), ("ActivateConnection", "ooo", "o", "activate_connection")):

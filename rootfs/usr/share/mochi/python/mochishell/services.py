@@ -440,7 +440,7 @@ class Sources:
                     hint=" ".join(f"{what} {name}…" for what, name in doing.values()) or mochi_bt.hint(st))
 
     def under_way(self, address, what=None):
-        """what: "Connecting" or "Disconnecting". None: that is over."""
+        """what: "Pairing", "Connecting" or "Disconnecting". None: that is over."""
         self.reaching = {a: w for a, w in {**self.reaching, address: what}.items() if w}
         if (self.hub.get("bt") or {}).get("available"):
             self.hub.set("bt", self._with_reaching(self.hub.get("bt")))
@@ -454,7 +454,7 @@ class Sources:
         def done(_result, error):
             told(error)
             self.bt.now(lambda: self.under_way(address))
-        run_bg(mochi_bt.disconnect if on else mochi_bt.connect, address, done=done)
+        run_bg(mochi_bt.disconnect if on else mochi_bt.join, address, done=done)
 
     # ---- brightness: the keys, other programs and this desktop all go through the kernel, and it says so
     def _read_brightness(self, then=None):
@@ -502,22 +502,7 @@ class Sources:
         if not shutil.which("pw-dump"):
             GLib.timeout_add_seconds(5, lambda: self.sound() or True)
             return
-        threading.Thread(target=self._sound_thread, daemon=True).start()
-
-    def _sound_thread(self):
-        while True:
-            try:
-                proc = subprocess.Popen(["pw-dump", "--monitor", "--no-colors"], stdout=subprocess.PIPE,
-                                        stderr=subprocess.DEVNULL, text=True, preexec_fn=die_with_parent)
-            except OSError:
-                return
-            changes = mochi_sound.Changes()
-            for line in proc.stdout:
-                if changes.feed(line):
-                    GLib.idle_add(lambda: self.sound() and False)
-            proc.wait()
-            GLib.idle_add(lambda: self.sound() and False)
-            time.sleep(3)  # PipeWire restarted: reconnect
+        mochi_sound.watch(lambda: GLib.idle_add(lambda: self.sound() and False), first=die_with_parent)
 
     # ---- notifications
     def _watch_notifications(self):

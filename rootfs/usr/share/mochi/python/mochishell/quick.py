@@ -11,6 +11,7 @@ import time
 
 from gi.repository import GLib, Gtk, Pango
 
+import mochi_apps
 import mochi_bt
 import mochi_hover
 import mochi_net
@@ -19,6 +20,7 @@ import mochi_power
 import mochi_prefs
 import mochi_radio
 import mochi_sound
+from mochi_tiles import tile
 
 from . import services
 from .bar import bluetooth_icon, default_device, profile_icon, volume_icon, wifi_icon, wifi_state
@@ -30,8 +32,15 @@ from .symbol import Symbol
 WIDE = 336
 LIST = 340                     # px: a longer list scrolls
 PAGE = LIST + 160              # a page with such a list: its title, two lines of text and the button under it
+SEARCH = 30                    # seconds that new Bluetooth devices are looked for
 FEW = 10                       # characters: all the width that a text of changing length asks for; it gets the room there is.
                                # (Else a battery's words or an error decided how wide the whole panel is.)
+
+
+def device_icon(kind):
+    """The picture of a Bluetooth device, by what BlueZ calls it."""
+    return next((symbol for word, symbol in (("audio", "headphones"), ("keyboard", "keyboard"), ("mouse", "mouse"), ("phone", "device-mobile")) if word in (kind or "")),
+                "bluetooth")
 
 
 class Tile:
@@ -129,7 +138,7 @@ def renew(box, keys, make):
     for key in keys:
         w = there.pop(key, None)
         if w is None:
-            w = make()
+            w = make(key)
             w.key = key
             box.insert_child_after(w, before)
         elif w.get_prev_sibling() is not before:
@@ -229,20 +238,29 @@ class QuickSettings(Popup):
     origin = (0.78, 0.0)
     first = "main"                 # the page it opens with
     bt_trouble = ""                # why the last thing asked for on the Bluetooth page didn't work
+    finding = 0                    # the clock of a search for new Bluetooth devices
+    agent = asked = None           # who answers BlueZ while a device is being paired; its question that waits for the person
     looked = 0                     # how often it was asked which networks are nearby: only the last answer counts
     opened = False                 # that page was just opened: whatever the order was, now the strongest come first
 
     def build(self):
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT_RIGHT, vhomogeneous=False,
                                interpolate_size=True)
-        self.lists = {}
+        self.lists, self.app_rows, self.near = {}, {}, []
         self.stack.add_named(self._main_page(), "main")
+        self.sign_in = button("Sign in to this network", "Sign in to this network", lambda: (self.close(), self.shell.sign_in()), ("chip", "on"), tip=False)
+        self.sign_in.set_halign(Gtk.Align.START)
         self.wifi_list = self._list_page("wifi", "Wi-Fi", "All connections",
-                                         lambda: self.shell.spawn(["mochi-connections"]))
-        self.bt_list = self._list_page("bt", "Bluetooth", "Pair a new device",
-                                       lambda: self.shell.spawn(["mochi-connections"]))
-        self.out_list = self._list_page("sound-out", "Sound output", "Sound settings",
-                                        lambda: self.shell.open_settings("sound"))
+                                         lambda: self.shell.spawn(["mochi-connections"]), above=self.sign_in)
+        self.near_title, self.near_list = text("New devices nearby", ("small", "dim"), margin_top=8, margin_start=10), column(spacing=2)
+        self.bt_list = self._list_page("bt", "Bluetooth", "Pair a new device", self.look_for_devices, stays=True,
+                                       more=("All devices", lambda: self.shell.spawn(["mochi-connections"])),
+                                       above=self._question(), below=column(self.near_title, self.near_list, spacing=4))
+        self.app_list = column(spacing=6, margin_start=6, margin_end=10)
+        self.out_list = self._list_page("sound-out", "Sound output", "Sound settings", lambda: self.shell.open_settings("sound"),
+                                        below=column(text("Apps that play", ("small", "dim"), margin_top=8, margin_start=10), self.app_list,
+                                                     spacing=4))
+        self.out_list["mouse"].connect("notify::contains-pointer", self.left_apps)
         self.in_list = self._list_page("sound-in", "Microphone", "Sound settings",
                                        lambda: self.shell.open_settings("sound"))
         self.vpn_list = self._list_page("vpn", "VPN", "Network settings",
@@ -309,8 +327,8 @@ class QuickSettings(Popup):
         self.night_ok = services.night_light_available()
         return column(self.grid, sliders, self.error_label, foot, spacing=10)
 
-    def _slider_row(self, symbol, name, on_change, on_mute=None, on_more=None):
-        picture = Symbol(self.shell, symbol, 18)
+    def _slider_row(self, symbol, name, on_change, on_mute=None, on_more=None, above=None):
+        picture = symbol if isinstance(symbol, Gtk.Widget) else Symbol(self.shell, symbol, 18)
         if on_mute:
             mute = button(picture, f"{name}: mute or unmute", on_mute, ("bare",))
             mute.set_valign(Gtk.Align.CENTER)
@@ -324,7 +342,7 @@ class QuickSettings(Popup):
         scale.update_property([Gtk.AccessibleProperty.LABEL], [name])
         more = icon_button("caret-right", f"Choose the {name.lower()} device", on_more, ("bare",), line=True) \
             if on_more else None
-        info = {"box": row(mute, scale, more, spacing=8), "scale": scale, "mute": mute, "icon": picture, "name": name,
+        info = {"box": row(mute, column(above, scale, hexpand=True) if above else scale, more, spacing=8), "scale": scale, "mute": mute, "icon": picture, "name": name,
                 "updating": False, "source": 0, "sending": False, "wanted": False, "ordered": 0}
 
         def changed(_s):
@@ -364,7 +382,8 @@ class QuickSettings(Popup):
         info["scale"].set_sensitive(sensitive)
         info["scale"].set_tooltip_text(f"{info['name']}: {label}")
 
-    def _list_page(self, name, title, extra_label, extra_cb):
+    def _list_page(self, name, title, extra_label, extra_cb, stays=False, more=None, above=None, below=None):
+        """stays: the panel stays open after a click on the button under the list. more: (label, callback) of a second one."""
         back = icon_button("caret-left", "Back", self.back, ("round", "tiny"), line=True)
         head = row(back, text(title, ("title",), hexpand=True), spacing=10)
         status = Gtk.Label(wrap=True, xalign=0, wrap_mode=Pango.WrapMode.WORD_CHAR, max_width_chars=FEW)
@@ -373,14 +392,30 @@ class QuickSettings(Popup):
         lst, mouse = column(spacing=2), Gtk.EventControllerMotion()
         scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
         scroller.set_max_content_height(LIST)
-        scroller.set_child(lst)
+        scroller.set_child(column(lst, below) if below else lst)
         scroller.add_controller(mouse)
-        extra = Gtk.Button(child=Gtk.Label(label=extra_label), halign=Gtk.Align.START)
-        extra.add_css_class("chip")
-        extra.connect("clicked", lambda *_: (self.close(), extra_cb()))
-        self.stack.add_named(column(head, status, scroller, extra, spacing=10), name)
-        self.lists[name] = {"list": lst, "status": status, "back": back, "mouse": mouse}
+        extra = button(extra_label, extra_label, extra_cb if stays else lambda: (self.close(), extra_cb()), ("chip",), tip=False)
+        foot = row(extra, more and button(more[0], more[0], lambda: (self.close(), more[1]()), ("chip",), tip=False), spacing=8,
+                   halign=Gtk.Align.START)
+        self.stack.add_named(column(head, status, above, scroller, foot, spacing=10), name)
+        self.lists[name] = {"list": lst, "status": status, "back": back, "mouse": mouse, "extra": extra}
         return self.lists[name]
+
+    def _question(self):
+        """What a Bluetooth device wants to know before it is paired."""
+        self.ask_words = Gtk.Label(wrap=True, xalign=0, max_width_chars=FEW, hexpand=True)
+        self.ask_words.add_css_class("body")
+        self.ask_code = text("", ("title",))
+        self.ask_code.set_selectable(True)
+        self.ask_code.set_focusable(False)
+        self.ask_entry = Gtk.Entry(input_purpose=Gtk.InputPurpose.DIGITS, placeholder_text="Code")
+        self.ask_entry.add_css_class("field")
+        self.ask_entry.connect("activate", lambda *_: self.answer(True))
+        self.ask_yes = button("Pair", "Pair", lambda: self.answer(True), ("chip", "on"), tip=False)
+        self.ask_no = button("Cancel", "Cancel", lambda: self.answer(False), ("chip",), tip=False)
+        self.ask_buttons = row(self.ask_yes, self.ask_no, spacing=8)
+        self.ask_box = column(self.ask_words, self.ask_code, self.ask_entry, self.ask_buttons, spacing=8, css=("card", "question"), visible=False)
+        return self.ask_box
 
     # ---- open / pages
     def before_open(self):
@@ -435,6 +470,8 @@ class QuickSettings(Popup):
     def _show(self, name):
         """Put one page on top, with what the services say now."""
         self.stack.set_visible_child_name(name)
+        if name != "bt":
+            self.leave_bluetooth()
         if name == "main":
             return
         page = self.lists[name]
@@ -457,7 +494,12 @@ class QuickSettings(Popup):
 
     def back(self):
         self.stack.set_visible_child_name("main")
+        self.leave_bluetooth()
         self._notes_shown()
+
+    def after_close(self):
+        self.leave_bluetooth()
+        super().after_close()
 
     def on_escape(self):
         if self.stack.get_visible_child_name() != "main":
@@ -569,6 +611,97 @@ class QuickSettings(Popup):
 
     def set_brightness(self, value, sent=None):
         self._change(mochi_power.set_brightness, value, reads=self.shell.sources.brightness, sent=sent)
+
+    # ---- a new Bluetooth device
+    def look_for_devices(self):
+        """For half a minute. It ends earlier when one is chosen, when somebody goes elsewhere, or with the same button."""
+        if self.finding:
+            self.stop_looking()
+            return
+        self.bt_trouble, self.near = "", []
+        self.finding = GLib.timeout_add_seconds(SEARCH, self.stop_looking)
+
+        def done(_result, error):
+            if error:
+                self.bt_trouble = str(error)
+                self.stop_looking()
+        services.run_bg(mochi_bt.start_discovery, done=done)
+        self.render_bt()
+
+    def stop_looking(self):
+        if self.finding:
+            clock, self.finding = self.finding, 0
+            if GLib.main_current_source().get_id() != clock:
+                GLib.source_remove(clock)
+            services.run_bg(mochi_bt.stop_discovery, done=lambda *_: None)
+            self.render_bt()
+        return False
+
+    def leave_bluetooth(self):
+        """Somebody went elsewhere: nobody searches any more, and a question without an answer means no."""
+        self.stop_looking()
+        self.answer(False)
+
+    def pair(self, dev):
+        """Pair a device, then connect it. BlueZ may have a question in between (ask_about)."""
+        if self.agent:
+            return                           # one after the other
+        self.stop_looking()
+        self.bt_trouble = ""
+        sources, address = self.shell.sources, dev["address"]
+        sources.under_way(address, "Pairing")
+
+        def connected(error):
+            self.bt_trouble = f"Paired. {error}" if error else ""
+
+        def paired(error):
+            self.answer(False)
+            agent, self.agent = self.agent, None
+            agent.unregister()
+            if error:
+                self.bt_trouble = str(error)
+                sources.bt.now(lambda: sources.under_way(address))
+            else:
+                sources.reach(dict(dev, connected=False), connected)
+        self.agent = mochi_bt.Agent(self.ask_about, names={address: dev["name"]})
+        try:
+            self.agent.register()
+            mochi_bt.pair_async(address, paired)
+        except mochi_bt.BtError as err:
+            paired(err)
+
+    def ask_about(self, kind, name, value, done):
+        self.answer(False)                   # an older question is none any more
+        self.asked = (kind, done)
+        self.ask_words.set_label({
+            "show": f"Type this code on {name}, then press Enter there:",
+            "confirm": f"Does {name} show the same code?",
+            "authorize": f"{name} wants to connect to this PC.",
+        }.get(kind, f"Type the code of {name}. It is on the device or in its manual, often 0000 or 1234."))
+        self.ask_code.set_label(value or "")
+        self.ask_code.set_visible(bool(value))
+        self.ask_entry.set_text("")
+        self.ask_entry.set_visible(kind in ("pin", "passkey"))
+        self.ask_buttons.set_visible(kind != "show")
+        self.ask_yes.get_child().set_label("Allow" if kind == "authorize" else "Yes, pair" if kind == "confirm" else "Pair")
+        self.ask_box.set_visible(True)
+        (self.ask_entry if self.ask_entry.get_visible() else self.ask_yes).grab_focus()
+        if not self._on_page("bt"):
+            self.answer(False)
+
+    def answer(self, yes):
+        """What the person says to that question, if there is one."""
+        (kind, done), self.asked = self.asked or (None, None), None
+        if not kind:
+            return
+        typed = self.ask_entry.get_text().strip()
+        self.ask_box.set_visible(False)
+        if kind == "pin":
+            done(typed if yes and typed else None)
+        elif kind == "passkey":
+            done(int(typed) if yes and typed.isdigit() else None)
+        elif kind != "show":
+            done(yes)
 
     # ---- rendering from the hub
     def _on_page(self, name):
@@ -701,7 +834,7 @@ class QuickSettings(Popup):
     @staticmethod
     def _lines(page, lines, nothing=""):
         """lines: for each one its key, what a click does, and what it shows (Line.put)."""
-        for w, (_key, act, *face) in zip(renew(page["list"], [key for key, *_ in lines], Line), lines):
+        for w, (_key, act, *face) in zip(renew(page["list"], [key for key, *_ in lines], lambda _key: Line()), lines):
             w.act = act
             w.put(*face)
         if nothing and not lines:
@@ -712,6 +845,7 @@ class QuickSettings(Popup):
         page = self.wifi_list
         self.looked = this = self.looked + 1
         page["status"].set_label(st.get("hint") or "")
+        self.sign_in.set_visible(st.get("connectivity") == "portal")
         if not st.get("available") or not st.get("wifi_enabled") or \
                 not any(d["kind"] == "wifi" for d in st.get("devices", [])):
             clear(page["list"])
@@ -733,7 +867,7 @@ class QuickSettings(Popup):
                 there = [w.key for w in rows]
                 order = there + [name for name in order if name not in there]
             self.opened = False
-            for w in renew(page["list"], order, lambda: WifiRow(self)):
+            for w in renew(page["list"], order, lambda _name: WifiRow(self)):
                 w.put(found.get(w.key))
             if not order:
                 page["list"].append(text("No networks found yet. Searching…", ("dim",)))
@@ -747,8 +881,11 @@ class QuickSettings(Popup):
     def render_bt(self):
         st = self.shell.hub.get("bt") or {}
         page = self.bt_list
-        page["status"].set_label(self.bt_trouble or st.get("hint") or "")
         lines, doing = [], st.get("doing") or {}
+        ready = bool(st.get("available") and st.get("adapters") and st["adapters"][0]["powered"])
+        page["status"].set_label(self.bt_trouble or ("Searching. Put the new device in pairing mode." if self.finding else st.get("hint") or ""))
+        page["extra"].set_sensitive(ready and not self.agent)
+        page["extra"].get_child().set_label("Stop searching" if self.finding else "Pair a new device")
         for d in st.get("devices", []):
             if not d["paired"]:
                 continue
@@ -763,9 +900,17 @@ class QuickSettings(Popup):
                 def told(error):
                     self.bt_trouble = str(error or "")          # stays until something else is done here
                 self.shell.sources.reach(dev, told)
-            audio = "audio" in (d["icon"] or "")
-            lines.append((d["address"], go, "headphones" if audio else "bluetooth", d["name"], detail, d["connected"], not audio))
+            picture = device_icon(d["icon"])
+            lines.append((d["address"], go, picture, d["name"], detail, d["connected"], picture == "bluetooth"))
         self._lines(page, lines, "No paired devices yet." if st.get("available") and st.get("adapters") else "")
+        # New ones, in the order in which they were found: a list that sorts itself anew would jump under the pointer. (BlueZ knows how
+        # strong they are only while it searches, so it is remembered who was there.) Those without a name are a sea of beacons.
+        new = {d["address"]: d for d in st.get("devices", []) if not d["paired"] and d["name"].replace("-", ":").upper() != d["address"].upper()}
+        self.near = [a for a in self.near if a in new] + [a for a, d in new.items() if d["rssi"] is not None and a not in self.near and self.finding]
+        self.near_title.set_visible(bool(ready and (self.finding or self.near)))
+        self._lines({"list": self.near_list}, [(
+            a, lambda d=new[a]: self.pair(d), device_icon(new[a]["icon"]), new[a]["name"], f"{doing[a]}…" if a in doing else new[a]["kind"], False,
+            device_icon(new[a]["icon"]) == "bluetooth") for a in self.near if ready], "Nothing found yet…" if ready and self.finding else "")
 
     def render_vpn(self):
         vpns = (self.shell.hub.get("net") or {}).get("vpns") or []
@@ -791,3 +936,52 @@ class QuickSettings(Popup):
                 d["id"], lambda i=d["id"]: self._change(mochi_sound.set_default, i, reads=self.shell.sources.sound),
                 "headphones" if "head" in d["label"].lower() else symbol, d["label"], "Virtual device" if d["virtual"] else "", d["default"])
                 for d in st.get(key, [])], "No devices found.")
+        self.render_apps({a["id"]: a for a in st.get("apps") or []})
+
+    def _app_row(self, key, app):
+        """An app that plays: its picture (a click mutes it), its name, and a volume of its own. Made once for each."""
+        if key not in self.app_rows:
+            known = mochi_apps.match_sound(self.shell.apps, mochi_sound.called(app))
+            name = known["name"] if known else app["label"]
+            said = text("", ("small", "dim"))
+            info = self._slider_row(
+                self._app_picture(known), name,
+                lambda value, sent: self._change(mochi_sound.set_volume, key, value, reads=self.shell.sources.sound, sent=sent),
+                lambda: self._change(mochi_sound.set_mute, key, "toggle", reads=self.shell.sources.sound),
+                above=row(text(name, ("small", "strong"), hexpand=True), said))
+            info.update(said=said, known=known, look=self._icon_look())
+            self.app_rows[key] = info
+        return self.app_rows[key]["box"]
+
+    def _icon_look(self):
+        return self.shell.theme.icons, str(self.shell.prefs["icon_custom"])
+
+    def _app_picture(self, known):
+        return tile(26, app=known, key=None if known else "sound", custom=self.shell.prefs["icon_custom"], own=self.shell.theme.icons == "theme")
+
+    def left_apps(self, mouse, _what):
+        if mouse.contains_pointer():
+            return
+        if is_inside(self.win.get_focus(), self.app_list):
+            self.win.set_focus(None)         # it came with a click, and nobody goes on from there
+        if self._on_page("sound-out"):
+            self.render_sound_lists()
+
+    def render_apps(self, apps):
+        order, lst = list(apps), self.app_list
+        if self.out_list["mouse"].contains_pointer() or is_inside(self.win.get_focus(), lst):
+            # Never take a knob from under a hand: an app is gone for a moment between two songs.
+            there = [w.key for w in children(lst) if hasattr(w, "key")]
+            order = there + [key for key in order if key not in there]
+        for w in renew(lst, order, lambda key: self._app_row(key, apps[key])):
+            app, info = apps.get(w.key), self.app_rows[w.key]
+            if info["look"] != self._icon_look():      # other icons were chosen meanwhile
+                info.update(look=self._icon_look(), icon=self._app_picture(info["known"]))
+                info["mute"].set_child(info["icon"])
+            says = "Not playing" if not app else "Muted" if app["muted"] else f"{app['volume']}%"
+            info["said"].set_label(says)
+            (info["icon"].add_css_class if app and app["muted"] else info["icon"].remove_css_class)("hushed")
+            self._slider_show(info, min(app["volume"], 100) if app else None, says, sensitive=bool(app))
+            label_for(info["mute"], f"{info['name']}: {'unmute' if app and app['muted'] else 'mute'}")
+        if not order:
+            lst.append(text("No app plays anything right now.", ("small", "dim"), margin_start=10))

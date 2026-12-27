@@ -57,6 +57,12 @@ _TABLE = [
     ("keyboard", "d", "#a9b1c2", "#4b5468", "org.gnome.Characters"),
     ("text-aa", "l", "#ffb36b", "#c2571b", "org.gnome.font-viewer"),
     ("envelope", "l", "#7db4ff", "#2a62d4", "org.gnome.Geary org.mozilla.thunderbird thunderbird"),
+    ("list", "l", "#a9b1c2", "#4b5468", "org.gnome.Logs"),
+    ("pencil-simple", "d", "#ffb36b", "#d86a1b", "swappy"),
+    # More Features (mochi_features.py)
+    ("scan", "d", "#7fd0ff", "#1f6fc0", "org.gnome.SimpleScan simple-scan"),
+    ("clock-counter-clockwise", "l", "#5fd68f", "#1d8f52", "org.gnome.DejaDup"),
+    ("paper-plane-tilt", "d", "#64dcb0", "#16906c", "org.localsend.localsend_app"),
 ]
 APPS = {}
 for _symbol, _tone, _c1, _c2, _ids in _TABLE:

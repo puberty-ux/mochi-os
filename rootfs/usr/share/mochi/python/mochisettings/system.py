@@ -21,6 +21,7 @@ import mochi_power
 import mochi_sound
 import mochi_sysinfo as si
 import mochi_ui as ui
+from mochi_tiles import tile
 from mochishell import services
 
 from . import drawing
@@ -72,9 +73,10 @@ def page_network(app, page):
         mochi_net.set_vpn, v["path"], on, done=lambda _r, e: (e and app.toast(e), app.refresh()))), sub=v.get("kind") or "VPN") for v in vpns]
 
     def add():
-        dialog = Gtk.FileDialog(title="Choose a WireGuard file")
-        only = Gtk.FileFilter(name="WireGuard files (.conf)")
-        only.add_pattern("*.conf")
+        dialog = Gtk.FileDialog(title="Choose the file of your VPN")
+        only = Gtk.FileFilter(name="VPN files (.conf, .ovpn)")
+        for kind in ("*.conf", "*.ovpn"):
+            only.add_pattern(kind)
         store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(only)
         dialog.set_filters(store)
@@ -85,12 +87,39 @@ def page_network(app, page):
             except GLib.Error:
                 return
             if f and f.get_path():
-                ui.background(mochi_net.add_wireguard, f.get_path(), done=lambda _r, e: (
-                    app.toast(e or "The VPN is ready. Switch it on here or in Quick Settings."), app.refresh()))
+                add_vpn(app, f.get_path())
         dialog.open(app.win, None, picked)
-    rows.append(ui.row("Add a VPN", ui.chip("WireGuard file…", add, "plus"), sub="Your VPN provider gives you this file (it ends in .conf)"))
+    rows.append(ui.row("Add a VPN", ui.chip("Choose a file…", add, "plus"),
+                       sub="Your VPN provider gives you this file. It ends in .conf (WireGuard) or .ovpn (OpenVPN)"))
     if st.get("available"):
         page.append(ui.group(*rows, title="VPN"))
+    where = Gtk.Entry(placeholder_text="\\\\PC\\Folder", valign=Gtk.Align.CENTER, width_chars=22)
+
+    def open_folder():
+        try:
+            start(["nautilus", "--new-window", mochi_net.shared_folder(where.get_text())])
+        except mochi_net.NetError as err:
+            app.toast(err)
+    where.connect("activate", lambda *_: open_folder())
+    page.append(ui.group(ui.row("Open a shared folder", where, ui.chip("Open", open_folder), sub="Of a Windows PC or a network disk. Files asks for a password if it needs one."),
+                         title="Other PCs"))
+
+
+def add_vpn(app, path):
+    from .care import ask_login
+
+    def added(vpn, error):
+        app.refresh()
+        if error:
+            app.toast(error)
+        elif vpn["login"]:
+            ask_login(app, vpn["name"], lambda user, password: ui.background(mochi_net.vpn_login, vpn["path"], user, password, done=lambda _r, e: ready(e)))
+        else:
+            ready(None)
+
+    def ready(error):
+        app.toast(error or "The VPN is ready. Switch it on here or in Quick Settings.")
+    ui.background(mochi_net.add_vpn, path, done=added)
 
 
 # ---------------------------------------------------------------- Bluetooth
@@ -116,33 +145,56 @@ def page_bluetooth(app, page):
 
 # ---------------------------------------------------------------- Sound
 def page_sound(app, page):
-    st = mochi_sound.status()
-    if not st["available"]:
-        page.append(ui.group(ui.row("Sound", sub=st["error"])))
-        return
+    """The devices, and the apps that play. Drawn anew when one of them comes, goes or is changed elsewhere, but never under a hand."""
+    place = ui.box(vertical=True, spacing=20)
+    page.append(place)
+    installed, missed = mochi_apps.installed(), []
+    mouse, keys = Gtk.EventControllerMotion(), Gtk.EventControllerFocus()
+
+    def look():
+        missed[:] = [True] * (mouse.contains_pointer() or keys.contains_focus())
+        if not missed:
+            ui.background(mochi_sound.status, done=lambda st, _error: st and fill(st))
+        return False
+    for hand in (mouse, keys):
+        hand.connect("leave", lambda *_: missed and GLib.idle_add(look))
+        place.add_controller(hand)
 
     def say(_result, error):
         if error:
             app.toast(error)
-    for key, title in (("outputs", "Speakers and headphones"), ("inputs", "Microphones")):
-        rows, first = [], None
-        for d in st[key]:
-            check = Gtk.CheckButton(active=d["default"], valign=Gtk.Align.CENTER)
-            ui.name_it(check, f"Use {d['label']}")
-            if first:
-                check.set_group(first)
-            first = first or check
-            check.connect("toggled", lambda c, i=d["id"]: c.get_active() and ui.background(mochi_sound.set_default, i, done=say))
-            volume = ui.slider(min(d["volume"], 100), 0, 100, lambda v, i=d["id"]: ui.background(mochi_sound.set_volume, i, int(v), done=say),
-                               lambda v: f"{round(v)}%", wide=170)
-            volume.set_hexpand(False)
-            mute = ui.switch(not d["muted"], lambda on, i=d["id"]: ui.background(mochi_sound.set_mute, i, not on, done=say))
-            r = ui.row(d["label"], volume, volume.said, mute, picture=check, sub="Virtual device" if d["virtual"] else None)
-            ui.name_it(volume, f"{d['label']}: volume")
-            ui.name_it(mute, f"{d['label']}: sound on")
-            rows.append(r)
-        page.append(ui.group(*(rows or [ui.row("Nothing found")]), title=title))
-    page.append(ui.label("Quick Settings (Super + S) has the same sliders.", "dim", "small", margin_start=4))
+
+    def fill(st):
+        ui.clear(place)
+        if not st["available"]:
+            place.append(ui.group(ui.row("Sound", sub=st["error"])))
+            return
+        for key, title in (("outputs", "Speakers and headphones"), ("inputs", "Microphones"), ("apps", "Apps that play")):
+            rows, first = [], None
+            for d in st[key]:
+                name = d["label"]
+                if key == "apps":
+                    known = mochi_apps.match_sound(installed, mochi_sound.called(d))
+                    name = known["name"] if known else name
+                    picture = tile(28, app=known, key=None if known else "sound", custom=app.prefs["icon_custom"], own=app.theme.icons == "theme")
+                else:
+                    picture = Gtk.CheckButton(active=d["default"], valign=Gtk.Align.CENTER)
+                    ui.name_it(picture, f"Use {name}")
+                    if first:
+                        picture.set_group(first)
+                    first = first or picture
+                    picture.connect("toggled", lambda c, i=d["id"]: c.get_active() and ui.background(mochi_sound.set_default, i, done=say))
+                volume = ui.slider(min(d["volume"], 100), 0, 100, lambda v, i=d["id"]: ui.background(mochi_sound.set_volume, i, int(v), done=say),
+                                   lambda v: f"{round(v)}%", wide=170)
+                volume.set_hexpand(False)
+                mute = ui.switch(not d["muted"], lambda on, i=d["id"]: ui.background(mochi_sound.set_mute, i, not on, done=say))
+                rows.append(ui.row(name, volume, volume.said, mute, picture=picture, sub="Virtual device" if d.get("virtual") else None))
+                ui.name_it(volume, f"{name}: volume")
+                ui.name_it(mute, f"{name}: sound on")
+            place.append(ui.group(*(rows or [ui.row("No app plays anything right now" if key == "apps" else "Nothing found")]), title=title))
+        place.append(ui.label("Quick Settings (Super + S) has the same sliders.", "dim", "small", margin_start=4))
+    fill(mochi_sound.status())
+    app.leave.append(mochi_sound.watch(lambda: GLib.idle_add(look), first=services.die_with_parent))
 
 
 # ---------------------------------------------------------------- Display
@@ -536,4 +588,4 @@ def page_about(app, page):
     page.append(ui.group(fact("Processor", s["cpu"]), fact("Memory", si.human_bin(s["ram"])), fact("Graphics", ", ".join(s["gpus"]) or "Unknown"),
                          fact("Storage", ", ".join(f"{si.human(d['size'])} {d['kind']}" for d in s["disks"]) or "Unknown"),
                          fact("Model", s["maker"] or "Unknown"), link("Full details", "Task Manager, Specs", ["mochi-taskmanager", "--specs"]),
-                         title="This PC"))
+                         link("Logs", "What the system and its programs wrote down, for finding faults", ["gnome-logs"]), title="This PC"))

@@ -206,6 +206,12 @@ hl.window_rule({
     name = "mochi-settings-pages", match = { class = "^(org.gnome.Settings)$" },
     float = true, center = true, size = "520 monitor_h*0.8",
 })
+-- Windows for choosing a file (and the other questions that apps ask through the portal): never higher than the room between bar
+-- and dock. Their buttons are at the top, and would be behind the bar.
+hl.window_rule({
+    name = "mochi-portal", match = { class = "^(xdg-desktop-portal-gtk)$" },
+    float = true, center = true, max_size = "monitor_w*0.9 monitor_h*0.8",
+})
 hl.window_rule({ name = "mochi-calculator", match = { class = "^(org.gnome.Calculator)$" }, float = true })
 
 -- A window list that asks for a window to be minimised: it goes the same way as Super + M. (An app that asks for

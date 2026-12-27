@@ -163,6 +163,12 @@ def match_window(apps, wm_class):
     return None
 
 
+def match_sound(apps, names):
+    """Which installed app a program that plays belongs to: by its ids, or by the name that it gives itself."""
+    said = {name.casefold() for name in names}
+    return next(filter(None, (match_window(apps, name) for name in names)), None) or next((a for a in apps if a["name"].casefold() in said), None)
+
+
 def launch(app, context=None):
     info = app["info"] if isinstance(app, dict) else app
     return info.launch([], context)

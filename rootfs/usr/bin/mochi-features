@@ -1,0 +1,202 @@
+#!/usr/bin/python3
+"""mochi-features: things that not everybody needs, installed when somebody wants them.
+
+    mochi-features list                    what there is, and what is installed
+    mochi-features size NAME               as root: what installing it would download, asked now
+    mochi-features install NAME [--wait]   as root: starts it in the background; --wait stays until it is done
+    mochi-features remove NAME [--wait]    as root: the same, the other way round
+    mochi-features switch firewall|updates|firmware on|off     as root
+
+Settings > Apps & Storage > More Features does the same with buttons. An install goes on when that window, or the whole
+desktop, is closed. Log: /var/log/mochi-features.log
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.environ.get("MOCHI_PYTHON", "/usr/share/mochi/python"))
+import mochi_care  # noqa: E402
+import mochi_features as mf  # noqa: E402
+
+LOG = os.environ.get("MOCHI_FEATURES_LOG", "/var/log/mochi-features.log")
+FLATHUB = "/usr/lib/fedora-third-party/conf.d/fedora-flathub.flatpakrepo"        # with the key that Fedora checked
+STEP = re.compile(r"^\[\s*(\d+)/(\d+)\]\s+(.+?)\s+\d+% \|")
+
+
+def write(path, what):
+    os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
+    with open(path + ".new", "w", encoding="utf-8") as fh:
+        json.dump(what, fh)
+    os.chmod(path + ".new", 0o644)
+    os.replace(path + ".new", path)
+
+
+class Work:
+    """One install or removal: runs the steps, and says how far it is."""
+
+    def __init__(self, name, doing):
+        self.now = {"feature": name, "doing": doing, "pid": os.getpid(), "says": "Starting", "part": None, "done": False, "error": None}
+        self.log = open(LOG, "a", encoding="utf-8")
+        self.say()
+
+    def say(self, **news):
+        self.now.update(news)
+        write(mf.STATE, self.now)
+
+    def run(self, argv, may_fail=False):
+        self.log.write(f"\n{time.strftime('%F %T')} $ {' '.join(argv)}\n")
+        self.log.flush()
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace",
+                                env=dict(os.environ, LC_ALL="C.UTF-8"))
+        said, changing = [], self.now["doing"] == "remove"
+        for line in proc.stdout:
+            self.log.write(line)
+            self.log.flush()
+            said.append(line)
+            changing = changing or line.startswith("Running transaction")
+            step = STEP.match(line)
+            if step:
+                n, of, what = int(step[1]), int(step[2]), re.sub(r"-\d*(:.*)?$", "", step[3])      # without its version, which is often cut off
+                half = .5 * n / of
+                self.say(says=what if changing else f"Downloading {n} of {of}", part=round(half + .5 if changing and self.now["doing"] == "install" else n / of if changing else half, 3))
+        if proc.wait() and not may_fail:
+            raise mf.FeatureError(mf.trouble("".join(said[-60:])))
+        return "".join(said)
+
+
+def firewall(work, ports, open_them):
+    what = "--add-port=" if open_them else "--remove-port="
+    if mochi_care.is_on("firewall"):
+        for port in ports:
+            work.run(["firewall-cmd", what + port], may_fail=not open_them)
+            work.run(["firewall-cmd", "--permanent", what + port], may_fail=not open_them)
+    else:                                    # for the day when it is switched on again
+        for port in ports:
+            work.run(["firewall-offline-cmd", what + port], may_fail=True)
+
+
+def install(work, name):
+    f = mf.FEATURES[name]
+    if "flatpak" in f:
+        work.say(says="Asking Flathub")
+        work.run(["flatpak", "remote-add", "--system", "--if-not-exists", "flathub", FLATHUB])
+        work.run(["flatpak", "remote-modify", "--system", "--enable", "flathub"])
+        work.say(says="Downloading from Flathub")
+        work.run(["flatpak", "install", "--system", "--assumeyes", "--noninteractive", "flathub", f["flatpak"]])
+        firewall(work, f.get("ports", ()), True)
+        return
+    missing, added, units = mf.packages_for(name), mf.read(mf.ADDED), []
+    if missing:
+        work.say(says="Looking for the packages")
+        work.run(["dnf5", "--assumeyes", "install", *missing])
+    for part in filter(None, (f.get("needs"), name)):
+        units += mf.FEATURES[part].get("units", ())
+        came = [p for p in mf.FEATURES[part]["packages"] if p in missing]
+        if came:
+            added[part] = [*added.get(part, ()), *came]
+    write(mf.ADDED, added)
+    if units:
+        work.say(says="Switching it on")
+        work.run(["systemctl", "enable", "--now", *units])
+
+
+def remove(work, name):
+    f = mf.FEATURES[name]
+    if "flatpak" in f:
+        work.run(["flatpak", "uninstall", "--system", "--assumeyes", "--noninteractive", f["flatpak"]])
+        work.run(["flatpak", "uninstall", "--system", "--unused", "--assumeyes", "--noninteractive"], may_fail=True)
+        firewall(work, f.get("ports", ()), False)
+        return
+    came = mf.packages_for(name, "remove")
+    if f.get("units"):
+        work.run(["systemctl", "disable", "--now", *f["units"]], may_fail=True)
+    if came:
+        work.run(["dnf5", "--assumeyes", "remove", *came])
+    write(mf.ADDED, {n: p for n, p in mf.read(mf.ADDED).items() if n != name and mf.FEATURES.get(n, {}).get("needs") != name})
+
+
+def work(doing, name):
+    job = Work(name, doing)
+    try:
+        (install if doing == "install" else remove)(job, name)
+    except (mf.FeatureError, OSError) as err:
+        job.say(done=True, error=str(err))
+        return 1
+    job.say(done=True, part=1, says="Done")
+    return 0
+
+
+def start(doing, name, wait):
+    now = mf.going_on()
+    if now and not now["done"]:
+        raise mf.FeatureError(f"{mf.FEATURES[now['feature']]['name']} is still being {'installed' if now['doing'] == 'install' else 'removed'}. One after the other.")
+    # On its own, away from whoever asked: a package manager must never be cut off halfway.
+    res = subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=mochi-features", *(["--wait"] if wait else []), "--property=Type=exec",
+                          os.path.abspath(__file__), "work", doing, name], capture_output=True, text=True)
+    if res.returncode and not wait:
+        raise mf.FeatureError(res.stderr.strip() or "It couldn't be started.")
+    if wait:
+        now = mf.going_on()
+        print(now.get("error") or "Done.")
+        return 1 if now.get("error") else 0
+    end = time.monotonic() + 5               # whoever looks now sees this job, not the last one
+    while time.monotonic() < end and (mf.read(mf.STATE).get("feature"), mf.read(mf.STATE).get("doing")) != (name, doing):
+        time.sleep(.05)
+    return 0
+
+
+def switch(name, on):
+    res = subprocess.run(["systemctl", "enable" if on else "disable", "--now", mochi_care.SWITCHES[name]], capture_output=True, text=True)
+    if res.returncode:
+        raise mf.FeatureError(res.stderr.strip().splitlines()[0] if res.stderr.strip() else "It couldn't be switched.")
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="mochi-features", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="do", required=True)
+    sub.add_parser("list")
+    p = sub.add_parser("size")
+    p.add_argument("name", choices=mf.FEATURES)
+    p.add_argument("doing", nargs="?", choices=("install", "remove"), default="install")
+    p.add_argument("--json", action="store_true")
+    for doing in ("install", "remove"):
+        p = sub.add_parser(doing)
+        p.add_argument("name", choices=mf.FEATURES)
+        p.add_argument("--wait", action="store_true")
+    p = sub.add_parser("work")
+    p.add_argument("doing", choices=("install", "remove"))
+    p.add_argument("name", choices=mf.FEATURES)
+    p = sub.add_parser("switch")
+    p.add_argument("name", choices=mochi_care.SWITCHES)
+    p.add_argument("on", choices=("on", "off"))
+    args = parser.parse_args()
+    try:
+        if args.do == "list":
+            have = mf.installed()
+            for name, f in mf.FEATURES.items():
+                print(f"{'*' if name in have else ' '} {name:13} {f['name']}: {f['about']}. About {' to download, '.join(map(mf.words, mf.about(name)))} on the disk.")
+            return 0
+        if os.geteuid() and not os.environ.get("MOCHI_FEATURES_TEST"):
+            raise mf.FeatureError("this changes the system: run it with sudo, or use Settings > Apps & Storage > More Features.")
+        if args.do == "size":
+            cost = mf.cost(args.name, args.doing)
+            print(json.dumps(cost) if args.json else f"{cost['packages']} packages, {cost['download']} to download, {cost['disk']} on the disk.")
+            return 0
+        if args.do == "work":
+            return work(args.doing, args.name)
+        if args.do == "switch":
+            return switch(args.name, args.on == "on")
+        return start(args.do, args.name, args.wait)
+    except mf.FeatureError as err:
+        print(f"mochi-features: {err}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

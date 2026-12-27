@@ -1,0 +1,264 @@
+"""Pages that look after the PC: privacy (firewall, crash reports), updates, and More Features.
+
+Whatever they switch belongs to the whole system: mochi-features does it as root, after polkit has asked for the password,
+and the page then shows how things really are, whatever happened in between.
+"""
+
+import datetime
+import os
+import shutil
+
+from gi.repository import Adw, Gio, GLib, Gtk
+
+import mochi_apps
+import mochi_care
+import mochi_features
+import mochi_net
+import mochi_power
+import mochi_ui as ui
+
+from .system import link, start
+
+
+def live_note():
+    return "Live USB: it works, but it is gone after a restart. Install Mochi to keep it." if mochi_power.is_live() else None
+
+
+def sub_of(row):
+    """The small text of a row, to change it later."""
+    return row.words.get_last_child()
+
+
+def system_switch(app, name, title, sub):
+    """A part of the system that is on or off. A row; row.look() reads its state again."""
+    switch = ui.switch(False, lambda on: turn(on), sensitive=False)
+    ui.name_it(switch, title)
+    row = ui.row(title, switch, sub=sub)
+
+    def told(on, _error):
+        switch.set_sensitive(on is not None)
+        ui.set_switch(switch, bool(on))
+
+    def turn(on):
+        switch.set_sensitive(False)
+        ui.background(mochi_features.as_root, "switch", name, "on" if on else "off", done=lambda _r, error: (error and app.toast(error), row.look()))
+    row.look = lambda: ui.background(mochi_care.is_on, name, done=told)
+    row.look()
+    return row
+
+
+def day(when):
+    """"Today, 14:05" or "3 December, 14:05"."""
+    today = datetime.date.today()
+    names = {today: "Today", today - datetime.timedelta(days=1): "Yesterday"}
+    return f"{names.get(when.date()) or f'{when.day} {when:%B}'}, {when:%H:%M}"
+
+
+# ---------------------------------------------------------------- Privacy
+def page_privacy(app, page):
+    wall = system_switch(app, "firewall", "Firewall", "Keeps other devices in the network out of this PC")
+    again = wall.look
+
+    def open_doors(doors, _error):
+        sub_of(wall).set_label("Off: other devices in the network can reach whatever listens on this PC" if doors is None else
+                               "Keeps other devices in the network out of this PC" + (f", except for: {', '.join(doors)}" if doors else ""))
+    wall.look = lambda: (again(), ui.background(mochi_care.doors, done=open_doors))
+    wall.look()
+    page.append(ui.group(wall))
+
+    portal = ui.switch(False, lambda on: ui.background(mochi_net.set_checks_portal, on, done=lambda _r, error: (error and app.toast(error), look())), sensitive=False)
+
+    def look():
+        ui.background(mochi_net.checks_portal, done=lambda on, _e: (portal.set_sensitive(on is not None), ui.set_switch(portal, bool(on))))
+    look()
+    ui.name_it(portal, "Look for sign-in pages")
+    page.append(ui.group(ui.row("Look for sign-in pages", portal, sub="In hotels and cafés Mochi then tells you when the network wants a sign-in first. "
+                                "For that, a small page of fedoraproject.org is asked for every five minutes.")))
+
+    place = ui.box(vertical=True)
+    page.append(place)
+
+    def crashed(found, _error):
+        installed = mochi_apps.installed()
+        rows = []
+        for c in found or []:
+            name = os.path.basename(c["exe"])
+            known = mochi_apps.match_window(installed, name)
+            rows.append(ui.row(known["name"] if known else name, ui.label(mochi_care.FAULTS.get(c["why"], "Crashed"), "dim"), sub=f"{day(c['when'])} ({c['why']})"))
+        place.append(ui.group(*(rows or [ui.row("Nothing has crashed")]), link("Logs", "What the system and its programs wrote down, for finding faults", ["gnome-logs"]),
+                              title="Crash reports", sub="They stay on this PC, and the system deletes old ones by itself. Mochi sends nothing to anybody."))
+    ui.background(mochi_care.crashes, done=crashed)
+
+
+# ---------------------------------------------------------------- Updates
+def page_updates(app, page):
+    auto = system_switch(app, "updates", "Install updates by themselves", "Every morning, or soon after the next start. A new kernel counts after a restart.")
+
+    def last(said, _error):
+        if said:
+            when, well = said
+            sub_of(auto).set_label(f"Last time: {day(when)}" + (", all went well." if well else ". It didn't work: Logs can tell why."))
+    ui.background(mochi_care.last_update, done=last)
+    page.append(ui.group(link("Software", "Shows what is new, and installs it when you say so", ["gnome-software", "--mode=updates"]), auto,
+                         title="Apps and system", sub=live_note()))
+
+    now = ui.chip("Look now", lambda: ask(True), "arrow-clockwise")
+    state = ui.row("Looking…", now, sub="The software inside the PC's own parts: mainboard, SSD, dock…")
+    found = ui.box(vertical=True, css=("grp",))
+    found.set_visible(False)
+
+    def ask(look):
+        now.set_sensitive(False)
+        state.words.get_first_child().set_label("Asking the makers…" if look else "Looking…")
+        ui.background(mochi_care.firmware, look, done=told)
+
+    def told(said, error):
+        now.set_sensitive(True)
+        said = said or {"devices": [], "error": str(error)}
+        ui.clear(found)
+        for d in said["devices"]:
+            found.append(ui.row(d["name"], sub=f"{d['version']} → {d['new']}"))
+        if said["devices"]:
+            found.append(link("Install them", "Software does it. Keep the PC plugged in, and never switch it off meanwhile.", ["gnome-software", "--mode=updates"]))
+        found.set_visible(bool(said["devices"]))
+        n = len(said["devices"])
+        state.words.get_first_child().set_label(said["error"] or (f"{n} {'part has' if n == 1 else 'parts have'} newer firmware" if n else "No newer firmware for this PC"))
+    ask(False)
+    page.append(ui.group(state, system_switch(app, "firmware", "Look by itself", "Fetches the makers' lists every few hours. It installs nothing."), title="Firmware"))
+    page.append(found)
+
+
+# ---------------------------------------------------------------- More Features
+class Feature:
+    """One line: what it is, and a button that installs it, opens it, or says how far it is."""
+
+    def __init__(self, app, key, renew, look):
+        self.app, self.key, self.f, self.renew, self.look = app, key, mochi_features.FEATURES[key], renew, look
+        self.bar = Gtk.ProgressBar(valign=Gtk.Align.CENTER, visible=False)
+        self.bar.set_size_request(110, -1)
+        self.go = ui.chip("Install…", self.pressed)
+        self.off = ui.chip("Remove…", lambda: self.ask("remove"))
+        self.row = ui.row(self.f["name"], self.bar, self.off, self.go, picture=ui.icon(self.f["symbol"], 22), sub=" ")
+        self.there, self.asking, self.trouble = None, False, ""
+        ui.name_it(self.off, f"Remove {self.f['name']}")
+
+    def size(self):
+        load, disk = map(mochi_features.words, mochi_features.about(self.key))
+        return f"About {load} to download, {disk} on the disk"
+
+    def show(self, there, now):
+        """there: installed or not, None while nobody knows. now: what the installer is doing."""
+        self.there = there
+        mine, busy = now.get("feature") == self.key, bool(now) and not now.get("done")
+        if mine and now.get("done") and now.get("error"):
+            self.trouble = now["error"]
+        working = mine and busy
+        if working:
+            self.trouble = ""
+            self.bar.set_visible(True)
+            if now.get("part") is None:
+                self.bar.pulse()
+            else:
+                self.bar.set_fraction(now["part"])
+            says = f"{'Installing' if now['doing'] == 'install' else 'Removing'}. {now['says']}…"
+        else:
+            self.bar.set_visible(False)
+            says = f"{self.f['about']}. " + (f"It didn't work: {self.trouble}" if self.trouble else "Installed." if there else self.size() + ".")
+        sub_of(self.row).set_label(says)
+        self.go.set_visible(not working)
+        self.off.set_visible(bool(there) and not working)
+        self.go.get_child().set_label("Looking…" if self.asking else "Open" if there else "Install…")
+        ui.name_it(self.go, f"{'Open' if there else 'Install'} {self.f['name']}")
+        for chip in (self.go, self.off):
+            chip.set_sensitive(there is not None and not self.asking and (not busy or chip is self.go and bool(there)))
+        return working
+
+    def pressed(self):
+        if self.there:
+            start(list(self.f["opens"]))
+        else:
+            self.ask("install")
+
+    def ask(self, doing):
+        """The real numbers first, then the question."""
+        self.asking, self.trouble = True, ""
+        self.renew()
+
+        def told(cost, error):
+            self.asking = False
+            self.renew()
+            if error:
+                self.app.toast(error)
+                return
+            name = self.f["name"]
+            if doing == "remove":
+                body = f"This gives {cost['disk']} back" + (f" and takes {cost['packages']} packages away." if cost["packages"] > 1 else ".") + " Your own files stay."
+                ui.ask(self.app.win, f"Remove {name}?", body, "Remove", lambda: self.start(doing), danger=True)
+                return
+            free = shutil.disk_usage(mochi_features.place(self.key)).free
+            size = f"{cost['download']} to download, {cost['disk']} on the disk" + (" (most of it is a base system that other apps from Flathub share)" if cost.get("base") else "")
+            if cost["need"] + 200e6 > free:
+                ui.ask(self.app.win, f"There isn't enough room for {name}", f"{size}. Only {free / 1e9:.1f} GB are free" + (" in the live USB's memory." if mochi_power.is_live() else "."))
+                return
+            body = [f"{size}. {free / 1e9:.0f} GB are free.", self.f.get("note"), live_note()]
+            ui.ask(self.app.win, f"Install {name}?", "\n\n".join(filter(None, body)), "Install", lambda: self.start(doing))
+        ui.background(mochi_features.look_up, self.key, doing, done=told)
+
+    def start(self, doing):
+        ui.background(mochi_features.as_root, doing, self.key, done=lambda _r, error: (error and self.app.toast(error), self.look()))
+
+
+def page_features(app, page):
+    page.append(ui.label("Things that not everybody needs, so Mochi comes without them. They are checked and signed, and can be removed again.", "dim", wrap=True, margin_start=4))
+    known, clock = {"there": None, "busy": False}, []
+
+    def look():
+        ui.background(lambda: (mochi_features.installed(), mochi_features.going_on()), done=told)
+
+    def told(answer, _error):
+        if answer:
+            known["there"] = answer[0]
+            draw(answer[1])
+
+    def draw(now=None):
+        now = mochi_features.going_on() if now is None else now
+        busy = any([line.show(None if known["there"] is None else line.key in known["there"], now) for line in lines])
+        if known["busy"] and not busy:
+            look()                           # just finished: what is there now?
+        known["busy"] = busy
+        if busy and not clock:               # a bar without a number moves by itself
+            clock.append(GLib.timeout_add(400, tick))
+
+    def tick():
+        draw()
+        if not known["busy"]:
+            clock.clear()
+        return known["busy"]
+    lines = [Feature(app, key, draw, look) for key in mochi_features.FEATURES]
+    page.append(ui.group(*[line.row for line in lines], sub=None))
+    if live_note():
+        page.append(ui.label(live_note(), "dim", "small", wrap=True, margin_start=4))
+    monitor = Gio.File.new_for_path(mochi_features.STATE).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
+    monitor.connect("changed", lambda *_: draw())
+    app.leave.append(lambda: (monitor.cancel(), clock and GLib.source_remove(clock.pop())))
+    draw({})
+    look()
+
+
+def ask_login(app, name, done):
+    """User name and password for a VPN: done(user, password)."""
+    user, secret = Gtk.Entry(placeholder_text="User name"), Gtk.PasswordEntry(placeholder_text="Password", show_peek_icon=True)
+    ui.name_it(user, "User name")
+    ui.name_it(secret, "Password")
+    dialog = Adw.AlertDialog(heading=f"Sign in to {name}", body="Your VPN provider gave you these. They are kept where only the system can read them.",
+                             extra_child=ui.box(user, secret, vertical=True, spacing=8))
+    dialog.add_response("no", "Later")
+    dialog.add_response("yes", "Save")
+    dialog.set_response_appearance("yes", Adw.ResponseAppearance.SUGGESTED)
+    dialog.set_default_response("yes")
+    dialog.set_close_response("no")
+    for entry in (user, secret.get_delegate()):
+        entry.set_activates_default(True)
+    dialog.connect("response", lambda _d, what: what == "yes" and done(user.get_text().strip(), secret.get_text()))
+    dialog.set_focus(user)
+    dialog.present(app.win)

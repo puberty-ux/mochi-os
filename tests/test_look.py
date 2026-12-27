@@ -397,7 +397,7 @@ class IconTests(unittest.TestCase):
             self.exists(symbol)
         for symbol in mochi_icons.CHOICES:
             self.exists(symbol)
-        for page in mochi_pages.PAGES:
+        for page in (*mochi_pages.PAGES, *mochi_pages.GROUPS):
             self.exists(page[2])
 
     def test_every_symbol_in_the_code(self):
@@ -916,6 +916,10 @@ class OtherTests(unittest.TestCase):
                             ("magnifier", "access"), ("nvidia", "graphics")):
             self.assertEqual(mochi_pages.find(query)[0][0], want, query)
         self.assertEqual(mochi_pages.find("zzz"), [])
+        # In the sidebar: Home and eleven groups. Every page is in one of them, and only in one.
+        self.assertEqual(len(mochi_pages.GROUPS), 12)
+        self.assertEqual([page for group in mochi_pages.GROUPS for page in group[3]], mochi_pages.KEYS)
+        self.assertFalse({g[0] for g in mochi_pages.GROUPS} & set(mochi_pages.KEYS) - {"home"}, "a group is no page of its own")
 
     def test_weather_words(self):
         try:

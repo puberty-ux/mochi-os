@@ -231,6 +231,17 @@ def connect(address):
     return dev["name"]
 
 
+def join(address):
+    """Connect a device, however that comes about: some do it by themselves as soon as they are paired."""
+    dev = _device(address)
+    try:
+        return dev["name"] if dev["connected"] else connect(address)
+    except BtError as err:
+        if "AlreadyConnected" in str(err.__cause__) or _device(address)["connected"]:
+            return dev["name"]
+        raise
+
+
 def disconnect(address):
     dev = _device(address)
     _call(dev["path"], DEVICE, "Disconnect")
@@ -269,15 +280,20 @@ class Agent:
       "passkey" (value None)           -> done(123456) or done(None)
       "show"    (value = code to type on the device) -> no answer needed
       "authorize" (value None)         -> done(True/False)
+    names: {address: name} of the devices that are known already. (For others BlueZ is asked, and that has to be waited for.)
     """
 
-    def __init__(self, ask, capability="KeyboardDisplay"):
+    def __init__(self, ask, capability="KeyboardDisplay", names=None):
         self.ask = ask
+        self.names = names or {}
         self.capability = capability
         self.reg_id = None
         self.bus = None
 
     def _name(self, path):
+        address = path.rsplit("dev_", 1)[-1].replace("_", ":")
+        if address in self.names:
+            return self.names[address]
         try:
             props = _call(path, PROPS, "GetAll", GLib.Variant("(s)", (DEVICE,)), "(a{sv})", bus=self.bus)[0]
             return props.get("Alias") or props.get("Address") or path

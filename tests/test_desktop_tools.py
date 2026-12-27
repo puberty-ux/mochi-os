@@ -94,6 +94,26 @@ class ScreenshotTests(Fakes):
         with open(self.log + ".clip", "rb") as fh:
             self.assertTrue(fh.read().startswith(b"\x89PNG"))
 
+    def test_draw_on_it(self):
+        """The message has a button. Only a click on it opens the picture in Swappy, which saves in the same folder."""
+        self.logger("swappy")
+        for answer in ("", "draw"):
+            open(self.log, "w").close()
+            self.logger("notify-send", f"echo {answer}")
+            res = self.run_tool(SHOT, "full")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            picture = res.stdout.strip()
+            end = time.time() + 5
+            while time.time() < end and "notify-send" not in self.logged():
+                time.sleep(.05)
+            time.sleep(.3)
+            self.assertIn("-A draw=Draw on it", self.logged())
+            self.assertEqual(f"swappy -f {picture}" in self.logged(), answer == "draw")
+        with open(os.path.join(self.home, ".config/swappy/config"), encoding="utf-8") as fh:
+            said = fh.read()
+        self.assertIn(f"save_dir={self.home}/Pictures/Screenshots\n", said)
+        self.assertIn("save_filename_format=Screenshot_%Y-%m-%d_%H-%M-%S_drawn.png", said)
+
     def test_cancelled_region_does_nothing(self):
         r = self.run_tool(SHOT, "region", env={"CANCEL": "1"})
         self.assertEqual(r.returncode, 0)

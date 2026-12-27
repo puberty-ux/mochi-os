@@ -33,3 +33,5 @@ pencil-simple:bold push-pin:bold star:bold trash:bold
 # categories, Settings
 globe wrench code:bold swatches images eyedropper shuffle timer laptop arrows-out link hand-palm text-t
 circle-notch:bold list:bold caret-up-down:bold magnifying-glass-minus:bold sidebar-simple:bold dots-three-circle power:bold
+# privacy, More Features, and what a Bluetooth device is
+puzzle-piece scan clock-counter-clockwise paper-plane-tilt device-mobile mouse

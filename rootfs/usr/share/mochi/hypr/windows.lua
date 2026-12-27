@@ -485,6 +485,20 @@ hl.on("workspace.special_active", function (space, screen)
     end, { timeout = 1, type = "oneshot" })
 end)
 
+---------------------------------------------------------------- a window that opens under a mouse at rest
+-- Hyprland looks what is under the pointer while the new window is still growing, and then not before the mouse moves again. A
+-- click without a movement (a tap on a touchpad) went to whatever had been there before. So it looks again when the window
+-- has its size: in the usual time, and once more for slow movement.
+hl.on("window.open", function (new)
+    local address = new.address
+    for _, ms in ipairs({ 350, 900 }) do                    -- not later(): that keeps one timer for each window, for its picture
+        hl.timer(function ()
+            local w, p = window(address), hl.get_cursor_pos()
+            if w and p and inside(p, w.at.x, w.at.y, w.size.x, w.size.y) then run(dsp.cursor.move({ x = p.x, y = p.y })) end
+        end, { timeout = ms, type = "oneshot" })
+    end
+end)
+
 -- A changed setup is read while a picture flies: its timers are gone, so everything is shown now.
 hl.on("config.reloaded", function ()
     for _, w in ipairs(hl.get_windows()) do
