@@ -237,12 +237,12 @@ def vpn(t):
 
 
 def in_front(t, what, new):
-    """What Settings has opened is in front of it, not behind (B65)."""
-    now = {c["address"]: c for c in t.clients()}
-    settings = next((c for c in now.values() if c["class"] == "org.mochi.Settings"), None)
-    new = now.get((new or {}).get("address")) or next((c for c in now.values() if c["title"] and c is not settings), None)
-    t.check(new and settings and new["floating"] and new["focusHistoryID"] < settings["focusHistoryID"], f"{what} is in front of Settings",
-            [(c["class"], c["title"], c["floating"], c["at"], c["size"], c["focusHistoryID"]) for c in now.values()])
+    """What Settings has opened is in front of it, not behind (B65). Hyprland lists its windows as they lie on each other, the last one on top."""
+    now = t.clients()
+    settings = next((c for c in now if c["class"] == "org.mochi.Settings"), None)
+    new = next((c for c in now if new and c["address"] == new["address"]), None) or next((c for c in now if c["title"] and c is not settings), None)
+    t.check(new and settings and new["floating"] and now.index(new) > now.index(settings), f"{what} is in front of Settings",
+            [(c["class"], c["title"], c["floating"], c["at"], c["size"]) for c in now])
 
 
 def folders(t):
