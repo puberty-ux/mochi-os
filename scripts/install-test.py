@@ -89,10 +89,31 @@ def install(t):
     return False
 
 
+def shows_login(size, data):
+    """The login screen writes the time into its first line and its keys into the last one, and is black otherwise. Nothing else on the way does that."""
+    row = int(size.split()[0]) * 3
+    top, bottom, all_of_it = (sum(c > 90 for c in part) for part in (data[:row * 16], data[-row * 16:], data[::97]))
+    return top > 60 and bottom > 60 and all_of_it < len(data) / 97 * .1
+
+
+def login_there(t, seconds=240):
+    """Until it is there. (Waiting until the screen stands still isn't enough: a black one does, too.)"""
+    path, end = os.path.join(t.vm.dir, "login.ppm"), time.time() + seconds
+    while time.time() < end:
+        t.vm.q.shot(path, fmt="ppm")
+        with open(path, "rb") as fh:
+            _kind, size, _most, data = fh.read().split(b"\n", 3)
+        if shows_login(size, data):
+            return True
+        time.sleep(1)
+    return False
+
+
 def log_in(t):
     """From the login screen to the desktop, typed like a person would."""
-    time.sleep(12)
-    t.vm.wait_stable(5, 150)
+    if not login_there(t):
+        print("the login screen doesn't come", flush=True)
+    time.sleep(1.5)
     t.shot(f"{t.stage}-login")
     if t.stage == "first":
         t.type(LOGIN + "\n", 2.5)             # the login screen remembers the name for the next time

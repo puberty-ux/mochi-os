@@ -104,7 +104,6 @@ def again(t, hard=False, keys=()):
         for k in keys:
             t.key(k, .5)
             t.shot(f"menu-{t.starts}-{k}")
-    time.sleep(14 if keys else 26)                   # a black screen stands still, too: log_in mustn't take it for the login
     t.starts += 1
     ok = t.log_in()
     t.helper()
