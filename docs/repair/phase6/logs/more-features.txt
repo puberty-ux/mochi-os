@@ -1,63 +1,64 @@
-48 passed, 0 failed
+49 passed, 0 failed
 
-PASS  boots from the boot menu to the desktop  [60 s in the virtual PC]
+PASS  boots from the boot menu to the desktop  [64 s in the virtual PC]
 PASS  filmed on the full Hyprland desktop
 PASS  nothing of it is in Mochi from the start  [printing Printing: Printers of the last ten years or so, by cable or in your network. About 32 MB to download, 109 MB on the disk. old-printers Older printers: ]
-PASS  Printing: installed  [{'feature': 'printing', 'doing': 'install', 'pid': 3660, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
+PASS  Printing: installed  [{'feature': 'printing', 'doing': 'install', 'pid': 4144, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
 SEEN  Printing: asked  [['Install Printing?', '32 MB to download, 106 MB on the disk. 1 GB are free.\n\nLive USB: it works, but it is gone after a restart. Install Mochi to keep it.', 'Cancel', 'Install']]
-SEEN  Printing: what it said meanwhile  [[('Looking for the packages', None), ('Downloading 2 of 48', 0.021), ('Downloading 15 of 48', 0.156), ('Downloading 31 of 48', 0.323), ('Downloading 47 of 48', 0.49), ('Downloading 48 of 48', 0.5), ('Prepare transaction', 0.52), ('Installing libdeflate', 0.57), ('Installing adobe-mappings-pdf', 0.81), ('Installing ImageMagick-libs', 0.86), ('Installing acl', 0.91), ('Installing cups-browsed', 0.96]
+SEEN  Printing: what it said meanwhile  [[('Looking for the packages', None), ('Downloading 11 of 48', 0.115), ('Downloading 48 of 48', 0.5), ('Verify package files', 0.51), ('Installing libdeflate', 0.57), ('Installing adobe-mappings-pdf', 0.81), ('Installing cups-client', 0.9), ('Installing braille-printer-app', 0.95), ('Installing nss-mdns', 0.99), ('Switching it on', 1.0), ('Done', 1)]]
 SEEN  dnf's lists  [98M /var/cache/libdnf5 du: cannot access '/home/liveuser/.cache/libdnf5': No such file or directory]
 PASS  asked first: the real size, and that the live stick forgets it  [['Install Printing?', '32 MB to download, 106 MB on the disk. 1 GB are free.\n\nLive USB: it works, but it is gone after a restart. Install Mochi to keep it.', ]
-PASS  the bar only goes forward  [[0.021, 0.156, 0.323, 0.49, 0.5, 0.52, 0.57, 0.81, 0.86, 0.91, 0.96, 0.99, 1.0, 1]]
+PASS  the bar only goes forward  [[0.115, 0.5, 0.51, 0.57, 0.81, 0.9, 0.95, 0.99, 1.0, 1]]
 SEEN  on the disk  [299 MB]
 PASS  its services run at once  [active active inactive active enabled enabled Started cups-browsed.service - Make remote CUPS printers available locally. cups-browsed.service: Deactivated succ]
 PASS  the printer in the network is found by itself, without a driver  [Mochi_Laser]
 PASS  the printer has the page  [request id is Mochi_Laser-1 (1 file(s)) total 64 64 1-page_txt.pdf /tmp/paper/1-page_txt.pdf: PDF document, version 1.7, 1 page(s)]
-PASS  Scanning: installed  [{'feature': 'scanning', 'doing': 'install', 'pid': 7727, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
+PASS  Scanning: installed  [{'feature': 'scanning', 'doing': 'install', 'pid': 8263, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
 SEEN  Scanning: asked  [['Install Scanning?', '6 MB to download, 20 MB on the disk. 1 GB are free.\n\nLive USB: it works, but it is gone after a restart. Install Mochi to keep it.', 'Cancel', 'Install']]
-SEEN  Scanning: what it said meanwhile  [[('Looking for the packages', None), ('Downloading 3 of 9', 0.167), ('Downloading 9 of 9', 0.5), ('Verify package files', 0.545), ('Installing sane-airscan', 0.818), ('Installing sane-backends-driver', 0.955), ('Done', 1)]]
-PASS  a scanner is found  [device `test:0' is a Noname frontend-tester virtual device device `test:1' is a Noname frontend-tester virtual device]
+SEEN  Scanning: what it said meanwhile  [[('Looking for the packages', None), ('Downloading 9 of 9', 0.5), ('Installing sane-airscan', 0.818), ('Installing sane-backends-driver', 0.955), ('Done', 1)]]
+PASS  a scanner in the network is found by itself  [device `airscan:e0:Mochi Scanner' is a eSCL Mochi Scanner ip=10.0.2.15, 127.0.0.1, ::1, fec0::b555:29c9:8d9a:9de5]
 PASS  Settings says that it is there now  [['Open Scanning', 'Remove Scanning']]
 PASS  Document Scanner is in front of Settings  [[('org.mochi.Settings', 'Settings', True, [70, 59], [1140, 640]), ('org.gnome.SimpleScan', 'Document Scanner', True, [70, 59], [1140, 640])]]
+PASS  Document Scanner asked it for a page and got it  ["GET /eSCL/ScannerCapabilities HTTP/1.1" 200 - "GET /eSCL/ScannerStatus HTTP/1.1" 200 - "POST /eSCL/ScanJobs HTTP/1.1" 201 - "GET /eSCL/ScanJobs/1/NextDocument ]
 PASS  too little room: it says so, and doesn't even begin  [["There isn't enough room for LocalSend", "About 623 MB to download, 1.3 GB on the disk (most of it is a base system that other apps from Flathub share). Only 0]
-PASS  LocalSend: installed  [{'feature': 'localsend', 'doing': 'install', 'pid': 9498, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
+PASS  LocalSend: installed  [{'feature': 'localsend', 'doing': 'install', 'pid': 10101, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
 SEEN  LocalSend: asked  [['Install LocalSend?', 'About 623 MB to download, 1.3 GB on the disk (most of it is a base system that other apps from Flathub share). 30 GB are free.\n\nIt comes from Flathub, the big app store for Linux, which Software then shows, too. One door in the firewall (53317) is opened so that your phone finds this PC.\n\nLive USB: it works, but it is gone after a restart. Install Mochi to keep it.', 'C]
 SEEN  LocalSend: what it said meanwhile  [[('Asking Flathub', None), ('Downloading from Flathub', None), ('Done', 1)]]
 PASS  asked first: where it comes from, and the door in the firewall  [['Install LocalSend?', 'About 623 MB to download, 1.3 GB on the disk (most of it is a base system that other apps from Flathub share). 30 GB are free.\n\nIt com]
 SEEN  on the disk  [('0 MB', "org.freedesktop.Platform\t26.08\t724.5\xa0MB\tflathub\norg.freedesktop.Platform.GL.default\t26.08\t469.9\xa0MB\tflathub\norg.freedesktop.Platform.GL.default\t26.08-extra\t470.0\xa0MB\tflathub\norg.freedesktop.Platform.codecs-extra\t26.08-extra\t45.7\xa0MB\tflathub\norg.localsend.localsend_app\tstable\t58.2\xa0MB\tflathub\norg.localsend.localsend_app\n Download Size: 23.4\xa0MB\nInstalled]
 PASS  the firewall lets it through, and only it  [53317/tcp 53317/udp 53317/tcp 53317/udp]
-PASS  it answers phones in the network  [{"alias":"Strategic Pear","version":"2.2","deviceModel":"Linux","deviceType":"desktop","fingerprint":"D47229E6DB485CEF0945113275556FEE7298F7AB717C1C05DEFC7AB663]
+PASS  it answers phones in the network  [{"alias":"Rich Melon","version":"2.2","deviceModel":"Linux","deviceType":"desktop","fingerprint":"75439F51D513592671630128993954D80672A0C7A5B5BA10A1407C9470F3D9]
 PASS  LocalSend is in front of Settings  [[('org.mochi.Settings', 'Settings', True, [70, 59], [1140, 640]), ('org.localsend.localsend_app', 'LocalSend', True, [70, 59], [1140, 640])]]
 PASS  an app from Flathub is in the launcher like any other  [("['LocalSend'] True", 'XDG_DATA_DIRS=/home/liveuser/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share')]
 SEEN  a phone wants to send something  [inactive]
-PASS  LocalSend: removed  [({'words': ['Remove LocalSend?', 'This gives 1.3 GB back. Your own files stay.', 'Cancel', 'Remove']}, {'feature': 'localsend', 'doing': 'remove', 'pid': 11444,]
+PASS  LocalSend: removed  [({'words': ['Remove LocalSend?', 'This gives 1.3 GB back. Your own files stay.', 'Cancel', 'Remove']}, {'feature': 'localsend', 'doing': 'remove', 'pid': 12045,]
 PASS  Printing: removed  [({'words': ['Remove Printing?', 'This gives 106 MB back and takes 48 packages away. Your own files stay.', 'Cancel', 'Remove']}, {'feature': 'printing', 'doing']
 PASS  nothing of them stays: no door, no program, no service  [package cups is not installed package cups-browsed is not installed package cups-filters is not installed inactive {"scanning": ["simple-scan", "sane-airscan"]}]
 PASS  and the list says so
-PASS  Older printers: installed  [{'feature': 'old-printers', 'doing': 'install', 'pid': 12853, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
+PASS  Older printers: installed  [{'feature': 'old-printers', 'doing': 'install', 'pid': 13463, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
 SEEN  Older printers: asked  [['Install Older printers?', '121 MB to download, 259 MB on the disk. 1 GB are free.\n\nLive USB: it works, but it is gone after a restart. Install Mochi to keep it.', 'Cancel', 'Install']]
-SEEN  Older printers: what it said meanwhile  [[('Looking for the packages', None), ('Downloading 1 of 62', 0.008), ('Downloading 10 of 62', 0.081), ('Downloading 26 of 62', 0.21), ('Downloading 40 of 62', 0.323), ('Downloading 62 of 62', 0.5), ('Verify package files', 0.508), ('Installing libraqm', 0.547), ('Installing cups-client', 0.57), ('Installing libwmf-lite', 0.609), ('Installing libpaper', 0.742), ('Installing ghostscript-tools-pr', 0]
+SEEN  Older printers: what it said meanwhile  [[('Looking for the packages', None), ('Downloading 13 of 62', 0.105), ('Downloading 44 of 62', 0.355), ('Downloading 62 of 62', 0.5), ('Prepare transaction', 0.516), ('Installing gutenprint-libs', 0.562), ('Installing libdeflate', 0.594), ('Installing libijs', 0.75), ('Installing ghostscript-tools-fo', 0.797), ('Installing libcupsfilters', 0.836), ('Installing acl', 0.883), ('Installing libppd', 0]
 PASS  Printing came along  [17134]
 SEEN  drivers that CUPS knows now  [17134]
 PASS  Printing: removed  [({'words': ['Remove Printing?', 'This gives 259 MB back and takes 62 packages away. Your own files stay.', 'Cancel', 'Remove']}, {'feature': 'printing', 'doing']
 PASS  and they go with it
-PASS  Backup: installed  [{'feature': 'backup', 'doing': 'install', 'pid': 14510, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
+PASS  Backup: installed  [{'feature': 'backup', 'doing': 'install', 'pid': 15103, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
 SEEN  Backup: asked  [['Install Backup?', '83 MB to download, 495 MB on the disk. 1 GB are free.\n\nLive USB: it works, but it is gone after a restart. Install Mochi to keep it.', 'Cancel', 'Install']]
-SEEN  Backup: what it said meanwhile  [[('Looking for the packages', None), ('Downloading 3 of 74', 0.02), ('Downloading 5 of 74', 0.034), ('Downloading 14 of 74', 0.095), ('Downloading 26 of 74', 0.176), ('Downloading 28 of 74', 0.189), ('Downloading 43 of 74', 0.291), ('Downloading 56 of 74', 0.378), ('Downloading 58 of 74', 0.392), ('Downloading 65 of 74', 0.439), ('Downloading 68 of 74', 0.459), ('Downloading 70 of 74', 0.473), ('D]
+SEEN  Backup: what it said meanwhile  [[('Looking for the packages', None), ('Downloading 4 of 74', 0.027), ('Downloading 9 of 74', 0.061), ('Downloading 55 of 74', 0.372), ('Downloading 70 of 74', 0.473), ('Downloading 74 of 74', 0.5), ('Prepare transaction', 0.513), ('Installing python3-jmespath', 0.553), ('Installing python3-botocore', 0.559), ('Installing python3-google-api-c', 0.671), ('Installing python3-google-auth', 0.678), ('I]
 PASS  Backup is in front of Settings  [[('org.mochi.Settings', 'Settings', True, [70, 59], [1140, 640]), ('org.gnome.DejaDup', 'Déjà Dup Backups', True, [70, 59], [1140, 640])]]
 SEEN  backup  [[('org.mochi.Settings', 'Settings'), ('org.gnome.DejaDup', 'Déjà Dup Backups')]]
-SEEN  log  [2026-12-27 10:49:32 $ dnf5 --assumeyes install cups cups-browsed cups-filters ipp-usb nss-mdns 2026-12-27 10:49:56 $ systemctl enable --now cups.socket cups.path cups.service cups-browsed.service 2026-12-27 10:53:03 $ dnf5 --assumeyes install simple-scan sane-airscan 2026-12-27 10:54:45 $ flatpak remote-add --system --if-not-exists flathub /usr/lib/fedora-third-party/conf.d/fedora-flathub.flatpakr]
+SEEN  log  [2026-12-27 11:37:18 $ dnf5 --assumeyes install cups cups-browsed cups-filters ipp-usb nss-mdns 2026-12-27 11:37:39 $ systemctl enable --now cups.socket cups.path cups.service cups-browsed.service 2026-12-27 11:40:51 $ dnf5 --assumeyes install simple-scan sane-airscan 2026-12-27 11:42:35 $ flatpak remote-add --system --if-not-exists flathub /usr/lib/fedora-third-party/conf.d/fedora-flathub.flatpakr]
 SEEN  Settings' own log  [Traceback (most recent call last): File "/tmp/phone.py", line 12, in <module> print(call("prepare-upload", {"info": me, "files": {"one": {"id": "one", "fileName": "holiday.jpg", "size": 1234, "fileType": "image/jpeg"}}}, 40)) ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ File "/tmp/phone.py", line 6, in ]
 
 CHAPTERS
 0:00  Power on
 0:12  More Features: Printing
-0:36  Printing from an app
-0:45  Scanning: the window is closed meanwhile
-0:53  Document Scanner
-1:12  LocalSend, from Flathub
-1:30  Removed again: LocalSend
-1:34  Removed again: Printing
-1:38  Drivers for older printers
-1:44  Removed again: Printing
-1:49  Backup: Déjà Dup
+0:41  Printing from an app
+0:51  Scanning: the window is closed meanwhile
+0:59  Document Scanner
+1:18  LocalSend, from Flathub
+1:36  Removed again: LocalSend
+1:40  Removed again: Printing
+1:45  Drivers for older printers
+1:51  Removed again: Printing
+1:55  Backup: Déjà Dup
