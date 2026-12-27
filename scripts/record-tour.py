@@ -377,16 +377,20 @@ def welcome(t):
     x, y = wins[0]["at"]
     w, h = wins[0]["size"]
     following = (x + w - 90, y + h - 52)
+    t.click(*following, 1.8)
+    t.shot("welcome-language")
     t.click(*following, 1.6)
     t.click(x + w / 2, y + 220, 3)            # Colourful
     t.check(t.state()["look"] == "colour", "welcome guide: a click changes the whole desktop")
     t.shot("welcome-colourful")
     t.click(x + 170, y + 220, 2.5)            # Monochrome
-    for _ in range(6):
+    for n in range(7):
         t.click(*following, 1.7)
+        if n == 1:
+            t.shot("welcome-pc")
     t.shot("welcome-last")
     t.click(*following, 1.5)
-    t.check(not [c for c in t.clients() if c["class"] == "org.mochi.Welcome"], "all 8 steps, then Done closes it")
+    t.check(not [c for c in t.clients() if c["class"] == "org.mochi.Welcome"], "all 10 steps, then Done closes it")
 
 
 def desktop(t):
@@ -807,7 +811,7 @@ def safe_session(t):
 
 
 FILM = (  # title, caption, scene, and either "movement" (filmed slowed down, shown at normal speed) or how fast it is shown
-    ("Welcome guide", "Eight short steps; the look changes the desktop at once", welcome, 2),
+    ("Welcome guide", "Ten short steps; the look changes the desktop at once", welcome, 2),
     ("The desktop", "Pure Monochrome on First Light", desktop, 1),
     ("Top bar", "Mochi menu, app, Window, Go and Help menus, calendar", top_bar, "movement"),
     ("Dock", "Icons grow under the pointer; one click opens Files, right-click for more", dock, "movement"),

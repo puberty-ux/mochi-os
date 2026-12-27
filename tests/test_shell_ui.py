@@ -275,6 +275,29 @@ try:
         run("wtype", "-k", "Escape", env=env)
         check(not when(lambda s: not s["popups"]["menu"])["popups"]["menu"], f"menu {key}: Escape closes it")
 
+    # The tour: a light on every thing that is there, and a card that is never off the screen.
+    action("tour")
+    s = when(lambda s: s["tour"])
+    seen, words = [], set()
+    while s["tour"] and s["tour"]["title"] not in words and len(seen) < 12:
+        seen.append(s["tour"])
+        words.add(s["tour"]["title"])
+        time.sleep(.6)
+        shot(f"tour-{len(seen)}")
+        run("wtype", "-k", "Right", env=env)
+        s = when(lambda s: not s["tour"] or s["tour"]["title"] not in words, 4)
+    check([t["title"] for t in seen] == ["The hand", "Four desktops", "Find, and ask", "Quick Settings", "News and dates", "Your apps", "Lost a window?"] and not s["tour"],
+          f"tour: seven stops with the arrow key, then it is over ({[t['title'] for t in seen]})")
+    lights = [t["light"] for t in seen]
+    check(all(x >= -8 and y >= -8 and x + w <= 1610 and y + h <= 910 for x, y, w, h in lights) and lights[0][0] < 40 and lights[3][0] > 800 and lights[5][1] > 700,
+          f"tour: the light is where these things are ({lights})")
+    x, y, w, h = s["dock_at"][0]
+    check(abs(lights[5][0] - (x - 6)) <= 1 and abs(lights[5][2] - (w + 12)) <= 1, f"tour: around the whole dock ({lights[5]}, {s['dock_at'][0]})")
+    action("tour")
+    when(lambda s: s["tour"])
+    run("wtype", "-k", "Escape", env=env)
+    check(not when(lambda s: not s["tour"])["tour"], "tour: Escape ends it at any time")
+
     # Real key presses: a search entry swallows Esc unless the launcher listens.
     action("launcher")
     when(lambda s: s["popups"]["launcher"])

@@ -1,9 +1,10 @@
 #!/usr/bin/python3
 """mochi-welcome — the Mochi welcome guide.
 
-Eight short steps: welcome, look, Wi-Fi, keyboard, privacy and updates,
-apps, Mochi AI, shortcuts. Every button does the real thing (or opens the
-app that does). Nothing large is downloaded here.
+Ten short steps: welcome, language, look, Wi-Fi, this PC (driver and
+firmware), keyboard, privacy and updates, apps, Mochi AI, shortcuts and a tour.
+Every button does the real thing (or opens the app that does). None of them
+has to be done, and none needs the internet. Nothing large is downloaded here.
 
 When it shows:
   * live USB: every time (the live user starts fresh), with "Install Mochi OS"
@@ -30,17 +31,21 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
 
+import mochi_care  # noqa: E402
+import mochi_drivers  # noqa: E402
 import mochi_keyboard  # noqa: E402
+import mochi_person  # noqa: E402
 import mochi_prefs  # noqa: E402
+import mochi_sysinfo  # noqa: E402
 import mochi_theme  # noqa: E402
 import mochi_ui as ui  # noqa: E402
 import mochi_wallpaper  # noqa: E402
-from mochisettings import look  # noqa: E402
+from mochisettings import language, look  # noqa: E402
 
 # If the installer exits this quickly, it never really started: say so.
 EARLY_EXIT_SECONDS = 20
 
-STEPS = ["welcome", "look", "wifi", "keyboard", "privacy", "apps", "ai", "done"]
+STEPS = ["welcome", "language", "look", "wifi", "pc", "keyboard", "privacy", "apps", "ai", "done"]
 LOOKS = (("pure", "Monochrome", "Black, white and silver glass"), ("colour", "Colourful", "Warm glass and colour icons"),
          ("silver", "Soft Silver", "Bright and calm"))
 KEYS = (("Apps and search", "Super + Space"), ("Overview", "Super + Tab"), ("Terminal", "Super + Enter"),
@@ -214,6 +219,8 @@ class Welcome(Adw.Application):
             page.append(self.install_card())
         else:
             page.append(tell("sliders-horizontal", "You can change all of this later", "Everything here is in Settings too (Super + I)."))
+            page.append(tell("user-circle", f"You are {mochi_person.name()}", "Your picture, your password, and more people for this PC.",
+                             ui.chip("Users", lambda: start(["mochi-settings", "--page", "users"]))))
         if self.safe_reason:
             page.append(tell("monitor", "Safe graphics", f"{self.safe_reason[0].upper()}{self.safe_reason[1:]}. The screen stays at a fixed, readable size until drivers are set up."))
         self.access_card(page)
@@ -226,7 +233,25 @@ class Welcome(Adw.Application):
         btn.add_css_class("on")
         page.append(tell("person-arms-spread", "Need bigger text, less motion or a screen reader?", "Turn them on now, before anything else.", btn))
 
-    # ---- 2. look
+    # ---- 2. language
+    def step_language(self, page):
+        self.head(page, "Language", language.SAYS)
+        self.languages = ui.box(vertical=True, spacing=12)
+        page.append(self.languages)
+
+    def enter_language(self):
+        ui.clear(self.languages)
+        waits = language.later(lambda: language.log_out(self))
+        for part in (waits, language.chooser(self.enter_language)):
+            if part is not None:
+                self.languages.append(part)
+
+    @property
+    def win(self):
+        """What the parts of Settings call the window that they are in."""
+        return self.window
+
+    # ---- 3. look
     def step_look(self, page):
         self.head(page, "Pick a look to start with", "You can change every part of it later in Settings.")
         grid = Gtk.Grid(column_homogeneous=True, column_spacing=16)
@@ -242,7 +267,7 @@ class Welcome(Adw.Application):
         page.append(grid)
         self.access_card(page)
 
-    # ---- 3. Wi-Fi
+    # ---- 4. Wi-Fi
     def step_wifi(self, page):
         self.head(page, "Get online", "For updates, apps and the web.")
         choose = ui.chip("Choose a network", lambda: start(["mochi-connections"]))
@@ -261,7 +286,66 @@ class Welcome(Adw.Application):
             self.net.said.set_label(f"Couldn't read the network: {error}" if error else mochi_net.hint(st))
         ui.background(mochi_net.status, done=done)
 
-    # ---- 4. keyboard
+    # ---- 5. this PC: its graphics card and the software inside its parts
+    def step_pc(self, page):
+        self.head(page, "This PC", "Is something missing for what is built into it?")
+        self.card = tell("graphics-card", "Looking at the graphics card…", " ")
+        look_now = ui.chip("Look now", lambda: self.ask_makers(True), "arrow-clockwise")
+        self.firmware = tell("cpu", "Firmware", "The software inside its own parts: mainboard, SSD, dock…", look_now)
+        self.firmware.button = look_now
+        for card in (self.card, self.firmware):
+            page.append(card)
+        page.append(tell("plugs-connected", "Everything else is there already", "Drivers for sound, Wi-Fi, Bluetooth, webcams and touchpads are part of the system. "
+                         "Printers and scanners are in Settings > Apps & Storage > More Features."))
+
+    def enter_pc(self):
+        def read():
+            return {what: mochi_drivers.ask(what) for what in ("detect", "plan", "explain")}, mochi_sysinfo.gpu_names()
+        ui.background(read, done=self.told_card)
+        self.ask_makers(False)
+
+    def told_card(self, answer, error):
+        title, sub = self.card.words.get_first_child(), self.card.said
+        old = self.card.get_last_child()
+        if isinstance(old, Gtk.Button):
+            self.card.remove(old)
+        if error:
+            title.set_label("The graphics card couldn't be checked")
+            sub.set_label(str(error))
+            return
+        (said, names) = answer
+        names = " and ".join(names) or "No graphics card"
+        if said["plan"]["steps"] and said["explain"]:
+            title.set_label(f"{said['explain']['driver']} would make your {names} much faster")
+            sub.set_label("The open driver runs it now. " + ("Once Mochi is installed on the disk, Settings can add the maker's own one." if self.live else
+                                                             "The maker's own one is a big download. Settings explains it first, and how to go back."))
+        elif said["plan"]["steps"]:
+            title.set_label(names)
+            sub.set_label("It works. Something can be added: " + "; ".join(s["what"] for s in said["plan"]["steps"]))
+        else:
+            title.set_label(names)
+            sub.set_label("Everything that it needs is there.")
+        if said["plan"]["steps"]:
+            go = ui.chip("Look closer", lambda: start(["mochi-settings", "--page", "graphics"]))
+            go.add_css_class("on")
+            self.card.append(go)
+
+    def ask_makers(self, look):
+        """look: over the internet. Otherwise only what is known already."""
+        self.firmware.button.set_sensitive(False)
+        if look:
+            self.firmware.said.set_label("Asking the makers…")
+
+        def told(said, error):
+            self.firmware.button.set_sensitive(True)
+            devices = (said or {}).get("devices") or []
+            trouble = str(error or "") or (said or {}).get("error")
+            self.firmware.words.get_first_child().set_label(f"{len(devices)} {'part has' if len(devices) == 1 else 'parts have'} newer firmware" if devices else "Firmware")
+            self.firmware.said.set_label(", ".join(d["name"] for d in devices) + ". Software > Updates installs it." if devices else trouble if look and trouble else
+                                         "Nothing newer for this PC." if look else "The software inside its own parts: mainboard, SSD, dock… Nothing newer is known.")
+        ui.background(mochi_care.firmware, look, done=told)
+
+    # ---- 6. keyboard
     def step_keyboard(self, page):
         self.head(page, "Your keyboard", "With two or more layouts, Alt + Shift switches between them.")
         self.kb_box = ui.box(vertical=True, spacing=14)
@@ -292,7 +376,7 @@ class Welcome(Adw.Application):
             self.toast(f"Couldn't switch layouts: {err}")
         GLib.idle_add(lambda: self.enter_keyboard() and False)
 
-    # ---- 5. privacy and updates
+    # ---- 7. privacy and updates
     def step_privacy(self, page):
         self.head(page, "Privacy and updates", "Yours stays yours.")
         page.append(tell("shield-check", "Mochi sends nothing about you anywhere", "Mochi AI runs on this PC, and your chats stay here."))
@@ -302,7 +386,7 @@ class Welcome(Adw.Application):
                          ui.chip("Open Software", lambda: start(["gnome-software", "--mode=updates"]))))
         page.append(tell("package", "Flathub is off", "It has many more apps, from outside Fedora. Turn it on in Software when you want it."))
 
-    # ---- 6. apps
+    # ---- 8. apps
     def step_apps(self, page):
         self.head(page, "Apps", "Super + Space opens them all, and finds files and settings too.")
         page.append(tell("squares-four", "Ready to use", "Firefox, LibreOffice, Files, music, videos, photos, a calendar, weather and more."))
@@ -311,7 +395,7 @@ class Welcome(Adw.Application):
         page.append(tell("lightbulb", "Rather type?", "Commands shows what to type to install, update and look things up.",
                          ui.chip("Command tips", lambda: start(["mochi-commands"]))))
 
-    # ---- 7. Mochi AI
+    # ---- 9. Mochi AI
     def step_ai(self, page):
         self.head(page, "Mochi AI", "An assistant that runs on this PC: no account, no cloud.")
         go = ui.chip("Set up Mochi AI", lambda: start(["mochi-ai-panel"]))
@@ -320,7 +404,7 @@ class Welcome(Adw.Application):
                          "smarter but slower. Nothing is downloaded until you pick one.", go))
         page.append(tell("lightning", "AI Boost", "Pauses background services to free memory for it (Super + Shift + R)."))
 
-    # ---- 8. done
+    # ---- 10. done
     def step_done(self, page):
         self.head(page, "You're all set", "Super is the Windows key. These are worth knowing:")
         grid = Gtk.Grid(column_spacing=16, row_spacing=10, margin_start=4)
@@ -333,10 +417,18 @@ class Welcome(Adw.Application):
             key.set_size_request(120, -1)
             grid.attach(key, col + 1, line, 1, 1)
         page.append(grid)
+        show = ui.chip("Show me around", self.around)
+        show.add_css_class("on")
+        page.append(tell("hand-waving", "A short tour of the desktop", "Where everything is, on the real thing. Seven stops.", show))
         if self.live:
             page.append(self.install_card())
         else:
             page.append(tell("question", "See this again", "The hand in the top bar's corner → Help has the guide and all shortcuts."))
+
+    def around(self):
+        """The guide makes room first: the tour shows what lies behind it."""
+        self.window.close()
+        start(["mochi-shell-ctl", "tour"])
 
     # ---- installer (live USB)
     def on_install(self):

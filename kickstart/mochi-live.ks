@@ -71,6 +71,9 @@ livesys-scripts
 dracut-live
 dracut-config-generic
 glibc-all-langpacks
+# Persian and Dari are there without the internet: LibreOffice's words, the spelling and the fonts (1.5 MB). Settings > Keyboard &
+# Language fetches the same for other languages; Pashto has no such pack.
+langpacks-fa
 anaconda
 anaconda-install-env-deps
 anaconda-live
