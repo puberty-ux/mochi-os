@@ -221,6 +221,7 @@ class MochiShare(Adw.Application):
         if way == "bluetooth":
             self.deaf = self.deaf or mochi_bt.listen(self.stir)
             self.near()
+        self.who()
 
     def addresses(self):
         """[(address, the name of that network)], the most used network first."""
@@ -704,7 +705,8 @@ class MochiShare(Adw.Application):
 
     def who(self):
         names = [g["name"] for g in self.share.here()]
-        self.here.set_label("Here now: " + ", ".join(names) if names else "Nobody is here yet. Whoever scans the code sees this list, in the browser. No app needed.")
+        self.here.set_label("Here now: " + ", ".join(names) if names else "Add files, then press Send beside the device. It asks its owner, and takes them one after the other."
+                            if self.way == "bluetooth" else "Nobody is here yet. Whoever scans the code sees this list, in the browser. No app needed.")
 
     def open(self, path=None, uri=None):
         mochi_hypr.in_front()
