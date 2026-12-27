@@ -80,7 +80,10 @@ def main():
     os.environ["VM_GRAPHICS"] = getattr(mod, "GRAPHICS", "std")
     if getattr(mod, "LAPTOP", False):
         os.environ["VM_LAPTOP"] = load("laptop", os.path.join(ROOT, "tests/vm/laptop/host.py")).table()
-    t = tour.Tour(iso, out)
+    disk = None
+    if getattr(mod, "ROOM", False):              # an empty disk of 30 GB, for what doesn't fit into the live system's memory
+        disk = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "mochi-room.qcow2")
+    t = tour.Tour(iso, out, disk=disk)
     t.restart = lambda: restart(t)
     try:
         tour.boot(t)

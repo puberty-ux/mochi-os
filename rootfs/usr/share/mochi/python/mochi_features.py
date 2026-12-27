@@ -31,7 +31,7 @@ FEATURES = {
         "packages": ("deja-dup",), "opens": ("deja-dup",)},
     "localsend": {
         "name": "LocalSend", "symbol": "paper-plane-tilt", "about": "Send files between your phone and this PC, without a cable and without the internet",
-        "size": (23, 58), "flatpak": "org.localsend.localsend_app", "runtime": "org.freedesktop.Platform/x86_64/26.08", "base": (0, 0), "ports": ("53317/tcp", "53317/udp"),
+        "size": (23, 58), "flatpak": "org.localsend.localsend_app", "runtime": "org.freedesktop.Platform/x86_64/26.08", "base": (600, 1710), "ports": ("53317/tcp", "53317/udp"),
         "opens": ("flatpak", "run", "org.localsend.localsend_app"),
         "note": "It comes from Flathub, the big app store for Linux, which Software then shows, too. One door in the firewall (53317) is opened so that your phone finds this PC."},
 }
@@ -67,6 +67,12 @@ def installed():
             if (os.path.isdir(os.path.join(FLATPAKS, f["flatpak"])) if "flatpak" in f else have.issuperset(f["packages"]))}
 
 
+def place(name):
+    """Where it needs its room."""
+    folder = os.path.dirname(FLATPAKS)
+    return folder if "flatpak" in feature(name) and os.path.isdir(folder) else "/"
+
+
 def read(path):
     try:
         with open(path, encoding="utf-8") as fh:
@@ -97,14 +103,25 @@ def packages_for(name, doing="install"):
     return [p for p in mine if (p in have) == (doing == "remove")]
 
 
+def about(name):
+    """(MB to download, MB on the disk), as they were measured; with the base system as long as it is not there."""
+    f = FEATURES[name]
+    complete = "flatpak" not in f or os.path.isdir(os.path.join(os.path.dirname(FLATPAKS), "runtime", f["runtime"]))
+    return f["size"] if complete else tuple(a + b for a, b in zip(f["size"], f["base"]))
+
+
+def words(megabytes):
+    return f"{megabytes / 1000:.1f} GB" if megabytes >= 1000 else f"{megabytes} MB"
+
+
 def cost(name, doing="install"):
     """What it would cost, asked now: {"download", "disk": words, "need": bytes of room it wants, "packages"}. As root, so that the
     lists that dnf fetches for it (the first time some 50 MB) are the same ones that the install then uses."""
     f = feature(name)
     if "flatpak" in f:
-        base = f["base"] if doing == "install" and not os.path.isdir(os.path.join(os.path.dirname(FLATPAKS), "runtime", f["runtime"])) else (0, 0)
-        load, disk = (a + b for a, b in zip(f["size"], base))
-        return {"download": f"About {load} MB", "disk": f"{disk} MB", "need": (load + disk) * 10**6 if doing == "install" else 0, "packages": 1, "base": base[1]}
+        load, disk = about(name) if doing == "install" else f["size"]
+        return {"download": f"About {words(load)}", "disk": words(disk), "need": (load + disk) * 10**6 if doing == "install" else 0, "packages": 1,
+                "base": disk > f["size"][1]}
     wanted = packages_for(name, doing)
     if not wanted:
         return {"download": "0 MB", "disk": "0 MB", "need": 0, "packages": 0}
@@ -126,8 +143,8 @@ def sizes(said):
     if disk is None:
         raise FeatureError(trouble(said))
     room = sum(n * 1024 ** ("B", "KiB", "MiB", "GiB").index(unit) for n, unit in (disk, load) if unit in ("B", "KiB", "MiB", "GiB"))
-    words = [f"{n:g} {unit.replace('iB', 'B').replace('KB', 'kB')}" for n, unit in (load, disk)]
-    return {"download": words[0], "disk": words[1], "need": 0 if "will be freed" in said else round(room),
+    said_as = [f"{n:g} {unit.replace('iB', 'B').replace('KB', 'kB')}" for n, unit in (load, disk)]
+    return {"download": said_as[0], "disk": said_as[1], "need": 0 if "will be freed" in said else round(room),
             "packages": sum(int(n) for n in re.findall(r"^ (?:Installing|Removing):\s+(\d+) package", said, re.M))}
 
 

@@ -87,6 +87,9 @@ class BtTests(dbusmock.DBusTestCase):
         self.assertEqual(self.bt.connect("Keys"), "Keys")
         with self.assertRaisesRegex(self.bt.BtError, "Already connected"):
             self.bt.connect(KEYBOARD)
+        self.assertEqual(self.bt.join(KEYBOARD), "Keys", "it is connected, however that came about")
+        self.bt.disconnect(KEYBOARD)
+        self.assertEqual(self.bt.join(KEYBOARD), "Keys")
         self.bt.disconnect(KEYBOARD)
         with self.assertRaisesRegex(self.bt.BtError, "Not connected"):
             self.bt.disconnect(KEYBOARD)

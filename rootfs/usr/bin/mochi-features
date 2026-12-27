@@ -25,7 +25,7 @@ import mochi_features as mf  # noqa: E402
 
 LOG = os.environ.get("MOCHI_FEATURES_LOG", "/var/log/mochi-features.log")
 FLATHUB = "/usr/lib/fedora-third-party/conf.d/fedora-flathub.flatpakrepo"        # with the key that Fedora checked
-STEP = re.compile(r"^\[\s*(\d+)/(\d+)\]\s+(.+?)(?:\s{2,}|$)")
+STEP = re.compile(r"^\[\s*(\d+)/(\d+)\]\s+(.+?)\s+\d+% \|")
 
 
 def write(path, what):
@@ -61,7 +61,7 @@ class Work:
             changing = changing or line.startswith("Running transaction")
             step = STEP.match(line)
             if step:
-                n, of, what = int(step[1]), int(step[2]), re.sub(r"-\d+:.*", "", step[3])      # without its version
+                n, of, what = int(step[1]), int(step[2]), re.sub(r"-\d*(:.*)?$", "", step[3])      # without its version, which is often cut off
                 half = .5 * n / of
                 self.say(says=what if changing else f"Downloading {n} of {of}", part=round(half + .5 if changing and self.now["doing"] == "install" else n / of if changing else half, 3))
         if proc.wait() and not may_fail:
@@ -180,7 +180,7 @@ def main():
         if args.do == "list":
             have = mf.installed()
             for name, f in mf.FEATURES.items():
-                print(f"{'*' if name in have else ' '} {name:13} {f['name']}: {f['about']}. About {f['size'][0]} MB to download, {f['size'][1]} MB on the disk.")
+                print(f"{'*' if name in have else ' '} {name:13} {f['name']}: {f['about']}. About {' to download, '.join(map(mf.words, mf.about(name)))} on the disk.")
             return 0
         if os.geteuid() and not os.environ.get("MOCHI_FEATURES_TEST"):
             raise mf.FeatureError("this changes the system: run it with sudo, or use Settings > Apps & Storage > More Features.")

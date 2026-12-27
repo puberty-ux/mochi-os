@@ -103,10 +103,11 @@ class Features(Pretend):
             mf.sizes(">>> Curl error (6): Could not resolve host: mirrors.fedoraproject.org\nFailed to download metadata")
 
     def test_the_base_system_counts_once(self):
-        with mock.patch.dict(mf.FEATURES["localsend"], base=(200, 700)):
-            self.assertEqual({k: mf.cost("localsend")[k] for k in ("download", "disk", "need")}, {"download": "About 223 MB", "disk": "758 MB", "need": 981 * 10**6})
+        with mock.patch.dict(mf.FEATURES["localsend"], base=(200, 1700)):
+            self.assertEqual({k: mf.cost("localsend")[k] for k in ("download", "disk", "need", "base")},
+                             {"download": "About 223 MB", "disk": "1.8 GB", "need": 1981 * 10**6, "base": True})
             os.makedirs(os.path.join(self.w, "runtime", mf.FEATURES["localsend"]["runtime"]))
-            self.assertEqual(mf.cost("localsend")["disk"], "58 MB")
+            self.assertEqual((mf.cost("localsend")["disk"], mf.about("localsend")), ("58 MB", (23, 58)))
 
     def test_who_is_asked_for_a_password(self):
         """Only the question for a size goes without one. (pkexec takes the first action that fits the program and its first word.)"""
@@ -191,15 +192,23 @@ class Features(Pretend):
             time.sleep(.1)
         self.assertEqual(mf.installed(), {"scanning"})
 
-    def test_the_bar_goes_up(self):
-        seen = []
-        sys.path.insert(0, os.path.dirname(TOOL))
+    def test_names_that_are_cut_off(self):
+        """dnf5's columns are narrow: a long name loses its end, and there is one space less."""
+        step = self.module().STEP.match("[ 9/98] Installing adobe-mappings-cmap- 100% | 158.2 MiB/s |  14.6 MiB |  00m00s")
+        self.assertEqual(step.groups(), ("9", "98", "Installing adobe-mappings-cmap-"))
+
+    def module(self):
         import importlib.machinery
         import importlib.util
         spec = importlib.util.spec_from_loader("features_tool", importlib.machinery.SourceFileLoader("features_tool", TOOL))
         tool = importlib.util.module_from_spec(spec)
         sys.dont_write_bytecode = True
         spec.loader.exec_module(tool)
+        return tool
+
+    def test_the_bar_goes_up(self):
+        seen = []
+        tool = self.module()
         tool.write = lambda path, what: seen.append((what.get("says"), what.get("part")))
         job = tool.Work("scanning", "install")
         job.run(["dnf5", "--assumeyes", "install", "simple-scan"])
@@ -219,6 +228,8 @@ class Care(Pretend):
         self.assertIsNone(mochi_care.is_on("updates"))
 
     def test_doors_in_plain_words(self):
+        self.assertIsNone(mochi_care.doors(), "it is off")
+        open(os.path.join(self.w, "on/firewalld.service"), "w").close()
         self.assertEqual(mochi_care.doors(), ["finding it by its name", "remote login (SSH)", "something-else", "LocalSend", "9/tcp"])
 
     def test_last_update(self):

@@ -236,8 +236,8 @@ def join(address):
     dev = _device(address)
     try:
         return dev["name"] if dev["connected"] else connect(address)
-    except BtError:
-        if _device(address)["connected"]:
+    except BtError as err:
+        if "AlreadyConnected" in str(err.__cause__) or _device(address)["connected"]:
             return dev["name"]
         raise
 

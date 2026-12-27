@@ -3,10 +3,12 @@
 With the real services: firewalld, systemd, NetworkManager, a real OpenVPN server in a network of its own, a real Samba server, a
 program that really crashes. Only the hotel is pretended: a small web server that answers like one. Passwords are typed into
 the real question of polkit (the live user's is empty)."""
+import http.server
 import json
 import os
 import shlex
 import sys
+import threading
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -16,19 +18,27 @@ from phase0 import part, say, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 
 NEEDS = "gvfs-smb gvfs-gphoto2 NetworkManager-config-connectivity-fedora NetworkManager-openvpn dnf5-plugin-automatic swappy fontawesome4-fonts gnome-logs hunspell-fa"
-PORTAL = '''import http.server, os
+PAGE = ("<title>Hotel Mochi</title><body style='font: 28px sans-serif; text-align: center; padding: 12%'><h1>Hotel Mochi</h1>"
+        "<p>Room and name, please.</p><a href='/pay'>Connect me</a>")
+
+
 class Hotel(http.server.BaseHTTPRequestHandler):
+    """Answers every question with its own page until somebody has paid. It stands outside the virtual PC: NetworkManager asks through the
+    network card, never through the PC itself."""
+    paid, log = False, []
+
     def do_GET(self):
-        paid = os.path.exists("/tmp/paid")
-        if self.path == "/pay":
-            open("/tmp/paid", "w").close()
-        with open("/tmp/hotel.log", "a") as f:
-            f.write(f"{self.path} {self.headers.get('User-Agent', '')[:40]}\\n")
-        text = "OK" if paid else "<title>Hotel Mochi</title><body style='font: 28px sans-serif; text-align: center; padding: 12%'><h1>Hotel Mochi</h1><p>Room and name, please.</p><a href='/pay'>Connect me</a>"
-        self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(text.encode())
-    def log_message(self, *a): pass
-http.server.ThreadingHTTPServer(("", 8099), Hotel).serve_forever()
-'''
+        Hotel.paid = Hotel.paid or self.path == "/pay"
+        Hotel.log.append(f"{self.path} {self.headers.get('User-Agent', '')[:60]}")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(("OK" if Hotel.paid else PAGE).encode())
+
+    def log_message(self, *_args):
+        pass
+
+
 # A server with its own network, a certificate authority of its own, and one user.
 OPENVPN = r'''set -e
 mkdir -p /tmp/ovpn; cd /tmp/ovpn
@@ -56,6 +66,7 @@ script-security 2
 auth-user-pass-verify /tmp/ovpn/check.sh via-file
 tmp-dir /tmp/ovpn
 keepalive 5 20
+disable-dco
 X
 { printf 'client\ndev tun\nproto udp\nremote 10.77.0.2 1194\nnobind\nremote-cert-tls server\nauth-user-pass\n<ca>\n'; cat ca.crt; echo '</ca>'; } > Office.ovpn
 chmod 755 /tmp/ovpn; chmod 644 Office.ovpn
@@ -123,7 +134,9 @@ def privacy(t):
         t.pause(1)
     t.step("With the password it is switched for real", "", off_and_on)
     t.check(until(t, active, lambda w: w.split() == ["inactive", "disabled"]).split() == ["inactive", "disabled"], "off: firewalld is stopped, and stays off after a restart", t.guest(active))
+    time.sleep(2.5)                          # the switch rests while its question is being answered
     t.shot("privacy-off")
+    t.check(any(w.startswith("Off: other devices") for w in t.settings_say("look:")["says"]), "and the page says what that means")
     t.set("Firewall", 1)
     password(t)
     t.check(until(t, active, lambda w: w.split() == ["active", "enabled"]).split() == ["active", "enabled"], "on again", t.guest(active))
@@ -153,8 +166,8 @@ def updates(t):
 
 
 def hotel(t):
-    t.guest(f"rm -f /tmp/paid /tmp/hotel.log; printf %s {shlex.quote(PORTAL)} > /tmp/hotel.py; systemd-run --user --collect --quiet --unit=hotel python3 /tmp/hotel.py; "
-            f"printf '[connectivity]\\nenabled=true\\nuri=http://127.0.0.1:8099/look\\nresponse=OK\\ninterval=300\\n' > /tmp/hotel.conf; {SUDO} cp /tmp/hotel.conf /etc/NetworkManager/conf.d/99-hotel.conf; "
+    threading.Thread(target=http.server.ThreadingHTTPServer(("", 8099), Hotel).serve_forever, daemon=True).start()
+    t.guest(f"printf '[connectivity]\\nenabled=true\\nuri=http://10.0.2.2:8099/look\\nresponse=OK\\ninterval=300\\n' > /tmp/hotel.conf; {SUDO} cp /tmp/hotel.conf /etc/NetworkManager/conf.d/99-hotel.conf; "
             f"{SUDO} nmcli general reload conf; sleep 1; nmcli networking connectivity check; mkdir -p /tmp/fox; "
             "echo 'user_pref(\"browser.aboutwelcome.enabled\", false); user_pref(\"datareporting.policy.dataSubmissionEnabled\", false);' > /tmp/fox/user.js")
     said = until(t, "nmcli networking connectivity check", lambda w: w == "portal")
@@ -173,9 +186,8 @@ def hotel(t):
         t.pause(3)
         t.shot("hotel")
     t.step("A hotel's Wi-Fi: Mochi notices that it wants a sign-in", "One click opens its page", sign_in)
-    log = t.guest("cat /tmp/hotel.log")
-    t.check("Mozilla" in log, "Firefox really opened the hotel's page", log[-300:])
-    t.guest("curl -s http://127.0.0.1:8099/pay > /dev/null; nmcli networking connectivity check")
+    t.check(any("Mozilla" in line for line in Hotel.log), "Firefox really opened the hotel's page", Hotel.log[-6:])
+    t.guest("curl -s http://10.0.2.2:8099/pay > /dev/null; nmcli networking connectivity check")
     messages = until(t, "nmcli networking connectivity check; makoctl list", lambda w: "wants you to sign in" not in w)
     t.check(messages.startswith("full") and "wants you to sign in" not in messages, "signed in: the message goes away by itself", messages[:200])
     t.close_all()
@@ -185,7 +197,7 @@ def hotel(t):
     t.check(t.guest(say_) == "b false", "whoever doesn't want that asking can switch it off", t.guest(say_))
     t.set("Look for sign-in pages", 1.5)
     t.check(t.guest(say_) == "b true", "and on", t.guest(say_))
-    t.guest(f"{SUDO} rm /etc/NetworkManager/conf.d/99-hotel.conf; {SUDO} nmcli general reload conf; systemctl --user stop hotel")
+    t.guest(f"{SUDO} rm /etc/NetworkManager/conf.d/99-hotel.conf; {SUDO} nmcli general reload conf")
 
 
 def vpn(t):
@@ -216,6 +228,7 @@ def vpn(t):
     state = until(t, "nmcli -t -f NAME,TYPE,STATE connection show --active; ping -c 2 -W 2 10.88.0.1 | tail -2", lambda w: "Office:vpn:activated" in w and " 0% packet loss" in w, 30)
     t.check("Office:vpn:activated" in state and " 0% packet loss" in state, "the tunnel stands, and the other end answers", state)
     t.shot("vpn-on")
+    seen(t, "both ends", t.guest(f"ip -br addr show tun0; ip route | head -5; {SUDO} ip -n far -br addr; {SUDO} journalctl -u far-vpn --no-pager -o cat | tail -6"))
     t.guest("mochi-shell-ctl quick-settings; nmcli connection down Office; nmcli connection delete Office")
 
 
@@ -230,8 +243,10 @@ def folders(t):
         t.type("\\\\127.0.0.1\\Music", .6)
         t.key("ret", 1)
         t.wait_window(before, 30)
-        t.pause(5)
-    t.step("A folder of a Windows PC", "Its address as Windows writes it; Files opens it", go)
+        t.pause(4)
+        t.shot("shared-folder-asks")
+        t.key("ret", 4)
+    t.step("A folder of a Windows PC", "Its address as Windows writes it; Files opens it, and asks as whom", go)
     t.shot("shared-folder")
     seen(t, "windows", [c["title"] for c in t.clients()])
     inside = t.guest("gio list smb://127.0.0.1/Music 2>&1; gio cat 'smb://127.0.0.1/Music/Our%20song.txt' 2>&1")

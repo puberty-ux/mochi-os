@@ -34,7 +34,9 @@ def is_on(name):
 
 
 def doors():
-    """What the firewall lets through to this PC, in plain words."""
+    """What the firewall lets through to this PC, in plain words. None: it is off."""
+    if not is_on("firewall"):
+        return None
     let = [w for what in ("--list-services", "--list-ports") for w in _run(["firewall-cmd", what]).stdout.split()]
     return list(dict.fromkeys(DOORS.get(w, w) for w in let))
 

@@ -15,6 +15,7 @@ from phase0 import part, say, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 from phase6_care import password, until, with_password, without_password  # noqa: E402
 
+ROOM = True
 FEATURE = {"Printing": "printing", "Scanning": "scanning", "LocalSend": "localsend"}
 STATE = "cat /run/mochi/features.json 2>/dev/null"
 SAYS = "cat /tmp/settings-answer.json"
@@ -86,7 +87,7 @@ def printing(t):
     parts = [p for _s, p in bar if p is not None]
     t.check(parts == sorted(parts) and len(parts) > 3, "the bar only goes forward", parts[:60])
     seen(t, "on the disk", f"{(used(t) - before) / 1e6:.0f} MB")
-    t.check(t.guest("systemctl is-active cups.socket cups-browsed").split() == ["active", "active"], "its services run at once", t.guest("systemctl is-active cups.socket cups.service cups-browsed avahi-daemon; systemctl is-enabled avahi-daemon avahi-daemon.socket; journalctl -b -u cups-browsed --no-pager -o cat | tail -5"))
+    t.check(t.guest("systemctl is-active cups.socket cups.service").split() == ["active", "active"], "its services run at once", t.guest("systemctl is-active cups.socket cups.service cups-browsed avahi-daemon; systemctl is-enabled avahi-daemon avahi-daemon.socket; journalctl -b -u cups-browsed --no-pager -o cat | tail -5"))
     time.sleep(1)
     t.shot("printing-installed")
     say(t, "a printer in the network", f"{SUDO} dnf5 -y install cups-printerapp cups-ipptool 2>&1 | tail -1; command -v ippeveprinter; {SUDO} systemctl start avahi-daemon; mkdir -p /tmp/paper; "
@@ -139,11 +140,19 @@ def scanning(t):
 
 
 def send(t):
+    """First where there is no room for it (the live system's memory), then with a disk under Flathub's folder."""
     tour(t, "open_settings")(t, "features")
+    t.set("Install LocalSend", 1)
+    until(t, "true", lambda _w: t.settings_say("look:")["dialog"], 60)
+    words = t.settings_say("look:")["dialog"]
+    t.check("There isn't enough room for LocalSend" in words and "Install" not in words, "too little room: it says so, and doesn't even begin", words)
+    t.shot("no-room")
+    t.set("Close", 1)
+    say(t, "a disk with room", f"{SUDO} mkfs.ext4 -q /dev/vda; {SUDO} mkdir -p /var/lib/flatpak; {SUDO} mount /dev/vda /var/lib/flatpak; {SUDO} chmod 755 /var/lib/flatpak; {SUDO} flatpak repair --system > /dev/null 2>&1; df -h /var/lib/flatpak | tail -1")
     before = used(t)
     words, _bar = install(t, "LocalSend", "LocalSend, from Flathub", "Files between the phone and the PC, without a cable", watch=True)
     t.check(any("Flathub" in w for w in words) and any("53317" in w for w in words), "asked first: where it comes from, and the door in the firewall", words)
-    seen(t, "on the disk", (f"{(used(t) - before) / 1e6:.0f} MB", t.guest("flatpak list --columns=application,branch,size,origin; flatpak remote-info --system flathub org.freedesktop.Platform//26.08 | grep -E 'Download|Installed'; tail -5 /var/log/mochi-features.log")))
+    seen(t, "on the disk", (f"{(used(t) - before) / 1e6:.0f} MB", t.guest("flatpak list --columns=application,branch,size,origin; for r in org.localsend.localsend_app $(flatpak list --runtime --columns=ref | tr '\\n' ' '); do echo $r; flatpak remote-info --system flathub $r | grep -E 'Download|Installed'; done; du -sh /var/lib/flatpak; tail -5 /var/log/mochi-features.log")))
     doors = t.guest("firewall-cmd --list-ports; firewall-cmd --permanent --list-ports")
     t.check(doors.split() == ["53317/tcp", "53317/udp"] * 2, "the firewall lets it through, and only it", doors)
     t.guest(f"printf %s {shlex.quote(PHONE)} > /tmp/phone.py")

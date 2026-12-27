@@ -699,8 +699,9 @@ try:
         check(bool(wait_for(there, seconds)), f"{what} ({[w for w in words if not any(w in line for line in got['says'])] or 'all there'})")
         return got
     do("page:privacy", .8)
-    tells("Settings: Privacy: the firewall's doors in plain words, and what crashed", "except for: finding it by its name", "Memory fault", "SIGSEGV")
+    tells("Settings: Privacy: the firewall is off and says what that means; what crashed", "Off: other devices in the network", "Memory fault", "SIGSEGV")
     do("flip:Firewall", 1)
+    tells("Settings: Privacy: switched on, it says what it lets through", "except for: finding it by its name")
     check(os.path.exists(machine + "/on/firewalld.service"), "Settings: Privacy: the switch turns the real service on")
     shot("settings-privacy")
     do("page:updates", .8)

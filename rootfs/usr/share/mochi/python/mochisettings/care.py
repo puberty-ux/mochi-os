@@ -60,7 +60,8 @@ def page_privacy(app, page):
     again = wall.look
 
     def open_doors(doors, _error):
-        sub_of(wall).set_label("Keeps other devices in the network out of this PC" + (f", except for: {', '.join(doors)}" if doors else ""))
+        sub_of(wall).set_label("Off: other devices in the network can reach whatever listens on this PC" if doors is None else
+                               "Keeps other devices in the network out of this PC" + (f", except for: {', '.join(doors)}" if doors else ""))
     wall.look = lambda: (again(), ui.background(mochi_care.doors, done=open_doors))
     wall.look()
     page.append(ui.group(wall))
@@ -142,7 +143,8 @@ class Feature:
         ui.name_it(self.off, f"Remove {self.f['name']}")
 
     def size(self):
-        return f"About {self.f['size'][0]} MB to download, {self.f['size'][1]} MB on the disk"
+        load, disk = map(mochi_features.words, mochi_features.about(self.key))
+        return f"About {load} to download, {disk} on the disk"
 
     def show(self, there, now):
         """there: installed or not, None while nobody knows. now: what the installer is doing."""
@@ -193,7 +195,7 @@ class Feature:
                 body = f"This gives {cost['disk']} back" + (f" and takes {cost['packages']} packages away." if cost["packages"] > 1 else ".") + " Your own files stay."
                 ui.ask(self.app.win, f"Remove {name}?", body, "Remove", lambda: self.start(doing), danger=True)
                 return
-            free = shutil.disk_usage("/").free
+            free = shutil.disk_usage(mochi_features.place(self.key)).free
             size = f"{cost['download']} to download, {cost['disk']} on the disk" + (" (most of it is a base system that other apps from Flathub share)" if cost.get("base") else "")
             if cost["need"] + 200e6 > free:
                 ui.ask(self.app.win, f"There isn't enough room for {name}", f"{size}. Only {free / 1e9:.1f} GB are free" + (" in the live USB's memory." if mochi_power.is_live() else "."))
