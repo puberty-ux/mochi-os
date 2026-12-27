@@ -1,0 +1,168 @@
+#!/usr/bin/python3
+"""mochi-windows [FILE]: what happens when somebody opens a Windows program (.exe, .msi, .lnk).
+
+Without Wine it says what the file is, which Linux app does the same, and offers to install Windows App Support. With Wine it asks once more
+before it starts something from outside. Without a file: Wine's own tools. What Mochi knows about such files is in mochi_windows.py."""
+
+import os
+import sys
+
+if os.environ.get("MOCHI_SAFE_GRAPHICS") or not any(
+        n.startswith("renderD") for n in (os.listdir("/dev/dri") if os.path.isdir("/dev/dri") else [])):
+    os.environ.setdefault("GSK_RENDERER", "cairo")
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
+
+import mochi_apps  # noqa: E402
+import mochi_hypr  # noqa: E402
+import mochi_ui as ui  # noqa: E402
+import mochi_windows  # noqa: E402
+from mochisettings import care  # noqa: E402
+
+FROM = {mochi_windows.HERE: "It is in Mochi already", mochi_windows.FEDORA: "From Fedora, in Software", mochi_windows.FLATHUB: "From Flathub, the big app store for Linux"}
+CAGE = "Wine is no cage: a Windows program can read and change all your files, as on Windows. Only open what you trust."
+
+
+class Windows(Adw.Application):
+    def __init__(self):
+        super().__init__(application_id="org.mochi.Windows", flags=Gio.ApplicationFlags.HANDLES_OPEN | Gio.ApplicationFlags.NON_UNIQUE)
+        self.path, self.win, self.leave = None, None, []
+        self.connect("open", lambda _a, files, _n, _h: self.show(files[0].get_path()))
+        self.connect("activate", lambda _a: self.show(None))
+
+    def show(self, path):
+        self.path = path
+        self.facts = mochi_windows.about(path) if path else None
+        if path and mochi_windows.supported() and mochi_windows.trusted(path):
+            self.hold()
+            self.start()
+            return
+        self.win = Adw.ApplicationWindow(application=self, title="Windows apps", default_width=600)
+        self.dress = ui.Dress(self.win)
+        self.toasts = Adw.ToastOverlay()
+        self.page = ui.box(vertical=True, spacing=14, margin_start=26, margin_end=26, margin_top=6, margin_bottom=24)
+        view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.page, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True, max_content_height=620))
+        view.add_top_bar(ui.title_bar(self.win, "app-window", "Windows apps"))
+        self.toasts.set_child(view)
+        self.win.set_content(self.toasts)
+        self.win.connect("close-request", lambda _w: [end() for end in self.leave] and False)
+        self.draw()
+        self.win.present()
+
+    def toast(self, text):
+        self.toasts.add_toast(Adw.Toast(title=GLib.markup_escape_text(str(text)), timeout=5))
+
+    def draw(self):
+        for end in self.leave:
+            end()
+        self.leave.clear()
+        ui.clear(self.page)
+        for w in (self.tools() if not self.path else self.ready() if mochi_windows.supported() else self.missing()):
+            if w is not None:
+                self.page.append(w)
+
+    def head(self, title):
+        facts = self.facts
+        kind = {"installer": "An installer", "program": "A program", "link": "A shortcut"}.get(facts["kind"], "A file")
+        made = " ".join(filter(None, [facts["product"], f"by {facts['company']}" if facts["company"] else ""]))
+        words = ui.box(ui.label(title, "big", wrap=True), ui.label(f"{kind} for Windows" + (f": {made}" if made else ""), "dim", wrap=True), vertical=True, spacing=2, hexpand=True, valign=Gtk.Align.CENTER)
+        return ui.box(ui.icon("app-window", 44), words, spacing=16)
+
+    # ---- Linux apps that do the same
+    def others(self):
+        apps = mochi_windows.kin(self.facts)
+        if not apps:
+            words = self.facts["product"] or os.path.splitext(self.facts["name"])[0]
+            return ui.group(ui.row("Find a Linux app", ui.chip("Search", lambda: self.go(["gnome-software", f"--search={words}"])), sub="Many programs have a version for Linux, or a cousin that does the same"))
+        return ui.group(*[ui.row(name, ui.chip("Open" if where == mochi_windows.HERE else "Get it", lambda a=(aid, where): self.get(*a)), sub=FROM[where]) for name, aid, where in apps],
+                        title="Find a Linux app", sub="It does the same, and needs nothing from Windows")
+
+    def get(self, aid, where):
+        if where == mochi_windows.HERE:
+            app = mochi_apps.lookup(aid)
+            if app:
+                mochi_apps.start(app)
+            else:
+                self.toast("It isn't installed any more. Software has it.")
+        elif where == mochi_windows.FEDORA:
+            self.go(["gnome-software", f"--details={aid}"])
+        else:                                                    # its page has an Install button that hands over to Software
+            Gio.AppInfo.launch_default_for_uri(f"https://flathub.org/apps/{aid}", None)
+
+    def go(self, argv):
+        mochi_hypr.in_front()
+        mochi_apps.start_scoped(argv)
+
+    # ---- without Wine
+    def missing(self):
+        why = mochi_windows.hopeless(self.facts)
+        support = ui.box(ui.label("Install Windows App Support", "h", margin_start=4), care.features(self, ["windows"], self.changed), ui.label(CAGE, "dim", "small", wrap=True, margin_start=4),
+                         vertical=True, spacing=8)
+        return [self.head(f"“{self.facts['name']}” is a Windows program"), ui.label("Mochi is Linux, so it can't open it just like that. There are two ways:", "dim", wrap=True) if not why
+                else ui.label(why, "note", wrap=True), self.others(), support, ui.box(ui.chip("Cancel", self.win.close), halign=Gtk.Align.END)]
+
+    def changed(self, there):
+        if "windows" in there and mochi_windows.supported():
+            self.draw()
+
+    # ---- with it
+    def ready(self):
+        why = mochi_windows.hopeless(self.facts)
+        self.again = ui.switch(False, lambda _on: None)
+        buttons = ui.box(ui.chip("Cancel", self.win.close), ui.chip("Open it", self.start), spacing=8, halign=Gtk.Align.END)
+        buttons.get_last_child().add_css_class("on")
+        return [self.head(f"Open “{self.facts['name']}”?"), ui.label(why, "note", wrap=True) if why else None,
+                ui.label(CAGE + (" The first start takes a minute: Wine makes a small Windows folder." if mochi_windows.first_time() else ""), "dim", wrap=True),
+                ui.group(ui.row("Don't ask again for this file", self.again)), self.others() if mochi_windows.kin(self.facts) else None, buttons]
+
+    def start(self):
+        if self.win and self.again.get_active():
+            mochi_windows.trust(self.path)
+        first = mochi_windows.first_time()
+        try:
+            mochi_windows.run(self.path)
+        except OSError as err:
+            self.toast(f"It didn't start: {err}") if self.win else self.quit()
+            return
+        if self.win:
+            self.page.set_sensitive(False)
+            self.toast("Starting. The first time this takes a minute." if first else "Starting…")
+        GLib.timeout_add(9000 if first else 2500, lambda: self.win.close() if self.win else self.quit())
+
+    # ---- without a file
+    def tools(self):
+        if not mochi_windows.supported():
+            return [ui.label("Windows apps", "big"), ui.label("Wine runs many Windows programs on Linux. It isn't installed.", "dim", wrap=True), care.features(self, ["windows"], self.changed)]
+        drive = os.path.join(mochi_windows.PREFIX, "drive_c")
+        return [ui.label("Windows apps", "big"), ui.label("Double-click an .exe or .msi in Files. What an installer adds is in the launcher afterwards, like any other app.", "dim", wrap=True),
+                ui.group(ui.row("Open a Windows program", ui.chip("Choose a file…", self.pick)),
+                         ui.row("Remove Windows programs", ui.chip("Open", lambda: mochi_windows.tool("uninstaller")), sub="The list that Windows calls “Programs and Features”"),
+                         ui.row("Wine's settings", ui.chip("Open", lambda: mochi_windows.tool("winecfg")), sub="Which Windows it pretends to be, graphics, sound"),
+                         ui.row("Drive C:", ui.chip("Open", lambda: self.go(["nautilus", "--new-window", drive])), sub="Where Windows programs keep their files") if os.path.isdir(drive) else None),
+                ui.label(CAGE, "dim", "small", wrap=True, margin_start=4)]
+
+    def pick(self):
+        only = Gtk.FileFilter(name="Windows programs")
+        for end in ("exe", "msi", "lnk"):
+            only.add_suffix(end)
+        dialog = Gtk.FileDialog(title="A Windows program", default_filter=only)
+
+        def picked(d, result):
+            try:
+                self.path = d.open_finish(result).get_path()
+            except GLib.Error:
+                return
+            self.facts = mochi_windows.about(self.path)
+            self.draw()
+        dialog.open(self.win, None, picked)
+
+
+App = Windows  # scripts/screenshot-gtk.py and the tests open the window through this
+
+if __name__ == "__main__":
+    sys.exit(Windows().run(sys.argv))

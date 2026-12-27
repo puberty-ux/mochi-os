@@ -29,6 +29,13 @@ FEATURES = {
     "backup": {
         "name": "Backup", "symbol": "clock-counter-clockwise", "about": "Déjà Dup keeps copies of your files on another disk or online, by itself", "size": (83, 495),
         "packages": ("deja-dup",), "opens": ("deja-dup",)},
+    "windows": {
+        "name": "Windows apps", "symbol": "app-window", "about": "Wine runs many Windows programs, not all", "size": (640, 2100), "packages": ("wine",), "opens": ("mochi-windows",),
+        "note": "Wine is no cage: a Windows program can read and change all your files, as on Windows. Only open what you trust."},
+    "bottles": {
+        "name": "Bottles", "symbol": "archive", "about": "For tinkerers: every Windows program in a box of its own, with its own version of Wine", "size": (195, 595), "flatpak": "com.usebottles.bottles",
+        "runtime": "org.gnome.Platform/x86_64/50", "base": (421, 1100), "opens": ("flatpak", "run", "com.usebottles.bottles"),
+        "note": "It comes from Flathub, the big app store for Linux, which Software then shows, too. At its first start it downloads its own Wine."},
     "localsend": {
         "name": "LocalSend", "symbol": "paper-plane-tilt", "about": "Send files between your phone and this PC, without a cable and without the internet",
         "size": (23, 58), "flatpak": "org.localsend.localsend_app", "runtime": "org.freedesktop.Platform/x86_64/26.08", "base": (600, 1240), "ports": ("53317/tcp", "53317/udp"),

@@ -46,6 +46,7 @@ _TABLE = [
     ("cube", "d", "#7fd0ff", "#1f6fc0", "org.gnome.Boxes"),
     ("plugs-connected", "s", "#6fdcff", "#1d86b4", "org.mochi.Connections"),
     ("paper-plane-tilt", "d", "#64dcb0", "#16906c", "org.mochi.Share"),
+    ("app-window", "l", "#7fc4ff", "#2a6fd0", "org.mochi.Windows wine"),
     ("lightbulb", "l", "#ffe07a", "#dc9a16", "org.mochi.Commands"),
     ("hand", "d", "#b8a7ff", "#6a4be0", "org.mochi.Welcome"),
     ("users", "s", "#8fb8ff", "#4a63d8", "org.mochi.Settings.Users"),

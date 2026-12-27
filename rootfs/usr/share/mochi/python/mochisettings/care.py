@@ -208,8 +208,9 @@ class Feature:
         ui.background(mochi_features.as_root, doing, self.key, done=lambda _r, error: (error and self.app.toast(error), self.look()))
 
 
-def page_features(app, page):
-    page.append(ui.label("Things that not everybody needs, so Mochi comes without them. They are checked and signed, and can be removed again.", "dim", wrap=True, margin_start=4))
+def features(app, keys, changed=lambda there: None):
+    """The lines of these features on one sheet. changed(names of those that are there): at the start, and when something was installed
+    or removed. The window has `win`, `toast` and `leave`, a list of what to do when the page goes."""
     known, clock = {"there": None, "busy": False}, []
 
     def look():
@@ -219,6 +220,7 @@ def page_features(app, page):
         if answer:
             known["there"] = answer[0]
             draw(answer[1])
+            changed(answer[0])
 
     def draw(now=None):
         now = mochi_features.going_on() if now is None else now
@@ -234,15 +236,20 @@ def page_features(app, page):
         if not known["busy"]:
             clock.clear()
         return known["busy"]
-    lines = [Feature(app, key, draw, look) for key in mochi_features.FEATURES]
-    page.append(ui.group(*[line.row for line in lines], sub=None))
-    if live_note():
-        page.append(ui.label(live_note(), "dim", "small", wrap=True, margin_start=4))
+    lines = [Feature(app, key, draw, look) for key in keys]
     monitor = Gio.File.new_for_path(mochi_features.STATE).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
     monitor.connect("changed", lambda *_: draw())
     app.leave.append(lambda: (monitor.cancel(), clock and GLib.source_remove(clock.pop())))
     draw({})
     look()
+    return ui.group(*[line.row for line in lines])
+
+
+def page_features(app, page):
+    page.append(ui.label("Things that not everybody needs, so Mochi comes without them. They are checked and signed, and can be removed again.", "dim", wrap=True, margin_start=4))
+    page.append(features(app, mochi_features.FEATURES))
+    if live_note():
+        page.append(ui.label(live_note(), "dim", "small", wrap=True, margin_start=4))
 
 
 def ask_login(app, name, done):

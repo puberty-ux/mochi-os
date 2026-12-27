@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Windows apps
+GenericName=Open Windows programs
+Comment=What to do with an .exe: find a Linux app that does the same, or run it with Wine
+Icon=org.mochi.Windows
+Exec=mochi-windows %f
+Categories=System;
+Keywords=windows;wine;exe;msi;setup;install;program;bottles;
+MimeType=application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-ms-dos-executable;application/x-dosexec;application/x-msi;application/x-ms-shortcut;
+StartupNotify=true
+NoDisplay=true

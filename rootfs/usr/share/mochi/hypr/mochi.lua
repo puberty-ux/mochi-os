@@ -178,7 +178,7 @@ hl.window_rule({
 -- The welcome guide and password prompts float in the middle.
 hl.window_rule({
     name = "mochi-float",
-    match = { class = "^(org.mochi.Welcome|polkit-mate-authentication-agent-1)$" },
+    match = { class = "^(org.mochi.Welcome|org.mochi.Windows|polkit-mate-authentication-agent-1)$" },
     float = true, center = true,
 })
 -- The installer: as big as fits between bar and dock (it would open tiny otherwise).
