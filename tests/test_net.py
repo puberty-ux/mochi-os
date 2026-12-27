@@ -258,6 +258,29 @@ dbusmock.get_object(args[1]).UpdateProperties('{DEVICE_IFACE}', {{'State': dbus.
         self.assertIn("Wi-Fi: no adapter", out.stdout)
         self.assertEqual(self.net.scan(), 0)
 
+    def test_hears_when_a_phone_comes_and_goes(self):
+        from gi.repository import GLib
+        heard, loop = [], GLib.MainLoop()
+        deaf = self.net.listen(lambda: (heard.append(1), loop.quit()))
+
+        def wait(ms=3000):
+            timer = GLib.timeout_add(ms, loop.quit)
+            before = len(heard)
+            loop.run()
+            if len(heard) > before:
+                GLib.source_remove(timer)
+            return len(heard) > before
+        phone = self.mock.AddEthernetDevice("phone0", "usb0", DeviceState.ACTIVATED)
+        self.assertTrue(wait(), "a new adapter")
+        while wait(300):
+            pass
+        manager = self.dbus_con.get_object("org.freedesktop.NetworkManager", MANAGER_OBJ)
+        manager.EmitSignal(MANAGER_IFACE, "DeviceRemoved", "o", [phone], dbus_interface=dbusmock.MOCK_IFACE)
+        self.assertTrue(wait(), "gone again")
+        deaf()
+        manager.EmitSignal(MANAGER_IFACE, "DeviceRemoved", "o", [phone], dbus_interface=dbusmock.MOCK_IFACE)
+        self.assertFalse(wait(500), "and nobody listens any more")
+
     def test_the_connection_that_is_used(self):
         """A cable and Wi-Fi at once: NetworkManager says which one everything goes through."""
         wifi = self.wifi(DeviceState.ACTIVATED)

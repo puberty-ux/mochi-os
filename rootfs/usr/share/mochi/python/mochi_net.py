@@ -194,6 +194,17 @@ def devices(bus=None):
     return out
 
 
+def listen(changed):
+    """changed() on the main loop when an adapter comes, goes or changes its state. Returns what ends it."""
+    try:
+        bus = _bus()
+    except NetError:
+        return lambda: None
+    ears = [bus.signal_subscribe(NM, iface, name, None, None, Gio.DBusSignalFlags.NONE, lambda *_: changed())
+            for iface, name in ((NM, "DeviceAdded"), (NM, "DeviceRemoved"), (DEV, "StateChanged"))]
+    return lambda: [bus.signal_unsubscribe(e) for e in ears] and None
+
+
 def status():
     """Everything a status display needs, read from NetworkManager."""
     if not available():

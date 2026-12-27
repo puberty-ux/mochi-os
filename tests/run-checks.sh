@@ -445,6 +445,7 @@ check "shell modules: apps, prefs, Hyprland IPC, mako, power (dbusmock), process
     python3 tests/test_shell.py
 check "More Features, firewall, updates and crash reports (pretend package manager and services, dnf5's real words)" python3 tests/test_features.py
 check "Mochi Share: the page, the two ways in, files in both directions and broken connections (real HTTP)" python3 tests/test_share.py
+check "Mochi Share without a network: its own, Bluetooth, and the code for the camera (fake NetworkManager and obexd)" dbus-run-session -- python3 tests/test_share_radio.py
 check "Windows programs: who they are, what Linux has instead, what they are asked before" python3 tests/test_windows_apps.py
 check "phones and cameras on a cable (pretend GIO)" python3 tests/test_phone.py
 check "earlier states of the system, on a real Btrfs disk where that is possible" python3 tests/test_earlier.py

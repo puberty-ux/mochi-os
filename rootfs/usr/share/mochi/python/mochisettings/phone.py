@@ -1,6 +1,6 @@
 """The part about phones on Settings > Bluetooth & Devices: files without a cable, files over it, and the phone's internet for this PC."""
 
-from gi.repository import Gio
+from gi.repository import Gio, GLib
 
 import mochi_net
 import mochi_phone
@@ -10,10 +10,10 @@ from .system import start
 
 
 def phones(app):
-    """A sheet that follows the cable: it changes when a phone is plugged in or taken out."""
+    """A sheet that follows the cable: it changes when a phone is plugged in or taken out, and when its internet comes and goes."""
     box = ui.box(vertical=True)
     monitor = Gio.VolumeMonitor.get()
-    net = {"phones": []}
+    net = {"phones": [], "soon": 0}
 
     def draw(*_):
         ui.clear(box)
@@ -33,13 +33,25 @@ def phones(app):
             rows.append(ui.row("Its internet for this PC", sub="Switch on “USB tethering” or the hotspot on the phone. This PC then uses it by itself"))
         box.append(ui.group(*rows, title="Your phone"))
 
-    def look(*_):
+    def look():
         def told(st, _error):
-            net["phones"] = [{"label": d["label"], "state": "Connected" if d["connected"] else "Not connected"} for d in (st or {}).get("devices", []) if d["kind"] == "phone"]
+            net["phones"] = [{"label": d["label"], "state": d["state_text"].capitalize()} for d in (st or {}).get("devices", []) if d["kind"] == "phone"]
             draw()
+        net["soon"] = 0
         ui.background(mochi_net.status, done=told)
-    signals = [monitor.connect(name, look) for name in ("volume-added", "volume-removed", "mount-added", "mount-removed")]
-    app.leave.append(lambda: [monitor.disconnect(s) for s in signals])
+
+    def soon(*_):                                                # they come in bunches
+        net["soon"] = net["soon"] or GLib.timeout_add(300, look)
+    signals = [monitor.connect(name, soon) for name in ("volume-added", "volume-removed", "mount-added", "mount-removed")]
+    deaf = mochi_net.listen(soon)
+
+    def leave():
+        deaf()
+        for s in signals:
+            monitor.disconnect(s)
+        if net["soon"]:
+            GLib.source_remove(net["soon"])
+    app.leave.append(leave)
     draw()
     look()
     return box

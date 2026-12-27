@@ -76,6 +76,17 @@ def end(t):
     time.sleep(2)
 
 
+def camera(t, name):
+    """What a phone's camera reads from the screen: the picture of it, smaller and slanted, given to a real reader of such codes (ZXing)."""
+    tools = os.path.join(tempfile.gettempdir(), "camera")
+    if not os.path.isdir(tools):
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--target", tools, "zxing-cpp", "pillow"], check=True)
+    script = ("import sys, zxingcpp; from PIL import Image; im = Image.open(sys.argv[1]).convert('RGB'); w, h = im.size; "
+              "im = im.transform((w // 2, h // 2), Image.QUAD, (0, 0, w // 9, h, w, h - h // 10, w - w // 8, h // 11), Image.BICUBIC); "
+              "print(*sorted({r.text for r in zxingcpp.read_barcodes(im)}), sep='\\n')")
+    return subprocess.run([sys.executable, "-c", script, os.path.join(t.steps, name + ".png")], capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=tools), check=True).stdout.split("\n")[:-1]
+
+
 # ---------------------------------------------------------------- the browser of a phone
 class Phones:
     """Chrome on the PC that runs the virtual one. QEMU leads its port 5050 to the virtual PC."""
@@ -143,6 +154,8 @@ def browser(t):
         s = talk(t, "look:")
         t.check(s["items"][-1:] == ["Lake"] and len([c for c in t.clients() if c["class"] == "org.mochi.Share"]) == 1, "started again with a folder: the same window takes it", s["items"])
         t.shot("share")
+        read = camera(t, "share")
+        t.check(read == [s["code"]], "a camera reads the code from the screen, small and slanted", read)
 
         # 2. the phone comes, fetches and sends
         phone = phones.one("Galaxy S9+", "galaxy")
@@ -154,7 +167,7 @@ def browser(t):
 
         def visit():
             go("visit")
-            phone.goto(f"http://127.0.0.1:5050/{s['key']}/")
+            phone.goto(read[0].replace("10.0.2.15", "127.0.0.1"))        # what it read; QEMU leads it there
             phone.wait_for_selector("#items .row")
             phone.wait_for_timeout(2500)
             with phone.expect_download() as down:
@@ -280,7 +293,7 @@ def own(t):
     t.shot("own-join")
     t.check(s["own"] and s["own"][2], "it is there", (s["own"], s["side"], t.guest("journalctl -b -u NetworkManager --no-pager | tail -15")))
     ssid, password, address = s["own"]
-    t.check(s["code"] == f"WIFI:T:WPA;S:{ssid};P:{password};;", "the first code joins it", s["code"])
+    t.check(s["code"] == f"WIFI:T:WPA;S:{ssid};P:{password};;" and camera(t, "own-join") == [s["code"]], "the first code joins it, and a camera can read it", (s["code"], camera(t, "own-join")))
     seen(t, "what the adapter does", t.guest(f"iw dev {name} info"))
     laptop(t, "guest", shlex.quote(ssid), shlex.quote(password))
     got = pocket(t, "ip -4 -br address | grep -v ^lo; cat /etc/resolv.conf")
@@ -288,6 +301,7 @@ def own(t):
     s = wait_for(t, lambda s: s["step"] == 2, 12)
     t.check(s["step"] == 2 and s["code"] == f"http://{address}:5050/{s['key']}/", "the window goes on to the second code by itself", (s["step"], s["code"]))
     t.shot("own-open")
+    t.check(camera(t, "own-open") == [s["code"]], "a camera reads that one, too", camera(t, "own-open"))
     page = pocket(t, f"curl -s -m 8 {s['code']} | head -c 300; echo; curl -s {s['code']}now")
     t.check("Mochi Share" in page and "tips.txt" in page, "the phone sees the page, through the firewall", page)
     there = pocket(t, f"""cd /tmp; head -c 5000000 /dev/urandom > from-phone.bin; curl -s -o got.txt {s['code']}get/2/tips.txt; cmp got.txt /usr/share/mochi/tips.txt && echo fetched

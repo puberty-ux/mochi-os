@@ -5,6 +5,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../laptop"))
+from host import SUDO  # noqa: E402
 from phase0 import part, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 from phase5_truth import chosen  # noqa: E402
@@ -65,12 +67,14 @@ def files(t):
 
 
 def internet(t):
+    # Two drivers want QEMU's pretended one: it has the number of a toy from 2004, for which there is one of its own. Phones only get the right one.
+    t.guest(f"echo 'blacklist cdc_subset' | {SUDO} tee /etc/modprobe.d/pretended.conf")
     tour(t, "open_settings")(t, "bluetooth")
 
     def come():
         t.vm.q.cmd("netdev_add", type="user", id="tether", net="192.168.42.0/24")
         plug(t, driver="usb-net", id="tether", netdev="tether")
-        until(t, "nmcli -t -f DEVICE,STATE device", lambda w: w.count(":connected") > 1, 40)
+        until(t, "ip -4 -br address", lambda w: "192.168.42." in w, 40)
         t.pause(3)
     t.step("Its internet", "USB tethering: nothing to set up", come)
     wire = t.guest("nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device; ip -4 -br address")
@@ -78,17 +82,19 @@ def internet(t):
     t.check(name, "connected by itself", wire)
     out = t.guest(f"curl -s -m 10 --interface {name} http://fedoraproject.org/static/hotspot.txt")
     t.check(out == "OK", "the internet comes through the phone", out)
-    tour(t, "open_settings")(t, "bluetooth")
-    time.sleep(1.5)
     s = says(t)
     t.shot("tethering")
-    t.check("Connected" in s["says"] and any("USB" in w and "adapter" in w or "tethering)" in w for w in s["says"]), "Settings shows it", s["says"])
+    seen(t, "its driver", t.guest(f"readlink /sys/class/net/{name}/device/driver"))
+    t.check("Connected" in s["says"] and "Phone or USB network adapter" in s["says"], "Settings shows it, by itself", s["says"][-8:])
     t.close_all()
     t.guest("mochi-shell-ctl quick-settings")
     time.sleep(1.5)
     t.shot("quick-settings")
     t.guest("mochi-shell-ctl quick-settings")
+    tour(t, "open_settings")(t, "bluetooth")
     t.vm.q.cmd("device_del", id="tether")
+    until(t, "true", lambda _w: "Phone or USB network adapter" not in says(t)["says"], 15)
+    t.check("Phone or USB network adapter" not in says(t)["says"], "taken out: it is gone from the page", says(t)["says"][-4:])
 
 
 PARTS = (("Files", files), ("Internet", internet))
