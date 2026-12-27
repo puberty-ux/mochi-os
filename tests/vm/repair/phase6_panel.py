@@ -73,13 +73,17 @@ def groups(t):
 def sounds(t):
     t.guest(TUNE)
     t.guest("systemd-run --user --collect --quiet showtime /tmp/film.wav; systemd-run --user --collect --quiet firefox --profile /tmp/fox /tmp/radio.html; sleep 14", timeout=60)
+    both, end = {"Firefox", "Video Player"}, time.time() + 40  # a slow machine needs longer to start them
     playing = json.loads(t.guest(MIX))
+    while not both <= {a["label"] for a in playing} and time.time() < end:
+        t.pause(2)
+        playing = json.loads(t.guest(MIX))
     seen(t, "what PipeWire has", playing)
-    t.check({a["label"] for a in playing} >= {"Firefox", "Video Player"}, "two real programs play", [(a["name"], a["program"], a["icon"]) for a in playing])
+    t.check(both <= {a["label"] for a in playing}, "two real programs play", [(a["name"], a["program"], a["icon"]) for a in playing])
     quick(t, False)
     t.hook("page:sound-out")
-    words = waits(t, lambda w: "Firefox" in w)
-    t.check("Firefox" in words and "Video Player" in words, "the panel names them as the launcher does", words)
+    words = waits(t, lambda w: both <= set(w))
+    t.check(both <= set(words), "the panel names them as the launcher does", words)
     t.shot("sound-apps")
 
     def level(program):
