@@ -30,17 +30,18 @@ def guide(t):
 
     def through():
         for name in STEPS[:-1]:
-            t.pause(1.3)
+            t.pause(5 if name == "pc" else 1.3)      # it looks at the graphics card
             t.shot("guide-" + name)
             t.click(x + w - 90, y + h - 52, .6)
         t.pause(1.5)
         t.shot("guide-done")
     t.step("The first start", "Language, look, Wi-Fi, drivers, keyboard, privacy. Nothing has to be done, and nothing needs the internet", through)
-
-
-def around(t):
     wins = [c for c in t.clients() if c["class"] == "org.mochi.Welcome"]
     t.check(wins, "the guide went through all its pages without a network")
+    around(t, wins)
+
+
+def around(t, wins):
 
     def walk():
         t.click(wins[0]["at"][0] + wins[0]["size"][0] - 132, wins[0]["at"][1] + 301, 2.2)        # Show me around
@@ -113,7 +114,7 @@ def persian(t):
     t.check("en_US" in t.guest("cat ~/.config/locale.conf"), "and back to English", t.guest("cat ~/.config/locale.conf"))
 
 
-PARTS = (("The guide", guide), ("The tour", around), ("Persian", persian))
+PARTS = (("The guide", guide), ("Persian", persian))
 
 
 def scene(t):

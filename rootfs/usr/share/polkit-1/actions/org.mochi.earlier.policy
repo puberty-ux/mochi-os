@@ -2,7 +2,9 @@
 <!DOCTYPE policyconfig PUBLIC
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
-<!-- Looking, and remembering the present state, change nothing: no password for the person at this PC. Going back, deleting and the switch ask for it. -->
+<!-- Looking, and remembering the present state, change nothing: no password for the person at this PC.
+     Each command has an entry of its own: pkexec takes the first one that fits, in no particular order, so one for "all the rest" would
+     also be taken for these. A command that isn't here asks for the password. -->
 <policyconfig>
   <vendor>Mochi OS</vendor>
   <action id="org.mochi.earlier.list">
@@ -27,14 +29,37 @@
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-earlier</annotate>
     <annotate key="org.freedesktop.policykit.exec.argv1">make</annotate>
   </action>
-  <action id="org.mochi.earlier">
+  <action id="org.mochi.earlier.back">
     <description>Go back to an earlier state of the system</description>
-    <message>Changing the earlier states of the system needs your password</message>
+    <message>Going back to an earlier state of the system needs your password</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-earlier</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">back</annotate>
+  </action>
+  <action id="org.mochi.earlier.forget">
+    <description>Forget an earlier state of the system</description>
+    <message>Forgetting an earlier state of the system needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-earlier</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">forget</annotate>
+  </action>
+  <action id="org.mochi.earlier.switch">
+    <description>Change what is remembered by itself</description>
+    <message>Changing what the system remembers by itself needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-earlier</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">switch</annotate>
   </action>
 </policyconfig>

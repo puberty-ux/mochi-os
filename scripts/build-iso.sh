@@ -30,6 +30,11 @@ if [ ! -S /run/dbus/system_bus_socket ]; then
     dbus-daemon --system --fork
 fi
 
+# Fedora's container keeps only the English part of every program, and Anaconda, which runs in it, would do the same on the ISO: until 0.5-test6
+# Files and all the others spoke nothing but English, whatever language was chosen.
+rm -f /etc/rpm/macros.image-language-conf
+[ "$(rpm --eval '%_install_langs')" = all ] || { echo "RPM would leave translations out: $(rpm --eval '%_install_langs')"; exit 1; }
+
 log "Checking the kickstart"
 ksvalidator "$SRC/kickstart/mochi-live.ks"
 

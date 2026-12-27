@@ -38,7 +38,7 @@ mount --bind $d /sys/bus/pci/devices
 
 def root(t, script, seconds=100):
     t.guest("cat > /tmp/r.sh <<'ROOT'\n" + script + "\nROOT")
-    return t.guest(f"echo {t.word} | sudo -S -p '' bash /tmp/r.sh 2>&1", seconds)
+    return t.guest(f"echo {t.word} | sudo -S -p '' true 2> /dev/null; echo {t.word} | sudo -S -p '' bash /tmp/r.sh 2>&1", seconds)      # the first time sudo lectures
 
 
 def password(t, wait=2.5):

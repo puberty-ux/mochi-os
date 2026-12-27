@@ -493,6 +493,7 @@ for f in rootfs/usr/local/share/applications/*.desktop; do
     check "desktop entry: $(basename "$f") (launcher override)" desktop-file-validate "$f"
 done
 check "launcher config (fuzzel --check-config)" fuzzel_config_valid
+check "polkit actions: what needs no password, and only one that fits each command" python3 tests/test_permissions.py
 check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave
 check "sysctl keys exist in this kernel" sysctl_keys_exist
 check "Hyprland setup passes --verify-config in every look" hyprland_config_valid
