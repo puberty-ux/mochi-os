@@ -46,7 +46,7 @@ driver was being installed, the power menu only greyed its buttons out instead o
 
 ## 4. How it was tested
 
-* **@@CHECKS@@** automatic checks on every change, all passed: here and at GitHub. Eight test files are new.
+* **111** automatic checks on every change, all passed: here and at GitHub. Nine test files are new.
 * **In a virtual PC, with a real mouse, on the finished ISO.** Four of the six new tests install Mochi on an empty disk first, with its own installer, and go on there.
   * [Mochi Share](../../tests/vm/repair/phase6_share.py): a reader of such codes reads the code from the picture of the screen, small and slanted. A Chrome that behaves like a Galaxy
     and one like an iPhone fetch a film and send files; every byte is compared; a broken upload goes on where it stopped. The own network is a real one (WPA2) in pretended air: a phone joins it with what
