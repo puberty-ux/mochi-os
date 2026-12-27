@@ -89,10 +89,10 @@ def describe(info):
 
 def installed():
     """Visible apps for this session, sorted by name."""
-    apps = []
+    apps, wine = [], shutil.which("wine")
     for info in Gio.AppInfo.get_all():
-        # GLib already leaves out entries whose program isn't installed.
-        if not isinstance(info, DesktopAppInfo) or not info.should_show():
+        # GLib already leaves out entries whose program isn't installed. But not those of Windows programs: they start with "env".
+        if not isinstance(info, DesktopAppInfo) or not info.should_show() or not wine and "/applications/wine/" in (info.get_filename() or ""):
             continue
         apps.append(describe(info))
     return sorted(apps, key=lambda a: fold(a["name"]))

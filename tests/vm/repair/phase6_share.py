@@ -344,7 +344,11 @@ def bluetooth(t):
     t.check("yes" in t.guest("bluetoothctl show | grep Discoverable:"), "others can find this PC meanwhile")
 
     def give():
-        s = talk(t, "look:")
+        click(t, "Look around", 1)
+        s = wait_for(t, lambda s: "Mochi Phone" in s["side"], 25)
+        t.pause(1)
+        t.shot("bluetooth-around")
+        seen(t, "who is around", s["side"])
         if "Send" in s["side"]:
             click(t, "Send", 6)
         else:                                    # the pretend air has no search for the old kind of Bluetooth: straight to it

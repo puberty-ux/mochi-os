@@ -105,8 +105,11 @@ def support(t):
 
     def run():
         press(t, "Open it", 1)
-        w = t.wait_window(before, 150)
-        t.pause(3)
+        w, end = None, time.time() + 150                 # first Wine's own small window: it makes its Windows folder
+        while time.time() < end and not w:
+            w = next((c for c in t.clients() if c["address"] not in before and "PuTTY" in c["title"]), None)
+            time.sleep(1)
+        t.pause(2)
         t.check(w and "putty" in (w["title"] + w["class"]).lower(), "PuTTY runs", w and (w["class"], w["title"], w["size"], w["xwayland"]))
     t.step("PuTTY", "A real Windows program. The very first start takes longer", run)
     t.shot("putty")
@@ -140,7 +143,7 @@ def installer(t):
     t.close_all()
 
     def launch():
-        t.key("meta_l", 1.5)
+        t.key("meta_l-spc", 1.5)
         t.type("7-zip", 1.5)
         t.shot("launcher")
         t.key("ret", 4)
@@ -192,6 +195,18 @@ def away(t):
     t.check(now["done"] and not now["error"], "removed", now)
     t.check("not installed" in t.guest("rpm -q wine wine-core"), "nothing of Wine is left", t.guest("rpm -qa 'wine*' | head"))
     seen(t, "what stays, because it is the person's", t.guest("du -sh ~/.wine; find ~/.local/share/applications -name '*.desktop' | grep -i wine | wc -l"))
+    t.key("meta_l-spc", 1.5)
+    t.type("7-zip", 1.5)
+    s = t.state()
+    t.check("7-Zip File Manager" not in s["launcher"]["titles"], "the launcher doesn't offer programs that can't start any more", s["launcher"])
+    t.key("esc", .6)
+    t.key("esc", .6)
+    t.guest("systemd-run --user --collect --quiet mochi-windows; sleep 4")
+    t.shot("left-behind")
+    press(t, "Delete…", 1.2)
+    press(t, "Delete", 4)
+    left = t.guest("ls -d ~/.wine ~/.local/share/applications/wine 2>&1; gio trash --list | head -3")
+    t.check(left.count("No such file") == 2 and ".wine" in left, "the Windows folder can go, too: into the trash", left)
     t.close_all()
     w = double_click(t, "7z2409-x64.exe")
     t.pause(1.5)

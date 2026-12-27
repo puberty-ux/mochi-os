@@ -117,7 +117,7 @@ class Windows(Adw.Application):
         buttons = ui.box(ui.chip("Cancel", self.win.close), ui.chip("Open it", self.start), spacing=8, halign=Gtk.Align.END)
         buttons.get_last_child().add_css_class("on")
         return [self.head(f"Open “{self.facts['name']}”?"), ui.label(why, "note", wrap=True) if why else None,
-                ui.label(CAGE + (" The first start takes a minute: Wine makes a small Windows folder." if mochi_windows.first_time() else ""), "dim", wrap=True),
+                ui.label(CAGE + (" The first start takes a minute: Wine makes its Windows folder then, 1 GB in your home." if mochi_windows.first_time() else ""), "dim", wrap=True),
                 ui.group(ui.row("Don't ask again for this file", self.again)), self.others() if mochi_windows.kin(self.facts) else None, buttons]
 
     def start(self):
@@ -137,7 +137,8 @@ class Windows(Adw.Application):
     # ---- without a file
     def tools(self):
         if not mochi_windows.supported():
-            return [ui.label("Windows apps", "big"), ui.label("Wine runs many Windows programs on Linux. It isn't installed.", "dim", wrap=True), care.features(self, ["windows"], self.changed)]
+            return [ui.label("Windows apps", "big"), ui.label("Wine runs many Windows programs on Linux. It isn't installed.", "dim", wrap=True), care.features(self, ["windows"], self.changed),
+                    self.folder()]
         drive = os.path.join(mochi_windows.PREFIX, "drive_c")
         return [ui.label("Windows apps", "big"), ui.label("Double-click an .exe or .msi in Files. What an installer adds is in the launcher afterwards, like any other app.", "dim", wrap=True),
                 ui.group(ui.row("Open a Windows program", ui.chip("Choose a file…", self.pick)),
@@ -145,6 +146,18 @@ class Windows(Adw.Application):
                          ui.row("Wine's settings", ui.chip("Open", lambda: mochi_windows.tool("winecfg")), sub="Which Windows it pretends to be, graphics, sound"),
                          ui.row("Drive C:", ui.chip("Open", lambda: self.go(["nautilus", "--new-window", drive])), sub="Where Windows programs keep their files") if os.path.isdir(drive) else None),
                 ui.label(CAGE, "dim", "small", wrap=True, margin_start=4)]
+
+    def folder(self):
+        """What Windows programs left behind. Taking Wine away doesn't touch it: it is the person's."""
+        if not os.path.isdir(mochi_windows.PREFIX):
+            return None
+        size = ui.row("The Windows folder", ui.chip("Delete…", lambda: ui.ask(self.win, "Delete the Windows folder?", "The Windows programs in it go to the trash, with their settings and everything "
+                      "they keep on their drive C:. Emptying the trash gives the room back.", "Delete", self.clean, danger=True)), sub="Programs that were installed for Windows, and their files")
+        ui.background(mochi_windows.weight, done=lambda n, _e: n and size.words.get_last_child().set_label(f"{n / 1e9:.1f} GB: programs that were installed for Windows, and their files"))
+        return ui.group(size)
+
+    def clean(self):
+        ui.background(mochi_windows.clean, done=lambda _r, error: (self.toast(error) if error else None, self.draw()))
 
     def pick(self):
         only = Gtk.FileFilter(name="Windows programs")

@@ -189,3 +189,23 @@ def tool(name):
     """One of Wine's own: uninstaller, winecfg."""
     os.environ.setdefault("WINEDEBUG", "-all")
     return mochi_apps.start_scoped(["wine", name], "wine")
+
+
+def weight():
+    """How many bytes the Windows folder takes."""
+    total = 0
+    for here, _folders, files in os.walk(PREFIX):
+        for name in files:
+            try:
+                total += os.lstat(os.path.join(here, name)).st_blocks * 512
+            except OSError:
+                pass
+    return total
+
+
+def clean():
+    """The Windows folder goes to the trash, and the entries of its programs in the launcher with it."""
+    from gi.repository import Gio
+    data = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
+    Gio.File.new_for_path(PREFIX).trash(None)
+    shutil.rmtree(os.path.join(data, "applications", "wine"), ignore_errors=True)

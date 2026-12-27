@@ -25,7 +25,7 @@ from bumble.pairing import PairingConfig, PairingDelegate  # noqa: E402
 from bumble.profiles.battery_service import BatteryService  # noqa: E402
 from bumble.transport import open_transport  # noqa: E402
 from bumble.transport.common import AsyncPipeSink  # noqa: E402
-from phone import orders, phone  # noqa: E402
+from phone import KIND, Adapter, orders, phone  # noqa: E402
 
 NAME, LOOKS = "Mochi Buds", 0x0943            # the number says: headphones that sit in the ear
 
@@ -73,9 +73,15 @@ async def another(air, name, looks, end, delegate):
 
 
 async def main():
+    if "phone" in sys.argv:
+        logging.basicConfig(filename="/tmp/laptop/radio.log", level=logging.DEBUG, format="%(relativeCreated)d %(name)s %(message)s")
     air = Air()
     kernel = await open_transport("vhci")
-    adapter = Controller("PC", host_source=kernel.source, host_sink=kernel.sink, link=air, public_address="C0:98:E5:00:00:01")
+    with_phone = "phone" in sys.argv
+    if with_phone:                               # it knows the older kind of Bluetooth, too
+        adapter = Adapter("PC", host_source=kernel.source, host_sink=kernel.sink, link=air, public_address="C0:98:E5:00:00:01", around=[("C0:98:E5:00:00:05", KIND, "Mochi Phone")])
+    else:
+        adapter = Controller("PC", host_source=kernel.source, host_sink=kernel.sink, link=air, public_address="C0:98:E5:00:00:01")
     # Bumble's adapter claims two newer abilities, but announces a connection the old way. The kernel waits for the announcement
     # that goes with them, 20 seconds at every connection. Without those claims it doesn't.
     adapter.le_features &= ~(LeFeatureMask.LL_PRIVACY | LeFeatureMask.LE_EXTENDED_ADVERTISING)
@@ -95,8 +101,7 @@ async def main():
     kinds = PairingDelegate.IoCapability
     more = [await another(air, "Mochi Speaker", 0x0841, 3, Screen(kinds.DISPLAY_OUTPUT_AND_YES_NO_INPUT)),
             await another(air, "Mochi Keys", 0x03C1, 4, Keys(kinds.KEYBOARD_INPUT_ONLY))] if "more" in sys.argv else []
-    if "phone" in sys.argv:
-        logging.basicConfig(filename="/tmp/laptop/radio.log", level=logging.DEBUG, format="%(relativeCreated)d %(name)s %(message)s")
+    if with_phone:
         more.append(await phone(air, "Mochi Phone", "C0:98:E5:00:00:05", "/tmp/laptop/phone"))
         todo = asyncio.create_task(orders(more[-1], "C0:98:E5:00:00:01", "/tmp/laptop/phone-send"))
         todo.add_done_callback(lambda _t: print("the phone takes no more orders", flush=True))

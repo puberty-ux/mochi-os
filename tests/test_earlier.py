@@ -9,7 +9,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 ROOTFS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "rootfs")
@@ -22,15 +21,36 @@ def sh(*argv, **more):
 
 
 def possible():
-    return os.geteuid() == 0 and all(map(shutil.which, ("btrfs", "mkfs.btrfs", "losetup"))) and "btrfs" in open("/proc/filesystems").read() and \
-        subprocess.run(["losetup", "-f"], capture_output=True).returncode == 0 and os.environ.get("CI") != "true"
+    """Can such a disk really be made here? Only trying tells."""
+    if os.geteuid() or not all(map(shutil.which, ("btrfs", "mkfs.btrfs", "losetup"))):
+        return False
+    with tempfile.TemporaryDirectory(dir="/var/tmp") as d:
+        with open(d + "/disk", "wb") as f:
+            f.truncate(200 << 20)
+        os.mkdir(d + "/there")
+        try:
+            loop = sh("losetup", "-f", "--show", d + "/disk").strip()
+        except subprocess.CalledProcessError:
+            return False
+        try:
+            sh("mkfs.btrfs", "-q", loop)
+            sh("mount", loop, d + "/there")
+            sh("umount", d + "/there")
+            return True
+        except subprocess.CalledProcessError:
+            return False
+        finally:
+            subprocess.run(["losetup", "-d", loop], capture_output=True)
+
+
+HERE = possible()
 
 
 def entry(version, more=""):
     return f"title Mochi OS ({version}) 45\nversion {version}\nlinux /vmlinuz-{version}\ninitrd /initramfs-{version}.img\noptions root=UUID=1 ro rootflags=subvol=root rhgb quiet{more}\n"
 
 
-@unittest.skipUnless(possible(), "needs root, Btrfs and loop devices")
+@unittest.skipUnless(HERE, "needs root, Btrfs and loop devices")
 class EarlierTests(unittest.TestCase):
     def setUp(self):
         self.w = tempfile.mkdtemp(prefix="mochi-earlier-", dir="/var/tmp")
@@ -263,5 +283,5 @@ class EarlierTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    print("a real Btrfs disk" if possible() else "skipped: this needs root, Btrfs and loop devices", time.strftime("%F"))
+    print("a real Btrfs disk" if HERE else "skipped: this needs root, Btrfs and loop devices")
     unittest.main()

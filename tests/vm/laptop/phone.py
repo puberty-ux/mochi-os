@@ -12,7 +12,7 @@ import sys
 
 if __name__ == "__main__":
     sys.path.insert(0, sys.argv[1])
-from bumble import rfcomm, sdp  # noqa: E402
+from bumble import hci, lmp, rfcomm, sdp  # noqa: E402
 from bumble.controller import Controller  # noqa: E402
 from bumble.core import BT_L2CAP_PROTOCOL_ID, BT_RFCOMM_PROTOCOL_ID, UUID, AdvertisingData, PhysicalTransport  # noqa: E402
 from bumble.device import Device  # noqa: E402
@@ -20,6 +20,7 @@ from bumble.host import Host  # noqa: E402
 from bumble.pairing import PairingConfig, PairingDelegate  # noqa: E402
 from bumble.transport.common import AsyncPipeSink  # noqa: E402
 
+KIND = 0x5A020C                                                  # a smartphone
 PUSH, OBEX, CHANNEL = UUID.from_16_bits(0x1105), UUID.from_16_bits(0x0008), 12
 CONNECT, DISCONNECT, PUT, PUT_LAST, CONTINUE, SUCCESS = 0x80, 0x81, 0x02, 0x82, 0x90, 0xA0
 NAME, LENGTH, BODY, BODY_END = 0x01, 0xC3, 0x48, 0x49
@@ -115,6 +116,65 @@ async def send(device, address, path):
     await client.shutdown()
 
 
+class Raw(bytes):
+    """An answer that Bumble has no words for."""
+
+
+class Adapter(Controller):
+    """Bumble's pretend adapter is one for Low Energy only, and says so. Sending files needs the older kind of Bluetooth: this one knows that, too,
+    as far as Linux asks for it. around: [(address, what kind of device, name)], found when somebody looks around."""
+
+    # What Linux wants to know when it switches an adapter on, and the shortest answer that is right (the first byte says: fine)
+    ANSWERS = {0x0C25: b"\0\x60\0", 0x0C38: b"\0\x01", 0x0C39: b"\0\x01\x33\x8b\x9e", 0x0C1B: b"\0\0\x08\x12\0", 0x0C46: b"\0\0", 0x0C58: b"\0\0", 0x0C5A: b"\0\0",
+               0x0C12: b"\0\0\0", 0x0C0D: b"\0\0\0\0\0", 0x080E: b"\0\0\0"}
+    FINE = {0x0402, 0x0C05, 0x0C16, 0x0C18, 0x0C1C, 0x0C26, 0x0C3A, 0x0C43, 0x0C45, 0x0C47, 0x0C52, 0x0C5B, 0x080F}
+    WITH_HANDLE = {0x080D, 0x0C37, 0x0C28}                   # these say again for which connection
+
+    def __init__(self, *args, around=(), **more):
+        super().__init__(*args, **more)
+        bits = hci.LmpFeatureMask
+        self.lmp_features = (self.lmp_features & ~bits.BR_EDR_NOT_SUPPORTED) | bits.ENCRYPTION | bits.EXTENDED_INQUIRY_RESPONSE | bits.SECURE_SIMPLE_PAIRING_CONTROLLER_SUPPORT | \
+            bits.RSSI_WITH_INQUIRY_RESULTS
+        self.acl_data_packet_length, self.around, self.looking = 1021, around, None
+
+    def event(self, code, data):
+        self.send_hci_packet(Raw(bytes([4, code, len(data)]) + data))
+
+    def on_hci_command(self, command):
+        code = command.op_code
+        said = self.ANSWERS.get(code) or (b"\0" if code in self.FINE else b"\0" + bytes(command)[4:6] if code in self.WITH_HANDLE else None)
+        if said is None:
+            return super().on_hci_command(command)
+        self.event(0x0E, b"\x01" + struct.pack("<H", code) + said)
+        return None
+
+    def on_hci_reject_connection_request_command(self, command):
+        self._send_hci_command_status(0, command.op_code)
+        self.send_lmp_packet(command.bd_addr, lmp.LmpNotAccepted(lmp.Opcode.LMP_HOST_CONNECTION_REQ, command.reason))
+        self.on_classic_connection_complete(command.bd_addr, command.reason)
+
+    def on_hci_change_connection_packet_type_command(self, command):
+        self._send_hci_command_status(0, command.op_code)
+        self.event(0x1D, struct.pack("<BHH", 0, command.connection_handle, command.packet_type))
+
+    def on_hci_read_remote_version_information_command(self, command):
+        self._send_hci_command_status(0, command.op_code)
+        self.event(0x0C, struct.pack("<BHBHH", 0, command.connection_handle, 9, 0xFFFF, 0))
+
+    def on_hci_inquiry_command(self, command):
+        """Somebody looks around."""
+        self._send_hci_command_status(0, command.op_code)
+        for address, kind, name in self.around:
+            words = bytes([len(name) + 1, 9]) + name.encode()
+            self.event(0x2F, b"\x01" + bytes(hci.Address(address, hci.Address.PUBLIC_DEVICE_ADDRESS)) + b"\x01\0" + kind.to_bytes(3, "little") + b"\0\0" + struct.pack("b", -48) + words.ljust(240, b"\0"))
+        self.looking = asyncio.get_running_loop().call_later(4, self.event, 0x01, b"\0")
+
+    def on_hci_inquiry_cancel_command(self, command):
+        if self.looking:
+            self.looking.cancel()
+        self.event(0x0E, b"\x01" + struct.pack("<H", command.op_code) + b"\0")
+
+
 class Yes(PairingDelegate):
     async def compare_numbers(self, number, digits):
         print(f"code {number:0{digits}}", flush=True)
@@ -123,11 +183,11 @@ class Yes(PairingDelegate):
 
 async def phone(air, name, address, folder):
     os.makedirs(folder, exist_ok=True)
-    chip = Controller(name, link=air, public_address=address)
+    chip = Adapter(name, link=air, public_address=address)
     dev = Device(name=name, host=Host(chip, AsyncPipeSink(chip)))
     dev.classic_enabled = dev.classic_ssp_enabled = dev.classic_accept_any = True
     dev.le_enabled = False
-    dev.class_of_device = 0x5A020C                               # a smartphone
+    dev.class_of_device = KIND
     dev.pairing_config_factory = lambda _c: PairingConfig(sc=True, mitm=True, bonding=True, delegate=Yes(PairingDelegate.IoCapability.DISPLAY_OUTPUT_AND_YES_NO_INPUT))
     dev.sdp_service_records = {0x10001: [
         sdp.ServiceAttribute(sdp.SDP_SERVICE_RECORD_HANDLE_ATTRIBUTE_ID, sdp.DataElement.unsigned_integer_32(0x10001)),

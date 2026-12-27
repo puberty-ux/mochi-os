@@ -5,13 +5,15 @@ The programs are made up here, byte by byte, so nothing of somebody else's has t
 
 import os
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "../rootfs/usr/share/mochi/python"))
+PYDIR = os.path.join(HERE, "../rootfs/usr/share/mochi/python")
+sys.path.insert(0, PYDIR)
 import mochi_windows as mw  # noqa: E402
 
 
@@ -100,7 +102,15 @@ class DefaultsTests(unittest.TestCase):
     def test_a_double_click_ends_up_here(self):
         with open(os.path.join(HERE, "../rootfs/etc/xdg/mimeapps.list"), encoding="utf-8") as f:
             lines = dict(line.strip().split("=", 1) for line in f if "=" in line and not line.startswith("#"))
-        for kind in ("application/vnd.microsoft.portable-executable", "application/x-msdownload", "application/x-msi", "application/x-ms-shortcut"):
+        # and what Wine leaves behind: the launcher doesn't show programs that nobody can start any more
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "applications/wine/Programs"))
+            with open(os.path.join(d, "applications/wine/Programs/Seven.desktop"), "w") as f:
+                f.write("[Desktop Entry]\nType=Application\nName=Seven\nExec=env WINEPREFIX=/x wine start x.lnk\n")
+            code = "import mochi_apps, shutil\nfor there in (None, '/usr/bin/wine'):\n    mochi_apps.shutil.which = lambda n: there\n    print([a['name'] for a in mochi_apps.installed()])"
+            res = subprocess.run([sys.executable, "-W", "ignore", "-c", code], capture_output=True, text=True, env=dict(os.environ, XDG_DATA_HOME=d, XDG_DATA_DIRS="/nowhere", PYTHONPATH=PYDIR))
+            self.assertEqual(res.stdout.split("\n")[:2], ["[]", "['Seven']"], res.stderr)
+        for kind in ("application/vnd.microsoft.portable-executable", "application/x-msdownload", "application/x-msi", "application/vnd.ms-msi", "application/x-ms-shortcut"):
             self.assertEqual(lines[kind], "org.mochi.Windows.desktop", kind)
 
 
