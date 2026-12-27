@@ -342,37 +342,62 @@ def bluetooth(t):
     t.shot("bluetooth")
     log = "journalctl -b -u mochi-buds --no-pager -o cat | grep -vE 'Unsupported|HCI|^ ' | tail -12"
     t.guest(f"{SUDO} systemd-run --quiet --collect --unit=btmon btmon -w /tmp/btmon.snoop")
+    codes = []
+
+    def pair(picture):
+        """Both show the same number: that is the whole point of it."""
+        s = wait_for(t, lambda s: any("Pair with" in w for w in s["dialog"]), 25)
+        t.shot(picture)
+        mine = "".join(c for w in s["dialog"] for c in w if c.isdigit())
+        its = t.guest("journalctl -b -u mochi-buds --no-pager -o cat | grep -o 'code [0-9]*' | tail -1").split()[-1:]
+        codes.append((mine, *its))
+        t.check(mine and [mine] == its, "a stranger: the PC and the phone show the same code", codes[-1])
+        t.pause(1)
+        click(t, "Yes, pair", 1)
 
     def take():
         click(t, "Receive over Bluetooth", 2.5)
         t.guest("head -c 60000 /dev/urandom > '/tmp/laptop/Phone photo.jpg'; echo '/tmp/laptop/Phone photo.jpg' > /tmp/phone-send; " + f"{SUDO} mv /tmp/phone-send /tmp/laptop/phone-send")
-        s = wait_for(t, lambda s: s["dialog"], 25)
-        seen(t, "it asks", s["dialog"])
+        pair("bluetooth-pair")
+        s = wait_for(t, lambda s: any("wants to send" in w for w in s["dialog"]), 25)
         t.shot("bluetooth-asks")
-        if s["dialog"]:
-            click(t, "Take it", 4)
-    t.step("Bluetooth: the phone sends", "The PC asks before it takes anything", take)
+        t.check(any("Mochi Phone wants to send" in w for w in s["dialog"]) and any("Phone photo.jpg" in w for w in s["dialog"]), "the PC asks before it takes anything", s["dialog"])
+        click(t, "Take it", 4)
+    t.step("Bluetooth: the phone sends", "The two pair once. Then the PC asks before it takes anything", take)
     s = wait_for(t, lambda s: s["coming"] and s["coming"][-1][3] == "done", 25)
     same = t.guest("cmp '/tmp/laptop/Phone photo.jpg' ~/Downloads/'Mochi Share'/'Phone photo.jpg' && echo same")
     t.check(s["coming"] and s["coming"][-1][3] == "done" and same == "same", "a file over Bluetooth is on the PC, every byte", (s["coming"], same, t.guest(log)))
     t.check("yes" in t.guest("bluetoothctl show | grep Discoverable:"), "others can find this PC meanwhile")
 
     def give():
-        click(t, "Look around", 1)
-        s = wait_for(t, lambda s: "Mochi Phone" in s["side"], 25)
-        t.pause(1)
-        t.shot("bluetooth-around")
-        seen(t, "who is around", s["side"])
-        if "Send" in s["side"]:
-            click(t, "Send", 6)
-        else:                                    # the pretend air has no search for the old kind of Bluetooth: straight to it
-            t.guest("python3 - <<'P'\nimport sys\nsys.path.insert(0, '/usr/share/mochi/python')\nimport mochi_obex\nmochi_obex.send('C0:98:E5:00:00:05', '/tmp/Hello PC.txt', lambda *a: print(*a))\nP", 60)
+        click(t, "Send to Mochi Phone", 5)
+    s = wait_for(t, lambda s: "Mochi Phone" in s["side"], 5)
+    t.check("Paired" in s["side"], "a phone that is paired is on the list at once", s["side"])
     t.step("Bluetooth: the PC sends", "", give)
     got = until(t, f"{SUDO} cat '/tmp/laptop/phone/Hello PC.txt'", lambda w: "Hello" in w, 20)
-    t.check("Hello from the PC" in got, "a file from the PC is on the phone", (got, t.guest(log), talk(t, "look:")["side"]))
+    t.check("Hello from the PC" in got and len(codes) == 1, "a file from the PC is on the phone, without a question this time", (got, t.guest(log), talk(t, "look:")["side"]))
     t.shot("bluetooth-sent")
+
+    # and a phone that was never here: the PC looks around, finds it, and sends while it doesn't receive
+    click(t, "Receive over Bluetooth", 1.5)
+    t.check("no" in t.guest("bluetoothctl show | grep Discoverable:"), "receiving is off: nobody finds this PC")
+    t.guest(f"bluetoothctl remove C0:98:E5:00:00:05; {SUDO} rm -f '/tmp/laptop/phone/Hello PC.txt'")
+    time.sleep(1)
+
+    def around():
+        click(t, "Look around", 1)
+        wait_for(t, lambda s: "Mochi Phone" in s["side"], 20)
+        t.pause(1)
+        t.shot("bluetooth-around")
+        click(t, "Send to Mochi Phone", 1)
+        pair("bluetooth-pair-pc")
+        t.pause(3)
+    t.step("Somebody new", "Look around, send, and compare the code once", around)
+    got = until(t, f"{SUDO} cat '/tmp/laptop/phone/Hello PC.txt'", lambda w: "Hello" in w, 20)
+    t.check("Hello from the PC" in got, "found by looking around, paired, and the file is there", (got, t.guest(log)))
     with open(os.path.join(os.path.dirname(t.steps), "radio.txt"), "w") as fh:       # what the adapter and the kernel said to each other
         fh.write(t.guest(f"{SUDO} systemctl stop btmon; {SUDO} btmon -T -r /tmp/btmon.snoop | cut -c1-150 | tail -900; echo =====; grep -v 'LE_\\|Advertising' /tmp/laptop/radio.log | cut -c1-260 | tail -900; echo =====; journalctl -b --no-pager -o short-monotonic -u bluetooth -u mochi-buds | tail -80; journalctl --user -b --no-pager -o short-monotonic -u obex | tail -30"))
+    seen(t, "what Mochi Share said", t.guest("journalctl --user -b -u share-test --no-pager -o cat | tail -20"))
     end(t)
     t.check("no" in t.guest("bluetoothctl show | grep Discoverable:"), "closed: nobody finds this PC any more")
 

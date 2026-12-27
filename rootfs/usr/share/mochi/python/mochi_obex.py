@@ -25,6 +25,7 @@ def _friendly(err):
     said = err.message if isinstance(err, GLib.Error) else str(err)
     for word, meant in (("Unable to find service record", "It doesn't take files over Bluetooth. (iPhones never do.)"), ("Forbidden", "The other side said no."),
                         ("Host is down", "It didn't answer. Is it close, and its Bluetooth on?"), ("Page Timeout", "It didn't answer. Is it close, and its Bluetooth on?"),
+                        ("timed out", "It didn't answer in time. Is it close, and does it wait for a yes on its screen?"),
                         ("Connection refused", "It doesn't take files now. Look at its screen, or pair the two first."), ("ServiceUnknown", "The Bluetooth file service isn't there."),
                         ("Permission denied", "The two have to be paired first.")):
         if word.lower() in said.lower():

@@ -213,11 +213,14 @@ def set_visible(on):
     _set(adapter, ADAPTER, "Discoverable", GLib.Variant("b", on))
 
 
-def start_discovery():
+def start_discovery(classic=False):
+    """classic: only the older kind of Bluetooth, the one that sends files. Else the search spends most of its time on the newer one."""
     adapter = _adapter()
     if not adapter["powered"]:
         raise BtError("Bluetooth is off. Turn it on first.")
-    if not adapter["discovering"]:
+    if classic:
+        _call(adapter["path"], ADAPTER, "SetDiscoveryFilter", GLib.Variant("(a{sv})", ({"Transport": GLib.Variant("s", "bredr")},)))
+    if classic or not adapter["discovering"]:                    # another program may be at it, too: that search is not for us
         _call(adapter["path"], ADAPTER, "StartDiscovery")
     return True
 
@@ -290,10 +293,11 @@ class Agent:
       "show"    (value = code to type on the device) -> no answer needed
       "authorize" (value None)         -> done(True/False)
     names: {address: name} of the devices that are known already. (For others BlueZ is asked, and that has to be waited for.)
+    gone(): the question needs no answer any more. The other side has said no, or has waited too long.
     """
 
-    def __init__(self, ask, capability="KeyboardDisplay", names=None):
-        self.ask = ask
+    def __init__(self, ask, capability="KeyboardDisplay", names=None, gone=None):
+        self.ask, self.gone = ask, gone
         self.names = names or {}
         self.capability = capability
         self.reg_id = None
@@ -334,6 +338,8 @@ class Agent:
             invocation.return_value(None)
         else:  # Release, Cancel
             invocation.return_value(None)
+            if method == "Cancel" and self.gone:
+                self.gone()
 
     def register(self):
         self.bus = _bus()

@@ -143,6 +143,7 @@ class MochiShare(Adw.Application):
         self.win = self.share = self.own = self.receiver = self.agent = self.held = None
         self.way, self.step, self.due, self.door_open, self.waiting = "wifi", 1, False, 0.0, []
         self.net, self.where, self.lines, self.sending, self.trusted = None, None, {}, {}, {}
+        self.looking, self.around, self.shown, self.asked, self.sends = False, set(), None, None, 0      # Bluetooth: a search, who it found, the list, a question, how often it sends now
         self.connect("activate", lambda _a: self.show())
         self.connect("open", lambda _a, files, _n, _h: (self.show(), self.add([f.get_path() for f in files])))
 
@@ -322,7 +323,7 @@ class MochiShare(Adw.Application):
 
     # ---- Bluetooth
     def _bluetooth(self):
-        self.devices = ui.box(vertical=True, css=("grp",), visible=False)
+        self.devices, self.shown = ui.box(vertical=True, css=("grp",), visible=False), None
         self.bt_words = ui.label("", "dim", "small", wrap=True)
         self.take = ui.switch(self.receiver is not None, self.receive)
         return [ui.label("Slow, but it needs no network at all. iPhones can't do this: for them take one of the other two.", "dim", wrap=True),
@@ -330,37 +331,64 @@ class MochiShare(Adw.Application):
                 ui.box(ui.label("Send to", "h", hexpand=True), ui.chip("Look around", lambda: self.near(True), "magnifying-glass", True), spacing=8, margin_top=4), self.bt_words, self.devices]
 
     def near(self, search=False):
+        """Who is paired, and with `search` whoever else is around, as soon as they are found. Answers come within eleven seconds."""
+        if self.looking:
+            return
+
         def work():
             if search:
-                mochi_bt.start_discovery()
-                time.sleep(8)
+                mochi_bt.start_discovery(classic=True)
+                for _second in range(12):
+                    time.sleep(1)
+                    if self.way != "bluetooth" or not self.win:
+                        break
+                    GLib.idle_add(self.show_near, mochi_bt.state())
                 mochi_bt.stop_discovery()
             return mochi_bt.state()
 
         def done(st, error):
-            if self.way != "bluetooth":
-                return
-            st = st or {"adapters": [], "devices": []}
-            on = any(a["powered"] for a in st["adapters"])
-            there = [d for d in st["devices"] if (d["paired"] or d["rssi"] is not None) and d["name"] != d["address"].replace(":", "-") and d["icon"] in ("phone", "computer", "")]
-            ui.clear(self.devices)
-            for d in there:
-                self.devices.append(ui.row(d["name"], ui.chip("Send", lambda d=d: self.send(d)), sub="Paired" if d["paired"] else "Nearby"))
-            self.devices.set_visible(bool(there))
-            self.take.set_sensitive(on)
-            self.bt_words.set_label(str(error) if error else "This PC has no Bluetooth." if not st["adapters"] else "Bluetooth is off. Switch it on in Quick Settings." if not on
-                                    else "" if there else "Nobody yet. Switch on Bluetooth on the other device, open its Bluetooth settings, and look around.")
-            self.bt_words.set_visible(bool(self.bt_words.get_label()))
+            self.looking = False
+            self.show_near(st, error)
+        self.looking = search
         if search:
+            self.around.clear()
             self.bt_words.set_label("Looking around…")
             self.bt_words.set_visible(True)
         ui.background(work, done=done)
+
+    def show_near(self, st, error=None):
+        if self.way != "bluetooth" or not self.win:
+            return False
+        st = st or {"adapters": [], "devices": []}
+        on = any(a["powered"] for a in st["adapters"])
+        self.around |= {d["address"] for d in st["devices"] if d["rssi"] is not None}      # BlueZ forgets how near somebody is when the search ends
+        there = [d for d in st["devices"] if (d["paired"] or d["address"] in self.around) and d["name"] != d["address"].replace(":", "-") and d["icon"] in ("phone", "computer", "")]
+        now = [(d["address"], d["name"], d["paired"]) for d in there]
+        if now != self.shown:                                    # else a click could fall between the old list and the new one
+            self.shown = now
+            ui.clear(self.devices)
+            for d in there:
+                go = ui.chip("Send", lambda d=d: self.send(d))
+                ui.name_it(go, f"Send to {d['name']}")
+                self.devices.append(ui.row(d["name"], go, sub="Paired" if d["paired"] else "Nearby"))
+        self.devices.set_visible(bool(there))
+        self.take.set_sensitive(on)
+        self.bt_words.set_label(str(error) if error else "This PC has no Bluetooth." if not st["adapters"] else "Bluetooth is off. Switch it on in Quick Settings." if not on
+                                else "Looking around…" if self.looking else "" if there else
+                                "Nobody yet. Switch on Bluetooth on the other device, open its Bluetooth settings, and look around.")
+        self.bt_words.set_visible(bool(self.bt_words.get_label()))
+        return False
 
     def send(self, device):
         """Everything on the list, one after the other. The other device asks its owner."""
         items = list(self.share.items.values())
         if not items:
             return self.toast("Add a file first.")
+        try:
+            self.answers(True)
+        except mochi_bt.BtError as err:
+            return self.toast(err)
+        self.sends += 1
         for item in items:
             move = mochi_share.Move(item.name, item.size, device["name"])
             self.sending.setdefault(device["address"], []).append((item, move))
@@ -368,6 +396,23 @@ class MochiShare(Adw.Application):
         return self.toast(f"{device['name']} is asked now. Look at its screen.")
 
     def _send(self, address, jobs):
+        self._send_all(address, jobs)
+
+        def over():
+            self.sends -= 1
+            self.answers(False)
+        GLib.idle_add(over)
+
+    def answers(self, needed):
+        """While something is sent or taken, somebody has to answer when Bluetooth asks whether the two may pair: this window."""
+        if needed and not self.agent:
+            self.agent = mochi_bt.Agent(self.pairing, gone=self.never_mind).register()
+        elif not needed and self.agent and not self.receiver and (not self.sends or not self.win):
+            agent, self.agent = self.agent, None
+            with contextlib.suppress(mochi_bt.BtError, GLib.Error):
+                agent.unregister()
+
+    def _send_all(self, address, jobs):
         for item, move in jobs:
             with self.share.lock:
                 self.share.going[(address, item.key)] = move
@@ -406,7 +451,7 @@ class MochiShare(Adw.Application):
                 return self.toast(error)
             try:
                 self.receiver = mochi_obex.Receiver(self.wants_to_send, self.follow_push).start()
-                self.agent = mochi_bt.Agent(self.pairing).register()
+                self.answers(True)
             except (mochi_obex.ObexError, mochi_bt.BtError) as err:
                 self.no_more()
                 ui.set_switch(self.take, False)
@@ -414,14 +459,13 @@ class MochiShare(Adw.Application):
         return ui.background(work, done=done)
 
     def no_more(self):
-        for thing, end in ((self.receiver, "stop"), (self.agent, "unregister")):
-            if thing:
-                with contextlib.suppress(mochi_bt.BtError, mochi_obex.ObexError, GLib.Error):
-                    getattr(thing, end)()
         if self.receiver:
+            with contextlib.suppress(mochi_bt.BtError, mochi_obex.ObexError, GLib.Error):
+                self.receiver.stop()
             with contextlib.suppress(mochi_bt.BtError):
                 mochi_bt.set_visible(False)
-        self.receiver = self.agent = None
+        self.receiver = None
+        self.answers(False)
 
     def question(self, heading, body, yes, answer):
         """answer(True or False), exactly once."""
@@ -434,13 +478,20 @@ class MochiShare(Adw.Application):
         dialog.connect("response", lambda _d, what: answer(what == "yes"))
         dialog.present(self.win)
         self.win.present()
+        return dialog
+
+    def never_mind(self):
+        """The other side has said no, or has waited too long: its question goes away."""
+        if self.asked:
+            self.asked.force_close()
+            self.asked = None
 
     def pairing(self, kind, name, value, done):
         """A phone that was never here before: both have to show the same code."""
         if kind == "confirm":
-            self.question(f"Pair with {name}?", f"Does it show the same code?\n\n{value[:3]} {value[3:]}", "Yes, pair", done)
+            self.asked = self.question(f"Pair with {name}?", f"Does it show the same code?\n\n{value[:3]} {value[3:]}", "Yes, pair", done)
         elif kind == "authorize":
-            self.question(f"Pair with {name}?", "It asks to be paired with this PC.", "Pair", done)
+            self.asked = self.question(f"Pair with {name}?", "It asks to be paired with this PC.", "Pair", done)
         elif kind == "show":
             self.toast(f"Type this code on {name}: {value}")
         else:

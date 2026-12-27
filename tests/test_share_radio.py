@@ -214,6 +214,53 @@ ret = dbus.ObjectPath("/org/bluez/obex/client/session0")""")
             mochi_obex.Receiver(None, None).start()
 
 
+class WindowTests(unittest.TestCase):
+    """What the window makes of it: who is around, and who answers when Bluetooth asks. (No window is opened.)"""
+
+    def setUp(self):
+        import mochi_share_window as w
+        self.w, self.app = w, w.MochiShare()
+        self.app.win, self.app.way, self.app.shown = mock.Mock(), "bluetooth", None
+        self.app.devices, self.app.bt_words, self.app.take = mock.Mock(), mock.Mock(), mock.Mock()
+        self.rows = []
+        ui = mock.patch.multiple(w.ui, clear=lambda _b: self.rows.clear(), chip=mock.Mock(), name_it=mock.Mock(), row=lambda name, *_c, sub="": self.rows.append((name, sub)))
+        ui.start()
+        self.addCleanup(ui.stop)
+
+    def told(self, *devices, **more):
+        self.app.show_near({"adapters": [{"powered": more.get("on", True)}], "devices": [dict({"address": "AA:00:00:00:00:0" + str(n), "paired": False, "rssi": None, "icon": "phone"}, **d) for n, d in enumerate(devices)]})
+        return list(self.rows), self.app.bt_words.set_label.call_args[0][0]
+
+    def test_who_is_around(self):
+        self.app.looking = True
+        self.assertEqual(self.told({"name": "Tablet", "paired": True}), ([("Tablet", "Paired")], "Looking around…"))
+        others = [{"name": "Tablet", "paired": True}, {"name": "Galaxy", "rssi": -50}, {"name": "Buds", "rssi": -40, "icon": "audio-headset"}, {"name": "AA-00-00-00-00-03", "rssi": -90}, {"name": "Gone long ago"}]
+        self.assertEqual(self.told(*others)[0], [("Tablet", "Paired"), ("Galaxy", "Nearby")], "no headphones, and nobody without a name")
+        self.app.looking = False
+        others[1] = {"name": "Galaxy"}                           # the search is over: BlueZ forgets at once how near it was
+        self.app.devices.append.reset_mock()
+        self.assertEqual(self.told(*others), ([("Tablet", "Paired"), ("Galaxy", "Nearby")], ""), "it stays on the list")
+        self.app.devices.append.assert_not_called()
+
+    def test_nobody(self):
+        self.assertIn("Nobody yet", self.told()[1])
+        self.assertIn("Bluetooth is off", self.told(on=False)[1])
+
+    def test_who_answers(self):
+        """Also while it only sends: a phone that was never here wants to be paired first."""
+        with mock.patch.object(self.w.mochi_bt, "Agent") as agent:
+            self.app.sends = 1
+            self.app.answers(True)
+            self.app.answers(True)
+            agent.return_value.register.assert_called_once()
+            self.app.no_more()
+            self.assertIsNotNone(self.app.agent, "receiving ends, but something is still sent")
+            self.app.sends = 0
+            self.app.answers(False)
+            self.assertIsNone(self.app.agent)
+            agent.return_value.register.return_value.unregister.assert_called_once()
+
+
 class CodeTests(unittest.TestCase):
     """ZXing reads the codes from pictures of the real screen in phase6_share.py; this looks at their form."""
 

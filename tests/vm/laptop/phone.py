@@ -95,6 +95,10 @@ async def send(device, address, path):
     print("connected to the PC", flush=True)
     channel = await rfcomm.find_rfcomm_channel_with_uuid(connection, PUSH)
     print("the PC takes files on channel", channel, flush=True)
+    if not connection.is_encrypted:                              # nobody lets a stranger in: the two pair first, as with every phone since 2008
+        await connection.authenticate()
+        await connection.encrypt()
+        print("paired with the PC", flush=True)
     client = rfcomm.Client(connection)
     link = Packets(await (await client.start()).open_dlc(channel))
     await link.say(packet(CONNECT, b"\x10\0" + struct.pack(">H", MOST)))
@@ -160,6 +164,30 @@ class Adapter(Controller):
     def on_hci_read_remote_version_information_command(self, command):
         self._send_hci_command_status(0, command.op_code)
         self.event(0x0C, struct.pack("<BHBHH", 0, command.connection_handle, 9, 0xFFFF, 0))
+
+    def on_hci_authentication_requested_command(self, command):
+        """Do the two know each other already? Only if the host has no key they pair (Bumble's own would do it every time)."""
+        connection = self.find_classic_connection_by_handle(command.connection_handle)
+        self._send_hci_command_status(0 if connection else 2, command.op_code)
+        if connection:
+            connection.ssp_state = type(connection.ssp_state)()
+            connection.ssp_state.is_initiator = True
+            self.send_hci_packet(hci.HCI_Link_Key_Request_Event(bd_addr=connection.peer_address))
+
+    def on_lmp_packet(self, sender_address, packet):
+        if isinstance(packet, lmp.LmpIoCapabilityReq) and (connection := self.classic_connections.get(sender_address)):
+            connection.ssp_state = type(connection.ssp_state)()      # the other one wants to pair, perhaps again
+        super().on_lmp_packet(sender_address, packet)
+
+    def on_hci_set_connection_encryption_command(self, command):
+        connection = self.find_classic_connection_by_handle(command.connection_handle)
+        self._send_hci_command_status(0 if connection else 2, command.op_code)
+        if connection:
+            self.encrypted(connection.peer_address, command.encryption_enable)
+            self.link.find_classic_controller(connection.peer_address).encrypted(self.public_address, command.encryption_enable)
+
+    def encrypted(self, address, on):
+        self.send_hci_packet(hci.HCI_Encryption_Change_Event(status=0, connection_handle=self.classic_connections[address].handle, encryption_enabled=on))
 
     def on_hci_inquiry_command(self, command):
         """Somebody looks around."""
@@ -231,6 +259,10 @@ async def alone(folder):
     await asyncio.wait_for(send(one, two.public_address, folder + "/Grüße.bin"), 20)
     with open(folder + "/two/Grüße.bin", "rb") as a, open(folder + "/Grüße.bin", "rb") as b:
         print("the same:", a.read() == b.read())
+    line = next(iter(one.connections.values()))
+    print("encrypted:", line.is_encrypted, "| keys kept:", bool((await one.keystore.get(str(two.public_address))) and (await two.keystore.get(str(one.public_address)))))
+    await line.disconnect()
+    await asyncio.wait_for(send(one, two.public_address, folder + "/Grüße.bin"), 20)      # without a question: they know each other
 
 
 if __name__ == "__main__":
