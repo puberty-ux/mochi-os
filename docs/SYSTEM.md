@@ -48,7 +48,8 @@ such a part in no time, and it only takes room for what changes afterwards.
 - **The kernel:** `/boot` isn't on that disk. What the boot menu said is remembered with each copy and put back with it, and a kernel that is missing there is
   made anew.
 - An update that was waiting for the restart is forgotten when you go back: perhaps it was the reason.
-- **Not a backup.** The copies are on the same disk. For your files there is More Features > Backup (Déjà Dup), which can work by itself.
+- **Not a backup.** The copies are on the same disk. For your files there is More Features > Backup (Déjà Dup). Once the first one is made,
+  the same page shows when that was, and has the switch that lets it work by itself every week.
 - Without Btrfs (somebody chose another format in the installer) Settings says so. It isn't there on the live USB either.
 
 Not Snapper: remembering is three commands of btrfs-progs, which is on the ISO anyway, and the part that is hard, going back on a disk as Fedora's

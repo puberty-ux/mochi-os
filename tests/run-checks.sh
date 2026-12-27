@@ -448,6 +448,7 @@ check "Mochi Share: the page, the two ways in, files in both directions and brok
 check "Mochi Share without a network: its own, Bluetooth, and the code for the camera (fake NetworkManager and obexd)" dbus-run-session -- python3 tests/test_share_radio.py
 check "Windows programs: who they are, what Linux has instead, what they are asked before" python3 tests/test_windows_apps.py
 check "phones and cameras on a cable (pretend GIO)" python3 tests/test_phone.py
+check "backup: what its clock says, and its switch (pretend gsettings)" python3 tests/test_backup.py
 check "earlier states of the system, on a real Btrfs disk where that is possible" python3 tests/test_earlier.py
 check "the language of the apps: choosing, reading, and the packs for it" python3 tests/test_language.py
 check "the look: themes, glass, wallpapers, icons, generated files, calendar, Settings' own logic" python3 tests/test_look.py

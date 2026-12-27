@@ -11,6 +11,7 @@ import shutil
 from gi.repository import Adw, Gio, GLib, Gtk
 
 import mochi_apps
+import mochi_backup
 import mochi_care
 import mochi_earlier
 import mochi_features
@@ -127,8 +128,38 @@ def page_updates(app, page):
         state.words.get_first_child().set_label(said["error"] or (f"{n} {'part has' if n == 1 else 'parts have'} newer firmware" if n else "No newer firmware for this PC"))
     ask(False)
     page.append(EarlierStates(app).box)
+    page.append(own_files(app))
     page.append(ui.group(state, system_switch(app, "firmware", "Look by itself", "Fetches the makers' lists every few hours. It installs nothing."), title="Firmware"))
     page.append(found)
+
+
+def own_files(app):
+    """Earlier states are no backup. What is one, and when the last was made."""
+    box = ui.box(vertical=True)
+
+    def told(said, error):
+        ui.clear(box)
+        if error or not said["there"]:
+            rows = [ui.row("No backup yet", ui.chip("More Features", lambda: app.show_page("features")),
+                           sub="If this disk breaks, your files go with it, and the earlier states, too. A backup keeps a copy somewhere else.")]
+        else:
+            go = ui.chip("Open", lambda: start(["deja-dup"]))
+            ui.name_it(go, "Open Backup")
+            rows = [ui.row("Backup", go, sub=f"The last one: {day(said['last'])}" if said["last"] else "None yet. The first one asks where to, and for a password")]
+            if said["last"]:
+                clock = ui.switch(said["itself"], turn)
+                ui.name_it(clock, "Backup by itself")
+                often = {1: "Every day", 7: "Every week"}.get(said["days"], f"Every {said['days']} days")
+                rows.append(ui.row("By itself", clock, sub=f"{often}, when its disk or its server is there"))
+        box.append(ui.group(*rows, title="Your own files"))
+
+    def look():
+        ui.background(mochi_backup.told, done=told)
+
+    def turn(on):
+        ui.background(mochi_backup.by_itself, on, done=lambda _r, error: (error and app.toast(str(error)), look()))
+    look()
+    return box
 
 
 class EarlierStates:
