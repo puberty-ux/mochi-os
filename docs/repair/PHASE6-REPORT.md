@@ -32,7 +32,8 @@ instead of on the stick.
 |---|---|
 | B60 | **The home folder had no Documents, Downloads, Music, Pictures and Videos**, live and installed. The small Fedora program that makes them at the first login was missing |
 | B61 | **The window for choosing a file was higher than the screen**: on a small screen (1280x800) its buttons "Open" and "Cancel" were behind the top bar. Now it fits between bar and dock |
-| B62 | The print window offered "Print to LPR", a command that Mochi doesn't have |
+| B62 | **A click could go nowhere.** When a window opened under a mouse that rests, and somebody clicked without moving it first (a tap on a touchpad does that), the click never reached the new window: 0 of 10. Now 10 of 10 ([test](../../tests/vm/repair/phase6_click.py)) |
+| B63 | The print window offered "Print to LPR", a command that Mochi doesn't have |
 
 ## 3. How it was tested
 
