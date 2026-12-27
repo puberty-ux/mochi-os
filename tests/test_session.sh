@@ -40,6 +40,7 @@ mkdir -p "$work/sys-none"
 
 pass=0
 fail=0
+# A crash "after 0s" is one "after 1s" when the clock's second ends in between (seen once on a busy CI runner).
 run_case() {  # name, cmdline, dri dir, hyprland exit code, expected output (lines joined by |), [fake sysfs]
     local name=$1 cmdline=$2 dri=$3 rc=$4 expect=$5 sysfs=${6:-sys-none} got
     printf '%s\n' "$cmdline" > "$work/cmdline"
@@ -47,7 +48,7 @@ run_case() {  # name, cmdline, dri dir, hyprland exit code, expected output (lin
     env -u GSK_RENDERER HOME="$work/home" XDG_STATE_HOME="$work/state" PATH="$work/bin:$PATH" OUT="$work/out" \
         MOCHI_CMDLINE="$work/cmdline" MOCHI_DRI_DIR="$work/$dri" FAKE_HYPR_RC="$rc" \
         MOCHI_SYSFS="$work/$sysfs" bash "$session" > /dev/null 2>&1
-    got=$(paste -sd'|' "$work/out")
+    got=$(paste -sd'|' "$work/out" | sed 's/after 1s/after 0s/')
     if [ "$got" = "$expect" ]; then
         pass=$((pass + 1))
         echo "ok   $name"
@@ -159,7 +160,7 @@ chmod +x "$work/bin/dbus-update-activation-environment" "$work/bin/systemctl"
 env -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u MOCHI_SAFE_GRAPHICS -u MOCHI_SAFE_REASON \
     PATH="$work/bin:$PATH" OUT="$work/out" WAYLAND_DISPLAY=wayland-1 XDG_CURRENT_DESKTOP=Hyprland \
     XDG_SESSION_TYPE=wayland sh "$ready" > /dev/null 2>&1
-got=$(paste -sd'|' "$work/out")
+got=$(paste -sd'|' "$work/out" | sed 's/after 1s/after 0s/')
 expect="dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE|systemctl --user start mochi-session.target"
 if [ "$got" = "$expect" ]; then
     pass=$((pass + 1)); echo "ok   session-ready shares the display and announces the session"
@@ -190,7 +191,7 @@ lock_case() {  # name, config folder, marker, Hyprland's signature (or nothing),
     : > "$work/out"
     env XDG_CONFIG_HOME="$work/$2" PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$work/$3" \
         HYPRLAND_INSTANCE_SIGNATURE="$4" LOCKED="$5" sh "$lock" > /dev/null 2>&1
-    got=$(paste -sd'|' "$work/out")
+    got=$(paste -sd'|' "$work/out" | sed 's/after 1s/after 0s/')
     if [ "$got" = "$6" ]; then
         pass=$((pass + 1)); echo "ok   mochi-lock: $1"
     else
