@@ -103,7 +103,7 @@ class Shell:
             Gtk.StyleContext.add_provider_for_display(display, sheet, Gtk.STYLE_PROVIDER_PRIORITY_USER + above)
         self.load_css()
         self.load_apps()
-        Gio.AppInfoMonitor.get().connect("changed", lambda *_: self.reload_apps())
+        self.new_apps = mochi_apps.Watch(self.reload_apps)
 
         self.hub = services.Hub()
         self.wm = self.find_windows()

@@ -88,7 +88,7 @@ PYEOF
 
 default_apps_valid() {
     python3 - rootfs/etc/xdg/mimeapps.list kickstart/mochi-live.ks << 'PYEOF'
-import configparser, sys
+import configparser, os, sys
 c = configparser.ConfigParser(interpolation=None, strict=True, delimiters=("=",))
 c.optionxform = str
 c.read(sys.argv[1])
@@ -113,6 +113,9 @@ with open(sys.argv[2]) as fh:
         if inside and w and not w[0].startswith(("#", "-")): pkgs.add(w[0])
 for mime, app in d.items():
     assert "/" in mime and app.endswith(".desktop"), (mime, app)
+    if app.startswith("org.mochi."):
+        assert os.path.exists(f"rootfs/usr/share/applications/{app}"), f"{mime}: {app} doesn't exist"
+        continue
     owner = owners.get(app[:-len(".desktop")])
     assert owner, f"{mime}: {app} is not one of Mochi's default apps"
     assert owner in pkgs, f"{app} needs package {owner} in the kickstart"
@@ -448,6 +451,7 @@ check "Mochi Share: the page, the two ways in, files in both directions and brok
 check "Mochi Share without a network: its own, Bluetooth, and the code for the camera (fake NetworkManager and obexd)" dbus-run-session -- python3 tests/test_share_radio.py
 check "Windows programs: who they are, what Linux has instead, what they are asked before" python3 tests/test_windows_apps.py
 check "phones and cameras on a cable (pretend GIO)" python3 tests/test_phone.py
+check "a new app is noticed at once, a Windows program's, too (real GIO)" python3 tests/test_new_apps.py
 check "backup: what its clock says, and its switch (pretend gsettings)" python3 tests/test_backup.py
 check "earlier states of the system, on a real Btrfs disk where that is possible" python3 tests/test_earlier.py
 check "the language of the apps: choosing, reading, and the packs for it" python3 tests/test_language.py

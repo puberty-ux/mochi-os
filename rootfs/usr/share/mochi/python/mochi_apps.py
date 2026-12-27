@@ -15,7 +15,7 @@ import unicodedata
 import gi
 
 gi.require_version("Gio", "2.0")
-from gi.repository import Gio  # noqa: E402
+from gi.repository import Gio, GLib  # noqa: E402
 
 try:  # GLib 2.86+ moved it to GioUnix (the Gio name still works, with a warning)
     gi.require_version("GioUnix", "2.0")
@@ -96,6 +96,47 @@ def installed():
             continue
         apps.append(describe(info))
     return sorted(apps, key=lambda a: fold(a["name"]))
+
+
+class Watch:
+    """changed() whenever an app comes, goes or changes. Keep this object: whoever lets go of GIO's own hears nothing any more.
+
+    GIO has an ear at the folder with the apps' entries, but not at the folders inside it, and that is where Wine puts those of Windows programs.
+    So here is one for them, and when something moves there, GIO is told to look again: a small file comes and goes in the folder it listens to."""
+
+    def __init__(self, changed):
+        self.changed, self.folder, self.ears, self.soon = changed, os.path.join(GLib.get_user_data_dir(), "applications"), {}, 0
+        self.gio = Gio.AppInfoMonitor.get()
+        self.gio.connect("changed", self.heard)
+        self.look()
+
+    def heard(self, _gio):
+        self.changed()
+        self.look()
+
+    def look(self):
+        """Have an ear at every folder below. What was put into a new one before that is not lost: GIO looks again in any case."""
+        there = {folder for folder, _subs, _files in os.walk(self.folder)} - {self.folder}
+        for gone in set(self.ears) - there:
+            self.ears.pop(gone).cancel()
+        for new in there - set(self.ears):
+            self.ears[new] = ear = Gio.File.new_for_path(new).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            ear.connect("changed", self.moved)
+            self.moved()
+
+    def moved(self, *_what):
+        self.soon = self.soon or GLib.timeout_add(700, self.nudge)
+
+    def nudge(self):
+        self.soon = 0
+        try:
+            nudge = os.path.join(self.folder, f".mochi-{os.getpid()}")
+            with open(nudge, "w", encoding="ascii"):
+                pass
+            os.unlink(nudge)
+        except OSError:                                          # a home without room, or a folder that belongs to somebody else
+            self.changed()
+        return False
 
 
 def lookup(aid):

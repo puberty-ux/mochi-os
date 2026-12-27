@@ -317,6 +317,23 @@ try:
     s = when(lambda s: "Wallpaper" in s["launcher"]["titles"])
     check("Wallpaper" in s["launcher"]["titles"], "launcher: finds Settings pages")
     action("launcher")
+    # Installed while the desktop runs: it is there at once, and gone when it is removed.
+    entry = os.path.join(env["XDG_DATA_HOME"], "applications/zither.desktop")
+    os.makedirs(os.path.dirname(entry), exist_ok=True)
+    with open(entry, "w") as fh:
+        fh.write("[Desktop Entry]\nType=Application\nName=Zither\nExec=env true\n")
+    time.sleep(1.5)
+    action("launcher")
+    when(lambda s: s["popups"]["launcher"])
+    action("test", "search:zither")
+    s = when(lambda s: "Zither" in s["launcher"]["titles"])
+    check(s["launcher"]["first"] == "Zither", f"launcher: a new app is there without logging in again ({s['launcher']})")
+    os.unlink(entry)
+    time.sleep(1.5)
+    action("test", "search:zithe")
+    s = when(lambda s: s["launcher"]["query"] == "zithe" and "Zither" not in s["launcher"]["titles"])
+    check("Zither" not in s["launcher"]["titles"], "launcher: and gone when it is removed")
+    action("launcher")
 
     # A real mouse. A click anywhere else closes a panel, also when a window is there;
     # the top bar needs only one click while a panel is open.
