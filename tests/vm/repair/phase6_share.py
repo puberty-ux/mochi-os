@@ -167,7 +167,7 @@ def browser(t):
             same = hashlib.sha256(f.read()).hexdigest() == t.guest(f"sha256sum ~/Videos/{shlex.quote(FILM)}").split()[0]
         t.check(same, "the film is on the phone, every byte of it")
         now = talk(t, "look:")
-        t.check(now["here"] == ["Android phone"] and any("Here now: Android phone" in w for w in now["says"]), "the window says who is here", now["here"])
+        t.check(now["here"] == ["Samsung phone"] and any("Here now: Samsung phone" in w for w in now["says"]), "the window says who is here", now["here"])
         t.check("fetched 1 time" in " ".join(now["says"]), "and that it was fetched", [w for w in now["says"] if "fetched" in w])
         t.check(phone.evaluate("[...document.querySelectorAll('.pic')].some(p => p.style.backgroundImage)"), "pictures are shown small on the phone")
 
@@ -187,7 +187,7 @@ def browser(t):
                 want[n] = hashlib.sha256(f.read()).hexdigest()
         t.check(here == want, "both files are on the PC, every byte of them", (here, want))
         now = talk(t, "look:")
-        t.check([m[3] for m in now["coming"]] == ["done", "done"] and ["https://fedoraproject.org/", "Android phone"] in now["texts"], "the window shows them, and the link", (now["coming"], now["texts"]))
+        t.check([m[3] for m in now["coming"]] == ["done", "done"] and ["https://fedoraproject.org/", "Samsung phone"] in now["texts"], "the window shows them, and the link", (now["coming"], now["texts"]))
         t.shot("share-arrived")
 
         # 3. a text from the PC, typed on the keyboard
@@ -243,7 +243,7 @@ def browser(t):
         phone.wait_for_timeout(7000)
         t.check(phone.locator("#lost").is_visible(), "a new code: whoever was in is out", phone.locator("#lost").inner_text())
         end(t)
-        ports = t.guest("firewall-cmd --zone=$(firewall-cmd --get-default-zone) --list-ports; ss -ltn | grep -c ':5050 '")
+        ports = until(t, "firewall-cmd --zone=$(firewall-cmd --get-default-zone) --list-ports; ss -ltn | grep -c ':5050 '", lambda w: w.split() == ["0"], 12)
         t.check(ports.split() == ["0"], "closed: the door in the firewall is shut and nobody listens", ports)
         t.check("5050" not in t.guest("firewall-cmd --permanent --list-all"), "and nothing of it is saved")
         with open(os.path.join(phones.out, "steps.json"), "w") as fh:
@@ -290,7 +290,7 @@ def own(t):
     page = pocket(t, f"curl -s -m 8 {s['code']} | head -c 300; echo; curl -s {s['code']}now")
     t.check("Mochi Share" in page and "tips.txt" in page, "the phone sees the page, through the firewall", page)
     there = pocket(t, f"""cd /tmp; head -c 5000000 /dev/urandom > from-phone.bin; curl -s -o got.txt {s['code']}get/2/tips.txt; cmp got.txt /usr/share/mochi/tips.txt && echo fetched
-id=$(curl -s -d '{{"name": "from phone.bin", "size": 5000000}}' {s['code']}in | grep -oE '[0-9a-f]{{16}}'); curl -s -X PUT --data-binary @from-phone.bin "{s['code']}in/$id?at=0"; sha256sum < from-phone.bin""")
+id=$(curl -s -d '{{"name": "from phone.bin", "size": 5000000}}' {s['code']}in | grep -oE '[0-9a-f]{{16}}'); curl -s -X PUT --data-binary @from-phone.bin "{s['code']}in/$id?at=0"; echo; sha256sum < from-phone.bin""")
     t.check("fetched" in there and '"done": true' in there and there.split()[-2] == t.guest("sha256sum < ~/Downloads/'Mochi Share'/'from phone.bin'").split()[0], "a file in each direction through the air", there)
     seen(t, "how fast", pocket(t, f"curl -s -o /dev/null -w '%{{speed_download}}' {s['code']}get/2/x"))
     out = pocket(t, "curl -s -m 12 http://fedoraproject.org/static/hotspot.txt", 30)
@@ -326,6 +326,7 @@ def bluetooth(t):
     click(t, "Bluetooth", 1.5)
     t.shot("bluetooth")
     log = "journalctl -b -u mochi-buds --no-pager -o cat | grep -vE 'Unsupported|HCI|^ ' | tail -12"
+    t.guest(f"{SUDO} systemd-run --quiet --collect --unit=btmon sh -c 'btmon -T > /tmp/btmon.txt 2>&1'")
 
     def take():
         click(t, "Receive over Bluetooth", 2.5)
@@ -351,6 +352,8 @@ def bluetooth(t):
     got = until(t, f"{SUDO} cat '/tmp/laptop/phone/Hello PC.txt'", lambda w: "Hello" in w, 20)
     t.check("Hello from the PC" in got, "a file from the PC is on the phone", (got, t.guest(log), talk(t, "look:")["side"]))
     t.shot("bluetooth-sent")
+    with open(os.path.join(os.path.dirname(t.steps), "radio.txt"), "w") as fh:       # what the adapter and the kernel said to each other
+        fh.write(t.guest(f"{SUDO} systemctl stop btmon; cut -c1-150 /tmp/btmon.txt | tail -700; echo =====; journalctl -b --no-pager -o short-monotonic -u bluetooth -u mochi-buds | tail -80; journalctl --user -b --no-pager -o short-monotonic -u obex | tail -30"))
     end(t)
     t.check("no" in t.guest("bluetoothctl show | grep Discoverable:"), "closed: nobody finds this PC any more")
 
@@ -363,7 +366,7 @@ def files(t):
     x, y = w["at"][0] + w["size"][0] // 2, w["at"][1] + w["size"][1] // 2
     t.click(x, y, .5)
     t.key("ctrl-a", .6)
-    t.key("menu", 1.5)
+    t.key("shift-f10", 1.5)
     t.shot("files-menu")
     seen(t, "memory of Files, MB", t.guest("ps -o rss= -C nautilus | awk '{print $1 / 1024}'"))
     said = t.guest("journalctl --user -b --no-pager -o cat | grep -iE 'mochi-share.py|Traceback' | tail -5")

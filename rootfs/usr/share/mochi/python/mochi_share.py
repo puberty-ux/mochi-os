@@ -98,6 +98,8 @@ def who(agent):
         if word in agent:
             model = re.search(r"Android [\d.]+; (?:[a-z]{2}[-_][A-Za-z]{2}; )?([^;)]+?)(?: Build[^;)]*)?[;)]", agent)
             known = model and model[1].strip() not in ("K", "Mobile", "Tablet", "wv")
+            if known and model[1].startswith("SM-"):             # nobody knows their Samsung by its number; the letter after it says which kind it is
+                return "Samsung tablet" if model[1][3:4] in "TXP" else "Samsung phone"
             return model[1].strip()[:30] if known else "Android phone" if "Mobile" in agent else "Android tablet"
     return "Device"
 
@@ -260,18 +262,25 @@ class Share:
                 os.unlink(move.path)
 
     # ---- what the others do
-    def seen(self, ip, agent):
+    def seen(self, ip, agent, ticket="", opens=False):
+        """Who asks? Every browser gets a ticket together with the page (opens). Whatever comes without one, like a film that the phone's
+        player fetches by itself, belongs to whoever has that address. Returns (name, ticket)."""
         with self.lock:
-            guest = self.guests.get(ip)
+            guest = self.guests.get(ticket)
             if guest is None:
-                name = who(agent)
-                if any(g["name"] == name for g in self.guests.values()):
-                    name += " " + ip.rpartition(".")[2]
-                guest = self.guests[ip] = {"ip": ip, "name": name, "seen": 0.0}
+                same = [g for g in self.guests.values() if g["ip"] == ip]
+                guest = max([g for g in same if g["agent"] == agent] or ([] if opens else same), key=lambda g: g["seen"], default=None)
+            if guest is None:
+                name, names, n = who(agent), {g["name"] for g in self.guests.values()}, 2
+                while name in names:
+                    name, n = f"{who(agent)} {n}", n + 1
+                ticket = secrets.token_urlsafe(9)
+                guest = self.guests[ticket] = {"ticket": ticket, "ip": ip, "agent": agent, "name": name, "seen": 0.0}
+            guest["ip"] = ip                                     # a phone changes it when it comes back
             new, guest["seen"] = time.time() - guest["seen"] > HERE, time.time()
         if new:
             self.changed()
-        return guest["name"]
+        return guest["name"], guest["ticket"]
 
     def tries(self, ip, code):
         """Are these the six digits? A device that guesses has to wait, and when many do, the digits change."""
@@ -434,9 +443,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 raise Refuse(413, "too much")
             if not secrets.compare_digest(parts[0].encode(), self.share.key.encode()):
                 return self.outside(way, parts)
-            self.guest = self.share.seen(self.client_address[0], self.headers.get("User-Agent", ""))
             if len(parts) == 1:
                 return self.answer(303, b"", Location=f"/{self.share.key}/")
+            ticket = re.search(r"\bmochi=([\w-]+)", self.headers.get("Cookie", ""))
+            self.guest, self.ticket = self.share.seen(self.client_address[0], self.headers.get("User-Agent", ""), ticket[1] if ticket else "", way == "GET" and parts[1:] == [""])
             run, least, most = {("GET", ""): (self.page, 0, 0), ("GET", "now"): (self.now, 0, 0), ("GET", "get"): (self.get, 1, 2), ("GET", "small"): (self.small, 1, 1),
                                 ("GET", "all.zip"): (self.everything, 0, 0), ("POST", "in"): (self.announce, 0, 0), ("PUT", "in"): (self.take, 1, 1),
                                 ("GET", "in"): (self.how_far, 1, 1), ("DELETE", "in"): (self.never_mind, 1, 1), ("POST", "say"): (self.say, 0, 0)}.get((way, parts[1]), (None, 0, 0))
@@ -493,14 +503,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(data)
 
-    def show(self, name, code=200, **words):
+    def show(self, name, code=200, ticket="", **words):
         """One of the two pages, in the colours of the PC."""
+        ticket = {"Set_Cookie": f"mochi={ticket}; Path=/; HttpOnly; SameSite=Lax"} if ticket else {}
         with open(os.path.join(PAGES, name), encoding="utf-8") as f:
             text = f.read()
         for word, value in {**self.share.colours, "logo": hand(), "pc": html.escape(self.share.name), **words}.items():
             text = text.replace(f"@{word}@", value)
         self.answer(code, text.encode(), "text/html; charset=utf-8", Content_Security_Policy="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; "
-                    "script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'")
+                    "script-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; base-uri 'none'", **ticket)
 
     # ---- without the key
     def outside(self, way, parts):
@@ -519,7 +530,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     # ---- with it
     def page(self):
-        self.show("page.html")
+        self.show("page.html", ticket=self.ticket)
 
     def now(self):
         told = self.share.told(self.guest)

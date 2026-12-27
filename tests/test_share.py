@@ -253,11 +253,36 @@ class ShareTests(unittest.TestCase):
 
     def test_who_is_it(self):
         for agent, name in ((PHONE, "Android phone"), ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X)", "iPhone"), ("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Windows PC"),
-                            ("Mozilla/5.0 (Linux; Android 11; SM-T505 Build/RP1A) Safari", "SM-T505"), ("Mozilla/5.0 (Web0S; Linux/SmartTV)", "TV"), ("Mozilla/5.0 (PlayStation 4 11.00)", "PlayStation"),
+                            ("Mozilla/5.0 (Linux; Android 11; SM-T505 Build/RP1A) Safari", "Samsung tablet"),
+                            ("Mozilla/5.0 (Linux; Android 8.0.0; SM-G965U Build/R16NW) Mobile", "Samsung phone"), ("Mozilla/5.0 (Linux; Android 12; Redmi Note 9 Pro) Mobile", "Redmi Note 9 Pro"),
+                            ("Mozilla/5.0 (Web0S; Linux/SmartTV)", "TV"), ("Mozilla/5.0 (PlayStation 4 11.00)", "PlayStation"),
                             ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", "Mac"), ("Mozilla/5.0 (X11; Linux x86_64)", "Linux PC"), ("Mozilla/5.0 (Linux; Android 13; K) Safari", "Android tablet"), ("", "Device")):
             self.assertEqual(ms.who(agent), name)
         self.share.seen("192.168.1.5", PHONE), self.share.seen("192.168.1.6", PHONE)
-        self.assertEqual([g["name"] for g in self.share.here()], ["Android phone", "Android phone 6"])
+        self.assertEqual([g["name"] for g in self.share.here()], ["Android phone", "Android phone 2"])
+
+    def test_two_phones_behind_one_address(self):
+        """A repeater or a second router hides them behind one address. Each browser has its ticket."""
+        iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) Version/18.6 Mobile Safari"
+        one, two = self.ask("GET", "")[1]["Set-Cookie"], self.ask("GET", "", agent=iphone)[1]["Set-Cookie"]
+        self.assertRegex(one, r"^mochi=[\w-]+; Path=/; HttpOnly; SameSite=Lax$")
+        self.assertNotEqual(one, two)
+        one, two = one.split(";")[0], two.split(";")[0]
+        self.share.everybody = True
+        code, said = self.json("POST", "in", {"name": "a.jpg", "size": 1, "when": 1700000000000}, Cookie=one)
+        self.json("PUT", f"in/{said['id']}?at=0", b"1", Cookie=one)
+        self.assertEqual([i["name"] for i in self.json("GET", "now", agent=iphone, Cookie=two)[1]["items"]], ["a.jpg"])
+        self.assertEqual(self.json("GET", "now", Cookie=one)[1]["items"], [])
+        self.assertEqual([g["name"] for g in self.share.here()], ["Android phone", "iPhone"])
+        # the phone's own player asks without a ticket: that is nobody new
+        self.json("GET", "now", agent="AppleCoreMedia/1.0.0.22G86 (iPhone; U; CPU OS 18_6 like Mac OS X; en_us)")
+        self.assertEqual(len(self.share.here()), 2)
+        # the same browser again, and one that keeps no cookies
+        self.ask("GET", "", agent=iphone, Cookie=two), self.ask("GET", "", agent=iphone)
+        self.assertEqual(len(self.share.here()), 2)
+        self.share.new_key()                                 # an old ticket is worth nothing with a new key
+        self.assertEqual(self.ask("GET", "", Cookie=one)[0], 200)
+        self.assertNotIn(one.split("=")[1], self.share.guests)
 
     def test_twenty_at_once(self):
         item = self.share.add(self.file("big.bin", os.urandom(2_000_000)))

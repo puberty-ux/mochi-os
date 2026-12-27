@@ -17,7 +17,7 @@ from phase0 import part, say, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 from phase5_truth import chosen  # noqa: E402
 from phase6_care import until  # noqa: E402
-from phase6_nvidia import password, root  # noqa: E402
+from phase6_nvidia import password  # noqa: E402
 
 INSTALLED = True
 NOW = "cat /run/mochi/features.json 2>/dev/null"

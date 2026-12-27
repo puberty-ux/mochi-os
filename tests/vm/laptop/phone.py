@@ -91,6 +91,7 @@ async def take(dlc, folder):
 async def send(device, address, path):
     """To the PC."""
     connection = next((c for c in device.connections.values() if c.transport == PhysicalTransport.BR_EDR), None) or await device.connect(address, transport=PhysicalTransport.BR_EDR)
+    print("connected to the PC", flush=True)
     channel = await rfcomm.find_rfcomm_channel_with_uuid(connection, PUSH)
     print("the PC takes files on channel", channel, flush=True)
     client = rfcomm.Client(connection)
@@ -155,7 +156,7 @@ async def orders(dev, address, file):
                 path = f.read().strip()
             os.unlink(file)
             try:
-                await send(dev, address, path)
+                await asyncio.wait_for(send(dev, address, path), 60)
             except Exception as err:  # noqa: BLE001 - it ends up in the test's log
                 print("phone couldn't send:", type(err).__name__, err, flush=True)
         await asyncio.sleep(.3)

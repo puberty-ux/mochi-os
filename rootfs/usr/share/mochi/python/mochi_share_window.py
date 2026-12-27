@@ -277,7 +277,7 @@ class MochiShare(Adw.Application):
             if maker is None:
                 return [ui.icon("broadcast", 54), ui.label("Not with this PC", "big", **center),
                         ui.label("It has no Wi-Fi adapter that can make a network. A small one for the USB port is enough. Or use Bluetooth.", "dim", **center)]
-            leaves = f" Meanwhile it leaves {maker['ssid']}, and goes back afterwards." if maker["ssid"] else ""
+            leaves = f" Meanwhile it leaves {maker['ssid']}, and goes back afterwards." if maker["ssid"] and maker["ssid"] != own_words()[0] else ""
             return [ui.icon("broadcast", 54), ui.label("No Wi-Fi around?", "big", **center),
                     ui.label("This PC makes a small network. The others join it with their camera, and nothing goes through the internet." + leaves, "dim", **center),
                     ui.box(ui.chip("Make the network", self.make, "wifi-high"), halign=Gtk.Align.CENTER)]
@@ -729,10 +729,13 @@ class MochiShare(Adw.Application):
             self.own.stop()
         port = self.share.port
         self.share.stop()
-        if DOOR and port and self.door_open > 0:
-            subprocess.Popen(["pkexec", DOOR, "close", str(port)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        win.destroy()
-        self.quit()
+        if DOOR and port and self.door_open > 0:                 # nobody sees the window any more; the program ends when the door is shut
+            self.hold()
+            ui.background(lambda: subprocess.run(["pkexec", DOOR, "close", str(port)], capture_output=True, timeout=20), done=lambda *_: self.quit())
+            win.destroy()
+        else:
+            win.destroy()
+            self.quit()
 
 
 def main(argv):
