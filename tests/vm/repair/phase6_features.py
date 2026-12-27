@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../
 from host import SUDO  # noqa: E402
 from phase0 import part, say, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
-from phase6_care import password, until, with_password, without_password  # noqa: E402
+from phase6_care import in_front, password, until, with_password, without_password  # noqa: E402
 
 ROOM = True
 FEATURE = {"Printing": "printing", "Scanning": "scanning", "LocalSend": "localsend", "Older printers": "old-printers", "Backup": "backup"}
@@ -148,16 +148,17 @@ def scanning(t):
     t.check("test:0" in found, "a scanner is found", found)
     tour(t, "open_settings")(t, "features")
     t.check("Open Scanning" in t.settings_say("look:")["names"], "Settings says that it is there now", [n for n in t.settings_say("look:")["names"] if "Scanning" in n])
-    before = {c["address"] for c in t.clients()}
+    before, new = {c["address"] for c in t.clients()}, []
 
     def go():
         t.set("Open Scanning", 1)
-        t.wait_window(before, 30)
+        new.append(t.wait_window(before, 30))
         t.pause(6)
         t.shot("scanner")
         t.key("ctrl-1", 8)
         t.shot("scanned")
     t.step("Document Scanner", "", go)
+    in_front(t, "Document Scanner", new[0])
 
 
 def send(t):
@@ -181,10 +182,11 @@ def send(t):
     t.guest(f"printf %s {shlex.quote(PHONE)} > /tmp/phone.py; openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/phone.key -out /tmp/phone.crt -days 9 -subj /CN=phone 2> /dev/null")
     before = {c["address"] for c in t.clients()}
     t.set("Open LocalSend", 1)
-    t.wait_window(before, 60)
+    new = t.wait_window(before, 60)
     info = until(t, "python3 /tmp/phone.py info 2>&1 | tail -1", lambda w: "alias" in w, 40)
     t.check("alias" in info, "it answers phones in the network", info)
     t.shot("localsend")
+    in_front(t, "LocalSend", new)
     here = "python3 -c 'import sys; sys.path.insert(0, \"/usr/share/mochi/python\"); import mochi_apps as m; print([a[\"name\"] for a in m.installed() if \"localsend\" in a[\"id\"]], m.lookup(\"org.localsend.localsend_app\") is not None)'"
     t.check(t.guest(here) == "['LocalSend'] True", "an app from Flathub is in the launcher like any other", (t.guest(here), t.guest("systemctl --user show-environment | grep XDG_DATA_DIRS")))
     t.guest("systemd-run --user --collect --quiet --unit=phone python3 /tmp/phone.py send")
@@ -205,9 +207,10 @@ def others(t):
     install(t, "Backup", "Backup: Déjà Dup", "")
     before = {c["address"] for c in t.clients()}
     t.set("Open Backup", 1)
-    t.wait_window(before, 40)
+    new = t.wait_window(before, 40)
     time.sleep(4)
     t.shot("backup")
+    in_front(t, "Backup", new)
     seen(t, "backup", [(c["class"], c["title"]) for c in t.clients()])
 
 

@@ -190,15 +190,12 @@ IN_USE = {"ModemManager.service": modem_in_use, "packagekit.service": installing
 
 def turn_on(conf):
     before = mem_available()
-    stopped = []
-    # Sockets and timers first: they would start their service again.
-    pausable = units(conf, "SYSTEM_UNITS", PAUSABLE)
-    pausable.sort(key=lambda u: 0 if u.endswith((".socket", ".timer")) else 1)
-    for unit in pausable:
-        if unit in IN_USE and IN_USE[unit]():
-            continue  # e.g. mobile internet is running through it right now
-        if is_active(unit) and subprocess.run([SYSTEMCTL, "stop", unit]).returncode == 0:
-            stopped.append(unit)
+    # What runs is noted first (a service that needs its socket ends together with it), except what is in use, e.g. mobile internet running
+    # through it right now. Then everything stops in one go: when it was done one by one, Files woke avahi up again in between, and it was
+    # stopped a second time in the middle of its start. There it crashes.
+    stopped = [u for u in units(conf, "SYSTEM_UNITS", PAUSABLE) if is_active(u) and not (u in IN_USE and IN_USE[u]())]
+    if stopped:
+        subprocess.run([SYSTEMCTL, "stop", *stopped])
     # Keep units stopped by an earlier "on" so "off" can restart them all.
     previous = read(STOPPED_FILE).split()
     write(STOPPED_FILE, "\n".join(dict.fromkeys(previous + stopped)))
@@ -215,9 +212,9 @@ def turn_on(conf):
 
 def turn_off(conf):
     allowed = set(units(conf, "SYSTEM_UNITS", PAUSABLE))
-    for unit in read(STOPPED_FILE).split():
-        if unit in allowed:
-            subprocess.run([SYSTEMCTL, "start", unit])
+    paused = [unit for unit in read(STOPPED_FILE).split() if unit in allowed]
+    if paused:
+        subprocess.run([SYSTEMCTL, "start", *paused])
     try:
         os.remove(STOPPED_FILE)
     except OSError:

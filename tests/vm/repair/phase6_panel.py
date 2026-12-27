@@ -73,13 +73,17 @@ def groups(t):
 def sounds(t):
     t.guest(TUNE)
     t.guest("systemd-run --user --collect --quiet showtime /tmp/film.wav; systemd-run --user --collect --quiet firefox --profile /tmp/fox /tmp/radio.html; sleep 14", timeout=60)
+    both, end = {"Firefox", "Video Player"}, time.time() + 40  # a slow machine needs longer to start them
     playing = json.loads(t.guest(MIX))
+    while not both <= {a["label"] for a in playing} and time.time() < end:
+        t.pause(2)
+        playing = json.loads(t.guest(MIX))
     seen(t, "what PipeWire has", playing)
-    t.check({a["label"] for a in playing} >= {"Firefox", "Video Player"}, "two real programs play", [(a["name"], a["program"], a["icon"]) for a in playing])
+    t.check(both <= {a["label"] for a in playing}, "two real programs play", [(a["name"], a["program"], a["icon"]) for a in playing])
     quick(t, False)
     t.hook("page:sound-out")
-    words = waits(t, lambda w: "Firefox" in w)
-    t.check("Firefox" in words and "Video Player" in words, "the panel names them as the launcher does", words)
+    words = waits(t, lambda w: both <= set(w))
+    t.check(both <= set(words), "the panel names them as the launcher does", words)
     t.shot("sound-apps")
 
     def level(program):
@@ -95,7 +99,7 @@ def sounds(t):
         t.press("Video Player: mute", 1.6)
         t.press("Video Player: unmute", 1.2)
         t.press("Video Player: mute", 1.2)
-    with sign(t, "What wpctl says", "wpctl status | grep -A20 Streams: | grep -vE 'output_|monitor' | head -9 | cut -c1-60", 330):
+    with sign(t, "What wpctl says", "wpctl status | grep -oE '[0-9]+\\. (Firefox|Video Player)' | while IFS='. ' read -r n name; do echo \"$name  $(wpctl get-volume $n)\"; done", 330):
         t.step("Quick Settings: a volume for every app that plays", "Firefox gets quieter, the film is muted, the rest stays", slide)
     after, film = level("Firefox"), level("Video Player")
     t.check(fox and after and after[0] < 60 <= fox[0] and not after[1], "the mouse on Firefox' slider: PipeWire says Firefox is quieter", (fox, after))

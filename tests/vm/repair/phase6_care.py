@@ -236,6 +236,15 @@ def vpn(t):
     t.guest("mochi-shell-ctl quick-settings; nmcli connection down Office; nmcli connection delete Office")
 
 
+def in_front(t, what, new):
+    """What Settings has opened is in front of it, not behind (B65). Hyprland lists its windows as they lie on each other, the last one on top."""
+    now = t.clients()
+    settings = next((c for c in now if c["class"] == "org.mochi.Settings"), None)
+    new = next((c for c in now if new and c["address"] == new["address"]), None) or next((c for c in now if c["title"] and c is not settings), None)
+    t.check(new and settings and new["floating"] and now.index(new) > now.index(settings), f"{what} is in front of Settings",
+            [(c["class"], c["title"], c["floating"], c["at"], c["size"]) for c in now])
+
+
 def folders(t):
     say(t, "a PC that shares a folder", f"{SUDO} dnf5 -y install samba 2>&1 | tail -1; mkdir -p /tmp/share; echo 'la la la' > '/tmp/share/Our song.txt'; chmod -R a+rwX /tmp/share; "
         f"printf '[global]\\nmap to guest = Bad User\\n[Music]\\npath = /tmp/share\\nguest ok = yes\\nread only = no\\n' > /tmp/smb.conf; {SUDO} cp /tmp/smb.conf /etc/samba/smb.conf; {SUDO} setenforce 0; {SUDO} systemctl start smb; systemctl is-active smb", 100)
@@ -257,6 +266,12 @@ def folders(t):
     seen(t, "windows", [c["title"] for c in t.clients()])
     inside = t.guest("gio list smb://127.0.0.1/Music 2>&1; gio cat 'smb://127.0.0.1/Music/Our%20song.txt' 2>&1")
     t.check("Our song.txt" in inside and "la la la" in inside, "it is open: the file in it can be read", inside)
+    in_front(t, "Files", None)
+    t.close_all()
+    before = {c["address"] for c in t.clients()}
+    t.guest("systemd-run --user --collect --quiet nautilus --new-window")
+    new = t.wait_window(before, 30)
+    t.check(new and not new["floating"], "opened any other way, Files is a tile as before", new and (new["title"], new["floating"], new["size"]))
 
 
 def drawing(t):

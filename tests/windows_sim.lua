@@ -335,6 +335,7 @@ local function HL_WINDOW(w)
             table.sort(list)
             return list
         end
+        if k == "title" then return w.title or "A window" end
         error("no such field of a window: " .. k)
     end })
 end
@@ -342,7 +343,12 @@ end
 local function on(action, now) if action == "on" then return true elseif action == "off" then return false end return not now end
 
 hl = {
-    window_rule = function (rule) world.rules[rule.name] = rule end,
+    window_rule = function (rule)
+        if rule.enabled == nil then rule.enabled = true end
+        rule.set_enabled = function (self, on) self.enabled = on end
+        world.rules[rule.name] = rule
+        return rule
+    end,
     dispatch = function (fn) assert(type(fn) == "function", "dispatch needs what hl.dsp gave"); fn() end,
     get_window = function (what) return HL_WINDOW(lookup(what)) end,
     get_windows = function () local out = {}; for i, w in ipairs(world.windows) do out[i] = HL_WINDOW(w) end return out end,
@@ -793,6 +799,21 @@ function run(path, seed)
     FULL(right, 2); mochi.away(right.address, true); advance(500)
     check(pointer(300, 500, right.address, returns(right)) == "stays", "a full screen comes back: the pointer stays")
     check(mochi.front("0x1") == "gone", "a window that is gone can't get the keyboard: says so")
+
+    -- What Settings opens comes in front of it: one window, and only if it comes soon.
+    start(nil, path)
+    local rule = world.rules["mochi-in-front"]
+    check(rule and rule.float and not rule.enabled, "other windows open as ever: the rule for Settings' programs is off")
+    check(mochi.in_front() == "ok" and rule.enabled, "Settings opens a program: the next window floats")
+    local question = open("1"); question.title = ""
+    tell("window.open", HL_WINDOW(question))
+    check(rule.enabled, "a question without a title doesn't count")
+    tell("window.open", HL_WINDOW(open("1")))
+    check(not rule.enabled, "that was for one window")
+    mochi.in_front(); advance(15000); mochi.in_front(); advance(15000)
+    check(rule.enabled, "asked for again: the time starts anew")
+    advance(6000)
+    check(not rule.enabled, "no window within 20 seconds: off again")
 
     -- Something else goes to a minimised window.
     start(nil, path)

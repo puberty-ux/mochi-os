@@ -657,8 +657,8 @@ class Shell:
         if name and name != self.portal:
             self.say(title(name), "Fill in its page first, then the internet works here.", "Open the page", self.sign_in)
         elif self.portal and st.get("connectivity") in ("full", "none"):
-            old = [n["id"] for n in (self.hub.get("notes") or {}).get("items", []) if n["summary"] == title(self.portal)]
-            services.run_bg(lambda: [mochi_notify.dismiss(i) for i in old])
+            old = title(self.portal)                       # asked for now: the panel's list of messages can be a moment behind
+            services.run_bg(lambda: [mochi_notify.dismiss(n["id"]) for n in mochi_notify.current() if n["summary"] == old])
         if name or st.get("connectivity") in ("full", "none"):
             self.portal = name
 

@@ -81,13 +81,20 @@ class ScreenshotTests(Fakes):
         d = os.path.join(self.home, "Pictures", "Screenshots")
         return sorted(os.listdir(d)) if os.path.isdir(d) else []
 
+    def told(self):
+        """The log, once the message is out. (Where Swappy is really installed, it has a button and is sent in the background.)"""
+        end = time.time() + 5
+        while time.time() < end and "notify-send" not in self.logged():
+            time.sleep(.05)
+        return self.logged().replace("-A draw=Draw on it ", "")
+
     def test_region_saves_copies_and_says_where(self):
         r = self.run_tool(SHOT, "region")
         self.assertEqual(r.returncode, 0, r.stderr)
         saved = r.stdout.strip()
         self.assertTrue(saved.startswith(os.path.join(self.home, "Pictures", "Screenshots", "Screenshot_")))
         self.assertTrue(os.path.getsize(saved) > 0)
-        log = self.logged()
+        log = self.told()
         self.assertIn("grim -g 10,20 300x200 " + saved, log)
         self.assertIn("wl-copy --type image/png", log)
         self.assertIn("notify-send -a Screenshot -i " + saved + " Screenshot saved and copied ~/Pictures/Screenshots/", log)
@@ -208,7 +215,7 @@ class ScreenshotTests(Fakes):
         write_exe(os.path.join(self.bin, "wl-copy"), "exit 1\n")
         r = self.run_tool(SHOT, "full")
         self.assertEqual(r.returncode, 0)
-        self.assertIn("Screenshot saved ~/Pictures", self.logged())
+        self.assertIn("Screenshot saved ~/Pictures", self.told())
 
     def test_unknown_mode(self):
         r = self.run_tool(SHOT, "selfie")

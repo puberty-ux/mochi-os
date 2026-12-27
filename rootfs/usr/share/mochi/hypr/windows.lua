@@ -12,6 +12,7 @@
 --   mochi.back(ADDRESS, FLYING, MS)    … back to its place: "x y width height screen", or "gone" …
 --   mochi.landed(ADDRESS)              … the picture is there: show the window
 --   mochi.front(ADDRESS)               go to a window that isn't minimised: "ok" or "gone"
+--   mochi.in_front()                   the next window that opens comes in front of the floating ones, not behind them
 -- FLYING: a picture of the window takes over (mochishell/ghost.py). The window itself vanishes at once, or can't be
 -- seen until the picture has landed, or MS milliseconds are over; without it, it fades. Each of them is done between
 -- two pictures of the screen, so nobody sees a window halfway.
@@ -485,12 +486,33 @@ hl.on("workspace.special_active", function (space, screen)
     end, { timeout = 1, type = "oneshot" })
 end)
 
+---------------------------------------------------------------- programs that Settings opens
+-- A tiled window is always behind a floating one. So a program that was opened from Settings, which floats, came up behind it, and
+-- the click seemed to have done nothing. Settings asks for its next window to float as well, as big as Settings itself.
+local front = hl.window_rule({ name = "mochi-in-front", enabled = false, float = true, center = true,
+    size = "min(1140,monitor_w*0.9) min(712,monitor_h*0.8)",
+    -- not what has a rule of its own in mochi.lua, and no question (Files asks for a password in a window without a title)
+    match = { title = ".+", class = "negative:^(org.mochi.*|org.gnome.(Settings|Calculator)|xdg-desktop-portal-gtk|polkit-mate-authentication-agent-1)$" } })
+local asked = 0
+local function in_front(on)
+    asked = asked + 1
+    front:set_enabled(on)
+    return asked
+end
+
+function mochi.in_front()
+    local mine = in_front(true)
+    hl.timer(function () if asked == mine then in_front(false) end end, { timeout = 20000, type = "oneshot" })
+    return "ok"
+end
+
 ---------------------------------------------------------------- a window that opens under a mouse at rest
 -- Hyprland looks what is under the pointer while the new window is still growing, and then not before the mouse moves again. A
 -- click without a movement (a tap on a touchpad) went to whatever had been there before. So it looks again when the window
 -- has its size: in the usual time, and once more for slow movement.
 hl.on("window.open", function (new)
     local address = new.address
+    if new.title ~= "" then in_front(false) end             -- it was for one window, and here it is
     for _, ms in ipairs({ 350, 900 }) do                    -- not later(): that keeps one timer for each window, for its picture
         hl.timer(function ()
             local w, p = window(address), hl.get_cursor_pos()
