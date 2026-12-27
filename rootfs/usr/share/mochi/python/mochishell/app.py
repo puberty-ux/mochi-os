@@ -87,6 +87,7 @@ class Shell:
         self.prefs = mochi_prefs.load()
         self.pointer = self.prefs["pointer"]
         mochi_hover.tooltips_ignore_pointer()
+        Gtk.Widget.set_default_direction(Gtk.TextDirection.LTR)      # its words are English, also where the system speaks Persian
         # A blinking text mark is redrawn all the time, and all the glass behind it with it.
         Gtk.Settings.get_default().props.gtk_cursor_blink = False
         display = Gdk.Display.get_default()

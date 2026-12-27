@@ -446,6 +446,7 @@ check "shell modules: apps, prefs, Hyprland IPC, mako, power (dbusmock), process
 check "More Features, firewall, updates and crash reports (pretend package manager and services, dnf5's real words)" python3 tests/test_features.py
 check "Mochi Share: the page, the two ways in, files in both directions and broken connections (real HTTP)" python3 tests/test_share.py
 check "Windows programs: who they are, what Linux has instead, what they are asked before" python3 tests/test_windows_apps.py
+check "the language of the apps: choosing, reading, and the packs for it" python3 tests/test_language.py
 check "the look: themes, glass, wallpapers, icons, generated files, calendar, Settings' own logic" python3 tests/test_look.py
 check "files for new users (/etc/skel) match what Mochi generates" python3 scripts/update-skel.py --check
 check "Mochi shell and apps on headless labwc: every panel and menu, Settings changing the desktop, windows, pretend services, pretend Hyprland" \

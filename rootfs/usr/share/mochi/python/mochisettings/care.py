@@ -133,7 +133,7 @@ class Feature:
     """One line: what it is, and a button that installs it, opens it, or says how far it is."""
 
     def __init__(self, app, key, renew, look):
-        self.app, self.key, self.f, self.renew, self.look = app, key, mochi_features.FEATURES[key], renew, look
+        self.app, self.key, self.f, self.renew, self.look = app, key, mochi_features.feature(key), renew, look
         self.bar = Gtk.ProgressBar(valign=Gtk.Align.CENTER, visible=False)
         self.bar.set_size_request(110, -1)
         self.go = ui.chip("Install…", self.pressed)
@@ -143,6 +143,8 @@ class Feature:
         ui.name_it(self.off, f"Remove {self.f['name']}")
 
     def size(self):
+        if not self.f["size"]:
+            return "Small. You see the exact size first"
         load, disk = map(mochi_features.words, mochi_features.about(self.key))
         return f"About {load} to download, {disk} on the disk"
 
@@ -165,7 +167,7 @@ class Feature:
             self.bar.set_visible(False)
             says = f"{self.f['about']}. " + (f"It didn't work: {self.trouble}" if self.trouble else "Installed." if there else self.size() + ".")
         sub_of(self.row).set_label(says)
-        self.go.set_visible(not working)
+        self.go.set_visible(not working and not (there and not self.f["opens"]))
         self.off.set_visible(bool(there) and not working)
         self.go.get_child().set_label("Looking…" if self.asking else "Open" if there else "Install…")
         ui.name_it(self.go, f"{'Open' if there else 'Install'} {self.f['name']}")
@@ -214,7 +216,7 @@ def features(app, keys, changed=lambda there: None):
     known, clock = {"there": None, "busy": False}, []
 
     def look():
-        ui.background(lambda: (mochi_features.installed(), mochi_features.going_on()), done=told)
+        ui.background(lambda: (mochi_features.installed(keys), mochi_features.going_on()), done=told)
 
     def told(answer, _error):
         if answer:

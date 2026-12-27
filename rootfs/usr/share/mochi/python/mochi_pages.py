@@ -23,6 +23,7 @@ PAGES = [
     ("notifications", "Notifications", "bell", "do not disturb quiet popups alerts"),
     ("access", "Accessibility", "person-arms-spread", "text size big contrast magnifier zoom screen reader pointer "
      "cursor low resource"),
+    ("language", "Language", "translate", "language locale translation persian dari farsi pashto uzbek arabic english spelling فارسی دری پښتو"),
     ("keyboard", "Keyboard", "keyboard", "layout language typing persian pashto arabic shortcuts keys"),
     ("datetime", "Date and time", "clock", "clock time zone 12 24 hour"),
     ("users", "Users", "users", "account password login picture online accounts"),
@@ -45,7 +46,7 @@ GROUPS = [
     ("look", "Appearance", "palette", ("appearance", "glass", "wallpaper", "icons")),
     ("desk", "Desktop", "app-window", ("topbar", "dock", "motion", "notifications")),
     ("ease", "Accessibility", "person-arms-spread", ("access",)),
-    ("typing", "Keyboard & Language", "keyboard", ("keyboard", "datetime")),
+    ("typing", "Keyboard & Language", "keyboard", ("language", "keyboard", "datetime")),
     ("people", "Users & Privacy", "users", ("users", "privacy")),
     ("store", "Apps & Storage", "package", ("apps", "storage", "features")),
     ("system", "System", "gear-fine", ("power", "updates", "ai", "aiboost", "about")),

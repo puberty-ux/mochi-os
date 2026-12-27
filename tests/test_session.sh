@@ -11,7 +11,7 @@ mkdir -p "$work/bin" "$work/dri-yes" "$work/dri-no"
 : > "$work/dri-yes/renderD128"
 cat > "$work/bin/start-hyprland" << 'EOF'
 #!/bin/sh
-echo "hyprland${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}${MOCHI_POINTER:+ pointer=$MOCHI_POINTER}${MOCHI_GLASS:+ glass=$MOCHI_GLASS}" >> "$OUT"
+echo "hyprland${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}${MOCHI_POINTER:+ pointer=$MOCHI_POINTER}${MOCHI_GLASS:+ glass=$MOCHI_GLASS}${SHOW_LANG:+ lang=$LANG all=${LC_ALL:-none}}" >> "$OUT"
 exit "${FAKE_HYPR_RC:-0}"
 EOF
 cat > "$work/bin/labwc" << 'EOF'
@@ -205,6 +205,21 @@ lock_case "Hyprland: your own hyprlock.conf wins" own none abc 1 "hyprlock --con
 lock_case "safe session: swaylock with the file Mochi Settings writes" fresh none "" 1 \
     "swaylock --daemonize --config $work/fresh/mochi/swaylock.conf"
 lock_case "already locked: nothing more" fresh none abc 0 ""
+
+# The language that the person chose in Settings; without a choice it stays the system's.
+export SHOW_LANG=1 LANG=de_DE.UTF-8
+unset LC_ALL
+run_case "no language chosen -> the system's" "quiet" dri-yes 0 "hyprland lang=de_DE.UTF-8 all=none|systemctl --user stop mochi-session.target"
+mkdir -p "$work/home/.config"
+printf '# Chosen in Mochi\nLANG=fa_IR.UTF-8\n' > "$work/home/.config/locale.conf"
+LC_ALL=C run_case "Persian chosen -> the session speaks it" "quiet" dri-yes 0 "hyprland lang=fa_IR.UTF-8 all=none|systemctl --user stop mochi-session.target"
+printf 'LANG="ps_AF.UTF-8"\n' > "$work/home/.config/locale.conf"
+run_case "written by another program, with quotes" "quiet" dri-yes 0 "hyprland lang=ps_AF.UTF-8 all=none|systemctl --user stop mochi-session.target"
+# shellcheck disable=SC2016  # that is the point
+printf 'LANG=$(touch %s)\n' "$work/bad" > "$work/home/.config/locale.conf"
+run_case "something else in that file is not run" "quiet" dri-yes 0 "hyprland lang=de_DE.UTF-8 all=none|systemctl --user stop mochi-session.target"
+if [ -e "$work/bad" ]; then echo "FAIL it was run"; fail=$((fail + 1)); fi
+unset SHOW_LANG
 
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

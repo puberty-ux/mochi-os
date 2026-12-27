@@ -164,6 +164,7 @@ class Dress:
     def __init__(self, win, extra=None, changed=None):
         """extra(theme) -> more CSS; changed(prefs, theme): called after every change."""
         self.win, self.extra, self.changed = win, extra, changed
+        Gtk.Widget.set_default_direction(Gtk.TextDirection.LTR)      # Mochi's words are English, also where the system speaks Persian
         mochi_hover.tooltips_ignore_pointer()
         display = Gdk.Display.get_default()
         import os
