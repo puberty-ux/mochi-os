@@ -30,8 +30,12 @@ SHA = "cd {} && sha256sum * | awk '{{h=$1; $1=\"\"; print h, substr($0, 2)}}'"
 
 def talk(t, command):
     """A command for the window (tests/drive_share.py), and what it says."""
-    t.guest(f"gdbus call --session --dest org.mochi.Share --object-path /org/mochi/Share --method org.gtk.Actions.Activate test \"[<{shlex.quote(command)}>]\" '{{}}' > /dev/null; sleep .25")
-    return json.loads(t.guest("cat /tmp/share-answer.json"))
+    told = shlex.quote(f"[<{json.dumps(command, ensure_ascii=False)}>]")
+    said = t.guest(f"rm -f /tmp/share-answer.json; gdbus call --session --dest org.mochi.Share --object-path /org/mochi/Share --method org.gtk.Actions.Activate test {told} '{{}}' 2>&1; "
+                   "for i in $(seq 40); do [ -s /tmp/share-answer.json ] && break; sleep .1; done; cat /tmp/share-answer.json")
+    if "{" not in said:
+        raise RuntimeError(f"Mochi Share doesn't answer to '{command}': {said}")
+    return json.loads(said[said.index("{"):])
 
 
 def click(t, name, wait=1.0):

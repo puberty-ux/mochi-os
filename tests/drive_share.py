@@ -44,8 +44,8 @@ class Driven(MochiShare):
     def named(self, name, kind=Gtk.Widget):
         roots = [self.win.get_visible_dialog(), self.win]
         for w in (w for root in roots if root for w in everything(root)):
-            label = w.get_label() if isinstance(w, Gtk.Button) else None
-            if isinstance(w, kind) and w.get_mapped() and name in (getattr(w, "called", None), label):
+            face = [x.get_label() for x in everything(w) if isinstance(x, Gtk.Label)] if isinstance(w, Gtk.Button) else []
+            if isinstance(w, kind) and w.get_mapped() and name in (getattr(w, "called", None), *face):
                 return w
         raise LookupError(name)
 
