@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../
 from host import SUDO, buds, hand_over  # noqa: E402
 from phase0 import part, say, seen, share  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
-from phase5_truth import quick, sign  # noqa: E402
+from phase5_truth import chosen, quick, sign  # noqa: E402
 
 LAPTOP = True
 MIX = """python3 - <<'PY'
@@ -196,7 +196,7 @@ def scene(t):
     share(t, "ask_shell.py")
     t.close_all()
     t.prefs('look_dark="custom", mode="dark", wallpaper="eclipse"')
-    for name, fn in PARTS:
+    for name, fn in chosen(PARTS):
         part(t, name, fn)
     said = t.guest("journalctl --user -b -u mochi-shell --no-pager -o cat | grep -E 'Traceback|Error|CRITICAL|Gtk-WARNING|mochi-shell: ' | sort | uniq -c | tail -12")
     t.check(not said, "nothing in the desktop's log", said)

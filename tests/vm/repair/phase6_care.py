@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../
 from host import SUDO  # noqa: E402
 from phase0 import part, say, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
+from phase5_truth import chosen  # noqa: E402
 
 NEEDS = "gvfs-smb gvfs-gphoto2 NetworkManager-config-connectivity-fedora NetworkManager-openvpn dnf5-plugin-automatic swappy fontawesome4-fonts gnome-logs hunspell-fa"
 PAGE = ("<title>Hotel Mochi</title><body style='font: 28px sans-serif; text-align: center; padding: 12%'><h1>Hotel Mochi</h1>"
@@ -174,11 +175,6 @@ def hotel(t):
     t.check(said == "portal", "NetworkManager says: this network wants a sign-in", said)
     messages = until(t, "makoctl list", lambda w: "wants you to sign in" in w)
     t.check("wants you to sign in" in messages and "Open the page" in messages, "a message with a button", messages[-300:])
-    t.hook("page:wifi")
-    time.sleep(1.5)
-    seen(t, "the panel", t.state()["page_says"])
-    t.key("esc", .5)
-    t.key("esc", 1)
 
     def sign_in():
         t.pause(1)
@@ -186,6 +182,13 @@ def hotel(t):
         t.pause(3)
         t.shot("hotel")
     t.step("A hotel's Wi-Fi: Mochi notices that it wants a sign-in", "One click opens its page", sign_in)
+    t.hook("page:wifi")
+    time.sleep(1.5)
+    words = t.state()["page_says"]
+    t.check("Sign in to this network" in words, "the panel has the same button", words)
+    t.shot("hotel-panel")
+    t.key("esc", .5)
+    t.key("esc", 1)
     t.check(any("Mozilla" in line for line in Hotel.log), "Firefox really opened the hotel's page", Hotel.log[-6:])
     t.guest("curl -s http://10.0.2.2:8099/pay > /dev/null; nmcli networking connectivity check")
     messages = until(t, "nmcli networking connectivity check; makoctl list", lambda w: "wants you to sign in" not in w)
@@ -228,7 +231,13 @@ def vpn(t):
     state = until(t, "nmcli -t -f NAME,TYPE,STATE connection show --active; ping -c 2 -W 2 10.88.0.1 | tail -2", lambda w: "Office:vpn:activated" in w and " 0% packet loss" in w, 30)
     t.check("Office:vpn:activated" in state and " 0% packet loss" in state, "the tunnel stands, and the other end answers", state)
     t.shot("vpn-on")
-    seen(t, "both ends", t.guest(f"ip -br addr show tun0; ip route | head -5; {SUDO} ip -n far -br addr; {SUDO} journalctl -u far-vpn --no-pager -o cat | tail -6"))
+    say(t, "this end", "lsmod | grep ovpn; ip -d link show tun0 | tail -2; ip -s link show tun0 | tail -5; ip route get 10.88.0.1; ip route get 10.77.0.2; cat /proc/sys/net/ipv4/conf/{all,tun0,near}/rp_filter; "
+        f"{SUDO} ss -unap | grep -E '1194|openvpn' | head -4; {SUDO} journalctl -b --no-pager -o cat | grep -iE 'nm-openvpn|ovpn' | tail -14")
+    say(t, "the far end", f"{SUDO} ip -n far -s link show tun9 | tail -5; {SUDO} journalctl -u far-vpn --no-pager -o cat | tail -5")
+    if " 0% packet loss" not in state:           # the same tunnel without NetworkManager, with and without the kernel's help
+        for way in ("", "--disable-dco"):
+            say(t, f"openvpn alone {way}", f"nmcli connection down Office > /dev/null; sleep 1; printf 'mochi\\nsesame open\\n' > /tmp/sign; {SUDO} systemd-run --quiet --collect --unit=by-hand openvpn --config /tmp/ovpn/Office.ovpn --auth-user-pass /tmp/sign {way}; "
+                f"sleep 6; ping -c 2 -W 2 10.88.0.1 | tail -2; {SUDO} systemctl stop by-hand; sleep 1")
     t.guest("mochi-shell-ctl quick-settings; nmcli connection down Office; nmcli connection delete Office")
 
 
@@ -245,7 +254,9 @@ def folders(t):
         t.wait_window(before, 30)
         t.pause(4)
         t.shot("shared-folder-asks")
-        t.key("ret", 4)
+        ask = next((c for c in t.clients() if not c["title"] and "autilus" in c["class"]), None)
+        if ask:                                  # "Connect", at the right end of its title bar
+            t.click(ask["at"][0] + ask["size"][0] - 50, ask["at"][1] + 22, 5)
     t.step("A folder of a Windows PC", "Its address as Windows writes it; Files opens it, and asks as whom", go)
     t.shot("shared-folder")
     seen(t, "windows", [c["title"] for c in t.clients()])
@@ -294,7 +305,7 @@ def scene(t):
     if missing:
         say(t, "an older ISO: not in it yet", f"{SUDO} dnf5 -y install {missing} 2>&1 | tail -2; {SUDO} systemctl reload NetworkManager; "
             f"{SUDO} ln -sf org.fedoraproject.FirewallD1.desktop.policy.choice /usr/share/polkit-1/actions/org.fedoraproject.FirewallD1.policy; {SUDO} systemctl restart polkit", 100)
-    for name, fn in PARTS:
+    for name, fn in chosen(PARTS):
         part(t, name, fn)
     said = t.guest("journalctl --user -b -u mochi-shell --no-pager -o cat | grep -E 'Traceback|Error|CRITICAL|Gtk-WARNING|mochi-shell: ' | sort | uniq -c | tail -12")
     t.check(not said, "nothing in the desktop's log", said)
