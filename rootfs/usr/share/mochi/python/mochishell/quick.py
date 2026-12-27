@@ -940,19 +940,24 @@ class QuickSettings(Popup):
 
     def _app_row(self, key, app):
         """An app that plays: its picture (a click mutes it), its name, and a volume of its own. Made once for each."""
-        shell = self.shell
         if key not in self.app_rows:
-            known = mochi_apps.match_sound(shell.apps, mochi_sound.called(app))
+            known = mochi_apps.match_sound(self.shell.apps, mochi_sound.called(app))
             name = known["name"] if known else app["label"]
             said = text("", ("small", "dim"))
             info = self._slider_row(
-                tile(26, app=known, key=None if known else "sound", custom=shell.prefs["icon_custom"], own=shell.theme.icons == "theme"), name,
-                lambda value, sent: self._change(mochi_sound.set_volume, key, value, reads=shell.sources.sound, sent=sent),
-                lambda: self._change(mochi_sound.set_mute, key, "toggle", reads=shell.sources.sound),
+                self._app_picture(known), name,
+                lambda value, sent: self._change(mochi_sound.set_volume, key, value, reads=self.shell.sources.sound, sent=sent),
+                lambda: self._change(mochi_sound.set_mute, key, "toggle", reads=self.shell.sources.sound),
                 above=row(text(name, ("small", "strong"), hexpand=True), said))
-            info["said"] = said
+            info.update(said=said, known=known, look=self._icon_look())
             self.app_rows[key] = info
         return self.app_rows[key]["box"]
+
+    def _icon_look(self):
+        return self.shell.theme.icons, str(self.shell.prefs["icon_custom"])
+
+    def _app_picture(self, known):
+        return tile(26, app=known, key=None if known else "sound", custom=self.shell.prefs["icon_custom"], own=self.shell.theme.icons == "theme")
 
     def left_apps(self, mouse, _what):
         if mouse.contains_pointer():
@@ -970,6 +975,9 @@ class QuickSettings(Popup):
             order = there + [key for key in order if key not in there]
         for w in renew(lst, order, lambda key: self._app_row(key, apps[key])):
             app, info = apps.get(w.key), self.app_rows[w.key]
+            if info["look"] != self._icon_look():      # other icons were chosen meanwhile
+                info.update(look=self._icon_look(), icon=self._app_picture(info["known"]))
+                info["mute"].set_child(info["icon"])
             says = "Not playing" if not app else "Muted" if app["muted"] else f"{app['volume']}%"
             info["said"].set_label(says)
             (info["icon"].add_css_class if app and app["muted"] else info["icon"].remove_css_class)("hushed")

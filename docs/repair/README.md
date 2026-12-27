@@ -10,7 +10,7 @@ Fixing the existing Mochi OS, in small steps, each one tested, filmed and approv
 | 3 | Speed: lighter glass, four modes, memory, movement | [Done](PHASE3-REPORT.md) in the virtual PC and approved |
 | 4 | Minimise into the dock, windows back to their place, genie as an experiment | [Done](PHASE4-REPORT.md) in the virtual PC and approved |
 | 5 | Animated icons, switches that show the truth | [Done](PHASE5-REPORT.md) in the virtual PC. Waiting for approval of Phase 6 |
-| 6 | Missing functions: Windows apps, NVIDIA driver, first start, phones, sound and Bluetooth in the bar, simpler Settings | |
+| 6 | Missing functions: Windows apps, NVIDIA driver, first start, phones, sound and Bluetooth in the bar, simpler Settings | [Planned](PHASE6-PLAN.md) in two halves. The first (Settings, sound and Bluetooth in the panel, small helpers, More Features) is [built](PHASE6-REPORT.md) |
 | 7 | Everything tested again | |
 | 8 | Release | |
 

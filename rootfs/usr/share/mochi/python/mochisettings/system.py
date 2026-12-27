@@ -194,7 +194,7 @@ def page_sound(app, page):
             place.append(ui.group(*(rows or [ui.row("No app plays anything right now" if key == "apps" else "Nothing found")]), title=title))
         place.append(ui.label("Quick Settings (Super + S) has the same sliders.", "dim", "small", margin_start=4))
     fill(mochi_sound.status())
-    app.leave.append(mochi_sound.watch(lambda: GLib.idle_add(look)))
+    app.leave.append(mochi_sound.watch(lambda: GLib.idle_add(look), first=services.die_with_parent))
 
 
 # ---------------------------------------------------------------- Display
@@ -588,4 +588,4 @@ def page_about(app, page):
     page.append(ui.group(fact("Processor", s["cpu"]), fact("Memory", si.human_bin(s["ram"])), fact("Graphics", ", ".join(s["gpus"]) or "Unknown"),
                          fact("Storage", ", ".join(f"{si.human(d['size'])} {d['kind']}" for d in s["disks"]) or "Unknown"),
                          fact("Model", s["maker"] or "Unknown"), link("Full details", "Task Manager, Specs", ["mochi-taskmanager", "--specs"]),
-                         title="This PC"))
+                         link("Logs", "What the system and its programs wrote down, for finding faults", ["gnome-logs"]), title="This PC"))
