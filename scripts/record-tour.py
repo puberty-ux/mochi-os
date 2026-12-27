@@ -622,7 +622,7 @@ def bar_and_dock(t):
 
 def every_page(t):
     keys = ("icons", "motion", "access", "network", "bluetooth", "sound", "display", "notifications", "power", "keyboard", "storage",
-            "apps", "users", "datetime", "ai", "aiboost", "graphics", "about", "home")
+            "apps", "features", "users", "privacy", "datetime", "updates", "ai", "aiboost", "graphics", "about", "home")
     bad = []
     for key in keys:
         got = t.settings_say("page:" + key)
