@@ -82,6 +82,9 @@ anaconda-live
 # window. Firefox runs it here and doubles as Mochi's everyday browser.
 firefox
 -fcoe-utils
+# A second browser, only for the installer's window (Qt WebEngine, 100 MB on the ISO): Fedora's tools bring it along, but on Mochi
+# that window is Firefox.
+-slitherer
 -device-mapper-multipath
 # Hyprland recommends kitty; Mochi's terminal is Ptyxis (foot in safe graphics).
 -kitty
@@ -347,6 +350,8 @@ echo "Packages within this live image (largest first)"
 rpm -qa --qf '%{size}\t%{name}-%{version}-%{release}.%{arch}\n' | sort -rn | head -40
 rm -f /var/lib/rpm/__db*
 rm -f /core*
+# Hyprland's own three wallpapers, 49 MB that Mochi never shows (mochi.lua: disable_hyprland_logo).
+rm -f /usr/share/hypr/wall[0-9].png
 rm -f /var/lib/systemd/random-seed
 echo 'File created by kickstart. See systemd-update-done.service(8).' | tee /etc/.updated >/var/.updated
 rm -f /boot/*-rescue*
