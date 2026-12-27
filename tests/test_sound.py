@@ -41,6 +41,36 @@ def load_module(env):
     return importlib.reload(mochi_sound)
 
 
+def start_pipewire(env, log):
+    """A real PipeWire with pretend speakers, headphones and a microphone. Returns its processes."""
+    procs = [subprocess.Popen(["pipewire"], env=env, stdout=log, stderr=log)]
+    time.sleep(1)
+    procs += [subprocess.Popen([p], env=env, stdout=log, stderr=log) for p in ("wireplumber", "pipewire-pulse")]
+    for _ in range(50):
+        if subprocess.run(["pactl", "info"], env=env, capture_output=True).returncode == 0:
+            break
+        time.sleep(0.2)
+    for args in (["sink_name=speakers", "sink_properties=device.description=Speakers"],
+                 ["sink_name=headphones", "sink_properties=device.description=Headphones"],
+                 ["media.class=Audio/Source/Virtual", "sink_name=mic", "sink_properties=device.description=Microphone"]):
+        # pipewire-pulse can answer "info" a moment before it accepts modules
+        # (seen once on a busy CI runner): retry briefly, then fail loudly.
+        for _ in range(10):
+            res = subprocess.run(["pactl", "load-module", "module-null-sink", *args], env=env, capture_output=True, text=True)
+            if res.returncode == 0:
+                break
+            time.sleep(0.5)
+        else:
+            raise RuntimeError(f"pactl load-module {args[0]} failed: {res.stderr.strip()}")
+    return procs
+
+
+def play_silence(env, name, *props):
+    """A real program that plays (silence), as somebody's app."""
+    return subprocess.Popen(["pacat", "--playback", "--raw", "--latency-msec=50", f"--client-name={name}", *[f"--property={p}" for p in props],
+                             "/dev/zero"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 class FakeToolTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -141,33 +171,15 @@ class RealPipeWireTests(unittest.TestCase):
     def setUpClass(cls):
         cls.rt = tempfile.mkdtemp(prefix="mochi-pw-")
         os.chmod(cls.rt, 0o700)
-        env = dict(os.environ, XDG_RUNTIME_DIR=cls.rt, PIPEWIRE_LOG_SYSTEMD="false")
+        # WirePlumber remembers how loud each app was: not from the last run of these tests.
+        env = dict(os.environ, XDG_RUNTIME_DIR=cls.rt, XDG_STATE_HOME=os.path.join(cls.rt, "state"), PIPEWIRE_LOG_SYSTEMD="false")
         bus = subprocess.run(["dbus-daemon", "--session", "--fork", "--print-address=1", "--print-pid=1"],
                              capture_output=True, text=True, env=env, check=True).stdout.split()
         env["DBUS_SESSION_BUS_ADDRESS"] = bus[0]
         cls.bus_pid = int(bus[1])
         cls.env = env
         log = open(os.path.join(cls.rt, "pw.log"), "w")
-        cls.procs = [subprocess.Popen([p], env=env, stdout=log, stderr=log) for p in ("pipewire",)]
-        time.sleep(1)
-        cls.procs += [subprocess.Popen([p], env=env, stdout=log, stderr=log) for p in ("wireplumber", "pipewire-pulse")]
-        for _ in range(50):
-            if subprocess.run(["pactl", "info"], env=env, capture_output=True).returncode == 0:
-                break
-            time.sleep(0.2)
-        for args in (["sink_name=speakers", "sink_properties=device.description=Speakers"],
-                     ["sink_name=headphones", "sink_properties=device.description=Headphones"],
-                     ["media.class=Audio/Source/Virtual", "sink_name=mic", "sink_properties=device.description=Microphone"]):
-            # pipewire-pulse can answer "info" a moment before it accepts modules
-            # (seen once on a busy CI runner): retry briefly, then fail loudly.
-            for attempt in range(10):
-                res = subprocess.run(["pactl", "load-module", "module-null-sink", *args], env=env,
-                                     capture_output=True, text=True)
-                if res.returncode == 0:
-                    break
-                time.sleep(0.5)
-            else:
-                raise RuntimeError(f"pactl load-module {args[0]} failed: {res.stderr.strip()}")
+        cls.procs = start_pipewire(env, log)
         time.sleep(1.5)
         os.environ.update({"XDG_RUNTIME_DIR": cls.rt, "DBUS_SESSION_BUS_ADDRESS": bus[0]})
         cls.sound = load_module({"MOCHI_PW_DUMP": "pw-dump", "MOCHI_WPCTL": "wpctl"})
@@ -211,6 +223,50 @@ class RealPipeWireTests(unittest.TestCase):
         self.assertTrue(self.wait_for(lambda: not self.by_label("Speakers")["muted"]))
         self.sound.set_default("Headphones")
         self.assertTrue(self.wait_for(lambda: self.by_label("Headphones")["default"]))
+
+    def play(self, name, *props):
+        proc = play_silence(self.env, name, *props)
+        self.addCleanup(lambda: (proc.kill(), proc.wait()))
+        return proc
+
+    def app(self, label):
+        return next((a for a in self.sound.apps() if a["label"] == label), None)
+
+    def test_every_app_has_its_own_volume(self):
+        first = self.play("Music", "application.process.binary=music")
+        self.play("Music", "application.process.binary=music")
+        self.play("Film", "application.process.binary=film")
+        self.play("Ping", "application.process.binary=ping", "media.role=event")
+        self.assertTrue(self.wait_for(lambda: self.app("Film") and self.app("Music") and len(self.app("Music")["ids"]) == 2))
+        self.assertIsNone(self.app("Ping"), "a short sound is no app")
+        self.sound.set_volume("Music", 30)
+        self.assertTrue(self.wait_for(lambda: self.app("Music")["volume"] == 30))
+        self.assertEqual(self.app("Film")["volume"], 100, "nobody else's")
+        for i in self.app("Music")["ids"]:
+            out = subprocess.run(["wpctl", "get-volume", str(i)], env=self.env, capture_output=True, text=True).stdout
+            self.assertIn("0.30", out, "both of its streams, says wpctl")
+        self.sound.set_mute("Film", "toggle")
+        self.assertTrue(self.wait_for(lambda: self.app("Film")["muted"]))
+        self.assertFalse(self.app("Music")["muted"])
+        first.kill()
+        self.assertTrue(self.wait_for(lambda: len(self.app("Music")["ids"]) == 1), "a stream that ended is gone")
+
+    def test_an_app_that_plays_is_news_once(self):
+        news = []
+        stop = self.sound.watch(lambda: news.append(time.time()))
+        self.addCleanup(stop)
+        self.assertTrue(self.wait_for(lambda: news))
+        time.sleep(1.5)
+        before = len(news)
+        self.play("Radio", "application.process.binary=radio")
+        self.assertTrue(self.wait_for(lambda: len(news) > before), "it came")
+        time.sleep(2)
+        came = len(news)
+        self.assertLess(came - before, 8, "not whenever PipeWire has something to say")
+        time.sleep(3)
+        self.assertEqual(len(news), came, "while it only plays, there is no news")
+        self.sound.set_volume("Radio", 55)
+        self.assertTrue(self.wait_for(lambda: len(news) > came), "it got quieter")
 
     def test_looking_is_not_a_change(self):
         """The desktop once asked PipeWire six times a second, all day: each look seemed to be news."""

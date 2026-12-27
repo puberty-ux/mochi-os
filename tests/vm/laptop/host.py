@@ -49,7 +49,7 @@ def laptop(t, *words, seconds=100):
         raise RuntimeError(f"laptop {' '.join(map(str, words))}: {said[-300:]}")
 
 
-def buds(t):
-    """A Bluetooth adapter, and headphones in range of it."""
-    t.guest(f"{SUDO} modprobe hci_vhci; {SUDO} systemd-run --quiet --unit=mochi-buds python3 /tmp/laptop/buds.py /tmp/laptop/bumble; "
+def buds(t, more=False):
+    """A Bluetooth adapter, and headphones in range of it. more: two devices that want a code, too."""
+    t.guest(f"{SUDO} modprobe hci_vhci; {SUDO} systemd-run --quiet --unit=mochi-buds python3 /tmp/laptop/buds.py /tmp/laptop/bumble{' more' if more else ''}; "
             f"for i in $(seq 40); do [ -d /sys/class/bluetooth/hci0 ] && break; sleep .25; done; sleep 2; {SUDO} systemctl start bluetooth")

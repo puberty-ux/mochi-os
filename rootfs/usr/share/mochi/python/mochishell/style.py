@@ -201,6 +201,8 @@ button.qs-more {{ min-width: 24px; min-height: 24px; border-radius: 99px; -gtk-i
 button.qs-more:hover {{ background-color: {rgba(k['fg'], .14)}; }}
 button.qs-more.on-tile {{ color: {onacc}; }}
 .sliders {{ padding: 6px 14px; }}
+.question {{ padding: 12px 14px; }}
+.hushed {{ opacity: .4; }}
 scale {{ min-height: 24px; padding: 0; margin: 0; }}
 scale > trough {{ min-height: 6px; padding: 0 11px; border-radius: 9px; border: none; background-color: {rgba(k['trk'])}; box-shadow: none; }}
 scale > trough > highlight {{ min-width: 22px; min-height: 6px; margin: 0 -11px; border-radius: 9px; border: none; background: {acc}; box-shadow: none; }}
