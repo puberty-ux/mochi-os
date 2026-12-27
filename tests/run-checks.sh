@@ -208,6 +208,10 @@ kickstart_packages_resolve() {
             echo "note: newer versions that don't fit together yet are left out:"
             grep -A2 '^ *Problem' <<< "$out" | head -6 | cut -c1-180
         fi
+        # What comes along by itself and is promised: Persian without the internet, and the tools that the driver's helper calls.
+        for p in libreoffice-langpack-fa vazirmatn-vf-fonts firefox-langpacks mokutil grub2-tools-minimal; do
+            grep -qE "^ +$p +(x86_64|noarch) " <<< "$out" || { echo "$p doesn't come along any more"; return 1; }
+        done
         return 0
     fi
     grep -iE -A8 'Failed to resolve|Problem' <<< "$out" | head -30

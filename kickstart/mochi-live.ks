@@ -219,6 +219,14 @@ python3
 python3-gobject
 gtk4
 libadwaita
+# What Mochi's own tools call. All of it came along with something else already; named here, so that it stays.
+# Mochi Share: its own Wi-Fi network (addresses for the others, which channels are allowed), the square codes, files over Bluetooth.
+dnsmasq
+iw
+qrencode-libs
+bluez-obexd
+# Earlier states of the system (mochi-earlier).
+btrfs-progs
 # Mochi shell (top bar, dock, launcher, panels): GTK 4 on the layer-shell protocol.
 gtk4-layer-shell
 # Task Manager: processes and usage.
