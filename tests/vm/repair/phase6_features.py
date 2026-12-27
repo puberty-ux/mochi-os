@@ -1,10 +1,10 @@
-"""Phase 6, first half: More Features. Everything is really installed from Fedora and Flathub, used, and removed again.
+"""Phase 6, first half: More Features. Everything is really installed from Fedora, used, and removed again. (The two for Windows programs are in
+phase6_windows.py: they need a disk. LocalSend was here until Mochi Share took its place: phase6_share.py.)
 
 The printer is CUPS' own pretend one (ippeveprinter): it answers in the network like a real printer of today and keeps what it
-prints as a file. The scanner is SANE's test device. The phone is a short program that speaks LocalSend's own protocol."""
+prints as a file. The scanner is SANE's test device."""
 import json
 import os
-import shlex
 import sys
 import time
 
@@ -15,23 +15,9 @@ from phase0 import part, say, seen, share  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 from phase6_care import in_front, password, until, with_password, without_password  # noqa: E402
 
-ROOM = True
-FEATURE = {"Printing": "printing", "Scanning": "scanning", "LocalSend": "localsend", "Older printers": "old-printers", "Backup": "backup"}
+FEATURE = {"Printing": "printing", "Scanning": "scanning", "Older printers": "old-printers", "Backup": "backup"}
 STATE = "cat /run/mochi/features.json 2>/dev/null"
 SAYS = "cat /tmp/settings-answer.json"
-PHONE = '''import json, ssl, urllib.request
-ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
-ctx.load_cert_chain("/tmp/phone.crt", "/tmp/phone.key")       # both sides show who they are
-def call(path, data=None, timeout=8):
-    req = urllib.request.Request("https://127.0.0.1:53317/api/localsend/v2/" + path, data=data and json.dumps(data).encode(), headers={"Content-Type": "application/json"})
-    return urllib.request.urlopen(req, context=ctx, timeout=timeout).read().decode()
-import sys
-if sys.argv[1] == "info":
-    print(call("info"))
-else:
-    me = {"alias": "My phone", "version": "2.0", "deviceModel": "Samsung", "deviceType": "mobile", "fingerprint": "abc", "port": 53317, "protocol": "https", "download": False}
-    print(call("prepare-upload", {"info": me, "files": {"one": {"id": "one", "fileName": "holiday.jpg", "size": 1234, "fileType": "image/jpeg"}}}, 40))
-'''
 
 
 def remove(t, name):
@@ -165,39 +151,15 @@ def scanning(t):
             "Document Scanner asked it for a page and got it", asked[-300:])
 
 
-def send(t):
-    """First where there is no room for it (the live system's memory), then with a disk under Flathub's folder."""
+def no_room(t):
+    """In the memory of the live system there is no room for a big one."""
     tour(t, "open_settings")(t, "features")
-    t.set("Install LocalSend", 1)
+    t.set("Install Bottles", 1)
     until(t, "true", lambda _w: t.settings_say("look:")["dialog"], 60)
     words = t.settings_say("look:")["dialog"]
-    t.check("There isn't enough room for LocalSend" in words and "Install" not in words, "too little room: it says so, and doesn't even begin", words)
+    t.check("There isn't enough room for Bottles" in words and "Install" not in words, "too little room: it says so, and doesn't even begin", words)
     t.shot("no-room")
     t.key("esc", 1.2)
-    say(t, "a disk with room", f"{SUDO} mkfs.ext4 -q /dev/vda; {SUDO} mkdir -p /var/lib/flatpak; {SUDO} mount /dev/vda /var/lib/flatpak; {SUDO} chmod 755 /var/lib/flatpak; {SUDO} flatpak repair --system > /dev/null 2>&1; df -h /var/lib/flatpak | tail -1; "
-        "systemctl --user restart mochi-shell; sleep 6")      # the disk came after it had started to watch that folder
-    tour(t, "open_settings")(t, "features")
-    before = used(t)
-    words, _bar = install(t, "LocalSend", "LocalSend, from Flathub", "Files between the phone and the PC, without a cable", watch=True)
-    t.check(any("Flathub" in w for w in words) and any("53317" in w for w in words), "asked first: where it comes from, and the door in the firewall", words)
-    seen(t, "on the disk", (f"{(used(t) - before) / 1e6:.0f} MB", t.guest("flatpak list --columns=application,branch,size,origin; for r in org.localsend.localsend_app $(flatpak list --runtime --columns=ref | tr '\\n' ' '); do echo $r; flatpak remote-info --system flathub $r | grep -E 'Download|Installed'; done; du -sh /var/lib/flatpak; tail -5 /var/log/mochi-features.log")))
-    doors = t.guest("firewall-cmd --list-ports; firewall-cmd --permanent --list-ports")
-    t.check(doors.split() == ["53317/tcp", "53317/udp"] * 2, "the firewall lets it through, and only it", doors)
-    t.guest(f"printf %s {shlex.quote(PHONE)} > /tmp/phone.py; openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/phone.key -out /tmp/phone.crt -days 9 -subj /CN=phone 2> /dev/null")
-    before = {c["address"] for c in t.clients()}
-    t.set("Open LocalSend", 1)
-    new = t.wait_window(before, 60)
-    info = until(t, "python3 /tmp/phone.py info 2>&1 | tail -1", lambda w: "alias" in w, 40)
-    t.check("alias" in info, "it answers phones in the network", info)
-    t.shot("localsend")
-    in_front(t, "LocalSend", new)
-    here = "python3 -c 'import sys; sys.path.insert(0, \"/usr/share/mochi/python\"); import mochi_apps as m; print([a[\"name\"] for a in m.installed() if \"localsend\" in a[\"id\"]], m.lookup(\"org.localsend.localsend_app\") is not None)'"
-    t.check(t.guest(here) == "['LocalSend'] True", "an app from Flathub is in the launcher like any other", (t.guest(here), t.guest("systemctl --user show-environment | grep XDG_DATA_DIRS")))
-    t.guest("systemd-run --user --collect --quiet --unit=phone python3 /tmp/phone.py send")
-    time.sleep(4)
-    t.shot("localsend-phone")
-    seen(t, "a phone wants to send something", t.guest("systemctl --user is-active phone"))
-    t.close_all()
 
 
 def others(t):
@@ -221,10 +183,9 @@ def others(t):
 def away(t):
     """Removed again: nothing stays behind."""
     tour(t, "open_settings")(t, "features")
-    for name in ("LocalSend", "Printing"):
-        remove(t, name)
+    remove(t, "Printing")
     left = t.guest("firewall-cmd --permanent --list-ports; flatpak list --app; rpm -q cups cups-browsed cups-filters; systemctl is-active cups.socket; cat /var/lib/mochi/features.json")
-    t.check("53317" not in left and "localsend" not in left.lower() and left.count("not installed") == 3, "nothing of them stays: no door, no program, no service", left)
+    t.check(left.count("not installed") == 3, "nothing of it stays: no program, no service", left)
     t.check("Install Printing" in t.settings_say("page:features")["names"], "and the list says so")
     t.shot("features-end")
 
@@ -235,7 +196,7 @@ def scene(t):
     tour(t, "open_settings")(t, "features")
     t.shot("features")
     t.check(t.guest("mochi-features list | grep -c '^\\*'") == "0", "nothing of it is in Mochi from the start", t.guest("mochi-features list"))
-    for name, fn in (("Printing", printing), ("Scanning", scanning), ("LocalSend", send), ("Away again", away), ("The others", others)):
+    for name, fn in (("Printing", printing), ("Scanning", scanning), ("No room", no_room), ("Away again", away), ("The others", others)):
         part(t, name, fn)
     seen(t, "log", t.guest("grep -E '^[0-9-]+ [0-9:]+ [$]' /var/log/mochi-features.log | tail -30"))
     seen(t, "Settings' own log", t.guest("journalctl --user -b --no-pager -o cat | grep -A6 'Traceback' | tail -20"))

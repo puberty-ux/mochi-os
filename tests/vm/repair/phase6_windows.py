@@ -213,7 +213,39 @@ def away(t):
     t.check(w and "Install Windows apps" in words(t), "the double click asks again", w and w["class"])
 
 
-PARTS = (("The question", question), ("Support", support), ("An installer", installer), ("Take it away", away))
+def bottles(t):
+    """For tinkerers, from Flathub: installed, opened, and removed again."""
+    tour(t, "open_settings")(t, "features")
+    until(t, "true", lambda _w: "Install Bottles" in t.settings_say("look:")["names"], 20)
+
+    def go():
+        t.set("Install Bottles", .5)
+        until(t, "true", lambda _w: t.settings_say("look:")["dialog"], 60)
+        t.pause(1)
+        t.shot("bottles-asks")
+        t.set("Install", 1)
+        password(t, 3)
+    t.step("Bottles", "For tinkerers: every Windows program in a box of its own. From Flathub", go)
+    now = json.loads(until(t, NOW, lambda w: '"done": true' in w and '"feature": "bottles"' in w and '"install"' in w, 900))
+    t.check(now["done"] and not now["error"], "installed from Flathub", now)
+    seen(t, "how big", t.guest("flatpak list --columns=application,branch,size,origin"))
+    before = {c["address"] for c in t.clients()}
+    t.set("Open Bottles", 1)
+    w = t.wait_window(before, 90)
+    time.sleep(8)
+    t.shot("bottles")
+    t.check(w and "ottles" in w["class"] + w["title"], "it opens", w and (w["class"], w["title"]))
+    t.close_all()
+    tour(t, "open_settings")(t, "features")
+    t.set("Remove Bottles", .5)
+    until(t, "true", lambda _w: t.settings_say("look:")["dialog"], 60)
+    t.set("Remove", 1)
+    password(t, 3)
+    now = json.loads(until(t, NOW, lambda w: '"done": true' in w and '"remove"' in w and '"feature": "bottles"' in w, 300))
+    t.check(now["done"] and not now["error"] and not t.guest("flatpak list --columns=application"), "and nothing of it stays, its base system neither", (now, t.guest("flatpak list --columns=application")))
+
+
+PARTS = (("The question", question), ("Support", support), ("An installer", installer), ("Take it away", away), ("Bottles", bottles))
 
 
 def scene(t):

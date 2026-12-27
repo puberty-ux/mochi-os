@@ -74,17 +74,6 @@ class Work:
         return "".join(said)
 
 
-def firewall(work, ports, open_them):
-    what = "--add-port=" if open_them else "--remove-port="
-    if mochi_care.is_on("firewall"):
-        for port in ports:
-            work.run(["firewall-cmd", what + port], may_fail=not open_them)
-            work.run(["firewall-cmd", "--permanent", what + port], may_fail=not open_them)
-    else:                                    # for the day when it is switched on again
-        for port in ports:
-            work.run(["firewall-offline-cmd", what + port], may_fail=True)
-
-
 def install(work, name):
     f = mf.feature(name)
     if "flatpak" in f:
@@ -93,7 +82,6 @@ def install(work, name):
         work.run(["flatpak", "remote-modify", "--system", "--enable", "flathub"])
         work.say(says="Downloading from Flathub")
         work.run(["flatpak", "install", "--system", "--assumeyes", "--noninteractive", "flathub", f["flatpak"]])
-        firewall(work, f.get("ports", ()), True)
         return
     missing, added, units = mf.packages_for(name), mf.read(mf.ADDED), []
     if missing:
@@ -115,7 +103,6 @@ def remove(work, name):
     if "flatpak" in f:
         work.run(["flatpak", "uninstall", "--system", "--assumeyes", "--noninteractive", f["flatpak"]])
         work.run(["flatpak", "uninstall", "--system", "--unused", "--assumeyes", "--noninteractive"], may_fail=True)
-        firewall(work, f.get("ports", ()), False)
         return
     came = mf.packages_for(name, "remove")
     if f.get("units"):

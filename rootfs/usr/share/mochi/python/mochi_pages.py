@@ -30,7 +30,7 @@ PAGES = [
     ("privacy", "Privacy", "shield-check", "firewall security crash reports logs hotel cafe sign-in portal"),
     ("apps", "Apps", "package", "default apps software install remove browser"),
     ("storage", "Storage", "hard-drives", "disk space usb free"),
-    ("features", "More Features", "puzzle-piece", "install optional printer printing scanner scanning backup deja dup localsend send files phone extras add remove"),
+    ("features", "More Features", "puzzle-piece", "install optional printer printing scanner scanning backup deja dup windows wine exe bottles extras add remove"),
     ("power", "Power", "battery-high", "battery sleep suspend performance saver brightness"),
     ("updates", "Updates", "arrow-clockwise", "update upgrade automatic new version firmware bios security software "
      "earlier state go back restore point rollback snapshot undo broken"),
