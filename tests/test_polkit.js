@@ -44,7 +44,7 @@ expect("AI: cannot disable the engine without a password", ai(action(units, { un
 expect("AI: other services still ask", ai(action(units, { unit: "sshd.service", verb: "start" }), subject()), "not handled");
 expect("AI: non-admin still asks", ai(action(units, { unit: "ollama.service", verb: "start" }), subject({ wheel: false })), "not handled");
 expect("AI: remote (ssh) user still asks", ai(action(units, { unit: "ollama.service", verb: "start" }), subject({ local: false })), "not handled");
-expect("AI: drivers are not covered", ai(action("org.mochi.drivers"), subject()), "not handled");
+expect("AI: drivers are not covered", ai(action("org.mochi.drivers.install"), subject()), "not handled");
 
 const lowram = loadRules("rootfs/etc/polkit-1/rules.d/50-mochi-lowram.rules");
 expect("Low-RAM: admin at the PC", lowram(action("org.mochi.lowram"), subject()), "yes");

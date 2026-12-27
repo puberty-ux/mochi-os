@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- mochi-share-door opens three ports and no others, for a quarter of an hour, and only for whoever sits at this PC. Who wants in still
+     needs the key or the digits that Mochi Share shows. So it asks for no password. -->
+<policyconfig>
+  <vendor>Mochi OS</vendor>
+  <action id="org.mochi.share.door">
+    <description>Let other devices reach Mochi Share</description>
+    <message>Letting other devices reach Mochi Share needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mochi/mochi-share-door</annotate>
+  </action>
+</policyconfig>

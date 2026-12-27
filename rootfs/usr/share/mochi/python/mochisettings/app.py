@@ -20,7 +20,7 @@ import mochi_theme  # noqa: E402
 import mochi_ui as ui  # noqa: E402
 from mochi_tiles import tiles  # noqa: E402
 
-from . import care, desk, drawing, look, system  # noqa: E402
+from . import care, desk, drawing, language, look, system  # noqa: E402
 
 PAGES = mochi_pages.PAGES
 # Pages whose settings can go back to Mochi's own, and the settings they hold.
@@ -183,7 +183,7 @@ class Settings(Adw.Application):
                                      propagate_natural_width=True, halign=Gtk.Align.START)
             row.set_child(self.tabs)
             page.append(row)
-        module = next(m for m in (look, desk, system, care) if hasattr(m, "page_" + key))
+        module = next(m for m in (look, desk, system, care, language) if hasattr(m, "page_" + key))
         getattr(module, "page_" + key)(self, page)
         scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         scroller.set_child(page)

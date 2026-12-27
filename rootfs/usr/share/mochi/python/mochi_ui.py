@@ -59,6 +59,7 @@ def css(t):
 .mochi-app .grp > .row:last-child {{ border-bottom-left-radius: {r(16)}px; border-bottom-right-radius: {r(16)}px; }}
 .mochi-app .grp > .row.press:hover {{ background-color: var(--mochi-soft); }}
 .mochi-app .note {{ padding: 10px 14px; border-radius: {r(12)}px; background-color: var(--mochi-soft); }}
+.mochi-app dialog sheet.background {{ background-color: var(--dialog-bg-color); }}
 
 .mochi-app button.chip {{ min-height: 30px; padding: 0 13px; border-radius: 99px; font-size: 12.5px; font-weight: 500;
   background-color: var(--mochi-group); -gtk-icon-size: 14px; {edge} }}
@@ -163,6 +164,7 @@ class Dress:
     def __init__(self, win, extra=None, changed=None):
         """extra(theme) -> more CSS; changed(prefs, theme): called after every change."""
         self.win, self.extra, self.changed = win, extra, changed
+        Gtk.Widget.set_default_direction(Gtk.TextDirection.LTR)      # Mochi's words are English, also where the system speaks Persian
         mochi_hover.tooltips_ignore_pointer()
         display = Gdk.Display.get_default()
         import os

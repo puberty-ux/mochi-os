@@ -6,7 +6,7 @@ of them as tabs. Every page keeps its own key, so search, links and `mochi-setti
 PAGES = [
     ("home", "Home", "house", "settings overview start"),
     ("network", "Network", "wifi-high", "wifi wi-fi internet ethernet cable vpn wireguard openvpn phone tethering shared folder windows smb network disk"),
-    ("bluetooth", "Bluetooth", "bluetooth", "headphones mouse keyboard pair device"),
+    ("bluetooth", "Bluetooth", "bluetooth", "headphones mouse keyboard pair device phone android iphone samsung cable photos files share tethering camera"),
     ("sound", "Sound", "speaker-high", "volume audio microphone speaker headphones"),
     ("display", "Display", "monitor", "screen resolution scale refresh night light brightness monitor"),
     ("graphics", "Graphics", "graphics-card", "driver nvidia amd intel gpu mouse pointer flicker rings shadows vulkan opengl "
@@ -23,15 +23,17 @@ PAGES = [
     ("notifications", "Notifications", "bell", "do not disturb quiet popups alerts"),
     ("access", "Accessibility", "person-arms-spread", "text size big contrast magnifier zoom screen reader pointer "
      "cursor low resource"),
+    ("language", "Language", "translate", "language locale translation persian dari farsi pashto uzbek arabic english spelling فارسی دری پښتو"),
     ("keyboard", "Keyboard", "keyboard", "layout language typing persian pashto arabic shortcuts keys"),
     ("datetime", "Date and time", "clock", "clock time zone 12 24 hour"),
     ("users", "Users", "users", "account password login picture online accounts"),
     ("privacy", "Privacy", "shield-check", "firewall security crash reports logs hotel cafe sign-in portal"),
     ("apps", "Apps", "package", "default apps software install remove browser"),
     ("storage", "Storage", "hard-drives", "disk space usb free"),
-    ("features", "More Features", "puzzle-piece", "install optional printer printing scanner scanning backup deja dup localsend send files phone extras add remove"),
+    ("features", "More Features", "puzzle-piece", "install optional printer printing scanner scanning backup deja dup windows wine exe bottles extras add remove"),
     ("power", "Power", "battery-high", "battery sleep suspend performance saver brightness"),
-    ("updates", "Updates", "arrow-clockwise", "update upgrade automatic new version firmware bios security software"),
+    ("updates", "Updates", "arrow-clockwise", "update upgrade automatic new version firmware bios security software "
+     "earlier state go back restore point rollback snapshot undo broken backup my files"),
     ("ai", "Mochi AI", "sparkle", "assistant model ollama chat engine"),
     ("aiboost", "AI Boost", "rocket-launch", "memory ram low"),
     ("about", "About", "info", "version system memory processor computer name logs"),
@@ -45,7 +47,7 @@ GROUPS = [
     ("look", "Appearance", "palette", ("appearance", "glass", "wallpaper", "icons")),
     ("desk", "Desktop", "app-window", ("topbar", "dock", "motion", "notifications")),
     ("ease", "Accessibility", "person-arms-spread", ("access",)),
-    ("typing", "Keyboard & Language", "keyboard", ("keyboard", "datetime")),
+    ("typing", "Keyboard & Language", "keyboard", ("language", "keyboard", "datetime")),
     ("people", "Users & Privacy", "users", ("users", "privacy")),
     ("store", "Apps & Storage", "package", ("apps", "storage", "features")),
     ("system", "System", "gear-fine", ("power", "updates", "ai", "aiboost", "about")),

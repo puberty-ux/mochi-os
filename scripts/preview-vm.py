@@ -36,15 +36,21 @@ SUDO = "printf '\\n' | sudo -S"
 SHARE = f"http://10.0.2.2:{tour.rd.SHARE_PORT}"
 
 
-def overlay(t, rpms):
-    """This checkout's files over the live system, then the desktop restarts with them."""
-    t.close_all()                                # the older ISO's welcome guide
+def pack(t, rpms):
+    """This checkout's files and the packages that the ISO doesn't have yet, where the virtual PC can fetch them. Returns the packages' names."""
     subprocess.run(["tar", "--exclude=__pycache__", "-czf", os.path.join(t.serve, "rootfs.tgz"),
                     "-C", os.path.join(ROOT, "rootfs"), "."], check=True)
     names = []
     for path in sorted(glob.glob(os.path.join(rpms, "*.rpm"))) if rpms else []:
         shutil.copy(path, t.serve)
         names.append(os.path.basename(path))
+    return names
+
+
+def overlay(t, rpms):
+    """This checkout's files over the live system, then the desktop restarts with them."""
+    t.close_all()                                # the older ISO's welcome guide
+    names = pack(t, rpms)
     if names:
         print(t.guest("mkdir -p /tmp/rpms; cd /tmp/rpms; for f in " + " ".join(names) +
                       f"; do curl -s -O {SHARE}/$f; done; {SUDO} rpm --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary; "
@@ -77,6 +83,9 @@ def main():
         tour.run(iso, out, prepare=lambda t: overlay(t, rpms), only_safe=scene == "film-safe")
         return
     mod = load("scene", scene)
+    if getattr(mod, "INSTALLED", False):         # on a Mochi that was installed on a disk
+        load("install_test", os.path.join(HERE, "install-test.py")).play(iso, out, mod, rpms)
+        return
     os.environ["VM_GRAPHICS"] = getattr(mod, "GRAPHICS", "std")
     if getattr(mod, "LAPTOP", False):
         os.environ["VM_LAPTOP"] = load("laptop", os.path.join(ROOT, "tests/vm/laptop/host.py")).table()

@@ -1,0 +1,20 @@
+#!/usr/bin/python3
+"""mochi-share [FILE...]: Mochi Share, files and texts for the devices around, and from them.
+
+They need no program for it, only a browser (or Bluetooth). The window is in mochi_share_window.py, what the others see in mochi_share.py."""
+
+import os
+import sys
+
+if os.environ.get("MOCHI_SAFE_GRAPHICS") or not any(
+        n.startswith("renderD") for n in (os.listdir("/dev/dri") if os.path.isdir("/dev/dri") else [])):
+    os.environ.setdefault("GSK_RENDERER", "cairo")
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+
+from mochi_share_window import MochiShare, main  # noqa: E402
+
+App = MochiShare  # scripts/screenshot-gtk.py and the tests open the window through this
+__all__ = ["App", "main"]
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

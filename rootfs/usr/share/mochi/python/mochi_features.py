@@ -29,11 +29,13 @@ FEATURES = {
     "backup": {
         "name": "Backup", "symbol": "clock-counter-clockwise", "about": "Déjà Dup keeps copies of your files on another disk or online, by itself", "size": (83, 495),
         "packages": ("deja-dup",), "opens": ("deja-dup",)},
-    "localsend": {
-        "name": "LocalSend", "symbol": "paper-plane-tilt", "about": "Send files between your phone and this PC, without a cable and without the internet",
-        "size": (23, 58), "flatpak": "org.localsend.localsend_app", "runtime": "org.freedesktop.Platform/x86_64/26.08", "base": (600, 1240), "ports": ("53317/tcp", "53317/udp"),
-        "opens": ("flatpak", "run", "org.localsend.localsend_app"),
-        "note": "It comes from Flathub, the big app store for Linux, which Software then shows, too. One door in the firewall (53317) is opened so that your phone finds this PC."},
+    "windows": {
+        "name": "Windows apps", "symbol": "app-window", "about": "Wine runs many Windows programs, not all", "size": (640, 2100), "packages": ("wine",), "opens": ("mochi-windows",),
+        "note": "Wine is no cage: a Windows program can read and change all your files, as on Windows. Only open what you trust."},
+    "bottles": {
+        "name": "Bottles", "symbol": "archive", "about": "For tinkerers: every Windows program in a box of its own, with its own version of Wine", "size": (660, 1780), "flatpak": "com.usebottles.bottles",
+        "runtime": "org.gnome.Platform/x86_64/50", "base": (555, 1520), "opens": ("flatpak", "run", "com.usebottles.bottles"),
+        "note": "It comes from Flathub, the big app store for Linux, which Software then shows, too. At its first start it downloads its own Wine."},
 }
 
 
@@ -41,7 +43,18 @@ class FeatureError(Exception):
     pass
 
 
+def language(name):
+    """The same for a language ("language-fa_IR"): Fedora's pack with LibreOffice's words, the spelling and the fonts. {} when there is none."""
+    import mochi_language
+    code = name.removeprefix("language-")
+    pack = mochi_language.pack(code) if name.startswith("language-") and code in [c[0] for c in mochi_language.CHOICES] else ""
+    return {"name": "Words and spelling for " + mochi_language.words(code), "symbol": "translate", "about": "LibreOffice's menus, checking the spelling, and the right fonts", "size": None,
+            "packages": (pack,), "opens": ()} if pack else {}
+
+
 def feature(name):
+    if language(name):
+        return language(name)
     if name not in FEATURES:
         raise FeatureError(f"There is no feature called '{name}'. There are: {', '.join(FEATURES)}.")
     return FEATURES[name]
@@ -60,10 +73,11 @@ def there(packages):
     return {p for p in packages if p in said}
 
 
-def installed():
-    """The names of the features that are there."""
-    have = there(sorted({p for f in FEATURES.values() for p in f.get("packages", ())}))
-    return {name for name, f in FEATURES.items()
+def installed(names=FEATURES):
+    """Which of these features are there."""
+    asked = {name: feature(name) for name in names}
+    have = there(sorted({p for f in asked.values() for p in f.get("packages", ())}))
+    return {name for name, f in asked.items()
             if (os.path.isdir(os.path.join(FLATPAKS, f["flatpak"])) if "flatpak" in f else have.issuperset(f["packages"]))}
 
 
@@ -95,8 +109,8 @@ def packages_for(name, doing="install"):
     f = feature(name)
     if doing == "remove":
         came = read(ADDED)
-        names = [n for n in FEATURES if n == name or FEATURES[n].get("needs") == name]
-        mine = [p for n in names for p in came.get(n, FEATURES[n].get("packages", ()))]
+        names = [name, *(n for n in FEATURES if FEATURES[n].get("needs") == name)]
+        mine = [p for n in names for p in came.get(n, feature(n).get("packages", ()))]
     else:
         mine = [*feature(f["needs"])["packages"], *f["packages"]] if "needs" in f else list(f.get("packages", ()))
     have = there(mine) if mine else set()
@@ -104,8 +118,8 @@ def packages_for(name, doing="install"):
 
 
 def about(name):
-    """(MB to download, MB on the disk), as they were measured; with the base system as long as it is not there."""
-    f = FEATURES[name]
+    """(MB to download, MB on the disk), as they were measured; with the base system as long as it is not there. None: nobody did."""
+    f = feature(name)
     complete = "flatpak" not in f or os.path.isdir(os.path.join(os.path.dirname(FLATPAKS), "runtime", f["runtime"]))
     return f["size"] if complete else tuple(a + b for a, b in zip(f["size"], f["base"]))
 

@@ -71,6 +71,9 @@ livesys-scripts
 dracut-live
 dracut-config-generic
 glibc-all-langpacks
+# Persian and Dari are there without the internet: LibreOffice's words, the spelling and the fonts (1.5 MB). Settings > Keyboard &
+# Language fetches the same for other languages; Pashto has no such pack.
+langpacks-fa
 anaconda
 anaconda-install-env-deps
 anaconda-live
@@ -79,6 +82,9 @@ anaconda-live
 # window. Firefox runs it here and doubles as Mochi's everyday browser.
 firefox
 -fcoe-utils
+# A second browser, only for the installer's window (Qt WebEngine, 100 MB on the ISO): Fedora's tools bring it along, but on Mochi
+# that window is Firefox.
+-slitherer
 -device-mapper-multipath
 # Hyprland recommends kitty; Mochi's terminal is Ptyxis (foot in safe graphics).
 -kitty
@@ -117,6 +123,7 @@ fontawesome4-fonts
 # Files: Nautilus; gvfs-mtp/afc open Android phones and iPhones plugged in by USB,
 # gvfs-gphoto2 cameras, gvfs-smb the shared folders of Windows PCs.
 nautilus
+nautilus-python
 gvfs-mtp
 gvfs-afc
 gvfs-gphoto2
@@ -168,6 +175,8 @@ NetworkManager-openvpn
 NetworkManager-config-connectivity-fedora
 # Updates that install themselves: off until somebody switches it on (Settings > Updates).
 dnf5-plugin-automatic
+# Tells mochi-earlier before anything is installed, updated or removed: then the system can go back (144 KB)
+libdnf5-plugin-actions
 # Phones and modems (Phase 1): mobile broadband; USB tethering uses kernel
 # drivers, iPhones also usbmuxd + libimobiledevice (already pulled in).
 ModemManager
@@ -213,6 +222,14 @@ python3
 python3-gobject
 gtk4
 libadwaita
+# What Mochi's own tools call. All of it came along with something else already; named here, so that it stays.
+# Mochi Share: its own Wi-Fi network (addresses for the others, which channels are allowed), the square codes, files over Bluetooth.
+dnsmasq
+iw
+qrencode-libs
+bluez-obexd
+# Earlier states of the system (mochi-earlier).
+btrfs-progs
 # Mochi shell (top bar, dock, launcher, panels): GTK 4 on the layer-shell protocol.
 gtk4-layer-shell
 # Task Manager: processes and usage.
@@ -333,6 +350,8 @@ echo "Packages within this live image (largest first)"
 rpm -qa --qf '%{size}\t%{name}-%{version}-%{release}.%{arch}\n' | sort -rn | head -40
 rm -f /var/lib/rpm/__db*
 rm -f /core*
+# Hyprland's own three wallpapers, 49 MB that Mochi never shows (mochi.lua: disable_hyprland_logo).
+rm -f /usr/share/hypr/wall[0-9].png
 rm -f /var/lib/systemd/random-seed
 echo 'File created by kickstart. See systemd-update-done.service(8).' | tee /etc/.updated >/var/.updated
 rm -f /boot/*-rescue*

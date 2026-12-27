@@ -9,7 +9,7 @@ import subprocess
 # Parts of the system that can be switched, and the unit behind each. mochi-features switches them, as root.
 SWITCHES = {"firewall": "firewalld.service", "updates": "dnf5-automatic.timer", "firmware": "fwupd-refresh.timer"}
 DOORS = {"mdns": "finding it by its name", "ssh": "remote login (SSH)", "dhcpv6-client": "getting an address", "samba": "shared folders",
-         "samba-client": "shared folders of other PCs", "ipp-client": "finding printers", "53317/tcp": "LocalSend", "53317/udp": "LocalSend"}
+         "samba-client": "shared folders of other PCs", "ipp-client": "finding printers", "5050/tcp": "Mochi Share", "5051/tcp": "Mochi Share", "5052/tcp": "Mochi Share", "53317/tcp": "LocalSend", "53317/udp": "LocalSend"}
 # Why a program ended, in plain words.
 FAULTS = {"SIGSEGV": "Memory fault", "SIGBUS": "Memory fault", "SIGABRT": "Gave up by itself", "SIGTRAP": "Gave up by itself",
           "SIGILL": "Not made for this processor", "SIGFPE": "Calculation fault"}

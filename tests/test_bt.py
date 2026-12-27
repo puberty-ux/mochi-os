@@ -215,6 +215,28 @@ class BtTests(dbusmock.DBusTestCase):
         self.assertEqual(asked[0], ("confirm", "Studio Headphones", "000042"))
         self.assertIn(("show", "Studio Headphones", "000007"), asked)
 
+    def test_a_question_that_is_over(self):
+        """The phone waited too long, or said no: BlueZ takes its question back, and whoever shows it hears of that."""
+        self.two_devices()
+        gone = []
+        agent = self.bt.Agent(lambda *_: None, gone=lambda: gone.append(1)).register()
+        try:
+            self.ask_agent("Cancel", None, None)
+            self.ask_agent("Release", None, None)
+        finally:
+            agent.unregister()
+        self.assertEqual(gone, [1])
+
+    def test_a_search_for_those_that_take_files(self):
+        """Only the older kind of Bluetooth sends files: the whole search is for it, also when another program searches already."""
+        self.two_devices()
+        calls = []
+        real = self.bt._call
+        self.bt._call = lambda path, iface, method, *more, **named: (calls.append(method), None if method in ("SetDiscoveryFilter", "StartDiscovery") else real(path, iface, method, *more, **named))[1]
+        self.addCleanup(setattr, self.bt, "_call", real)
+        self.bt.start_discovery(classic=True)
+        self.assertEqual([c for c in calls if "Discovery" in c], ["SetDiscoveryFilter", "StartDiscovery"])
+
     def test_agent_rejects_when_person_says_no(self):
         self.two_devices()
         dev = self.bt._device(HEADPHONES)["path"]

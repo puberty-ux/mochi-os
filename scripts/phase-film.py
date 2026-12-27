@@ -15,6 +15,7 @@ PLAN.json:
                                                           "labels_at": 380 puts the labels in that row,
                                                           "zoom": 2 enlarges the piece that starts at x (and "y"),
                                                           "whole": true shows both whole screens, half as big
+        {"clip": "recording.mp4", "from": 3.5, "to": 12, "beside": {"clip": "phone.webm", "from": 2}, …},      the PC and, next to it, a phone at the same time
         {"picture": "screenshot.png", "seconds": 4, "title": "…", "note": "…"}]}
 
 Recordings of record-tour.py are 1280x880: the screen and 80 rows of caption. The old
@@ -64,6 +65,14 @@ def halves(part, stamp, tag):
     return ";".join(out) + ";[side0][side1]hstack=inputs=2," + caption(part, stamp, tag)
 
 
+def beside(part, stamp, tag):
+    """The PC, smaller, and the phone that does something with it at the same moment."""
+    speed = part.get("speed", 1)
+    return (f"color=c={INK}:s={W}x{H}:r=30[ground];[0:v]setpts=(PTS-STARTPTS)/{speed},fps=30,crop={W}:{H}:0:0,scale=880:550:flags=lanczos[pc];"
+            f"[1:v]setpts=(PTS-STARTPTS)/{speed},fps=30,scale=-2:760:flags=lanczos[phone];"
+            "[ground][pc]overlay=14:125[both];[both][phone]overlay=x=908+(360-w)/2:y=20," + caption(part, stamp, tag))
+
+
 def card(part, stamp):
     vf, y = [write(part["card"], 44, "white", 90, 250, BOLD)], 340
     for line in part.get("lines", []):
@@ -90,6 +99,10 @@ def build(plan, out):
                 vf = (f"scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2:color={INK},"
                       + caption(part, plan["stamp"], "screenshot"))
                 name = part["title"]
+            elif "beside" in part:
+                seconds, name = (part["to"] - part["from"]) / speed, part["title"]
+                source = [arg for clip in (part, part["beside"]) for arg in ("-ss", str(clip["from"]), "-t", str(seconds * speed), "-i", clip["clip"])]
+                vf = beside(part, plan["stamp"], tag)
             else:
                 source, seconds = ["-ss", str(part["from"]), "-i", part["clip"]], (part["to"] - part["from"]) / speed
                 zoom = part.get("zoom", 1)
@@ -98,7 +111,7 @@ def build(plan, out):
                 vf = f"setpts=(PTS-STARTPTS)/{speed}," + cut + caption(part, plan["stamp"], tag)
                 name = part["title"]
             subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", *source, "-t", f"{seconds:.3f}", "-an",
-                            "-filter_complex" if "pair" in part else "-vf", vf + ",fps=30,format=yuv420p",
+                            "-filter_complex" if "pair" in part or "beside" in part else "-vf", vf + ",fps=30,format=yuv420p",
                             "-c:v", "libx264", "-preset", "slow", "-crf", "22", piece], check=True)
             if not chapters or chapters[-1][1] != name:
                 chapters.append((at, name, part.get("note") or " ".join(part.get("lines", []))))

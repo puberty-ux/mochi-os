@@ -7,6 +7,8 @@
     mochi-features remove NAME [--wait]    as root: the same, the other way round
     mochi-features switch firewall|updates|firmware on|off     as root
 
+NAME can also be a language: language-fa_IR brings LibreOffice's words, the spelling and the fonts for it.
+
 Settings > Apps & Storage > More Features does the same with buttons. An install goes on when that window, or the whole
 desktop, is closed. Log: /var/log/mochi-features.log
 """
@@ -21,10 +23,13 @@ import time
 
 sys.path.insert(0, os.environ.get("MOCHI_PYTHON", "/usr/share/mochi/python"))
 import mochi_care  # noqa: E402
+import mochi_earlier  # noqa: E402
 import mochi_features as mf  # noqa: E402
+import mochi_language  # noqa: E402
 
 LOG = os.environ.get("MOCHI_FEATURES_LOG", "/var/log/mochi-features.log")
 FLATHUB = "/usr/lib/fedora-third-party/conf.d/fedora-flathub.flatpakrepo"        # with the key that Fedora checked
+NAMES = [*mf.FEATURES, *(n for n in ("language-" + c[0] for c in mochi_language.CHOICES) if mf.language(n))]
 STEP = re.compile(r"^\[\s*(\d+)/(\d+)\]\s+(.+?)\s+\d+% \|")
 
 
@@ -69,34 +74,22 @@ class Work:
         return "".join(said)
 
 
-def firewall(work, ports, open_them):
-    what = "--add-port=" if open_them else "--remove-port="
-    if mochi_care.is_on("firewall"):
-        for port in ports:
-            work.run(["firewall-cmd", what + port], may_fail=not open_them)
-            work.run(["firewall-cmd", "--permanent", what + port], may_fail=not open_them)
-    else:                                    # for the day when it is switched on again
-        for port in ports:
-            work.run(["firewall-offline-cmd", what + port], may_fail=True)
-
-
 def install(work, name):
-    f = mf.FEATURES[name]
+    f = mf.feature(name)
     if "flatpak" in f:
         work.say(says="Asking Flathub")
         work.run(["flatpak", "remote-add", "--system", "--if-not-exists", "flathub", FLATHUB])
         work.run(["flatpak", "remote-modify", "--system", "--enable", "flathub"])
         work.say(says="Downloading from Flathub")
         work.run(["flatpak", "install", "--system", "--assumeyes", "--noninteractive", "flathub", f["flatpak"]])
-        firewall(work, f.get("ports", ()), True)
         return
     missing, added, units = mf.packages_for(name), mf.read(mf.ADDED), []
     if missing:
         work.say(says="Looking for the packages")
         work.run(["dnf5", "--assumeyes", "install", *missing])
     for part in filter(None, (f.get("needs"), name)):
-        units += mf.FEATURES[part].get("units", ())
-        came = [p for p in mf.FEATURES[part]["packages"] if p in missing]
+        units += mf.feature(part).get("units", ())
+        came = [p for p in mf.feature(part)["packages"] if p in missing]
         if came:
             added[part] = [*added.get(part, ()), *came]
     write(mf.ADDED, added)
@@ -106,11 +99,10 @@ def install(work, name):
 
 
 def remove(work, name):
-    f = mf.FEATURES[name]
+    f = mf.feature(name)
     if "flatpak" in f:
         work.run(["flatpak", "uninstall", "--system", "--assumeyes", "--noninteractive", f["flatpak"]])
         work.run(["flatpak", "uninstall", "--system", "--unused", "--assumeyes", "--noninteractive"], may_fail=True)
-        firewall(work, f.get("ports", ()), False)
         return
     came = mf.packages_for(name, "remove")
     if f.get("units"):
@@ -122,6 +114,9 @@ def remove(work, name):
 
 def work(doing, name):
     job = Work(name, doing)
+    if "flatpak" not in mf.feature(name):
+        job.say(says="Remembering the system as it is")
+        mochi_earlier.before("feature")
     try:
         (install if doing == "install" else remove)(job, name)
     except (mf.FeatureError, OSError) as err:
@@ -134,7 +129,7 @@ def work(doing, name):
 def start(doing, name, wait):
     now = mf.going_on()
     if now and not now["done"]:
-        raise mf.FeatureError(f"{mf.FEATURES[now['feature']]['name']} is still being {'installed' if now['doing'] == 'install' else 'removed'}. One after the other.")
+        raise mf.FeatureError(f"{mf.feature(now['feature'])['name']} is still being {'installed' if now['doing'] == 'install' else 'removed'}. One after the other.")
     # On its own, away from whoever asked: a package manager must never be cut off halfway.
     res = subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=mochi-features", *(["--wait"] if wait else []), "--property=Type=exec",
                           os.path.abspath(__file__), "work", doing, name], capture_output=True, text=True)
@@ -162,16 +157,16 @@ def main():
     sub = parser.add_subparsers(dest="do", required=True)
     sub.add_parser("list")
     p = sub.add_parser("size")
-    p.add_argument("name", choices=mf.FEATURES)
+    p.add_argument("name", choices=NAMES, metavar="NAME")
     p.add_argument("doing", nargs="?", choices=("install", "remove"), default="install")
     p.add_argument("--json", action="store_true")
     for doing in ("install", "remove"):
         p = sub.add_parser(doing)
-        p.add_argument("name", choices=mf.FEATURES)
+        p.add_argument("name", choices=NAMES)
         p.add_argument("--wait", action="store_true")
     p = sub.add_parser("work")
     p.add_argument("doing", choices=("install", "remove"))
-    p.add_argument("name", choices=mf.FEATURES)
+    p.add_argument("name", choices=NAMES)
     p = sub.add_parser("switch")
     p.add_argument("name", choices=mochi_care.SWITCHES)
     p.add_argument("on", choices=("on", "off"))

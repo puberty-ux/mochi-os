@@ -3,3 +3,13 @@ vercel-geist-vf-fonts
 swaylock
 python3-pywayland
 python3-cffi
+nautilus-python
+libdnf5-plugin-actions
+langpacks-fa
+langpacks-core-fa
+langpacks-fonts-fa
+default-fonts-fa
+vazirmatn-vf-fonts
+libreoffice-langpack-fa
+hunspell-fa
+hyphen-fa

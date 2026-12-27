@@ -269,6 +269,15 @@ button.space-new:hover {{ background-color: rgba(255,255,255,.30); }}
 button.power {{ min-width: 96px; min-height: 96px; border-radius: {r(20)}px; background-color: {card}; font-weight: 600; font-size: 13px; -gtk-icon-size: 26px; }}
 button.power:hover, button.power:focus {{ background-color: {acc}; color: {onacc}; }}
 
+/* ---- the tour: a hole of light in a dark sheet, and a card beside it */
+.tour-light {{ border-radius: {r(15)}px; box-shadow: 0 0 0 2px {rgba('#ffffff', .95)}, 0 0 0 8px {rgba('#ffffff', .22)}, 0 0 0 6000px {black(.56)}; }}
+.tour-light.dock {{ border-radius: {dock['r'] + 6}px; }}
+.tour-card {{ color: {t.parts['menu']['fg']}; background-color: {rgba(t.parts['menu']['tint'], 1)}; border-radius: {r(22)}px; padding: 18px 18px 16px 22px;
+  box-shadow: 0 20px 48px {black(.34)}, inset 0 0 0 1px {edge(t.parts['menu'])}; }}
+.tour-card .title {{ font-size: 17px; }}
+.tour-dots > box {{ min-width: 6px; min-height: 6px; border-radius: 9px; background-color: alpha(currentColor, .28); }}
+.tour-dots > box.on {{ min-width: 18px; background-color: currentColor; }}
+
 /* ---- desktop */
 .desk-icon {{ padding: 6px 4px; border-radius: {r(14)}px; font-size: 12.5px; font-weight: 500; color: #ffffff; text-shadow: 0 1px 5px rgba(0,0,0,.75); }}
 .desk-icon:hover {{ background-color: rgba(255,255,255,.12); }}

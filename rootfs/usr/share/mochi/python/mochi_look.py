@@ -201,6 +201,7 @@ def hypr_lua(t, prefs):
     glass("toasts", "mochi-toasts", "notifications", limit=.3, popups=False, no_anim=True)
     rule("desktop", "mochi-desktop", blur_popups=not t.once, animation="fade")
     rule("still", "mochi-(catcher|ghost)", no_anim=True)
+    rule("tour", "mochi-tour", animation="fade")
     rule("overview", "mochi-overview", blur=live_overview(t), animation="fade")
     rule("mako", "notifications", blur=t.blur_on, xray=t.once, ignore_alpha=.3, animation="slide right")
     out.append(f"hl.window_rule({{ name = \"mochi-welcome\", match = {{ class = \"^({WELCOME})$\" }}, "

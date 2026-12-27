@@ -42,6 +42,17 @@ fi
 
 export XDG_SESSION_TYPE=wayland
 
+# The language that the person chose in Settings > Keyboard & Language; without a choice it is the system's.
+locale_conf="${XDG_CONFIG_HOME:-$HOME/.config}/locale.conf"
+if [ -r "$locale_conf" ]; then
+    chosen=$(sed -n 's/^LANG="\{0,1\}\([A-Za-z0-9_.@-]*\)"\{0,1\}$/\1/p' "$locale_conf" | tail -1)
+    if [ -n "$chosen" ]; then
+        unset LANGUAGE LC_ALL LC_MESSAGES
+        export LANG="$chosen"
+        note "language: $chosen"
+    fi
+fi
+
 # Documents, Downloads, Music, Pictures, Videos: made at the first login, called what they are called in the person's language.
 if command -v xdg-user-dirs-update > /dev/null; then xdg-user-dirs-update 2>> "$log" || :; fi
 

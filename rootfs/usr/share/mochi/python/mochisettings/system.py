@@ -12,6 +12,7 @@ from gi.repository import Adw, GdkPixbuf, Gio, GLib, Gtk
 import mochi_ai
 import mochi_apps
 import mochi_bt
+import mochi_drivers
 import mochi_hypr
 import mochi_keyboard
 import mochi_net
@@ -24,7 +25,7 @@ import mochi_ui as ui
 from mochi_tiles import tile
 from mochishell import services
 
-from . import drawing
+from . import drawing, drivers
 
 SCALES = [1.0, 1.25, 1.5, 1.75, 2.0]
 KEEP_SECONDS = 15
@@ -143,6 +144,8 @@ def page_bluetooth(app, page):
             rows.append(ui.row(d["name"], ui.switch(d["connected"], flip), sub=d["kind"] + battery))
         page.append(ui.group(*(rows or [ui.row("No paired devices yet")]), title="Your devices"))
     page.append(ui.group(link("Pair and manage devices", "Search, pair, forget", ["mochi-connections"])))
+    from .phone import phones                # it needs what is defined here
+    page.append(phones(app))
 
 
 # ---------------------------------------------------------------- Sound
@@ -532,9 +535,7 @@ def page_graphics(app, page):
     page.append(wait)
 
     def read():
-        def ask(what):
-            return json.loads(subprocess.run(["mochi-drivers", what, "--json"], capture_output=True, text=True, timeout=30, check=True).stdout)
-        return ask("detect"), ask("plan"), si.gpu_names()
+        return {**{what: mochi_drivers.ask(what) for what in ("detect", "plan", "explain")}, "names": si.gpu_names()}
 
     def told(answer, error):
         page.remove(wait)
@@ -542,39 +543,16 @@ def page_graphics(app, page):
             page.append(ui.group(ui.row("Couldn't check the graphics card", sub=str(error))))
             drawing.groups(app, page)
             return
-        info, plan, names = answer
+        info, names = answer["detect"], answer["names"]
         rows = []
         for i, gpu in enumerate(info["gpus"]):
             title = names[i] if i < len(names) else f"{gpu['vendor']} [{gpu['device_id']}]"
             rows.append(ui.row(title, sub=f"Driver: {gpu['driver_in_use'] or 'none'}. {gpu['advice']}"))
         page.append(ui.group(*(rows or [ui.row("No graphics card found")]), title="Graphics cards"))
-        rows = []
-        if plan["steps"]:
-            btn = ui.chip("Install…", None)
-            btn.connect("clicked", lambda b: install_drivers(app, b, info))
-            btn.add_css_class("on")
-            rows.append(ui.row("Recommended drivers are missing", btn, sub="; ".join(s["what"] for s in plan["steps"])))
-        else:
-            rows.append(ui.row("Nothing to install", sub="Everything this card needs is in place."))
-        rows += [ui.row(note) for note in plan.get("notes", [])]
-        page.append(ui.group(*rows, title="Drivers"))
+        part = drivers.DriverPart(app, answer, lambda: ui.background(read, done=lambda new, trouble: app.toast(trouble) if trouble else part.told(new)))
+        page.append(part.box)
         drawing.groups(app, page)
     ui.background(read, done=told)
-
-
-def install_drivers(app, btn, info):
-    if info.get("live"):
-        app.toast("Install Mochi first: drivers can't be added to the live USB.")
-        return
-    btn.set_sensitive(False)
-    btn.get_child().set_label("Installing…")
-
-    def done(res, err):
-        btn.get_child().set_label("Install…")
-        btn.set_sensitive(True)
-        app.toast("Driver install didn't finish. Details: /var/log/mochi-drivers.log" if err or res.returncode != 0
-                  else "Drivers installed. Restart the PC to use them.")
-    ui.background(lambda: subprocess.run(["pkexec", "/usr/bin/mochi-drivers", "install", "--yes"], capture_output=True, text=True), done=done)
 
 
 # ---------------------------------------------------------------- About

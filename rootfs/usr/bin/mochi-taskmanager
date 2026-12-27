@@ -172,11 +172,12 @@ class TaskManager(Adw.Application):
 
     def confirm_power(self, action):
         what = "Restart" if action == "reboot" else "Shut down"
-        if mochi_power.can(action) not in ("yes", "challenge"):
+        if mochi_power.can(action) not in ("yes", "challenge", "held"):
             self.toast(f"{what} isn't available on this PC.")
             return
+        why = mochi_power.busy()
         dialog = Adw.AlertDialog(heading=f"{what} the PC now?",
-                                 body="Open apps close, and unsaved work in them is lost.")
+                                 body=(f"Better wait: {'. '.join(why)}.\n" if why else "") + "Open apps close, and unsaved work in them is lost.")
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("go", what)
         dialog.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE)

@@ -11,12 +11,15 @@ import shutil
 from gi.repository import Adw, Gio, GLib, Gtk
 
 import mochi_apps
+import mochi_backup
 import mochi_care
+import mochi_earlier
 import mochi_features
 import mochi_net
 import mochi_power
 import mochi_ui as ui
 
+from .drivers import ask_restart
 from .system import link, start
 
 
@@ -124,8 +127,98 @@ def page_updates(app, page):
         n = len(said["devices"])
         state.words.get_first_child().set_label(said["error"] or (f"{n} {'part has' if n == 1 else 'parts have'} newer firmware" if n else "No newer firmware for this PC"))
     ask(False)
+    page.append(EarlierStates(app).box)
+    page.append(own_files(app))
     page.append(ui.group(state, system_switch(app, "firmware", "Look by itself", "Fetches the makers' lists every few hours. It installs nothing."), title="Firmware"))
     page.append(found)
+
+
+def own_files(app):
+    """Earlier states are no backup. What is one, and when the last was made."""
+    box = ui.box(vertical=True)
+
+    def told(said, error):
+        ui.clear(box)
+        if error or not said["there"]:
+            rows = [ui.row("No backup yet", ui.chip("More Features", lambda: app.show_page("features")),
+                           sub="If this disk breaks, your files go with it, and the earlier states, too. A backup keeps a copy somewhere else.")]
+        else:
+            go = ui.chip("Open", lambda: start(["deja-dup"]))
+            ui.name_it(go, "Open Backup")
+            rows = [ui.row("Backup", go, sub=f"The last one: {day(said['last'])}" if said["last"] else "None yet. The first one asks where to, and for a password")]
+            if said["last"]:
+                clock = ui.switch(said["itself"], turn)
+                ui.name_it(clock, "Backup by itself")
+                often = {1: "Every day", 7: "Every week"}.get(said["days"], f"Every {said['days']} days")
+                rows.append(ui.row("By itself", clock, sub=f"{often}, when its disk or its server is there"))
+        box.append(ui.group(*rows, title="Your own files"))
+
+    def look():
+        ui.background(mochi_backup.told, done=told)
+
+    def turn(on):
+        ui.background(mochi_backup.by_itself, on, done=lambda _r, error: (error and app.toast(str(error)), look()))
+    look()
+    return box
+
+
+class EarlierStates:
+    """How the system was before each change, and the way back. mochi-earlier does it."""
+
+    def __init__(self, app):
+        self.app, self.box, self.busy = app, ui.box(vertical=True, spacing=12), False
+        self.show([ui.row("Looking…")])
+        self.look()
+
+    def look(self):
+        ui.background(mochi_earlier.told, done=lambda said, error: self.told(said or {"possible": False, "why": str(error)}))
+
+    def show(self, rows):
+        ui.clear(self.box)
+        self.box.append(ui.group(*rows, title="Earlier states of the system", sub="Before every installation and update Mochi remembers how the system is. If something is wrong afterwards, go back. "
+                                 "Your own files stay as they are."))
+
+    def told(self, said):
+        self.busy = False
+        if not said["possible"]:
+            self.show([ui.row("Not on this PC", sub=said["why"])])
+            return
+        if said["restart"]:
+            self.show([ui.row("The earlier state comes with the next start", ui.chip("Restart…", lambda: ask_restart(self.app), "arrow-clockwise"), sub="Until then this is still the present one.")])
+            return
+        by_itself = ui.switch(said["on"], lambda on: self.do("switch", "on" if on else "off"))
+        ui.name_it(by_itself, "Remember by itself")
+        rows = [ui.row("Remember by itself", by_itself, sub="It takes a second, and only as much room as is changed afterwards. The last six are kept."),
+                ui.row("Now", ui.chip("Remember it", lambda: self.do("make")), sub="Before you try something out. What you remember by hand stays until you delete it.")]
+        for s in said["states"]:
+            when = day(datetime.datetime.fromtimestamp(s["when"]))
+            gone = ui.button(ui.icon("trash", 15), lambda s=s, when=when: self.forget(s, when), f"Forget {when}: {s['says']}", ("plain",))
+            back = ui.chip("Go back…", lambda s=s, when=when: self.back(s, when))
+            ui.name_it(back, f"Go back to {when}: {s['says']}")      # two of them can be of the same minute
+            rows.append(ui.row(when, back, gone, sub=s["says"], picture=ui.icon("clock-counter-clockwise", 20)))
+        self.show(rows)
+
+    def do(self, *args, done=lambda: None):
+        """As root; afterwards the sheet shows how things are."""
+        if self.busy:
+            return
+        self.busy = True
+
+        def told(_said, error):
+            if error:
+                self.app.toast(error)
+            else:
+                done()
+            self.look()
+        ui.background(lambda: mochi_earlier.as_root(*args), done=told)
+
+    def forget(self, s, when):
+        ui.ask(self.app.win, f"Forget {when}?", "Then you can't go back to it any more. The present system stays as it is.", "Forget it", lambda: self.do("forget", s["name"]), danger=True)
+
+    def back(self, s, when):
+        ui.ask(self.app.win, f"Go back to {when}?", "Whatever was installed, updated, removed or set for the whole system since then is undone. Your own files and your own settings stay.\n\n"
+               "The present state is kept, too: you can come back to it. It takes up to a minute, and counts after a restart.", "Go back",
+               lambda: (self.app.toast("Going back. This takes up to a minute…"), self.do("back", s["name"], done=lambda: ask_restart(self.app, "The earlier state is ready."))), danger=True)
 
 
 # ---------------------------------------------------------------- More Features
@@ -133,7 +226,7 @@ class Feature:
     """One line: what it is, and a button that installs it, opens it, or says how far it is."""
 
     def __init__(self, app, key, renew, look):
-        self.app, self.key, self.f, self.renew, self.look = app, key, mochi_features.FEATURES[key], renew, look
+        self.app, self.key, self.f, self.renew, self.look = app, key, mochi_features.feature(key), renew, look
         self.bar = Gtk.ProgressBar(valign=Gtk.Align.CENTER, visible=False)
         self.bar.set_size_request(110, -1)
         self.go = ui.chip("Install…", self.pressed)
@@ -143,6 +236,8 @@ class Feature:
         ui.name_it(self.off, f"Remove {self.f['name']}")
 
     def size(self):
+        if not self.f["size"]:
+            return "Small. You see the exact size first"
         load, disk = map(mochi_features.words, mochi_features.about(self.key))
         return f"About {load} to download, {disk} on the disk"
 
@@ -165,7 +260,7 @@ class Feature:
             self.bar.set_visible(False)
             says = f"{self.f['about']}. " + (f"It didn't work: {self.trouble}" if self.trouble else "Installed." if there else self.size() + ".")
         sub_of(self.row).set_label(says)
-        self.go.set_visible(not working)
+        self.go.set_visible(not working and not (there and not self.f["opens"]))
         self.off.set_visible(bool(there) and not working)
         self.go.get_child().set_label("Looking…" if self.asking else "Open" if there else "Install…")
         ui.name_it(self.go, f"{'Open' if there else 'Install'} {self.f['name']}")
@@ -208,17 +303,19 @@ class Feature:
         ui.background(mochi_features.as_root, doing, self.key, done=lambda _r, error: (error and self.app.toast(error), self.look()))
 
 
-def page_features(app, page):
-    page.append(ui.label("Things that not everybody needs, so Mochi comes without them. They are checked and signed, and can be removed again.", "dim", wrap=True, margin_start=4))
+def features(app, keys, changed=lambda there: None):
+    """The lines of these features on one sheet. changed(names of those that are there): at the start, and when something was installed
+    or removed. The window has `win`, `toast` and `leave`, a list of what to do when the page goes."""
     known, clock = {"there": None, "busy": False}, []
 
     def look():
-        ui.background(lambda: (mochi_features.installed(), mochi_features.going_on()), done=told)
+        ui.background(lambda: (mochi_features.installed(keys), mochi_features.going_on()), done=told)
 
     def told(answer, _error):
         if answer:
             known["there"] = answer[0]
             draw(answer[1])
+            changed(answer[0])
 
     def draw(now=None):
         now = mochi_features.going_on() if now is None else now
@@ -234,15 +331,20 @@ def page_features(app, page):
         if not known["busy"]:
             clock.clear()
         return known["busy"]
-    lines = [Feature(app, key, draw, look) for key in mochi_features.FEATURES]
-    page.append(ui.group(*[line.row for line in lines], sub=None))
-    if live_note():
-        page.append(ui.label(live_note(), "dim", "small", wrap=True, margin_start=4))
+    lines = [Feature(app, key, draw, look) for key in keys]
     monitor = Gio.File.new_for_path(mochi_features.STATE).monitor_file(Gio.FileMonitorFlags.WATCH_MOVES, None)
     monitor.connect("changed", lambda *_: draw())
     app.leave.append(lambda: (monitor.cancel(), clock and GLib.source_remove(clock.pop())))
     draw({})
     look()
+    return ui.group(*[line.row for line in lines])
+
+
+def page_features(app, page):
+    page.append(ui.label("Things that not everybody needs, so Mochi comes without them. They are checked and signed, and can be removed again.", "dim", wrap=True, margin_start=4))
+    page.append(features(app, mochi_features.FEATURES))
+    if live_note():
+        page.append(ui.label(live_note(), "dim", "small", wrap=True, margin_start=4))
 
 
 def ask_login(app, name, done):

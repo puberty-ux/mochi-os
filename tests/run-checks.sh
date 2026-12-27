@@ -88,7 +88,7 @@ PYEOF
 
 default_apps_valid() {
     python3 - rootfs/etc/xdg/mimeapps.list kickstart/mochi-live.ks << 'PYEOF'
-import configparser, sys
+import configparser, os, sys
 c = configparser.ConfigParser(interpolation=None, strict=True, delimiters=("=",))
 c.optionxform = str
 c.read(sys.argv[1])
@@ -113,6 +113,9 @@ with open(sys.argv[2]) as fh:
         if inside and w and not w[0].startswith(("#", "-")): pkgs.add(w[0])
 for mime, app in d.items():
     assert "/" in mime and app.endswith(".desktop"), (mime, app)
+    if app.startswith("org.mochi."):
+        assert os.path.exists(f"rootfs/usr/share/applications/{app}"), f"{mime}: {app} doesn't exist"
+        continue
     owner = owners.get(app[:-len(".desktop")])
     assert owner, f"{mime}: {app} is not one of Mochi's default apps"
     assert owner in pkgs, f"{app} needs package {owner} in the kickstart"
@@ -205,6 +208,10 @@ kickstart_packages_resolve() {
             echo "note: newer versions that don't fit together yet are left out:"
             grep -A2 '^ *Problem' <<< "$out" | head -6 | cut -c1-180
         fi
+        # What comes along by itself and is promised: Persian without the internet, and the tools that the driver's helper calls.
+        for p in libreoffice-langpack-fa vazirmatn-vf-fonts firefox-langpacks mokutil grub2-tools-minimal; do
+            grep -qE "^ +$p +(x86_64|noarch) " <<< "$out" || { echo "$p doesn't come along any more"; return 1; }
+        done
         return 0
     fi
     grep -iE -A8 'Failed to resolve|Problem' <<< "$out" | head -30
@@ -403,7 +410,7 @@ dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-g
     pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils \
     labwc grim wl-clipboard cliphist dconf gtk4-layer-shell python3-psutil mako libnotify wtype xkeyboard-config \
     util-linux dbus-tools foot wlr-randr swaylock python3-pywayland python3-cairo vercel-geist-vf-fonts \
-    adwaita-icon-theme procps-ng >/dev/null
+    adwaita-icon-theme procps-ng qrencode-libs >/dev/null
 dnf -y -q copr enable sdegler/hyprland >/dev/null
 # Mochi ships RPM Fusion (codecs): the kickstart checks need its packages too.
 dnf -y -q install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm \
@@ -444,6 +451,14 @@ check "screenshot, clipboard history and polkit agent tests (fake tools + real h
 check "shell modules: apps, prefs, Hyprland IPC, mako, power (dbusmock), processes, startup apps, keyboard, tips, CSS" \
     python3 tests/test_shell.py
 check "More Features, firewall, updates and crash reports (pretend package manager and services, dnf5's real words)" python3 tests/test_features.py
+check "Mochi Share: the page, the two ways in, files in both directions and broken connections (real HTTP)" python3 tests/test_share.py
+check "Mochi Share without a network: its own, Bluetooth, and the code for the camera (fake NetworkManager and obexd)" dbus-run-session -- python3 tests/test_share_radio.py
+check "Windows programs: who they are, what Linux has instead, what they are asked before" python3 tests/test_windows_apps.py
+check "phones and cameras on a cable (pretend GIO)" python3 tests/test_phone.py
+check "a new app is noticed at once, a Windows program's, too (real GIO)" python3 tests/test_new_apps.py
+check "backup: what its clock says, and its switch (pretend gsettings)" python3 tests/test_backup.py
+check "earlier states of the system, on a real Btrfs disk where that is possible" python3 tests/test_earlier.py
+check "the language of the apps: choosing, reading, and the packs for it" python3 tests/test_language.py
 check "the look: themes, glass, wallpapers, icons, generated files, calendar, Settings' own logic" python3 tests/test_look.py
 check "files for new users (/etc/skel) match what Mochi generates" python3 scripts/update-skel.py --check
 check "Mochi shell and apps on headless labwc: every panel and menu, Settings changing the desktop, windows, pretend services, pretend Hyprland" \
@@ -486,6 +501,7 @@ for f in rootfs/usr/local/share/applications/*.desktop; do
     check "desktop entry: $(basename "$f") (launcher override)" desktop-file-validate "$f"
 done
 check "launcher config (fuzzel --check-config)" fuzzel_config_valid
+check "polkit actions: what needs no password, and only one that fits each command" python3 tests/test_permissions.py
 check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave
 check "sysctl keys exist in this kernel" sysctl_keys_exist
 check "Hyprland setup passes --verify-config in every look" hyprland_config_valid

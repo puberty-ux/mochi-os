@@ -31,6 +31,7 @@ from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
 import mochi_ai as ai  # noqa: E402
+import mochi_drivers  # noqa: E402
 import mochi_ui as ui  # noqa: E402
 
 DRIVERS = os.environ.get("MOCHI_DRIVERS", "mochi-drivers")
@@ -291,7 +292,7 @@ class Panel(Adw.ApplicationWindow):
         self.rocm_check = Gtk.CheckButton(label="Also get ROCm for AMD (faster AI, up to 2 GB download)",
                                           visible=False)
         actions.append(self.rocm_check)
-        self.install_button = button("Install drivers", "mochi-primary", self.install_drivers)
+        self.install_button = button("Install drivers", "mochi-primary", self.offer_drivers)
         self.install_button.set_halign(Gtk.Align.END)
         self.install_button.set_hexpand(True)
         self.install_button.set_visible(False)
@@ -305,12 +306,12 @@ class Panel(Adw.ApplicationWindow):
 
     def refresh_drivers(self):
         in_background(lambda: (run_json([DRIVERS, "detect", "--json"]),
-                               run_json([DRIVERS, "plan", "--json", "--with-rocm"])),
+                               run_json([DRIVERS, "plan", "--json", "--with-rocm"]), run_json([DRIVERS, "explain", "--json"])),
                       self.show_drivers,
                       lambda exc: self.drivers_rows.append(label(f"Could not check the drivers: {exc}", "mochi-small")))
 
     def show_drivers(self, data):
-        info, plan = data
+        info, plan, self.explained = data
         clear(self.drivers_rows)
         for g in info["gpus"]:
             extra = f" · {g['gfx_target']}" if g.get("gfx_target") else ""
@@ -345,6 +346,13 @@ class Panel(Adw.ApplicationWindow):
             self.drivers_rows.append(label("Install Mochi OS first: drivers installed on the USB stick "
                                            "would be gone after a restart.", "mochi-small"))
         return False
+
+    def offer_drivers(self):
+        """NVIDIA's driver changes how the PC starts: first what that means, and the way back."""
+        if self.explained:
+            mochi_drivers.explain(self, self.explained, "this card", self.install_drivers)
+        else:
+            self.install_drivers()
 
     def install_drivers(self):
         argv = ["pkexec", "/usr/bin/mochi-drivers", "install", "--yes"]

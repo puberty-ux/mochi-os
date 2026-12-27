@@ -112,6 +112,16 @@ def _set(path, iface, name, value, bus=None):
     _call(path, PROPS, "Set", GLib.Variant("(ssv)", (iface, name, value)), bus=bus)
 
 
+def listen(changed):
+    """changed() on the main loop when a device comes, goes, is paired or connected. Returns what ends it."""
+    try:
+        bus = _bus()
+    except BtError:
+        return lambda: None
+    ears = [bus.signal_subscribe(BLUEZ, iface, None, None, None, Gio.DBusSignalFlags.NONE, lambda *_: changed()) for iface in (OBJMGR, PROPS)]
+    return lambda: [bus.signal_unsubscribe(e) for e in ears] and None
+
+
 def state():
     """Adapters and devices as BlueZ sees them right now."""
     if not available():
@@ -204,11 +214,23 @@ def set_powered(on, patience=3.0):
             time.sleep(.15)
 
 
-def start_discovery():
+def set_visible(on):
+    """Can other devices find this PC? BlueZ switches it off again after three minutes by itself; here it lasts until somebody says so."""
+    adapter = _adapter()["path"]
+    _set(adapter, ADAPTER, "DiscoverableTimeout", GLib.Variant("u", 0 if on else 180))
+    if on:
+        _set(adapter, ADAPTER, "Pairable", GLib.Variant("b", True))
+    _set(adapter, ADAPTER, "Discoverable", GLib.Variant("b", on))
+
+
+def start_discovery(classic=False):
+    """classic: only the older kind of Bluetooth, the one that sends files. Else the search spends most of its time on the newer one."""
     adapter = _adapter()
     if not adapter["powered"]:
         raise BtError("Bluetooth is off. Turn it on first.")
-    if not adapter["discovering"]:
+    if classic:
+        _call(adapter["path"], ADAPTER, "SetDiscoveryFilter", GLib.Variant("(a{sv})", ({"Transport": GLib.Variant("s", "bredr")},)))
+    if classic or not adapter["discovering"]:                    # another program may be at it, too: that search is not for us
         _call(adapter["path"], ADAPTER, "StartDiscovery")
     return True
 
@@ -281,10 +303,11 @@ class Agent:
       "show"    (value = code to type on the device) -> no answer needed
       "authorize" (value None)         -> done(True/False)
     names: {address: name} of the devices that are known already. (For others BlueZ is asked, and that has to be waited for.)
+    gone(): the question needs no answer any more. The other side has said no, or has waited too long.
     """
 
-    def __init__(self, ask, capability="KeyboardDisplay", names=None):
-        self.ask = ask
+    def __init__(self, ask, capability="KeyboardDisplay", names=None, gone=None):
+        self.ask, self.gone = ask, gone
         self.names = names or {}
         self.capability = capability
         self.reg_id = None
@@ -325,6 +348,8 @@ class Agent:
             invocation.return_value(None)
         else:  # Release, Cancel
             invocation.return_value(None)
+            if method == "Cancel" and self.gone:
+                self.gone()
 
     def register(self):
         self.bus = _bus()

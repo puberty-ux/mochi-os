@@ -43,8 +43,8 @@ esac''',
     "systemd-run": '''while [ "${1#--}" != "$1" ]; do [ "$1" = --wait ] && wait=1; shift; done
 [ -n "$wait" ] && exec "$@"
 "$@" > /dev/null 2>&1 &''',
-    "flatpak": 'case "$*" in install*) mkdir -p "$MOCHI_FLATPAKS/$(for a; do :; done; echo "$a")" ;; uninstall*app) rm -rf "$MOCHI_FLATPAKS"/* ;; esac',
-    "firewall-cmd": 'case "$1" in --list-services) echo mdns ssh something-else ;; --list-ports) echo 53317/tcp 53317/udp 9/tcp ;; esac',
+    "flatpak": 'case "$*" in install*) mkdir -p "$MOCHI_FLATPAKS/$(for a; do :; done; echo "$a")" ;; uninstall*bottles) rm -rf "$MOCHI_FLATPAKS"/* ;; esac',
+    "firewall-cmd": 'case "$1" in --list-services) echo mdns ssh something-else ;; --list-ports) echo 5050/tcp 53317/tcp 53317/udp 9/tcp ;; esac',
     "firewall-offline-cmd": "",
     "coredumpctl": '[ -n "$CRASHED" ] || { echo "No coredumps found." >&2; exit 1; }; echo "$CRASHED"',
     "fwupdmgr": '[ -z "$FIRMWARE" ] && { echo "{}"; exit 2; }; echo "$FIRMWARE"',
@@ -103,15 +103,15 @@ class Features(Pretend):
             mf.sizes(">>> Curl error (6): Could not resolve host: mirrors.fedoraproject.org\nFailed to download metadata")
 
     def test_the_base_system_counts_once(self):
-        with mock.patch.dict(mf.FEATURES["localsend"], base=(200, 1700)):
-            self.assertEqual({k: mf.cost("localsend")[k] for k in ("download", "disk", "need", "base")},
-                             {"download": "About 223 MB", "disk": "1.8 GB", "need": 1981 * 10**6, "base": True})
-            os.makedirs(os.path.join(self.w, "runtime", mf.FEATURES["localsend"]["runtime"]))
-            self.assertEqual((mf.cost("localsend")["disk"], mf.about("localsend")), ("58 MB", (23, 58)))
-            for others, back in ((["org.localsend.localsend_app"], "1.8 GB"), (["org.localsend.localsend_app", "org.other.App"], "58 MB")):
+        with mock.patch.dict(mf.FEATURES["bottles"], size=(195, 595), base=(200, 1700)):
+            self.assertEqual({k: mf.cost("bottles")[k] for k in ("download", "disk", "need", "base")},
+                             {"download": "About 395 MB", "disk": "2.3 GB", "need": 2690 * 10**6, "base": True})
+            os.makedirs(os.path.join(self.w, "runtime", mf.FEATURES["bottles"]["runtime"]))
+            self.assertEqual((mf.cost("bottles")["disk"], mf.about("bottles")), ("595 MB", (195, 595)))
+            for others, back in ((["com.usebottles.bottles"], "2.3 GB"), (["com.usebottles.bottles", "org.other.App"], "595 MB")):
                 for app in others:
                     os.makedirs(os.path.join(mf.FLATPAKS, app), exist_ok=True)
-                self.assertEqual(mf.cost("localsend", "remove")["disk"], back, "the base system goes with the last app that uses it")
+                self.assertEqual(mf.cost("bottles", "remove")["disk"], back, "the base system goes with the last app that uses it")
 
     def test_who_is_asked_for_a_password(self):
         """Only the question for a size goes without one. (pkexec takes the first action that fits the program and its first word.)"""
@@ -151,15 +151,11 @@ class Features(Pretend):
         self.assertEqual(mf.installed(), set())
 
     def test_from_flathub(self):
-        open(os.path.join(self.w, "on/firewalld.service"), "w").close()
-        self.assertEqual(self.tool("install", "localsend", "--wait").returncode, 0)
-        self.assertEqual(mf.installed(), {"localsend"})
+        self.assertEqual(self.tool("install", "bottles", "--wait").returncode, 0)
+        self.assertEqual(mf.installed(), {"bottles"})
         self.assertIn("flatpak remote-add --system --if-not-exists flathub /usr/lib/fedora-third-party/conf.d/fedora-flathub.flatpakrepo", self.log())
-        for word in ("--add-port=53317/tcp", "--permanent --add-port=53317/udp"):
-            self.assertIn("firewall-cmd " + word, self.log())
-        self.tool("remove", "localsend", "--wait")
+        self.tool("remove", "bottles", "--wait")
         self.assertEqual(mf.installed(), set())
-        self.assertIn("firewall-cmd --permanent --remove-port=53317/udp", self.log(), "the door is closed again")
 
     def test_without_internet(self):
         res = self.tool("install", "scanning", "--wait", NO_NET="1")
@@ -234,7 +230,7 @@ class Care(Pretend):
     def test_doors_in_plain_words(self):
         self.assertIsNone(mochi_care.doors(), "it is off")
         open(os.path.join(self.w, "on/firewalld.service"), "w").close()
-        self.assertEqual(mochi_care.doors(), ["finding it by its name", "remote login (SSH)", "something-else", "LocalSend", "9/tcp"])
+        self.assertEqual(mochi_care.doors(), ["finding it by its name", "remote login (SSH)", "something-else", "Mochi Share", "LocalSend", "9/tcp"])
 
     def test_last_update(self):
         self.assertIsNone(mochi_care.last_update())

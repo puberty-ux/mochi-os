@@ -34,8 +34,11 @@ Both sessions use the same shell:
 | Icons and the hand logo | `mochi_icons.py`, `mochi_tiles.py`, `rootfs/usr/share/mochi/icons`, `…/logo`, icon themes `Mochi` and `Mochi-Colour` |
 | Mochi Settings | `rootfs/usr/bin/mochi-settings`, code in `mochisettings/` (`app`, `look`, `desk`, `system`, `care`); its pages and their eleven groups in `mochi_pages.py` |
 | More Features | `mochi_features.py` (the fixed list), `rootfs/usr/bin/mochi-features` (the part that runs as root) |
+| Drivers, earlier states, Windows programs, language | [SYSTEM.md](SYSTEM.md) |
+| Mochi Share | [NETWORKING.md](NETWORKING.md) |
+| The tour of the desktop (`mochi-shell-ctl tour`) | `mochishell/tour.py` |
 | The glass window Mochi's own apps share | `mochi_ui.py` |
-| Other Mochi apps | `mochi-taskmanager`, `mochi-commands`, `mochi-connections`, `mochi-ai-panel`, `mochi-welcome` |
+| Other Mochi apps | `mochi-taskmanager`, `mochi-commands`, `mochi-connections`, `mochi-ai-panel`, `mochi-welcome`, `mochi-share`, `mochi-windows` |
 | Hyprland's setup | `rootfs/usr/share/mochi/hypr/mochi.lua` (Mochi's), then `~/.config/mochi/look.lua`, `input.lua`, `monitors.lua` (written by Settings), then `~/.config/hypr/hyprland.lua` (yours, wins) |
 | Safe session's setup | `rootfs/usr/share/mochi/labwc/` |
 

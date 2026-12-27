@@ -194,6 +194,17 @@ def devices(bus=None):
     return out
 
 
+def listen(changed):
+    """changed() on the main loop when an adapter comes, goes or changes its state. Returns what ends it."""
+    try:
+        bus = _bus()
+    except NetError:
+        return lambda: None
+    ears = [bus.signal_subscribe(NM, iface, name, None, None, Gio.DBusSignalFlags.NONE, lambda *_: changed())
+            for iface, name in ((NM, "DeviceAdded"), (NM, "DeviceRemoved"), (DEV, "StateChanged"))]
+    return lambda: [bus.signal_unsubscribe(e) for e in ears] and None
+
+
 def status():
     """Everything a status display needs, read from NetworkManager."""
     if not available():
@@ -328,6 +339,117 @@ def shared_folder(typed):
 
 def _wifi_devices(bus):
     return [d for d in devices(bus) if d["kind"] == "wifi"]
+
+
+# ---------------------------------------------------------------- a network that this PC makes itself
+CAN_AP, CAN_5GHZ = 0x40, 0x400       # NM80211: NMDeviceWifiCapabilities
+
+
+def network_maker(bus=None):
+    """The Wi-Fi adapter that can be a small router: {"path", "iface", "ssid": the network it is in now, "fast": knows 5 GHz}, or None."""
+    bus = bus or _bus()
+    for dev in _wifi_devices(bus):
+        can = _get(dev["path"], WIFI, "WirelessCapabilities", bus)
+        if dev["managed"] and can & CAN_AP:
+            return {"path": dev["path"], "iface": dev["iface"], "ssid": dev["ssid"], "fast": bool(can & CAN_5GHZ)}
+    return None
+
+
+def _open_channel(iface):
+    """A 5 GHz channel that anybody may use here without asking (which ones that are, the country decides). None: only 2.4 GHz is left,
+    which every device knows but is slower."""
+    try:
+        phy = re.search(r"wiphy (\d+)", subprocess.run(["iw", "dev", iface, "info"], capture_output=True, text=True, timeout=5).stdout)[1]
+        said = subprocess.run(["iw", "phy", "phy" + phy, "channels"], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError, TypeError):
+        return None
+    for part in re.split(r"\n\s*\* ", said):
+        found = re.match(r"5\d\d\d(?:\.\d)? MHz \[(\d+)\]", part)
+        if found and int(found[1]) in (36, 40, 44, 48, 149, 153, 157, 161) and not re.search(r"disabled|No IR|Radar", part, re.I):
+            return int(found[1])
+    return None
+
+
+class OwnNetwork:
+    """A small Wi-Fi network that this PC makes, for a place without one. Its adapter leaves the network it was in, and goes back afterwards.
+
+    NetworkManager gives the others their addresses, and lets them into the internet if this PC has it another way. The network belongs
+    to the program that asked for it: it is gone with stop(), and by itself when the program ends, however it ends."""
+
+    def __init__(self, ssid, password):
+        self.ssid, self.password, self.active, self.iface, self.address = ssid, password, None, None, None
+
+    def _settings(self, channel):
+        import getpass
+        text, words, number = (lambda v: GLib.Variant("s", v)), (lambda *v: GLib.Variant("as", v)), (lambda v: GLib.Variant("u", v))
+        wifi = {"ssid": GLib.Variant("ay", self.ssid.encode()), "mode": text("ap"), "band": text("a" if channel else "bg")}
+        if channel:
+            wifi["channel"] = number(channel)
+        return {"connection": {"id": text(self.ssid), "type": text("802-11-wireless"), "autoconnect": GLib.Variant("b", False),
+                               "permissions": words(f"user:{getpass.getuser()}:")},
+                "802-11-wireless": wifi,
+                "802-11-wireless-security": {"key-mgmt": text("wpa-psk"), "psk": text(self.password), "proto": words("rsn"),
+                                             "pairwise": words("ccmp"), "group": words("ccmp")},
+                "ipv4": {"method": text("shared")}, "ipv6": {"method": text("ignore")}}
+
+    def start(self, timeout=25.0):
+        dev = network_maker()
+        if dev is None:
+            raise NetError("This PC has no Wi-Fi adapter that can make a network.")
+        self.iface, trouble = dev["iface"], None
+        for channel in dict.fromkeys((_open_channel(self.iface) if dev["fast"] else None, None)):
+            try:
+                self._try(dev["path"], channel, timeout)
+                return self
+            except NetError as err:
+                trouble = err
+                self.stop()
+        raise trouble
+
+    def _try(self, device, channel, timeout):
+        bus = _bus()
+        self.active = _call(NM_PATH, NM, "AddAndActivateConnection2",
+                            GLib.Variant("(a{sa{sv}}ooa{sv})", (self._settings(channel), device, "/", {
+                                "persist": GLib.Variant("s", "volatile"), "bind-activation": GLib.Variant("s", "dbus-client")})), "(ooa{sv})", bus=bus)[1]
+        until = time.monotonic() + timeout
+        while time.monotonic() < until:
+            try:
+                state = _get(self.active, ACTIVE, "State", bus)
+            except NetError:
+                state = 4
+            if state == 2:
+                self.address = _ip4(_get(self.active, ACTIVE, "Ip4Config", bus), bus)
+                if self.address:
+                    return
+            if state > 2:
+                break
+            time.sleep(.2)
+        raise NetError("The Wi-Fi adapter couldn't make a network." if channel is None else "Not on 5 GHz.")
+
+    def stop(self):
+        if self.active:
+            with contextlib.suppress(NetError):
+                _call(NM_PATH, NM, "DeactivateConnection", GLib.Variant("(o)", (self.active,)))
+            self.active = self.address = None
+
+    def alive(self):
+        with contextlib.suppress(NetError):
+            return bool(self.active) and _get(self.active, ACTIVE, "State") == 2
+        return False
+
+    def guests(self):
+        """How many devices have joined it."""
+        try:
+            with open("/proc/net/arp", encoding="ascii") as f:
+                return sum(line.split()[5] == self.iface and line.split()[2] != "0x0" for line in f.readlines()[1:])
+        except (OSError, IndexError):
+            return 0
+
+    def ticket(self):
+        """What a phone's camera reads to join it."""
+        def safe(words):
+            return re.sub(r'([\\;,:"])', r"\\\1", words)
+        return f"WIFI:T:WPA;S:{safe(self.ssid)};P:{safe(self.password)};;"
 
 
 def _known_ssids(bus):

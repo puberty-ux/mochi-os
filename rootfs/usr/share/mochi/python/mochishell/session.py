@@ -96,6 +96,7 @@ class SessionMenu(Sheet):
         sizes = [self.natural()]
         for key in ENDS_SESSION:
             self.wonder(key)
+            self.warning.set_label("Better wait: The graphics driver is being installed.\n" + self.warning.get_label())       # it may say so in a moment
             sizes.append(self.natural())
         self.unconfirm()
         return max(w for w, _h in sizes), max(h for _w, h in sizes)
@@ -112,8 +113,10 @@ class SessionMenu(Sheet):
         if key == "logout":
             return True, ""
         answer = mochi_power.can(key)
-        if answer in ("yes", "challenge"):
+        if answer in ("yes", "challenge") or answer == "held" and key in ENDS_SESSION:      # the question then says what it would cut off
             return True, ""
+        if answer == "held":
+            return False, "not now. " + ". ".join(mochi_power.busy())
         return False, "not supported on this PC" if answer == "na" else "not allowed"
 
     def on_key(self, keyval):
@@ -143,6 +146,8 @@ class SessionMenu(Sheet):
         if mochi_power.is_live() and key in ("reboot", "poweroff"):
             warn += " Everything on the live USB resets."
         self.warning.set_label(warn)
+        if key != "logout":
+            services.run_bg(mochi_power.busy, done=lambda why, _error: why and self.pending == key and self.warning.set_label(f"Better wait: {'. '.join(why)}.\n{warn}"))
         self.go.get_child().set_label(NAMES[key])
         self.row.set_visible(False)
         self.note.set_visible(False)

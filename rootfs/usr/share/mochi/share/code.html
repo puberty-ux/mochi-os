@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- For a device that came without the key: it asks for the six digits that stand in the window of Mochi Share. -->
+<html lang="en"><head><meta charset="utf-8"><title>@pc@ · Mochi Share</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="@paper@">
+<style>
+* { box-sizing: border-box }
+html { background: @paper@ }
+body { margin: 0 auto; max-width: 420px; padding: 12vh 20px; color: @ink@; text-align: center; font: 17px/1.45 -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Naskh Arabic", sans-serif }
+svg { width: 72px; height: 72px; color: @ink@ }
+h1 { margin: 14px 0 4px; font-size: 25px; font-weight: 650; overflow-wrap: anywhere }
+p { margin: 0 0 22px; color: @dim@ }
+#trouble { color: @ink@; font-weight: 600 }
+input { width: 100%; height: 72px; border: 1px solid @hair@; border-radius: 22px; background: @card@; color: inherit; font: 600 34px/1 monospace; letter-spacing: 10px; text-align: center }
+button { width: 100%; min-height: 60px; margin-top: 12px; border: 0; border-radius: 18px; background: @acc@; color: @onacc@; font-family: inherit; font-size: 18px; font-weight: 650 }
+:focus-visible { outline: 3px solid @acc@; outline-offset: 2px }
+</style></head><body data-trouble="@trouble@">@logo@<h1>@pc@</h1><p id="ask">Type the six digits from the window of Mochi Share there.</p><p id="trouble"></p>
+<form method="post" action="/"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" aria-label="Code" autofocus required><button id="go">Go</button></form>
+<script>
+(function () {
+var TEXT = {
+en: { ask: 'Type the six digits from the window of Mochi Share there.', go: 'Go', wrong: 'Those aren’t the digits. Look at the window again.', wait: 'Too many tries. Wait a minute.', old: 'This address isn’t valid any more. Scan the code again, or type the digits.' },
+fa: { ask: 'شش رقم را که در پنجرهٔ Mochi Share آنجا است بنویسید.', go: 'ادامه', wrong: 'این رقم‌ها درست نیست. دوباره به پنجره نگاه کنید.', wait: 'کوشش‌های زیاد. یک دقیقه صبر کنید.', old: 'این آدرس دیگر معتبر نیست. کود را دوباره سکن کنید، یا رقم‌ها را بنویسید.' },
+ps: { ask: 'هغه شپږ رقمونه ولیکئ چې هلته د Mochi Share په کړکۍ کې دي.', go: 'دوام', wrong: 'دا رقمونه سم نه دي. کړکۍ ته بیا وګورئ.', wait: 'ډېرې هڅې. یوه دقیقه صبر وکړئ.', old: 'دا پته نور اعتبار نه لري. کوډ بیا سکن کړئ، یا رقمونه ولیکئ.' } };
+var tongue = (navigator.language || 'en').toLowerCase().split('-')[0], t; tongue = tongue === 'prs' ? 'fa' : TEXT[tongue] ? tongue : 'en'; t = TEXT[tongue];
+document.documentElement.lang = tongue; document.documentElement.dir = tongue === 'en' ? 'ltr' : 'rtl';
+document.getElementById('ask').textContent = t.ask; document.getElementById('go').textContent = t.go;
+document.getElementById('trouble').textContent = t[document.body.getAttribute('data-trouble')] || '';
+})();
+</script></body></html>

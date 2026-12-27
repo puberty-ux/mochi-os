@@ -1,6 +1,6 @@
 # Phase 6, first half: Settings, sound, Bluetooth, small helpers, More Features
 
-27 December 2026. Approved by the owner ([the plan](PHASE6-PLAN.md)). Test version `0.5-test6`, branch `repair`, from commit `038aa91` on.
+27 December 2026. Approved by the owner ([the plan](PHASE6-PLAN.md)). Test version `0.5-test6`, built from commit `6ec8963`; branch `repair`, from commit `038aa91` on.
 `main` is untouched. The way back: branch `checkpoint-before-phase6` (`91d03ec`).
 
 **In one sentence:** Settings has eleven names instead of 24 and has lost no page; every app that plays has a volume of its own; new
@@ -36,10 +36,11 @@ instead of on the stick.
 | B63 | The print window offered "Print to LPR", a command that Mochi doesn't have |
 | B64 | **AI Boost didn't wake everything up again.** It stops some services and starts them afterwards, one by one. The one that finds PCs and printers by name stayed off after that; and when Files had its Network place open, it crashed on the way. Found by the new list of crashes itself. Now they stop and start in one go ([test](../../tests/vm/repair/phase6_boost.py)) |
 | B65 | **A program that was opened from Settings came up behind Settings**, so "Open" seemed to do nothing. Now it is in front, as big as Settings. Programs opened any other way are placed as before |
+| B66 | The new message "… wants you to sign in" could stay after the sign-in, when the PC was slow. Found by GitHub's machine, repaired before the ISO was built |
 
 ## 3. How it was tested
 
-* **@UNIT@** automatic checks on every change, all passed: @SUITE@.
+* **97** automatic checks on every change, all passed: here and at GitHub. One test file is new, eleven have grown; the interface test alone looks at 349 things now.
 * **In a virtual PC, with a real mouse, on the finished ISO** ([panel](../../tests/vm/repair/phase6_panel.py),
   [privacy, network, updates](../../tests/vm/repair/phase6_care.py), [More Features](../../tests/vm/repair/phase6_features.py)):
   * Firefox and Video Player play at once. Firefox' slider changes only Firefox, says PipeWire; the other one is muted with a click.
@@ -51,21 +52,22 @@ instead of on the stick.
   * A real Samba server: `\\127.0.0.1\Music` opens in Files, and the file in it can be read.
   * Printing: really installed; a printer in the network (CUPS' own pretended one) shows up by itself without a driver, and has the page afterwards.
     With the drivers for older printers CUPS knows 17,134 models. Removed again: nothing stays.
-  * Scanning with SANE's test scanner, Backup opens, LocalSend is installed from Flathub, answers in the network, and closes its door in the firewall when it is removed.
-* **@EXAM@**
+  * Scanning: a [pretended scanner in the network](../../tests/vm/repair/escl_scanner.py) that speaks the language of real ones (eSCL) shows up by itself in Document Scanner, and a page arrives.
+  * Backup opens. LocalSend is installed from Flathub, answers in the network, and closes its door in the firewall when it is removed.
+* **Everything again on the finished ISO: 21 tests in virtual PCs, 505 checks, all passed** (88 of them are new in this phase, the others are the tests of Phases 1 to 5). **The tour through the whole desktop: 57 checks, all passed.** It starts with BIOS and with UEFI. The ISO was downloaded like a stranger would do it, without a login: the first try got an error from the download service (it isn't ours), the second one, four minutes later, took 101 seconds, and the checksum was right. ([The reports](phase6/logs))
 
 ## 4. Numbers
 
 | | 0.5-test5 | 0.5-test6 |
 |---|---|---|
-| ISO | 2,490.4 MB | @ISO@ |
-| Memory, desktop at rest | @MEM5@ | @MEM6@ |
+| ISO | 2,490.4 MB | 2,493.6 MB |
+| Memory, desktop at rest | 986 MB for everything, 64 MB for the desktop's own program | 987 MB for everything, 64 MB for the desktop's own program |
 
 More Features, asked on the ISO: download / on the disk.
 
 | Printing | Older printers, with Printing | Scanning | Backup | LocalSend |
 |---|---|---|---|---|
-| 32 / 109 MB | 121 / 259 MB | 8 to 11 / 28 to 38 MB | 83 / 495 MB | 623 MB / 1.3 GB the first time, 23 / 58 MB after that |
+| 32 / 109 MB | 121 / 259 MB | 6 to 11 / 20 to 38 MB | 83 / 495 MB | 623 MB / 1.3 GB the first time, 23 / 58 MB after that |
 
 ## 5. What the owner has to decide
 
@@ -88,4 +90,4 @@ along. The plan called that "not measured yet". Mochi says the whole size before
 
 ## 7. Film
 
-[`mochi-os-repair-phase6a`](../video/README.md): a real recording of the finished ISO.
+[The film of this half](../video/README.md), 27 December 2026: real recordings of the finished ISO in a virtual PC.

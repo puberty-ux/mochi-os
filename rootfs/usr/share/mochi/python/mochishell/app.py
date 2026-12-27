@@ -47,6 +47,7 @@ from .quick import QuickSettings
 from .record import RecordSheet
 from .session import Confirm, SessionMenu, Shortcuts
 from .symbol import Symbol
+from .tour import Tour
 
 APP_ID = "org.mochi.Shell"
 # Programs that the desktop starts by their command, and the app each of them opens.
@@ -87,6 +88,7 @@ class Shell:
         self.prefs = mochi_prefs.load()
         self.pointer = self.prefs["pointer"]
         mochi_hover.tooltips_ignore_pointer()
+        Gtk.Widget.set_default_direction(Gtk.TextDirection.LTR)      # its words are English, also where the system speaks Persian
         # A blinking text mark is redrawn all the time, and all the glass behind it with it.
         Gtk.Settings.get_default().props.gtk_cursor_blink = False
         display = Gdk.Display.get_default()
@@ -101,7 +103,7 @@ class Shell:
             Gtk.StyleContext.add_provider_for_display(display, sheet, Gtk.STYLE_PROVIDER_PRIORITY_USER + above)
         self.load_css()
         self.load_apps()
-        Gio.AppInfoMonitor.get().connect("changed", lambda *_: self.reload_apps())
+        self.new_apps = mochi_apps.Watch(self.reload_apps)
 
         self.hub = services.Hub()
         self.wm = self.find_windows()
@@ -113,7 +115,7 @@ class Shell:
         self.popups = [self.menus, self.launcher, self.quick, self.notes, self.calendar, self.assistant,
                        self.overview, self.session, self.shortcuts, self.confirm, self.recorder]
         self.toasts = Toasts(self)
-        self.ghost = Ghost(self)
+        self.ghost, self.tour = Ghost(self), Tour(self)
         self.hub.on("windows", self.overview.on_windows)
         self.hub.on("urgent", self.wants_front)
         self.portal = None                   # the network that wanted a sign-in: said once
@@ -124,6 +126,7 @@ class Shell:
                          ("calendar", self.toggle_calendar), ("assistant", lambda: self.assistant.toggle()),
                          ("overview", lambda: self.overview.toggle()), ("session", lambda: self.session.toggle()),
                          ("shortcuts", lambda: self.shortcuts.toggle()), ("dock-focus", self.focus_dock),
+                         ("tour", lambda: self.tour.toggle()),
                          ("minimise", self.minimise_active), ("record", self.toggle_recording),
                          ("recording-changed", self.check_recording),
                          ("reload", self.reload)):
@@ -917,7 +920,7 @@ class Shell:
                 "frost": [[m["bar"].frost.get_mapped(), m["dock"].row.frost.get_mapped()] for m in self.per_monitor],
                 "overview_frost": bool(self.overview.win) and self.overview.frost.get_mapped(),
                 "page": [self.quick.stack.get_visible_child_name(), self.quick.stack.get_transition_running()],
-                "launcher": self.launcher.describe(), "assistant": self.assistant.describe(), "spot": self.spot,
+                "launcher": self.launcher.describe(), "assistant": self.assistant.describe(), "spot": self.spot, "tour": self.tour.told(),
                 "apps": len(self.apps)}
 
 

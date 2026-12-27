@@ -90,6 +90,27 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
 - [ ] **Settings > Motion > Icons**: off, and the pictures change at once. On again.
 - [ ] Laptop: the brightness keys. The screen changes, and in Quick Settings the sun's rays get longer and shorter with it.
 
+## Repair plan, Phase 6, second half: Mochi Share, Windows programs, NVIDIA, first start, earlier states (0.5-test7)
+
+On the live USB (nothing is changed on the PC):
+
+- [ ] **Mochi Share, same Wi-Fi**: open it, point the phone's camera at the code, tap the link. Send a photo to the PC, and a big film to the phone.
+      Does an **iPhone** do it, too?
+- [ ] **Mochi Share, own network**: does the phone join it with the first code? (Some phones ask "no internet, stay connected?": yes.) Is the PC back in
+      your Wi-Fi after "Stop"?
+- [ ] **Mochi Share, Bluetooth**: on the phone "Share > Bluetooth", then the name of the PC. And the other way round.
+- [ ] **A phone on a cable**: is it on Settings > Bluetooth & Devices, and do its files open? Then switch on USB tethering on the phone.
+- [ ] **Your own language** in the welcome guide, and the tour at its end.
+- [ ] **Settings > Display > Graphics**: does it name your card, and offer the right driver?
+
+On an installed Mochi only (Mochi warns first; **these change the system**):
+
+- [ ] **NVIDIA's driver** (GTX 750 or newer): install it, restart. Is the picture fast now, are the colours right, does a film play, does sleep work?
+      If the screen stays black: switch off and on, and choose "Mochi OS with the open graphics driver" at the end of the boot menu.
+- [ ] **"Back to the open driver…"** afterwards: is all as before?
+- [ ] **A Windows program** you know: double click on it.
+- [ ] **Settings > System > Updates > Earlier states**: remember it, install something, go back. Is it gone, and are your own files still there?
+
 ## Repair plan, Phase 6, first half: Settings, sound, Bluetooth, More Features (0.5-test6)
 
 - [ ] **Settings**: eleven names on the left instead of 24. Do you find what you look for? Type `firewall` in its search.
@@ -99,8 +120,6 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
       on the case until its light is white. Is there sound afterwards?
 - [ ] **Your phone in the same list** (Bluetooth on, its settings open): both show the same number.
 - [ ] **A screenshot** (Print), then "Draw on it" in the message.
-- [ ] **More Features > LocalSend**, and the same app on the phone, both in the same Wi-Fi: send a photo to the PC. (On the live USB it is gone
-      after a restart.)
 - [ ] **More Features > Printing**, if you have a printer: does it show up by itself in an app's print window?
 - [ ] **Settings > Wi-Fi & Network > Open a shared folder**, if another PC shares one.
 - [ ] A **café's or hotel's Wi-Fi**: does the message with "Open the page" come?

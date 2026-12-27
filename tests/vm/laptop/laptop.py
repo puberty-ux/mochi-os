@@ -10,6 +10,8 @@ Only the hardware at the very bottom is pretended, by the kernel's own test part
   laptop.py wifi [HWSIM.ko]              a Wi-Fi adapter, and three routers nearby (their passwords: "correct horse")
   laptop.py signal -60 [HomeNet]         how strongly the adapter hears them (or one of them), in dBm
   laptop.py router HomeNet on|off|again  one of them loses its power
+  laptop.py guest NAME PASSWORD          a phone joins that network and gets its address there (`ip netns exec pocket` is the phone)
+  laptop.py guest off                    it goes away
 """
 
 import contextlib
@@ -67,14 +69,18 @@ def wifi(module=None):
     run("mount", "-t", "debugfs", "none", "/sys/kernel/debug", check=False)      # it may be there already
     os.makedirs(RUN, exist_ok=True)
     run("modprobe", "mac80211")
-    run(*(["insmod", module] if module else ["modprobe", "mac80211_hwsim"]), f"radios={1 + len(ROUTERS)}")
+    run(*(["insmod", module] if module else ["modprobe", "mac80211_hwsim"]), f"radios={2 + len(ROUTERS)}")
     time.sleep(1)
     _here, *there = sorted(phys(), key=lambda p: phys()[p])
     run("ip", "netns", "add", "air")
+    run("ip", "netns", "add", "pocket")
     names = {}
     for phy in there:
         names[phy] = os.path.basename(glob.glob(f"/sys/class/ieee80211/{phy}/device/net/*")[0])
         run("nmcli", "device", "set", names[phy], "managed", "no", check=False)
+    phone = there.pop()
+    run("iw", "phy", phone, "set", "netns", "name", "pocket")
+    write(f"{RUN}/guest.name", names[phone])
     for n, (phy, (ssid, (freq, kind))) in enumerate(zip(there, ROUTERS.items())):
         run("iw", "phy", phy, "set", "netns", "name", "air")
         run("ip", "-n", "air", "address", "add", f"192.168.{77 + n}.1/24", "dev", names[phy])
@@ -109,6 +115,34 @@ def router(ssid, power):
             "-f", f"{RUN}/{ssid}.log")
 
 
+LEASE = """#!/bin/sh
+[ "$1" = bound ] || exit 0
+ip address flush dev "$interface"; ip address add "$ip/$mask" dev "$interface"; ip route replace default via "$router"
+mkdir -p /etc/netns/pocket; echo "nameserver $dns" > /etc/netns/pocket/resolv.conf
+"""
+
+
+def guest(ssid, password=None):
+    """A phone: one more radio in a network of its own, so all that it says goes through the air."""
+    name, pid, inside = read(f"{RUN}/guest.name"), f"{RUN}/guest.pid", ("ip", "netns", "exec", "pocket")
+    if os.path.exists(pid):
+        run("kill", read(pid), check=False)
+        time.sleep(1)
+    if password is None:
+        return
+    write(f"{RUN}/guest.conf", f'network={{\n ssid="{ssid}"\n key_mgmt=WPA-PSK\n psk="{password}"\n scan_ssid=1\n}}\n')
+    write(f"{RUN}/lease.sh", LEASE)
+    os.chmod(f"{RUN}/lease.sh", 0o755)
+    run(*inside, "wpa_supplicant", "-B", "-P", pid, "-i", name, "-D", "nl80211", "-c", f"{RUN}/guest.conf", "-f", f"{RUN}/guest.log")
+    for _ in range(100):
+        if "Connected to" in subprocess.run([*inside, "iw", "dev", name, "link"], capture_output=True, text=True).stdout:
+            break
+        time.sleep(.2)
+    else:
+        sys.exit(f"the phone can't join {ssid}: " + " ".join(read(f"{RUN}/guest.log").split()[-40:]))
+    run(*inside, "busybox", "udhcpc", "-i", name, "-n", "-q", "-t", "10", "-s", f"{RUN}/lease.sh")
+
+
 def signal(dbm, only=None):
     """In this pretend air it is the sender that knows how loudly it is heard: that number and the power it sends with,
     which is 0 dBm here. (The kernel reads the number as one without a sign.)"""
@@ -117,7 +151,7 @@ def signal(dbm, only=None):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ("screen", "battery", "key", "wifi", "signal", "router"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("screen", "battery", "key", "wifi", "signal", "router", "guest"):
         sys.exit(__doc__)
     try:
         globals()[sys.argv[1]](*sys.argv[2:])

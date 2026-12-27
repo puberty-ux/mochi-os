@@ -178,7 +178,7 @@ hl.window_rule({
 -- The welcome guide and password prompts float in the middle.
 hl.window_rule({
     name = "mochi-float",
-    match = { class = "^(org.mochi.Welcome|polkit-mate-authentication-agent-1)$" },
+    match = { class = "^(org.mochi.Welcome|org.mochi.Windows|polkit-mate-authentication-agent-1)$" },
     float = true, center = true,
 })
 -- The installer: as big as fits between bar and dock (it would open tiny otherwise).
@@ -192,7 +192,7 @@ hl.window_rule({
     float = true, center = true, size = "min(1140,monitor_w*0.9) min(712,monitor_h*0.8)",
 })
 hl.window_rule({
-    name = "mochi-apps", match = { class = "^(org.mochi.TaskManager|org.mochi.Commands)$" },
+    name = "mochi-apps", match = { class = "^(org.mochi.TaskManager|org.mochi.Commands|org.mochi.Share)$" },
     float = true, center = true, size = "min(1040,monitor_w*0.8) monitor_h*0.8",
 })
 -- Tall Mochi windows: 80% of the height fits between bar and dock on 1366x768 too.

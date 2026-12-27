@@ -1,5 +1,39 @@
 # Films of Mochi OS
 
+## Repair plan, Phase 6, first half: Settings in groups, a volume for each app, pairing in the panel, More Features
+
+| | |
+|---|---|
+| File | [`mochi-os-repair-phase6a_build-6ec8963_2026-12-27_settings-sound-bluetooth-features.mp4`](mochi-os-repair-phase6a_build-6ec8963_2026-12-27_settings-sound-bluetooth-features.mp4), 3:42, 1280 x 880, 5.8 MB |
+| Build | Test ISO `mochi-os-0.5-test6-x86_64.iso`, commit `6ec8963`, run 52092103994, as it is. The left half of the first picture: the last test ISO, `0.5-test5` |
+| Recorded | 2026-12-27, between 10:45 and 11:45 UTC, runs 52096263773 (Settings, sound, Bluetooth, privacy, network, updates) and 52101966569 (More Features). In full: artifacts `mochi-preview-phase6_panel`, `mochi-preview-phase6_care` and `mochi-preview-phase6_features` of these runs, 5 days |
+| Machine | Virtual PC (QEMU/KVM), the processor draws. **Not a real PC.** Bluetooth devices, the hotel, the printer and the scanner are pretended; BlueZ, PipeWire, NetworkManager, OpenVPN, Samba, CUPS, SANE, dnf and Flathub are real |
+| How | Real clicks, mouse moves and key presses, cut with `scripts/phase-film.py`. The black signs in the picture show what the service itself answers. The speed is written on the picture; where the waiting was cut out, it says so |
+| Not shown | A real printer, scanner, phone, headphones or hotel: that needs the real PC |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:08 | Settings: 24 names before, eleven now | Every old page is still there, as a tab of its group |
+| 0:15 | Settings in groups | Real speed |
+| 0:38 | Search still finds every page | Real speed. "firewall", Enter |
+| 0:45 | A volume for every app that plays | Real speed. The black sign shows what PipeWire says |
+| 0:57 | A new Bluetooth speaker, paired in the panel | Real speed. The black sign shows what BlueZ says |
+| 1:12 | A keyboard: the panel shows the code to type on it | Real speed |
+| 1:18 | Headphones: one click is enough | Real speed |
+| 1:23 | The firewall's switch: cancelled | Real speed. Nothing changes, and the switch says so |
+| 1:30 | The same with the password | Real speed. This time the service is really off |
+| 1:39 | A hotel's Wi-Fi wants a sign-in first | Twice as fast. Mochi notices, one click opens the hotel's page |
+| 1:47 | A VPN from an OpenVPN file | Real speed. The name and password are asked for once |
+| 2:04 | Then one switch in Quick Settings | Real speed |
+| 2:14 | A folder of a Windows PC | Twice as fast. Its address as Windows writes it |
+| 2:22 | "Draw on it" in the message of a screenshot | Real speed |
+| 2:34 | Updates that install themselves: off until somebody wants them | Twice as fast |
+| 2:42 | More Features: Printing | First the real size, then the password. The waiting is shortened |
+| 3:05 | The printer in the network is simply there | Twice as fast |
+| 3:10 | Scanning: the scanner is found, and a page arrives | Twice as fast. A pretend scanner in the network that speaks like a real one |
+| 3:18 | LocalSend: files from the phone, without a cable | The waiting is shortened |
+| 3:29 | And removed again | The waiting is shortened |
+
 ## Repair plan, Phase 5: icons that move, switches that tell the truth
 
 | | |

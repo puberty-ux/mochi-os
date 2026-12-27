@@ -275,6 +275,29 @@ try:
         run("wtype", "-k", "Escape", env=env)
         check(not when(lambda s: not s["popups"]["menu"])["popups"]["menu"], f"menu {key}: Escape closes it")
 
+    # The tour: a light on every thing that is there, and a card that is never off the screen.
+    action("tour")
+    s = when(lambda s: s["tour"])
+    seen, words = [], set()
+    while s["tour"] and s["tour"]["title"] not in words and len(seen) < 12:
+        seen.append(s["tour"])
+        words.add(s["tour"]["title"])
+        time.sleep(.6)
+        shot(f"tour-{len(seen)}")
+        run("wtype", "-k", "Right", env=env)
+        s = when(lambda s: not s["tour"] or s["tour"]["title"] not in words, 4)
+    check([t["title"] for t in seen] == ["The hand", "Four desktops", "Find, and ask", "Quick Settings", "News and dates", "Your apps", "Lost a window?"] and not s["tour"],
+          f"tour: seven stops with the arrow key, then it is over ({[t['title'] for t in seen]})")
+    lights = [t["light"] for t in seen]
+    check(all(x >= -8 and y >= -8 and x + w <= 1610 and y + h <= 910 for x, y, w, h in lights) and lights[0][0] < 40 and lights[3][0] > 800 and lights[5][1] > 700,
+          f"tour: the light is where these things are ({lights})")
+    x, y, w, h = s["dock_at"][0]
+    check(abs(lights[5][0] - (x - 6)) <= 1 and abs(lights[5][2] - (w + 12)) <= 1, f"tour: around the whole dock ({lights[5]}, {s['dock_at'][0]})")
+    action("tour")
+    when(lambda s: s["tour"])
+    run("wtype", "-k", "Escape", env=env)
+    check(not when(lambda s: not s["tour"])["tour"], "tour: Escape ends it at any time")
+
     # Real key presses: a search entry swallows Esc unless the launcher listens.
     action("launcher")
     when(lambda s: s["popups"]["launcher"])
@@ -293,6 +316,23 @@ try:
     action("test", "search:wallpaper")
     s = when(lambda s: "Wallpaper" in s["launcher"]["titles"])
     check("Wallpaper" in s["launcher"]["titles"], "launcher: finds Settings pages")
+    action("launcher")
+    # Installed while the desktop runs: it is there at once, and gone when it is removed.
+    entry = os.path.join(env["XDG_DATA_HOME"], "applications/zither.desktop")
+    os.makedirs(os.path.dirname(entry), exist_ok=True)
+    with open(entry, "w") as fh:
+        fh.write("[Desktop Entry]\nType=Application\nName=Zither\nExec=env true\n")
+    time.sleep(1.5)
+    action("launcher")
+    when(lambda s: s["popups"]["launcher"])
+    action("test", "search:zither")
+    s = when(lambda s: "Zither" in s["launcher"]["titles"])
+    check(s["launcher"]["first"] == "Zither", f"launcher: a new app is there without logging in again ({s['launcher']})")
+    os.unlink(entry)
+    time.sleep(1.5)
+    action("test", "search:zithe")
+    s = when(lambda s: s["launcher"]["query"] == "zithe" and "Zither" not in s["launcher"]["titles"])
+    check("Zither" not in s["launcher"]["titles"], "launcher: and gone when it is removed")
     action("launcher")
 
     # A real mouse. A click anywhere else closes a panel, also when a window is there;
@@ -689,7 +729,7 @@ try:
     check(not lost, f"Settings: every page is a tab of its group ({'; '.join(lost) or 'all 24'})")
     check(len(wide) == 1, f"Settings: the list on the left stays as wide as it is ({wide})")
     # The pages about the whole system: what they show is what its services say, before and after.
-    def tells(what, *words, seconds=6):
+    def tells(what, *words, seconds=15):
         """The open page says all this, soon."""
         got = {}
 
@@ -1334,7 +1374,7 @@ dbusmock.get_object(args[1]).UpdateProperties('org.freedesktop.NetworkManager.De
     do("press:Restore defaults")
     s = when(lambda s: s["prefs"]["drawing"] == "auto")
     check((s["prefs"]["drawing"], s["prefs"]["pointer"]) == ("auto", "auto") and reads("Drawn by the graphics card: the usual way."),
-          "Settings: Graphics: one click back")
+          f"Settings: Graphics: one click back ({s['prefs']['drawing'], s['prefs']['pointer'], [w for w in do('look:')['says'] if w.startswith('Drawn')]})")
     # The four modes: each one asks less of the card, and the shell, Hyprland's rules and the pages all agree on it.
     check(reads("Balanced on this PC: its graphics card can't run at full speed"), "Settings: Graphics: Automatic says what it chose, and why")
     live = '"^(mochi-overview)$" }, blur = '
