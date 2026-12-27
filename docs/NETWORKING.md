@@ -78,15 +78,34 @@ NetworkManager keeps them where only root can read. A VPN that wants a new code 
 Settings → Wi-Fi & Network → Open a shared folder takes the address as Windows writes it (`\\PC\Folder`) or as Linux does
 (`smb://PC/Folder`) and opens it in Files (`gvfs-smb`). Mochi itself shares nothing.
 
-## Sending files between phone and PC without a cable
+## Mochi Share: files between this PC and anything with a browser
 
-Settings → Apps & Storage → More Features installs [LocalSend](https://localsend.org) from Flathub: 23 MB for itself, and
-about 600 MB (1.2 GB on the disk) for the base system that all apps from Flathub share, when it is the first of them. The phone needs the same app (Android, iPhone, Windows, Mac). Both must be in the same network; no internet and
-no account are needed. Mochi opens the one port that it uses (53317) in the firewall, and closes it again when it is removed.
+`mochi-share`, in the launcher, in the menu of Files ("Share with Mochi Share") and on Settings > Bluetooth & Devices. The other
+device needs **no app**: its camera reads a code, and its normal browser opens a page where it can fetch files and send some.
 
-Chosen instead of Quick Share clients (Packet, RQuickShare: Android only, and Samsung's version often refuses them) and
-KDE Connect (62 MB / 239 MB with 92 packages of KDE; it does the same and shows the phone's messages). Only one of them is
-offered, so that there aren't two apps for one thing.
+| Way | What happens | Good for |
+|---|---|---|
+| Same Wi-Fi | The code holds the address of this PC | Phones, tablets, other PCs, TVs in the same network |
+| Own network | This PC becomes a small Wi-Fi network; the first code joins it, the second opens the page | No Wi-Fi around, or one that keeps its devices apart (hotels) |
+| Bluetooth | Object Push, as Android's own "Share > Bluetooth" | Old phones, no Wi-Fi at all. Slow, and iPhones can't do it |
 
-Wi-Fi Direct and Bluetooth file transfer are not set up: they need hardware
-that supports them and a tested app.
+What it can do: any kind and size of file, whole folders (as a ZIP that is made while it is sent), texts and links in both directions, many devices at
+once, and a "common table" where everybody gets what one of them sends. Downloads and uploads go on where they stopped when the connection breaks.
+What arrives lands in Downloads/Mochi Share.
+
+Who can come in: whoever has the code. It holds a random key; without a camera there is the address and six digits, and after a few wrong tries that
+device has to wait. "New code" shuts everybody out. The page is not encrypted (plain HTTP: a browser accepts nothing else from a PC without a
+name in the internet), so in a network with strangers the own network is the better way: its Wi-Fi is encrypted (WPA2/WPA3).
+
+What it does to the PC: while the window is open, one port (5050, or 5051 or 5052 when another program has it) is opened in the firewall, for a
+quarter of an hour at a time and never saved (`mochi-share-door`, polkit action `org.mochi.share`). Closing the window shuts it. The own network is a
+NetworkManager connection that is never saved either and ends with the program, even if that is killed; afterwards the PC goes back to
+its Wi-Fi by itself. It needs a Wi-Fi adapter that can be an access point (most can; the window says so if not), and uses 5 GHz where the country
+allows it.
+
+Parts: `mochi_share.py` (the server, Python's own), `share/page.html` (the page, in English, Persian/Dari and Pashto, also for old browsers),
+`mochi_share_window.py`, `mochi_net.OwnNetwork`, `mochi_obex.py` (BlueZ's `obexd`), `mochi_qr.py` (`libqrencode`). New on the ISO: only
+`nautilus-python` (31 KB) for the entry in Files' menu.
+
+Not Wi-Fi Direct: phones ask for an app there, and iPhones don't have it. Not LocalSend, Quick Share or KDE Connect either: each wants its own app on the
+other device. LocalSend was in More Features in 0.5-test6; whoever has it keeps it (Software can remove it).

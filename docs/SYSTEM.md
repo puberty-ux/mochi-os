@@ -1,0 +1,85 @@
+# What changes the system, and the way back
+
+Drivers, Windows programs, updates, the language: whatever here touches the whole system says first what it does, and can be undone.
+
+## NVIDIA's own driver
+
+Settings > Display > Graphics. Command line: `mochi-drivers explain`, `size`, `install`, `remove`, `trust`.
+
+| Card | Driver |
+|---|---|
+| GTX 16, RTX 20 and newer (Turing and later) | The current one (`akmod-nvidia`) |
+| GTX 750 to GTX 10, Titan V (Maxwell, Pascal, Volta) | 580xx (`akmod-nvidia-580xx`): NVIDIA's newest driver has dropped these cards. This branch gets security repairs, nothing new |
+| Older (Kepler and before) | None: the open driver (nouveau) stays |
+
+Checked against Fedora 45 and RPM Fusion on 27 December 2026: 580.196.07 builds for kernel 7.3.11 (two and a half minutes on two cores).
+
+What happens, in this order. Each step is shown while it runs, and goes on when the window is closed; the PC can't be switched off meanwhile without
+being told (`systemd-inhibit`):
+
+1. The real size is asked for, and everything is explained: what the card gets, what happens, the way back. Then the password.
+2. The system is remembered as it is (below).
+3. With **Secure Boot**: a key is made (`kmodgenca`), and the firmware is asked to trust it (`mokutil`). At the next start a blue screen wants a number that
+   Mochi shows. If somebody misses that screen, Settings says so and can ask again.
+4. The driver is installed, and built on this PC for its kernel. Fedora only keeps the parts for the newest kernel; if yours is older, the newest one comes
+   along, and yours stays beside it.
+5. Mochi looks whether the driver was really built (akmods says "fine" also when it wasn't). If not, everything goes away again.
+6. The boot menu gets a line at its end: **Mochi OS with the open graphics driver**. If the screen stays black after the restart: switch the PC off and on,
+   and choose that line. It is in GRUB's `custom.cfg` and not beside the others, because updates of the driver rewrite those. A new kernel
+   renews it (`95-mochi-open-driver.install`).
+
+"Back to the open driver…" takes the packages, the words for the kernel and that line away again.
+
+Only a PC with such a card can show whether the driver itself draws well. Everything around it is tested on an installed Mochi with a pretend
+GTX 1050 Ti (`tests/vm/repair/phase6_nvidia.py`).
+
+## Earlier states of the system
+
+Settings > System > Updates. Command line: `mochi-earlier list`, `make`, `back`, `forget`, `switch`.
+
+Fedora's installer puts the system on a Btrfs disk, in a part called `root`; the people's files are in another one, `home`. Btrfs can keep a copy of
+such a part in no time, and it only takes room for what changes afterwards.
+
+- **When:** before every installation, update and removal, whoever does it: dnf in the Terminal, Software and the automatic updates all use the same
+  library, which tells Mochi first (`libdnf5-plugin-actions`). At most once in half an hour. And whenever you press "Remember it".
+- **How many:** the last six that were made by themselves, fewer when the disk gets full. What you made by hand stays until you delete it.
+- **Going back** makes that copy the system, from the next start on. What was installed, updated or set for the whole system since then is undone; your
+  own files and settings in your home folder stay. The present state is kept, too, so there is a way back from the way back.
+- **The kernel:** `/boot` isn't on that disk. What the boot menu said is remembered with each copy and put back with it, and a kernel that is missing there is
+  made anew.
+- An update that was waiting for the restart is forgotten when you go back: perhaps it was the reason.
+- **Not a backup.** The copies are on the same disk. For your files there is More Features > Backup (Déjà Dup), which can work by itself.
+- Without Btrfs (somebody chose another format in the installer) Settings says so. It isn't there on the live USB either.
+
+Not Snapper: remembering is three commands of btrfs-progs, which is on the ISO anyway, and the part that is hard, going back on a disk as Fedora's
+installer makes it, Snapper itself doesn't do.
+
+## Windows programs
+
+A double click on an `.exe`, `.msi` or `.lnk` opens a small window (`mochi-windows`):
+
+- what the file is, read from the file itself;
+- **a Linux app that does the same**, for some forty programs that people download most;
+- **Windows App Support**: Wine from Fedora, only installed when somebody asks for it (about 640 MB to download). The real size is shown first;
+- Cancel, which changes nothing.
+
+With Wine there, it asks before it opens anything, once per file if you like. **Wine is no cage**: a Windows program can read and change all your files, as
+on Windows. Games with anti-cheat, drivers and Microsoft Store apps don't work; the window says so for the ones it knows.
+
+Taking the support away (More Features) leaves the Windows folder in your home, because it is yours; `mochi-windows` without a file shows how big
+it is and can delete it. Bottles, also in More Features, keeps every Windows program in a box of its own; it is for tinkerers.
+
+## Language
+
+Settings > Keyboard & Language > Language, and the second step of the welcome guide. It counts from the next login on: Files, LibreOffice, Firefox and the
+others follow it as far as they are translated. The choice is in `~/.config/locale.conf`, and `mochi-session` reads it.
+
+Persian and Dari are complete on the ISO (`langpacks-fa`: LibreOffice, spelling, the Vazirmatn font). For other languages Settings fetches the same
+pack. There is no Dari of its own in the C library that every Linux is built on, so Dari and Persian share one; Pashto is there, but few apps are
+translated into it. Mochi's own menus are in English, and keep their direction in a Persian system.
+
+## The first start
+
+The welcome guide opens at the first login: language, look, Wi-Fi, **this PC** (does the graphics card want a driver, is there newer firmware?), keyboard, privacy,
+apps, Mochi AI. Nothing has to be done, and nothing needs the internet. At its end, or with `mochi-shell-ctl tour`, a light goes over the
+real desktop and says what is where.
