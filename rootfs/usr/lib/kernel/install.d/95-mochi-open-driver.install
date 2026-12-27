@@ -1,0 +1,5 @@
+#!/usr/bin/bash
+# A new kernel, or one goes: the lines for the open graphics driver in the boot menu are made anew.
+# Only while an NVIDIA driver is installed; otherwise there is none (mochi-drivers --way-back).
+[ -x /usr/bin/mochi-drivers ] && /usr/bin/mochi-drivers --way-back > /dev/null 2>&1
+exit 0

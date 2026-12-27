@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -16,6 +17,7 @@ from contextlib import redirect_stdout
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "rootfs/usr/bin/mochi-drivers")
+KERNEL = "7.3.11-300.fc45"
 
 
 def write(path, text, mode="w"):
@@ -67,6 +69,16 @@ class FakePC:
         write(self.path("usr/lib64/dri-nonfree/iHD_drv_video.so"), "")
         return self
 
+    def boot_menu(self, *versions):
+        """The lines that Fedora's kernel packages put into the boot menu."""
+        for v in versions:
+            write(self.path(f"boot/loader/entries/0123abcd-{v}.x86_64.conf"),
+                  f"title Mochi OS ({v}.x86_64) 45\nversion {v}.x86_64\nlinux /vmlinuz-{v}.x86_64\ninitrd /initramfs-{v}.x86_64.img $tuned_initrd\n"
+                  "options root=UUID=1234 ro rhgb quiet $tuned_params rd.driver.blacklist=nouveau,nova_core modprobe.blacklist=nouveau,nova_core\ngrub_users $grub_users\n")
+        write(self.path("boot/loader/entries/0123abcd-0-rescue.conf"), "title Mochi OS (0-rescue)\nversion 0-rescue\nlinux /vmlinuz-0-rescue\ninitrd /initramfs-0-rescue.img\noptions ro\n")
+        os.makedirs(self.path("boot/grub2"), exist_ok=True)
+        return self
+
     def other_device(self):
         """A non-graphics PCI device (network card) that must be ignored."""
         dev = self.path("sys/bus/pci/devices", f"0000:0{self.slot}:00.0")
@@ -82,7 +94,9 @@ def load(root, extra_env=None):
     env = {"MOCHI_SYSROOT": root,
            "MOCHI_DRIVERS_STATE": os.path.join(root, "etc/mochi/drivers.json"),
            "MOCHI_OLLAMA_ENV": os.path.join(root, "etc/mochi/ollama.env"),
-           "MOCHI_DRIVERS_LOG": os.path.join(root, "var/log/mochi-drivers.log")}
+           "MOCHI_DRIVERS_LOG": os.path.join(root, "var/log/mochi-drivers.log"),
+           "MOCHI_DRIVERS_PROGRESS": os.path.join(root, "run/mochi/drivers.json"),
+           "MOCHI_BOOT": os.path.join(root, "boot")}
     env.update(extra_env or {})
     old = {k: os.environ.get(k) for k in env}
     os.environ.update(env)
@@ -98,6 +112,9 @@ def load(root, extra_env=None):
             else:
                 os.environ[k] = v
     return module
+
+
+os.environ["MOCHI_KERNEL"] = KERNEL + ".x86_64"
 
 
 def packages(p):
@@ -133,17 +150,29 @@ class NvidiaTests(unittest.TestCase):
         self.assertEqual(info["gpus"][0]["family"], "maxwell-pascal-volta")
         self.assertIn("580xx", info["gpus"][0]["advice"])
         p = m.plan(info)
-        self.assertEqual(packages(p), ["akmod-nvidia-580xx", "xorg-x11-drv-nvidia-580xx-cuda",
+        self.assertEqual(packages(p), ["kernel-devel-" + KERNEL, "akmod-nvidia-580xx", "xorg-x11-drv-nvidia-580xx-cuda",
                                        "libva-nvidia-driver"])
         self.assertTrue(p["needs_restart"])
         self.assertFalse(p["mok_enrollment"])
-        self.assertEqual(commands(p)[-1], "akmods")
+        # built for exactly this kernel, looked at whether it is really there, and a way back in the boot menu
+        self.assertEqual([argv for _, argv in p["steps"]][-3:], [["akmods", "--force", "--kernels", KERNEL + ".x86_64"], ["mochi-drivers", "--built", KERNEL + ".x86_64"], ["mochi-drivers", "--way-back"]])
         self.assertIn("rpmfusion-nonfree-release-45.noarch.rpm", " ".join(p["steps"][0][1]))
 
     def test_rtx_gets_current_driver(self):
         pc = FakePC().gpu("0x10de", "0x2786", "nouveau")
         p = load(pc.root).plan(load(pc.root).detect())
-        self.assertEqual(packages(p), ["akmod-nvidia", "xorg-x11-drv-nvidia-cuda", "libva-nvidia-driver"])
+        self.assertEqual(packages(p), ["kernel-devel-" + KERNEL, "akmod-nvidia", "xorg-x11-drv-nvidia-cuda", "libva-nvidia-driver"])
+
+    def test_headers_of_an_older_kernel_are_gone(self):
+        # Fedora's shelves hold the newest kernel only: then that one comes along, and the present one stays beside it.
+        pc = FakePC().mochi_iso().gpu("0x10de", "0x1c82", "nouveau")
+        m = load(pc.root)
+        info = m.detect()
+        info["kernel_for"] = "7.4.2-300.fc45.x86_64"
+        p = m.plan(info)
+        self.assertEqual(p["steps"][0][1], ["dnf", "-y", "install", "kernel-7.4.2-300.fc45", "kernel-modules-extra-7.4.2-300.fc45", "kernel-devel-7.4.2-300.fc45"])
+        self.assertIn("The one that runs now stays", p["steps"][0][0])
+        self.assertIn(["akmods", "--force", "--kernels", "7.4.2-300.fc45.x86_64"], [argv for _, argv in p["steps"]])
 
     def test_kepler_keeps_nouveau(self):
         pc = FakePC().gpu("0x10de", "0x128b", "nouveau")
@@ -242,7 +271,7 @@ class AmdIntelTests(unittest.TestCase):
         m = load(pc.root)
         p = m.plan(m.detect())
         self.assertNotIn("rpmfusion", " ".join(" ".join(a) for _, a in p["steps"]))
-        self.assertEqual(packages(p), ["akmod-nvidia", "xorg-x11-drv-nvidia-cuda", "libva-nvidia-driver"])
+        self.assertEqual(packages(p), ["kernel-devel-" + KERNEL, "akmod-nvidia", "xorg-x11-drv-nvidia-cuda", "libva-nvidia-driver"])
 
     def test_virtual_machine_graphics(self):
         pc = FakePC().gpu("0x1234", "0x1111", "bochs-drm")
@@ -283,34 +312,103 @@ class EnvFileTests(unittest.TestCase):
 
 
 @unittest.skipUnless(os.geteuid() == 0, "install needs root")
+class WayBackTests(unittest.TestCase):
+    def test_lines_for_the_boot_menu(self):
+        pc = FakePC().boot_menu("7.2.11-300.fc45", "7.10.1-200.fc45")
+        m = load(pc.root)
+        place = pc.path("boot/grub2/custom.cfg")
+        m.way_back()
+        text = open(place).read()
+        self.assertEqual(re.findall(r"^menuentry '(.*?)'", text, re.MULTILINE),
+                         ["Mochi OS with the open graphics driver (7.10.1-200.fc45.x86_64)", "Mochi OS with the open graphics driver (7.2.11-300.fc45.x86_64)"], "the newest first, no rescue")
+        line = next(l.strip() for l in text.splitlines() if "vmlinuz-7.10.1" in l)
+        self.assertEqual(line, "linux /vmlinuz-7.10.1-200.fc45.x86_64 root=UUID=1234 ro rhgb quiet $tuned_params "
+                               "rd.driver.blacklist=nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm modprobe.blacklist=nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm")
+        self.assertIn("  initrd /initramfs-7.10.1-200.fc45.x86_64.img $tuned_initrd\n", text)
+        self.assertEqual(os.stat(place).st_mode & 0o777, 0o600)
+        if shutil.which("grub2-script-check"):
+            subprocess.run(["grub2-script-check", place], check=True)
+        m.way_back()
+        self.assertEqual(open(place).read(), text, "again: the same")
+        m.way_back(remove=True)
+        self.assertFalse(os.path.exists(place))
+
+    def test_somebody_elses_lines_stay(self):
+        pc = FakePC().boot_menu(KERNEL)
+        m = load(pc.root)
+        place = pc.path("boot/grub2/custom.cfg")
+        write(place, "set timeout=9\nmenuentry 'Mine' { chainloader +1 }\n")
+        m.way_back()
+        self.assertTrue(open(place).read().startswith("set timeout=9\nmenuentry 'Mine' { chainloader +1 }\n# Mochi OS"))
+        m.way_back(remove=True)
+        self.assertEqual(open(place).read(), "set timeout=9\nmenuentry 'Mine' { chainloader +1 }\n")
+
+    def test_no_boot_menu(self):
+        m = load(FakePC().root)
+        self.assertEqual(m.way_back(), [])
+
+
+class ExplainTests(unittest.TestCase):
+    def test_pascal(self):
+        m = load(FakePC().gpu("0x10de", "0x1c82", "nouveau").root)
+        e = m.explain(m.detect())
+        self.assertEqual((e["driver"], e["card"], e["family"]), ("NVIDIA 580xx", "0x1c82", "maxwell-pascal-volta"))
+        self.assertIn("left behind", " ".join(e["good"]))
+        self.assertNotIn("Secure Boot", " ".join(e["steps"]))
+        self.assertIn(f"({KERNEL}.x86_64) stays installed", e["back"][0])
+        self.assertIn("“Mochi OS with the open graphics driver”", " ".join(e["back"]))
+
+    def test_secure_boot_is_explained(self):
+        m = load(FakePC(secure_boot=True).gpu("0x10de", "0x2786", "nouveau").root)
+        e = m.explain(m.detect())
+        self.assertEqual(e["driver"], "NVIDIA")
+        self.assertIn("“Enroll MOK”", " ".join(e["steps"]))
+        self.assertNotIn("left behind", " ".join(e["good"]))
+
+    def test_nothing_to_explain(self):
+        for pc in (FakePC(), FakePC().gpu("0x1002", "0x73bf", "amdgpu", gfx=100300), FakePC().gpu("0x10de", "0x128b", "nouveau")):
+            m = load(pc.root)
+            self.assertEqual(m.explain(m.detect()), {})
+
+
 class InstallTests(unittest.TestCase):
-    """Runs install with fake dnf/kmodgenca/mokutil/akmods that only log."""
+    """Runs install and remove with pretend tools that note how they were called. dnf remembers what is installed, akmods puts
+    a module where the real one does; FAIL_ON=tool makes one fail, LIES=1 makes akmods say that all is well without a module."""
 
     def setUp(self):
         self.bin = tempfile.TemporaryDirectory()
-        self.calls = os.path.join(self.bin.name, "calls")
-        for name in ["dnf", "kmodgenca", "akmods", "mokutil"]:
+        self.calls, self.there = os.path.join(self.bin.name, "calls"), os.path.join(self.bin.name, "installed")
+        write(self.there, "nvidia-gpu-firmware\nbash\n")
+        extra = {
+            "dnf": 'case "$*" in *repoquery*latest*) echo "$NEWEST";; *repoquery*) echo "$HEADERS";; "-y remove "*) grep -v "^bash\\|firmware" "$THERE" > /dev/null; printf "nvidia-gpu-firmware\\nbash\\n" > "$THERE";;\n'
+                   '  "-y install "*) for a in "$@"; do case "$a" in *nvidia*) echo "$a" >> "$THERE";; esac; done;; esac\n',
+            "rpm": 'cat "$THERE"\n',
+            "akmods": '[ -z "$LIES$FAIL_ON" ] && mkdir -p "$ROOT/lib/modules/$3/extra/nvidia" && touch "$ROOT/lib/modules/$3/extra/nvidia/nvidia.ko.xz"\n',
+            "mokutil": "case \"$1\" in --generate-hash=*) echo '$6$fakesalt$fakehash';; esac\n"}
+        for name in ["dnf", "rpm", "kmodgenca", "akmods", "mokutil", "grubby", "dracut", "grub2-editenv"]:
             script = os.path.join(self.bin.name, name)
-            write(script, "#!/bin/sh\n"
-                          f'echo "{name} $*" >> "{self.calls}"\n'
-                          "case \"$1\" in --generate-hash=*) echo '$6$fakesalt$fakehash';; esac\n"
-                          f'[ -n "$FAIL_ON" ] && [ "{name}" = "$FAIL_ON" ] && exit 1\n'
-                          "exit 0\n")
+            write(script, "#!/bin/sh\n" + ("" if name == "rpm" else f'echo "{name} $*" >> "{self.calls}"\n') + f'[ "{name}" = "$FAIL_ON" ] && exit 1\n' + extra.get(name, "") + "exit 0\n")
             os.chmod(script, os.stat(script).st_mode | stat.S_IEXEC)
-        self.path = os.environ["PATH"]
-        os.environ["PATH"] = self.bin.name + os.pathsep + self.path
+        self.env = dict(os.environ)
+        os.environ.update(PATH=self.bin.name + os.pathsep + os.environ["PATH"], THERE=self.there, HEADERS=KERNEL + ".x86_64", NEWEST="7.4.2-300.fc45.x86_64")
 
     def tearDown(self):
-        os.environ["PATH"] = self.path
-        os.environ.pop("FAIL_ON", None)
+        os.environ.clear()
+        os.environ.update(self.env)
+        self.bin.cleanup()
 
-    def run_install(self, pc, with_rocm=False):
+    def run_install(self, pc, with_rocm=False, what="install"):
+        os.environ["ROOT"] = pc.root
         m = load(pc.root)
         out = io.StringIO()
         with redirect_stdout(out):
-            rc = m.install(m.detect(), with_rocm, assume_yes=True)
+            rc = m.install(m.detect(), with_rocm, assume_yes=True) if what == "install" else m.remove(m.detect(), True)
         calls = open(self.calls).read().splitlines() if os.path.exists(self.calls) else []
         return rc, out.getvalue(), calls
+
+    def said(self, pc):
+        with open(pc.path("run/mochi/drivers.json")) as handle:
+            return json.load(handle)
 
     def test_live_usb_refuses(self):
         rc, out, calls = self.run_install(FakePC(live=True).gpu("0x10de", "0x2786", "nouveau"))
@@ -322,9 +420,8 @@ class InstallTests(unittest.TestCase):
         pc = FakePC(secure_boot=True).gpu("0x10de", "0x1c03", "nouveau")
         rc, out, calls = self.run_install(pc)
         self.assertEqual(rc, 0, out)
-        names = [c.split()[0] + (" " + c.split()[1] if c.startswith("mokutil") else "") for c in calls]
-        self.assertEqual(names, ["dnf", "dnf", "kmodgenca", "mokutil --generate-hash=" + names[3].split("=", 1)[1],
-                                 "mokutil --import", "dnf", "akmods"])
+        names = [re.sub(r"=.*", "", " ".join(c.split()[:2])) if c.startswith("mokutil") else c.split()[0] for c in calls if "repoquery" not in c]
+        self.assertEqual(names, ["dnf", "dnf", "kmodgenca", "mokutil --generate-hash", "mokutil --import", "dnf", "dnf", "akmods"])
         importing = [c for c in calls if c.startswith("mokutil --import")][0]
         self.assertIn("--hash-file", importing)
         hash_file = importing.split("--hash-file ")[1]
@@ -335,6 +432,45 @@ class InstallTests(unittest.TestCase):
         self.assertRegex(state["mok_password"], r"^[2-9]{8}$")
         self.assertIn(state["mok_password"], out)
         self.assertIn("Restart", out)
+        self.assertEqual({k: self.said(pc)[k] for k in ("done", "error", "restart", "mok")}, {"done": True, "error": None, "restart": True, "mok": state["mok_password"]})
+
+    def test_the_way_back_is_there_after_the_install(self):
+        pc = FakePC().mochi_iso().boot_menu(KERNEL).gpu("0x10de", "0x1c82", "nouveau")
+        rc, out, calls = self.run_install(pc)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("grub2-editenv - set menu_show_once=1", calls)
+        self.assertIn("with the open graphics driver", open(pc.path("boot/grub2/custom.cfg")).read())
+        # and away again with it, in one go
+        rc, out, calls = self.run_install(pc, what="remove")
+        self.assertEqual(rc, 0, out)
+        gone = [c for c in calls if c.startswith("dnf -y remove")][0]
+        self.assertEqual(sorted(gone.split()[3:]), ["akmod-nvidia-580xx", "libva-nvidia-driver", "xorg-x11-drv-nvidia-580xx-cuda"])
+        self.assertTrue([c for c in calls if c.startswith("grubby --update-kernel=ALL --remove-args rd.driver.blacklist=nouveau")])
+        self.assertFalse(os.path.exists(pc.path("boot/grub2/custom.cfg")))
+        self.assertFalse(os.path.exists(pc.path("etc/mochi/drivers.json")))
+        self.assertEqual((self.said(pc)["doing"], self.said(pc)["done"], self.said(pc)["restart"]), ("remove", True, True))
+        rc, out, _ = self.run_install(pc, what="remove")
+        self.assertEqual((rc, out), (0, "There is no NVIDIA driver to remove.\n"))
+
+    def test_akmods_says_all_is_well_but_there_is_no_driver(self):
+        # It ends with 0 also when a build failed.
+        os.environ["LIES"] = "1"
+        pc = FakePC().mochi_iso().boot_menu(KERNEL).gpu("0x10de", "0x1c82", "nouveau")
+        rc, out, calls = self.run_install(pc)
+        self.assertEqual(rc, 5)
+        self.assertIn("The driver goes away again", out)
+        self.assertTrue([c for c in calls if c.startswith("dnf -y remove akmod-nvidia-580xx")], calls)
+        self.assertFalse(os.path.exists(pc.path("boot/grub2/custom.cfg")))
+        self.assertIn("Look whether it was built", self.said(pc)["error"])
+        self.assertFalse(self.said(pc)["restart"])
+
+    def test_the_newest_kernel_comes_along(self):
+        os.environ["HEADERS"] = ""
+        pc = FakePC().mochi_iso().boot_menu(KERNEL).gpu("0x10de", "0x1c82", "nouveau")
+        rc, out, calls = self.run_install(pc)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("dnf -y install kernel-7.4.2-300.fc45 kernel-modules-extra-7.4.2-300.fc45 kernel-devel-7.4.2-300.fc45", calls)
+        self.assertIn("akmods --force --kernels 7.4.2-300.fc45.x86_64", calls)
 
     def test_failure_is_reported(self):
         os.environ["FAIL_ON"] = "akmods"
@@ -344,6 +480,8 @@ class InstallTests(unittest.TestCase):
         self.assertIn("Something failed", out)
         with open(pc.path("etc/mochi/drivers.json")) as handle:
             self.assertFalse(json.load(handle)["ok"])
+        self.assertEqual(open(self.there).read().split(), ["nvidia-gpu-firmware", "bash"], "and it is as before")
+        self.assertIn("didn't work. Nothing was changed", self.said(pc)["error"])
 
     def test_rocm_override_install(self):
         pc = FakePC().gpu("0x1002", "0x743f", "amdgpu", gfx=100304)
@@ -384,7 +522,7 @@ def every_planned_package():
                      (FakePC().gpu("0x8086", "0x9a49", "i915"), False)]:
         m = load(pc.root)
         names.update(packages(m.plan(m.detect(), with_rocm=rocm)))
-    return sorted(names)
+    return sorted(n.removesuffix("-" + KERNEL) for n in names)
 
 
 if __name__ == "__main__":

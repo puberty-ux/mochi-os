@@ -4,12 +4,17 @@
     mochi-drivers detect [--json]     what is in this PC, and what it needs
     mochi-drivers plan [--with-rocm]  the exact commands an install would run
     mochi-drivers install [--yes] [--with-rocm]   run them (as root)
+    mochi-drivers explain [--json]    in plain words: what an NVIDIA driver changes, step by step, and the way back
+    mochi-drivers remove [--yes]      back to the open driver (as root)
 
 NVIDIA (proprietary driver from RPM Fusion, built for your kernel by akmods):
   * Turing (GTX 16 / RTX 20) and newer: the current driver.
   * Maxwell, Pascal, Volta (GTX 750 to GTX 10, Titan V): the 580xx legacy
     driver; NVIDIA dropped these chips after 580.
   * Kepler and older: no supported NVIDIA driver; the open nouveau driver stays.
+  The kernel that works now stays installed, and the boot menu gets a line for each
+  kernel that starts with the open driver (way_back). A driver that can't be built
+  is taken away again at once, so nobody restarts into a black screen.
 AMD: the open amdgpu/RADV drivers are already in Mochi; this adds full video
   decoding and, for cards ROCm supports (or can be told to treat as a
   supported one), the ROCm add-on for the AI engine (up to 2 GB download).
@@ -32,6 +37,13 @@ SYSROOT = os.environ.get("MOCHI_SYSROOT", "/")
 STATE_FILE = os.environ.get("MOCHI_DRIVERS_STATE", "/etc/mochi/drivers.json")
 OLLAMA_ENV = os.environ.get("MOCHI_OLLAMA_ENV", "/etc/mochi/ollama.env")
 LOG_FILE = os.environ.get("MOCHI_DRIVERS_LOG", "/var/log/mochi-drivers.log")
+PROGRESS = os.environ.get("MOCHI_DRIVERS_PROGRESS", "/run/mochi/drivers.json")     # what is being done right now, for Settings
+BOOT = os.environ.get("MOCHI_BOOT", "/boot")
+OPEN_TITLE = "with the open graphics driver"
+MARKS = ("# Mochi OS: the way back to the open graphics driver (mochi-drivers writes this part)", "# Mochi OS: end of that part")
+NVIDIA_OFF = "nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm"
+# Measured on Mochi 0.5 on 27 December 2026: MB to download, MB on the disk, with everything that has to come along to build it.
+SIZES = {"maxwell-pascal-volta": (525, 1000), "turing-or-newer": (540, 1100)}
 MOK_KEY = "/etc/pki/akmods/certs/public_key.der"
 SECURE_BOOT_VAR = "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
@@ -110,6 +122,15 @@ def fedora_version():
     return ""
 
 
+def running_kernel():
+    return os.environ.get("MOCHI_KERNEL") or os.uname().release
+
+
+def module_there(kernel):
+    """Is there an NVIDIA driver for this kernel? (Not: does it run. That needs the restart.)"""
+    return bool(glob.glob(path(f"lib/modules/{kernel}/extra/**/nvidia.ko*"), recursive=True) or glob.glob(path(f"usr/lib/modules/{kernel}/extra/**/nvidia.ko*"), recursive=True))
+
+
 def detect():
     gpus = []
     for dev in sorted(glob.glob(path("sys/bus/pci/devices/*"))):
@@ -138,7 +159,7 @@ def detect():
     for gpu in gpus:
         gpu["advice"] = advice(gpu)
     return {"gpus": gpus, "secure_boot": secure_boot_enabled(), "live": is_live(),
-            "fedora": fedora_version(), "rpmfusion": rpmfusion_present(),
+            "fedora": fedora_version(), "rpmfusion": rpmfusion_present(), "kernel": running_kernel(), "nvidia_built": module_there(running_kernel()),
             "codecs_present": [name for name, f in CODEC_FILES.items() if os.path.exists(path(f))]}
 
 
@@ -223,11 +244,21 @@ def plan(info, with_rocm=False):
         steps.append(("Secure Boot: create the key that signs the NVIDIA driver", ["kmodgenca", "-a"]))
         steps.append(("Secure Boot: ask the firmware to trust that key at the next restart",
                       ["mokutil", "--import", MOK_KEY]))
+    kernel = info.get("kernel_for") or info.get("kernel") or running_kernel()
+    if needs_kmod:
+        # It is built on this PC, and that needs the headers of exactly the kernel that it is for. Fedora's shelves only hold the newest
+        # ones: when those of the running kernel are gone, the newest kernel comes along, and the present one stays beside it.
+        version = kernel.rsplit(".", 1)[0]
+        if kernel != info.get("kernel", kernel):
+            steps.append((f"Get the newest kernel, {version}. The one that runs now stays", ["dnf", "-y", "install", *(f"{p}-{version}" for p in ("kernel", "kernel-modules-extra", "kernel-devel"))]))
+        else:
+            steps.append((f"Get what is needed to build for this kernel, {version}", ["dnf", "-y", "install", f"kernel-devel-{version}"]))
     if packages:
         steps.append(("Install: " + ", ".join(packages), ["dnf", "-y", "install", *packages]))
     if needs_kmod:
-        steps.append(("Build the NVIDIA driver for this kernel (takes a few minutes)",
-                      ["akmods", "--force"]))
+        steps.append(("Build the NVIDIA driver for this kernel (takes a few minutes)", ["akmods", "--force", "--kernels", kernel]))
+        steps.append(("Look whether it was built", ["mochi-drivers", "--built", kernel]))
+        steps.append(("Put the way back into the boot menu", ["mochi-drivers", "--way-back"]))
     hsa = sorted({g["hsa_override"] for g in rocm_gpus if g.get("hsa_override")})
     if with_rocm and len(hsa) == 1:
         steps.append((f"Tell ROCm to treat this card as {hsa[0]}",
@@ -239,6 +270,128 @@ def plan(info, with_rocm=False):
         notes.append("No AMD card here that ROCm supports: the AI engine keeps using Vulkan.")
     return {"steps": steps, "notes": notes, "needs_restart": needs_kmod,
             "mok_enrollment": secure_boot}
+
+
+def explain(info):
+    """What somebody should know before they say yes. {"card", "driver", "size", "good": [...], "steps": [...], "back": [...]} or {}."""
+    cards = [g for g in info["gpus"] if g["vendor"] == "NVIDIA" and g["family"] != "kepler-or-older"]
+    if not cards:
+        return {}
+    family = "maxwell-pascal-volta" if all(g["family"] == "maxwell-pascal-volta" for g in cards) else "turing-or-newer"
+    old = family == "maxwell-pascal-volta"
+    load, disk = SIZES[family]
+    steps = [f"About {load} MB are downloaded, {disk / 1000:g} GB on the disk.",
+             "The driver is built on this PC for its kernel, the heart of the system. That takes five to fifteen minutes, now and after every update of the kernel. Keep the PC on meanwhile."]
+    if info["secure_boot"]:
+        steps.append("Secure Boot is on: this PC starts only what is signed. Mochi makes a key and signs the driver with it. At the next start a blue screen (“MOK management”) asks whether to "
+                     "trust that key. Choose “Enroll MOK”, “Continue”, “Yes”, and type the number that Mochi shows you afterwards.")
+    steps.append("Then the PC has to restart. The driver works from then on.")
+    return {"card": cards[0]["device_id"], "driver": "NVIDIA 580xx" if old else "NVIDIA", "family": family, "size": [load, disk], "secure_boot": info["secure_boot"],
+            "good": ["Games, films and Mochi AI run on the card itself: much faster than with the open driver."] + (
+                ["Your card is of a generation that NVIDIA's newest driver has left behind. The 580xx is the right one for it: NVIDIA repairs its security holes, but adds nothing new."] if old else []),
+            "steps": steps,
+            "back": [f"The kernel that works now ({info['kernel']}) stays installed.",
+                     f"The next start shows a menu. Press Enter for the new driver. If the screen stays black then: switch the PC off and on, and choose the line “Mochi OS {OPEN_TITLE}”. It starts as today.",
+                     "Settings > Display > Graphics takes the driver away again with one click.", "If it can't be built, Mochi takes it away by itself and nothing changes."]}
+
+
+def progress(says, part=None, done=False, error=None, **more):
+    """For the window in Settings. Everybody may read it."""
+    if os.geteuid() != 0 and SYSROOT == "/" and "MOCHI_DRIVERS_PROGRESS" not in os.environ:
+        return
+    try:
+        os.makedirs(os.path.dirname(PROGRESS), exist_ok=True)
+        with open(PROGRESS + ".new", "w", encoding="utf-8") as handle:
+            json.dump({"says": says, "part": part, "pid": os.getpid(), "done": done, "error": error, **more}, handle)
+        os.replace(PROGRESS + ".new", PROGRESS)
+    except OSError:
+        pass
+
+
+def kernels_in_menu():
+    """The normal lines of the boot menu, newest kernel first: [{"title", "version", "linux", "initrd", "options"}]."""
+    found = []
+    for entry in glob.glob(os.path.join(BOOT, "loader/entries/*.conf")):
+        words = {}
+        for line in read(entry).splitlines():
+            word, _, rest = line.strip().partition(" ")
+            words[word] = (words[word] + " " + rest.strip()) if word in words else rest.strip()      # there may be several initrds
+        if "-0-rescue" not in entry and words.get("linux") and words.get("initrd"):
+            found.append(words)
+    return sorted(found, key=lambda w: [int(n) for n in re.findall(r"\d+", w.get("version", ""))], reverse=True)
+
+
+def way_back(remove=False):
+    """Lines at the end of the boot menu, one for each kernel: the same start, but with the open driver, also while NVIDIA's is installed.
+
+    They are in GRUB's custom.cfg and not beside the others, because the driver's own package changes all of those with every update
+    (grubby --update-kernel=ALL). kernel-install calls this for every new kernel (95-mochi-open-driver.install)."""
+    place = os.path.join(BOOT, "grub2/custom.cfg")
+    kept = re.sub(re.escape(MARKS[0]) + r".*?" + re.escape(MARKS[1]) + r"\n?", "", read(place) + "\n", flags=re.DOTALL).strip("\n")
+    made = []
+    for words in [] if remove else kernels_in_menu():
+        options = [o for o in words.get("options", "").split() if not re.match(r"(rd\.driver|modprobe)\.blacklist=.*nouveau|nvidia", o)]
+        title = f"Mochi OS {OPEN_TITLE} ({words.get('version', '')})"
+        made.append(f"menuentry '{title}' --class fedora --unrestricted {{\n  linux {words['linux']} {' '.join(options)} rd.driver.blacklist={NVIDIA_OFF} modprobe.blacklist={NVIDIA_OFF}\n"
+                    f"  initrd {words['initrd']}\n}}")
+    if not made and not os.path.exists(place):
+        return made
+    text = "\n".join([kept] * bool(kept) + ([MARKS[0], *made, MARKS[1]] if made else []))
+    if not text:
+        os.unlink(place)
+        return made
+    with open(place + ".new", "w", encoding="utf-8") as handle:
+        handle.write(text + "\n")
+    os.chmod(place + ".new", 0o600)
+    os.replace(place + ".new", place)
+    return made
+
+
+def kernel_for(info):
+    """The kernel that the driver will be built for: the running one, if Fedora still has its headers, else the newest."""
+    version = info["kernel"].rsplit(".", 1)[0]
+    if os.path.exists(path(f"usr/src/kernels/{info['kernel']}/Makefile")):
+        return info["kernel"]
+    ask = lambda *what: subprocess.run(["dnf", "-q", "repoquery", "--qf", r"%{evr}.%{arch}\n", *what], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout.split()
+    if ask(f"kernel-devel-{version}"):
+        return info["kernel"]
+    newest = ask("--latest-limit=1", "kernel-devel")
+    return newest[-1] if newest else info["kernel"]
+
+
+def nvidia_packages():
+    """What came with the driver. (nvidia-gpu-firmware is Fedora's own, and the open driver needs it.)"""
+    said = subprocess.run(["rpm", "-qa", "--qf", "%{NAME}\n"], capture_output=True, text=True).stdout.split()
+    return sorted({n for n in said if "nvidia" in n and n != "nvidia-gpu-firmware"})
+
+
+def remove(info, assume_yes, quiet=False):
+    """Back to the open driver: the packages, the words for the kernel, the second entry in the boot menu."""
+    if os.geteuid() != 0 and SYSROOT == "/":
+        print("Removing drivers needs administrator rights. Run: pkexec mochi-drivers remove")
+        return 4
+    names = nvidia_packages()
+    if not names:
+        print("There is no NVIDIA driver to remove.")
+        return 0
+    print("This goes: " + ", ".join(names))
+    if not assume_yes and input("Go ahead? [y/N] ").strip().lower() not in ("y", "yes"):
+        return 1
+    steps = [("Take the NVIDIA driver away", ["dnf", "-y", "remove", *names]),
+             ("Let the open driver start again", ["grubby", "--update-kernel=ALL", "--remove-args", " ".join(
+                 f"{a}={b}" for a in ("rd.driver.blacklist", "modprobe.blacklist") for b in ("nouveau", "nouveau,nova_core")) + " nvidia-drm.modeset=1 nvidia-drm.fbdev=1"]),
+             ("Renew the first files that the PC loads (takes a minute)", ["dracut", "--force", "--regenerate-all"])]
+    good = True
+    for n, (desc, argv) in enumerate(steps):
+        progress(desc, n / len(steps), doing="remove")
+        good = run_step(desc, argv, None, (n, len(steps), "remove")) and good
+    way_back(remove=True)
+    if os.path.exists(STATE_FILE):
+        os.unlink(STATE_FILE)
+    if not quiet:
+        progress("Done" if good else "Something failed", 1, True, None if good else f"Something failed. Details: {LOG_FILE}", doing="remove", restart=True)
+        log("Done. Restart the PC: it starts with the open driver." if good else f"Something failed. Details: {LOG_FILE}")
+    return 0 if good else 5
 
 
 def log(msg):
@@ -275,11 +428,21 @@ def mok_hash_file(password):
     return name
 
 
-def run_step(desc, argv, mok_password):
+def run_step(desc, argv, mok_password, of=(0, 1, "install")):
+    """of: (which step, of how many, what for): so that Settings can say how far it is."""
     log(f"==> {desc}")
-    if argv[0] == "mochi-drivers" and argv[1] == "--write-ollama-env":
+    if argv[0] == "mochi-drivers":
         log("    $ " + " ".join(argv))
-        write_ollama_env(argv[2])
+        if argv[1] == "--write-ollama-env":
+            write_ollama_env(argv[2])
+        elif argv[1] == "--way-back":
+            made = way_back()
+            log("    " + ("\n    ".join(m.splitlines()[0] for m in made) or "there is no boot menu here"))
+            if made:                                             # the menu is hidden normally: this once it shows itself
+                subprocess.run(["grub2-editenv", "-", "set", "menu_show_once=1"], stderr=subprocess.DEVNULL)
+        elif not module_there(argv[2]):
+            log(f"    there is no nvidia.ko for {argv[2]}")
+            return False
         return True
     hash_file = None
     if argv[:2] == ["mokutil", "--import"]:
@@ -288,20 +451,26 @@ def run_step(desc, argv, mok_password):
             return False
         argv = [*argv, "--hash-file", hash_file]
     log("    $ " + " ".join(argv))
+    said = []
     try:
-        result = subprocess.run(argv, text=True, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        with subprocess.Popen(argv, text=True, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, errors="replace") as run:
+            for line in run.stdout:
+                said.append(line.rstrip())
+                step = re.match(r"\[ *(\d+)/(\d+)\]", line)     # dnf counts what it does
+                if step:
+                    progress(desc, (of[0] + int(step[1]) / max(int(step[2]), 1)) / of[1], doing=of[2])
+        code = run.returncode
     except OSError as err:
         log(f"    failed: {err}")
         return False
     finally:
         if hash_file:
             os.unlink(hash_file)
-    for line in (result.stdout or "").splitlines()[-15:]:
+    for line in said[-15:]:
         log("    " + line)
-    if result.returncode != 0:
-        log(f"    failed (exit {result.returncode})")
-    return result.returncode == 0
+    if code != 0:
+        log(f"    failed (exit {code})")
+    return code == 0
 
 
 def install(info, with_rocm, assume_yes):
@@ -309,6 +478,9 @@ def install(info, with_rocm, assume_yes):
         print("You are running Mochi from the USB stick: drivers installed now would be gone "
               "after a restart. Install Mochi OS first, then run this again.")
         return 3
+    if os.geteuid() == 0 and any(g.get("family") in SIZES for g in info["gpus"]):
+        progress("Looking for the right parts", None, doing="install")
+        info["kernel_for"] = kernel_for(info)
     p = plan(info, with_rocm)
     if not p["steps"]:
         print("Nothing to install: your graphics already have everything Mochi can add.")
@@ -322,7 +494,16 @@ def install(info, with_rocm, assume_yes):
         return 1
     # A short one-time password for the blue "MOK manager" screen at restart.
     mok_password = "".join(secrets.choice("23456789") for _ in range(8))
-    ok = all(run_step(desc, argv, mok_password) for desc, argv in p["steps"])
+    ok, count = True, len(p["steps"])
+    for n, (desc, argv) in enumerate(p["steps"]):
+        progress(desc, n / count, doing="install")
+        ok = run_step(desc, argv, mok_password, (n, count, "install"))
+        if not ok:
+            break
+    if not ok and p["needs_restart"] and nvidia_packages():
+        log("==> That didn't work. The driver goes away again, so the PC starts as before.")
+        progress("That didn't work: taking it away again", None, doing="install")
+        remove(info, True, quiet=True)
     state = {"ok": ok, "steps": [d for d, _ in p["steps"]], "needs_restart": p["needs_restart"]}
     if p["mok_enrollment"] and ok:
         state["mok_password"] = mok_password
@@ -332,6 +513,8 @@ def install(info, with_rocm, assume_yes):
     os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
     with open(STATE_FILE, "w", encoding="utf-8") as handle:
         json.dump(state, handle, indent=2)
+    progress("Done" if ok else "Nothing was changed", 1, True, None if ok else f"“{desc}” didn't work. Nothing was changed. Details: {LOG_FILE}", doing="install",
+             restart=ok and p["needs_restart"], mok=state.get("mok_password"))
     if not ok:
         log(f"Something failed. Details: {LOG_FILE}")
         return 5
@@ -348,18 +531,32 @@ def install(info, with_rocm, assume_yes):
 
 def main(argv):
     ap = argparse.ArgumentParser(prog="mochi-drivers")
-    ap.add_argument("command", nargs="?", choices=["detect", "plan", "install"], default="detect")
+    ap.add_argument("command", nargs="?", choices=["detect", "plan", "install", "explain", "remove"], default="detect")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--with-rocm", action="store_true")
     ap.add_argument("--yes", action="store_true")
     ap.add_argument("--write-ollama-env", metavar="VAR=VALUE")
+    ap.add_argument("--way-back", action="store_true", help=argparse.SUPPRESS)           # for kernel-install
+    ap.add_argument("--built", metavar="KERNEL", help=argparse.SUPPRESS)
     a = ap.parse_args(argv)
     if a.write_ollama_env:
         if os.geteuid() != 0 and SYSROOT == "/":
             raise SystemExit("needs root")
         write_ollama_env(a.write_ollama_env)
         return 0
+    if a.way_back:
+        way_back(remove=not nvidia_packages())
+        return 0
+    if a.built:
+        return 0 if module_there(a.built) else 1
     info = detect()
+    if a.command == "explain":
+        e = explain(info)
+        print(json.dumps(e, indent=2) if a.json else "\n".join([f"{e['driver']} for the card {e['card']}", *e["good"], *(f"- {s}" for s in e["steps"]), "The way back:", *(f"- {s}" for s in e["back"])])
+              if e else "No NVIDIA driver is needed or possible here.")
+        return 0
+    if a.command == "remove":
+        return remove(info, a.yes)
     if a.command == "detect":
         if a.json:
             print(json.dumps(info, indent=2))
