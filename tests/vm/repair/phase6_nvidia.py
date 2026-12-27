@@ -151,8 +151,9 @@ def install(t):
     t.close_all()                                    # the window is closed: it goes on
     busy = t.guest("systemd-inhibit --list --no-legend | grep -i driver")
     t.key("meta_l-shift-e", 2)
-    t.pause(1.2)
+    until(t, "true", lambda _w: t.has("Shut down"), 20)
     t.press("Shut down", 1.5)
+    t.pause(2)
     t.shot("better-wait")                            # “Better wait: The graphics driver is being installed.”
     t.key("esc", .8)
     t.key("esc", .8)

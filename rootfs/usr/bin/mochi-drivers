@@ -430,7 +430,7 @@ def in_background(command):
     if now and not now["done"] and os.path.isdir(f"/proc/{now['pid']}"):
         raise SystemExit("mochi-drivers: it is still at work. One after the other.")
     why = {"install": "The graphics driver is being installed", "remove": "The graphics driver is being removed", "trust": "The driver's key is being prepared"}[command[0]]
-    res = subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=mochi-drivers", "--property=Type=exec",
+    res = subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=mochi-drivers", "--property=Type=exec", "--property=Nice=15",
                           "systemd-inhibit", "--what=shutdown:sleep", "--who=Mochi OS", "--why=" + why, os.path.abspath(__file__), *command, "--yes"], capture_output=True, text=True)
     if res.returncode:
         raise SystemExit("mochi-drivers: " + (res.stderr.strip() or "it couldn't be started"))
