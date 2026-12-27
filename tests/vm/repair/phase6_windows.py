@@ -17,7 +17,7 @@ from phase0 import part, say, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 from phase5_truth import chosen  # noqa: E402
 from phase6_care import until  # noqa: E402
-from phase6_nvidia import password  # noqa: E402
+from phase6_nvidia import password, root  # noqa: E402
 
 INSTALLED = True
 NOW = "cat /run/mochi/features.json 2>/dev/null"
@@ -213,8 +213,18 @@ def away(t):
     t.check(w and "Install Windows apps" in words(t), "the double click asks again", w and w["class"])
 
 
+def mochi_features_size():
+    """What Mochi says about Bottles when there is nothing from Flathub yet: megabytes to download, and on the disk."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../rootfs/usr/share/mochi/python"))
+    import mochi_features
+    f = mochi_features.FEATURES["bottles"]
+    return f["size"][0] + f["base"][0], f["size"][1] + f["base"][1]
+
+
 def bottles(t):
     """For tinkerers, from Flathub: installed, opened, and removed again."""
+    size = "du -sm --apparent-size /var/lib/flatpak | cut -f1; df -m --output=used / | tail -1; cat /sys/class/net/*/statistics/rx_bytes | sort -n | tail -1"
+    before_it = [int(n) for n in root(t, size).split()]
     tour(t, "open_settings")(t, "features")
     until(t, "true", lambda _w: "Install Bottles" in t.settings_say("look:")["names"], 20)
 
@@ -228,7 +238,11 @@ def bottles(t):
     t.step("Bottles", "For tinkerers: every Windows program in a box of its own. From Flathub", go)
     now = json.loads(until(t, NOW, lambda w: '"done": true' in w and '"feature": "bottles"' in w and '"install"' in w, 900))
     t.check(now["done"] and not now["error"], "installed from Flathub", now)
-    seen(t, "how big", t.guest("flatpak list --columns=application,branch,size,origin"))
+    now_it = [int(n) for n in root(t, size).split()]
+    load, disk = (now_it[2] - before_it[2]) / 1e6, now_it[0] - before_it[0]
+    said = [int(n) for n in mochi_features_size()]
+    t.check(abs(load - said[0]) < said[0] * .15 and abs(disk - said[1]) < said[1] * .15, "as big as Mochi had said", {"MB downloaded": round(load), "MB on the disk": disk, "of the disk's room": now_it[1] - before_it[1], "said": said,
+                                                                                                                 "parts": t.guest("flatpak list --columns=application,branch,size")})
     before = {c["address"] for c in t.clients()}
     t.set("Open Bottles", 1)
     w = t.wait_window(before, 90)

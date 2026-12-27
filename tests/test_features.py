@@ -103,7 +103,7 @@ class Features(Pretend):
             mf.sizes(">>> Curl error (6): Could not resolve host: mirrors.fedoraproject.org\nFailed to download metadata")
 
     def test_the_base_system_counts_once(self):
-        with mock.patch.dict(mf.FEATURES["bottles"], base=(200, 1700)):
+        with mock.patch.dict(mf.FEATURES["bottles"], size=(195, 595), base=(200, 1700)):
             self.assertEqual({k: mf.cost("bottles")[k] for k in ("download", "disk", "need", "base")},
                              {"download": "About 395 MB", "disk": "2.3 GB", "need": 2690 * 10**6, "base": True})
             os.makedirs(os.path.join(self.w, "runtime", mf.FEATURES["bottles"]["runtime"]))
