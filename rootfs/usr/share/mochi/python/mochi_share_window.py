@@ -143,7 +143,8 @@ class MochiShare(Adw.Application):
         self.win = self.share = self.own = self.receiver = self.agent = self.held = None
         self.way, self.step, self.due, self.door_open, self.waiting = "wifi", 1, False, 0.0, []
         self.net, self.where, self.lines, self.sending, self.trusted = None, None, {}, {}, {}
-        self.looking, self.around, self.shown, self.asked, self.sends = False, set(), None, None, 0      # Bluetooth: a search, who it found, the list, a question, how often it sends now
+        # Bluetooth: a search, who it found, the list, a question, how often it sends now, and what listens to BlueZ
+        self.looking, self.around, self.shown, self.asked, self.sends, self.stirred, self.deaf = False, set(), None, None, 0, 0, None
         self.connect("activate", lambda _a: self.show())
         self.connect("open", lambda _a, files, _n, _h: (self.show(), self.add([f.get_path() for f in files])))
 
@@ -218,6 +219,7 @@ class MochiShare(Adw.Application):
             if w is not None:
                 self.side.append(w)
         if way == "bluetooth":
+            self.deaf = self.deaf or mochi_bt.listen(self.stir)
             self.near()
 
     def addresses(self):
@@ -336,13 +338,11 @@ class MochiShare(Adw.Application):
             return
 
         def work():
-            if search:
+            if search:                                           # show_near hears of each one that is found, see `stir`
                 mochi_bt.start_discovery(classic=True)
-                for _second in range(12):
-                    time.sleep(1)
-                    if self.way != "bluetooth" or not self.win:
-                        break
-                    GLib.idle_add(self.show_near, mochi_bt.state())
+                until = time.monotonic() + 12
+                while time.monotonic() < until and self.way == "bluetooth" and self.win:
+                    time.sleep(.5)
                 mochi_bt.stop_discovery()
             return mochi_bt.state()
 
@@ -355,6 +355,15 @@ class MochiShare(Adw.Application):
             self.bt_words.set_label("Looking around…")
             self.bt_words.set_visible(True)
         ui.background(work, done=done)
+
+    def stir(self):
+        """BlueZ says that something has changed. It says so often: once in half a second is enough."""
+        def look():
+            self.stirred = 0
+            ui.background(mochi_bt.state, done=self.show_near)
+            return False
+        if self.way == "bluetooth" and self.win and not self.stirred:
+            self.stirred = GLib.timeout_add(500, look)
 
     def show_near(self, st, error=None):
         if self.way != "bluetooth" or not self.win:
@@ -775,6 +784,10 @@ class MochiShare(Adw.Application):
         for source in self.ticks:
             GLib.source_remove(source)
         self.no_more()
+        if self.deaf:
+            self.deaf()
+        if self.stirred:
+            GLib.source_remove(self.stirred)
         self.awake(False)
         if self.own:
             self.own.stop()

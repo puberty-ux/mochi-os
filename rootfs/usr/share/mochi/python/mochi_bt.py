@@ -112,6 +112,16 @@ def _set(path, iface, name, value, bus=None):
     _call(path, PROPS, "Set", GLib.Variant("(ssv)", (iface, name, value)), bus=bus)
 
 
+def listen(changed):
+    """changed() on the main loop when a device comes, goes, is paired or connected. Returns what ends it."""
+    try:
+        bus = _bus()
+    except BtError:
+        return lambda: None
+    ears = [bus.signal_subscribe(BLUEZ, iface, None, None, None, Gio.DBusSignalFlags.NONE, lambda *_: changed()) for iface in (OBJMGR, PROPS)]
+    return lambda: [bus.signal_unsubscribe(e) for e in ears] and None
+
+
 def state():
     """Adapters and devices as BlueZ sees them right now."""
     if not available():

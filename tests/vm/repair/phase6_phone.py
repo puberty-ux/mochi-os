@@ -1,5 +1,5 @@
-"""Phase 6, second half: a phone on a cable. QEMU has a pretend one that speaks MTP, as Android phones do, and a pretend network card of the kind that
-a phone becomes with USB tethering. (Nobody has a pretend iPhone: that needs a real one.)"""
+"""Phase 6, second half: a phone on a cable. QEMU has a pretend one that speaks MTP, as Android phones do. For the internet of a phone the virtual PC plays
+the phone itself, with the parts of the kernel that Android uses. (Nobody has a pretend iPhone: that needs a real one.)"""
 import os
 import sys
 import time
@@ -66,35 +66,59 @@ def files(t):
     t.check(not any(n.startswith("The files of") for n in says(t)["names"]), "taken out: it is gone from the page", says(t)["says"])
 
 
+# A phone with USB tethering is a Linux that plays a network card, and hands out addresses. So this does what Android does, with the same parts of the
+# kernel, on a USB port that has no wire (dummy_hcd). The phone lives in a network of its own.
+TETHER = """set -e
+modprobe -a dummy_hcd libcomposite usb_f_ncm
+mountpoint -q /sys/kernel/config || mount -t configfs none /sys/kernel/config
+mkdir -p /sys/kernel/config/usb_gadget/phone; cd /sys/kernel/config/usb_gadget/phone
+echo 0x04e8 > idVendor; echo 0x6864 > idProduct; echo 0x0200 > bcdUSB
+mkdir -p strings/0x409 configs/c.1 functions/ncm.phone0
+echo Samsung > strings/0x409/manufacturer; echo 'Galaxy S21 FE' > strings/0x409/product; echo R5CTMOCHI > strings/0x409/serialnumber
+ln -sf /sys/kernel/config/usb_gadget/phone/functions/ncm.phone0 configs/c.1/
+ls /sys/class/udc | head -1 > UDC
+sleep .5
+card=$(cat functions/ncm.phone0/ifname)
+ip netns add phone; ip link set $card netns phone
+in='ip netns exec phone'
+$in ip address add 192.168.42.129/24 dev $card; $in ip link set lo up; $in ip link set $card up
+$in dnsmasq --interface=$card --bind-interfaces --port=0 --user=root --dhcp-range=192.168.42.10,192.168.42.99,1h --dhcp-option=3,192.168.42.129 --dhcp-option=6,192.168.42.129 --pid-file=/run/phone-dhcp.pid --dhcp-leasefile=/run/phone.leases
+mkdir -p /run/phone; echo from the phone > /run/phone/hello
+systemd-run --quiet --collect --unit=phone-web --property=NetworkNamespacePath=/run/netns/phone python3 -m http.server 80 --bind 192.168.42.129 --directory /run/phone
+echo plugged in as $card"""
+
+
 def internet(t):
-    # Two drivers want QEMU's pretended one: it has the number of a toy from 2004, for which there is one of its own. Phones only get the right one.
-    t.guest(f"echo 'blacklist cdc_subset' | {SUDO} tee /etc/modprobe.d/pretended.conf")
     tour(t, "open_settings")(t, "bluetooth")
+    t.guest("cat > /tmp/tether.sh <<'SH'\n" + TETHER + "\nSH")
+    said = {}
 
     def come():
-        t.vm.q.cmd("netdev_add", type="user", id="tether", net="192.168.42.0/24")
-        plug(t, driver="usb-net", id="tether", netdev="tether")
+        said["plug"] = t.guest(f"{SUDO} bash /tmp/tether.sh 2>&1 | tail -5", 60)
         until(t, "ip -4 -br address", lambda w: "192.168.42." in w, 40)
         t.pause(3)
     t.step("Its internet", "USB tethering: nothing to set up", come)
     wire = t.guest("nmcli -t -f DEVICE,TYPE,STATE,CONNECTION device; ip -4 -br address")
     name = next((w.split()[0] for w in wire.splitlines() if "192.168.42." in w), "")
-    t.check(name, "connected by itself", wire)
-    out = t.guest(f"curl -s -m 10 --interface {name} http://fedoraproject.org/static/hotspot.txt")
-    t.check(out == "OK", "the internet comes through the phone", out)
+    t.check(name, "connected by itself", (wire, said, "" if name else t.guest("sudo dmesg | tail -15; ls /sys/class/net")))
+    if not name:
+        return
+    seen(t, "its driver", t.guest(f"basename $(readlink /sys/class/net/{name}/device/driver); lsusb | grep -i 04e8"))
+    out = t.guest(f"curl -s -m 10 --interface {name} http://192.168.42.129/hello; ip route show default")
+    t.check("from the phone" in out and f"via 192.168.42.129 dev {name}" in out, "and it is a way out: the phone answers, and is a gateway", out)
     s = says(t)
     t.shot("tethering")
-    seen(t, "its driver", t.guest(f"readlink /sys/class/net/{name}/device/driver"))
-    t.check("Connected" in s["says"] and "Phone or USB network adapter" in s["says"], "Settings shows it, by itself", s["says"][-8:])
+    t.check("Connected" in s["says"] and any("(USB tethering)" in w for w in s["says"]), "Settings shows it, by itself", s["says"][-8:])
     t.close_all()
     t.guest("mochi-shell-ctl quick-settings")
     time.sleep(1.5)
     t.shot("quick-settings")
     t.guest("mochi-shell-ctl quick-settings")
     tour(t, "open_settings")(t, "bluetooth")
-    t.vm.q.cmd("device_del", id="tether")
-    until(t, "true", lambda _w: "Phone or USB network adapter" not in says(t)["says"], 15)
-    t.check("Phone or USB network adapter" not in says(t)["says"], "taken out: it is gone from the page", says(t)["says"][-4:])
+    t.guest(f"echo | {SUDO} tee /sys/kernel/config/usb_gadget/phone/UDC")
+    until(t, "true", lambda _w: not any("(USB tethering)" in w for w in says(t)["says"]), 15)
+    t.check(not any("(USB tethering)" in w for w in says(t)["says"]), "taken out: it is gone from the page", says(t)["says"][-4:])
+    t.guest(f"{SUDO} systemctl stop phone-web; {SUDO} pkill -F /run/phone-dhcp.pid; {SUDO} ip netns delete phone")
 
 
 PARTS = (("Files", files), ("Internet", internet))

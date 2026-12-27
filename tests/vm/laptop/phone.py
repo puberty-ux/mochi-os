@@ -180,26 +180,30 @@ class Adapter(Controller):
         super().on_lmp_packet(sender_address, packet)
 
     def on_hci_set_connection_encryption_command(self, command):
+        """2 is AES-CCM, which belongs to the kind of keys that these two make. With anything less Linux hangs up."""
         connection = self.find_classic_connection_by_handle(command.connection_handle)
         self._send_hci_command_status(0 if connection else 2, command.op_code)
         if connection:
-            self.encrypted(connection.peer_address, command.encryption_enable)
-            self.link.find_classic_controller(connection.peer_address).encrypted(self.public_address, command.encryption_enable)
+            on = 2 if command.encryption_enable else 0
+            self.encrypted(connection.peer_address, on)
+            self.link.find_classic_controller(connection.peer_address).encrypted(self.public_address, on)
 
     def encrypted(self, address, on):
         self.send_hci_packet(hci.HCI_Encryption_Change_Event(status=0, connection_handle=self.classic_connections[address].handle, encryption_enabled=on))
 
     def on_hci_inquiry_command(self, command):
-        """Somebody looks around."""
+        """Somebody looks around. The others answer after a moment, as in life: Linux takes no answer that comes before it has sat down to listen."""
         self._send_hci_command_status(0, command.op_code)
-        for address, kind, name in self.around:
+        later = asyncio.get_running_loop().call_later
+        self.looking = [later(4, self.event, 0x01, b"\0")]
+        for n, (address, kind, name) in enumerate(self.around):
             words = bytes([len(name) + 1, 9]) + name.encode()
-            self.event(0x2F, b"\x01" + bytes(hci.Address(address, hci.Address.PUBLIC_DEVICE_ADDRESS)) + b"\x01\0" + kind.to_bytes(3, "little") + b"\0\0" + struct.pack("b", -48) + words.ljust(240, b"\0"))
-        self.looking = asyncio.get_running_loop().call_later(4, self.event, 0x01, b"\0")
+            self.looking.append(later(.8 + n / 2, self.event, 0x2F, b"\x01" + bytes(hci.Address(address, hci.Address.PUBLIC_DEVICE_ADDRESS)) + b"\x01\0" + kind.to_bytes(3, "little") +
+                                      b"\0\0" + struct.pack("b", -48) + words.ljust(240, b"\0")))
 
     def on_hci_inquiry_cancel_command(self, command):
-        if self.looking:
-            self.looking.cancel()
+        for timer in self.looking or ():
+            timer.cancel()
         self.event(0x0E, b"\x01" + struct.pack("<H", command.op_code) + b"\0")
 
 
@@ -245,7 +249,7 @@ async def orders(dev, address, file):
             os.unlink(file)
             try:
                 await asyncio.wait_for(send(dev, address, path), 60)
-            except Exception as err:  # noqa: BLE001 - it ends up in the test's log
+            except (Exception, asyncio.CancelledError) as err:  # noqa: BLE001 - it ends up in the test's log. (Cancelled: the PC has hung up)
                 print("phone couldn't send:", type(err).__name__, err, flush=True)
         await asyncio.sleep(.3)
 

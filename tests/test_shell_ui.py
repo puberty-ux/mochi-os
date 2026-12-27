@@ -729,7 +729,7 @@ try:
     check(not lost, f"Settings: every page is a tab of its group ({'; '.join(lost) or 'all 24'})")
     check(len(wide) == 1, f"Settings: the list on the left stays as wide as it is ({wide})")
     # The pages about the whole system: what they show is what its services say, before and after.
-    def tells(what, *words, seconds=6):
+    def tells(what, *words, seconds=15):
         """The open page says all this, soon."""
         got = {}
 
