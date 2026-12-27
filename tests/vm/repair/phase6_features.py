@@ -230,6 +230,7 @@ def away(t):
 
 
 def scene(t):
+    t.share_port = 8765
     t.close_all()
     tour(t, "open_settings")(t, "features")
     t.shot("features")
