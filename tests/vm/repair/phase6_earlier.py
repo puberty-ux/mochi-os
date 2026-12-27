@@ -62,7 +62,7 @@ def go_back(t):
     seen(t, "what can be pressed", name)
 
     def ask():
-        t.set(name[-1], 1.5)                             # the lowest one: remembered by hand, before everything
+        t.set(next(n for n in name if "by hand" in n), 1.5)      # the one from before everything
         t.pause(1.5)
         t.shot("asks")
         t.set("Go back", 1)

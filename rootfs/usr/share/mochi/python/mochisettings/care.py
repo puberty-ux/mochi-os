@@ -192,9 +192,9 @@ class EarlierStates:
                 ui.row("Now", ui.chip("Remember it", lambda: self.do("make")), sub="Before you try something out. What you remember by hand stays until you delete it.")]
         for s in said["states"]:
             when = day(datetime.datetime.fromtimestamp(s["when"]))
-            gone = ui.button(ui.icon("trash", 15), lambda s=s, when=when: self.forget(s, when), f"Forget {when}", ("plain",))
+            gone = ui.button(ui.icon("trash", 15), lambda s=s, when=when: self.forget(s, when), f"Forget {when}: {s['says']}", ("plain",))
             back = ui.chip("Go back…", lambda s=s, when=when: self.back(s, when))
-            ui.name_it(back, f"Go back to {when}")
+            ui.name_it(back, f"Go back to {when}: {s['says']}")      # two of them can be of the same minute
             rows.append(ui.row(when, back, gone, sub=s["says"], picture=ui.icon("clock-counter-clockwise", 20)))
         self.show(rows)
 
