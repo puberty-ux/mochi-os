@@ -19,7 +19,7 @@ from phase0 import part, say, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 from phase5_truth import chosen  # noqa: E402
 
-NEEDS = "gvfs-smb gvfs-gphoto2 NetworkManager-config-connectivity-fedora NetworkManager-openvpn dnf5-plugin-automatic swappy fontawesome4-fonts gnome-logs hunspell-fa"
+NEEDS = "gvfs-smb gvfs-gphoto2 NetworkManager-config-connectivity-fedora NetworkManager-openvpn dnf5-plugin-automatic swappy fontawesome4-fonts gnome-logs hunspell-fa xdg-user-dirs"
 PAGE = ("<title>Hotel Mochi</title><body style='font: 28px sans-serif; text-align: center; padding: 12%'><h1>Hotel Mochi</h1>"
         "<p>Room and name, please.</p><a href='/pay'>Connect me</a>")
 
@@ -205,7 +205,7 @@ def vpn(t):
     said = subprocess.run(["sudo", "bash", "-s", far], input=OPENVPN, capture_output=True, text=True, timeout=240)
     seen(t, "a server, outside the virtual PC", (said.stdout + said.stderr)[-300:])
     shutil.copy(os.path.join(far, "Office.ovpn"), t.serve)
-    t.guest(f"curl -s -o ~/Downloads/Office.ovpn {t.share}/Office.ovpn; ls -l ~/Downloads")
+    t.guest(f"mkdir -p ~/Downloads; curl -s -o ~/Downloads/Office.ovpn {t.share}/Office.ovpn; ls -l ~/Downloads")
     tour(t, "open_settings")(t, "network")
 
     def add():
@@ -281,6 +281,9 @@ def drawing(t):
 def small_things(t):
     got = t.guest("ls /usr/share/hunspell/fa_IR.dic; systemctl --user list-unit-files 'gvfs-gphoto2*' --no-pager --no-legend; ls /usr/share/gvfs/remote-volume-monitors | tr '\\n' ' '; "
                   "readlink /usr/share/polkit-1/actions/org.fedoraproject.FirewallD1.policy; command -v gnome-logs mochi-features")
+    home = t.guest("ls ~ | tr '\\n' ' '; xdg-user-dir DOWNLOAD")
+    if not os.environ.get("MISSING"):            # made at login, so only by an ISO that has it
+        t.check(all(w in home for w in ("Documents", "Downloads", "Music", "Pictures", "Videos")), "the home folder has the usual folders", home)
     t.check("fa_IR.dic" in got and "gphoto2" in got and "gnome-logs" in got, "Persian spelling, cameras and logs are there", got)
     before = {c["address"] for c in t.clients()}
     tour(t, "open_settings")(t, "about")
@@ -297,6 +300,7 @@ PARTS = (("Privacy", privacy), ("Updates", updates), ("A hotel's Wi-Fi", hotel),
 def scene(t):
     t.close_all()
     missing = t.guest(f"rpm -q --qf '' {NEEDS} | grep 'not installed' | cut -d' ' -f2 | tr '\\n' ' '")
+    os.environ["MISSING"] = missing
     if missing:
         say(t, "an older ISO: not in it yet", f"{SUDO} dnf5 -y install {missing} 2>&1 | tail -2; {SUDO} systemctl reload NetworkManager; "
             f"{SUDO} ln -sf org.fedoraproject.FirewallD1.desktop.policy.choice /usr/share/polkit-1/actions/org.fedoraproject.FirewallD1.policy; {SUDO} systemctl restart polkit", 100)

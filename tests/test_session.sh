@@ -18,7 +18,11 @@ cat > "$work/bin/labwc" << 'EOF'
 #!/bin/sh
 echo "labwc reason=$MOCHI_SAFE_REASON renderer=$WLR_RENDERER gsk=$GSK_RENDERER" >> "$OUT"
 EOF
-chmod +x "$work/bin/start-hyprland" "$work/bin/labwc"
+cat > "$work/bin/xdg-user-dirs-update" << 'EOF'
+#!/bin/sh
+mkdir -p "$HOME/Documents"
+EOF
+chmod +x "$work/bin/start-hyprland" "$work/bin/labwc" "$work/bin/xdg-user-dirs-update"
 
 # Fake /sys: a desktop with an NVIDIA card on the nvidia driver, and a laptop
 # where Intel drives the screen and the NVIDIA card only helps out.
@@ -73,6 +77,12 @@ run_case "NVIDIA driver on the main screen -> NVIDIA video decoding" \
     "quiet" dri-yes 0 "hyprland libva=nvidia" sys-nvidia
 run_case "laptop: Intel screen + NVIDIA helper -> no NVIDIA settings" \
     "quiet" dri-yes 0 "hyprland" sys-hybrid
+
+if [ -d "$work/home/Documents" ]; then
+    pass=$((pass + 1)); echo "ok   the home folder gets its usual folders at login"
+else
+    fail=$((fail + 1)); echo "FAIL the home folder gets its usual folders at login"
+fi
 
 # The same with the real mochi-graphics: who draws the pointer and the apps. The fake
 # cards can't answer the question about "atomic", so the open NVIDIA driver counts as old

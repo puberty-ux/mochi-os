@@ -109,6 +109,8 @@ wl-clipboard
 cliphist
 grim
 slurp
+# Documents, Downloads, Music, Pictures and Videos in every home folder (made by mochi-session).
+xdg-user-dirs
 # Drawing on a screenshot (the button in its message); the symbols on its buttons are letters of that font.
 swappy
 fontawesome4-fonts

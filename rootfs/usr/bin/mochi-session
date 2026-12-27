@@ -42,6 +42,9 @@ fi
 
 export XDG_SESSION_TYPE=wayland
 
+# Documents, Downloads, Music, Pictures, Videos: made at the first login, called what they are called in the person's language.
+if command -v xdg-user-dirs-update > /dev/null; then xdg-user-dirs-update 2>> "$log" || :; fi
+
 # Who draws the pointer, how apps draw and how soft the glass is depend on the card and its driver:
 # mochi-graphics finds out and writes its reasons into the log. If it can't, the
 # desktop starts as usual.
