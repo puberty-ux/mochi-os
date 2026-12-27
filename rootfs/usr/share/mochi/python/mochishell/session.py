@@ -143,6 +143,8 @@ class SessionMenu(Sheet):
         if mochi_power.is_live() and key in ("reboot", "poweroff"):
             warn += " Everything on the live USB resets."
         self.warning.set_label(warn)
+        if key != "logout":
+            services.run_bg(mochi_power.busy, done=lambda why, _error: why and self.pending == key and self.warning.set_label(f"Better wait: {'. '.join(why)}.\n{warn}"))
         self.go.get_child().set_label(NAMES[key])
         self.row.set_visible(False)
         self.note.set_visible(False)

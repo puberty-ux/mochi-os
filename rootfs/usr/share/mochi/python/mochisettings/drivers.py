@@ -87,6 +87,7 @@ class DriverPart:
             rows.append(ui.row(DONE[now["doing"]], ui.chip("Restart…", self.restart, "arrow-clockwise"), sub="The PC has to restart for it."))
             if now.get("mok"):
                 number = ui.label(now["mok"], "big", selectable=True)
+                number.set_ellipsize(0)                          # never cut off
                 ui.name_it(number, "Number for the blue screen: " + now["mok"])
                 rows.append(ui.row("For Secure Boot", number, sub=mochi_drivers.BLUE_SCREEN))
             return [ui.group(*rows, title="Drivers")]

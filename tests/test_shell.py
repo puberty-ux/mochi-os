@@ -833,6 +833,17 @@ class PowerTests(dbusmock.DBusTestCase if HAVE_DBUSMOCK else unittest.TestCase):
         with self.assertRaises(self.mp.PowerError):
             self.mp.do("format-disk")
 
+    def test_what_must_not_be_cut_off(self):
+        login = dbus.Interface(self.spawn("logind"), dbusmock.MOCK_IFACE)
+        self.assertEqual(self.mp.busy(), [])
+        login.AddMethod("org.freedesktop.login1.Manager", "ListInhibitors", "", "a(ssssuu)", """ret = [
+            ("shutdown:sleep", "Mochi OS", "The graphics driver is being installed", "block", 0, 77),
+            ("shutdown", "dnf", "The graphics driver is being installed", "block-weak", 0, 78),
+            ("sleep", "NetworkManager", "Turns the networks off", "delay", 0, 5),
+            ("shutdown", "Mochi", "Says goodbye", "delay", 0, 6),
+            ("handle-lid-switch", "Hyprland", "Has a second screen", "block", 1000, 9)]""")
+        self.assertEqual(self.mp.busy(), ["The graphics driver is being installed"])
+
     def test_brightness_through_logind(self):
         sysroot = tempfile.mkdtemp()
         for name, kind, top, now in (("acpi_video0", "firmware", 15, 15), ("intel_backlight", "raw", 1000, 500)):

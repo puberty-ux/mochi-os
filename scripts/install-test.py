@@ -3,12 +3,15 @@
 
   scripts/install-test.py ISO OUTDIR
 
+Scenes that say INSTALLED = True are played on such a system, too (scripts/preview-vm.py calls play()).
+
 Goes through the installer by what its buttons say (tests/vm/a11y.py), then starts
 the PC from its disk: boot splash, login, desktop, name of the system, settings
 that stay after another restart. Pictures of every step in OUTDIR/steps, the
 result in OUTDIR/install-report.txt.
 """
 import importlib.util
+import json
 import os
 import shutil
 import sys
@@ -168,6 +171,77 @@ def installed(t):
     say("journal", "journalctl -b -p err --no-pager | tail -25")
 
 
+def with_desktop(t):
+    """A virtual PC has no graphics card: ask for the full desktop at every start."""
+    print(t.guest("printf '\\n' | sudo -S sh -c \"sed -i 's/^options .*/& mochi.session=hyprland/' /mnt/sysroot/boot/loader/entries/*.conf; "
+                  "grep -h -E '^(title|options)' /mnt/sysroot/boot/loader/entries/*.conf; [ ! -e /mnt/sysroot/etc/kernel/cmdline ] || sed -i 's/$/ mochi.session=hyprland/' /mnt/sysroot/etc/kernel/cmdline; sync\""), flush=True)
+
+
+def power_off(t):
+    t.guest("(sleep 1; systemctl poweroff) > /dev/null 2>&1 &")
+    for _ in range(60):
+        if t.vm.proc.poll() is not None:
+            break
+        time.sleep(1)
+
+
+def lay_over(t, rpms):
+    """This checkout's files over the system that was just installed, before its first start: as if the ISO had had them."""
+    preview = load("preview_vm", os.path.join(HERE, "preview-vm.py"))
+    names = preview.pack(t, rpms)
+    sudo, new = "printf '\\n' | sudo -S", "/mnt/sysroot"
+    if names:
+        print(t.guest(f"mkdir -p /tmp/rpms; cd /tmp/rpms; for f in {' '.join(names)}; do curl -s -O {SHARE}/$f; done; "
+                      f"{sudo} rpm --root {new} --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-45-primary; {sudo} rpm --root {new} -U --nodeps --replacepkgs /tmp/rpms/*.rpm 2>&1; rm -rf /tmp/rpms", 300))
+    print(t.guest(f"curl -s -o /tmp/rootfs.tgz {SHARE}/rootfs.tgz; {sudo} tar xzf /tmp/rootfs.tgz -C {new} --no-same-owner; rm /tmp/rootfs.tgz; "
+                  f"{sudo} chroot {new} sh -c 'glib-compile-schemas /usr/share/glib-2.0/schemas; dconf update; /usr/libexec/mochi/mochi-identity; gtk4-update-icon-cache -qtf /usr/share/icons/hicolor; "
+                  f"cp -rf /etc/skel/. /home/{LOGIN}/; chown -R {LOGIN}: /home/{LOGIN}'; "
+                  f"{sudo} setfiles -F -r {new} {new}/etc/selinux/targeted/contexts/files/file_contexts {new}/etc {new}/usr/bin {new}/usr/libexec {new}/usr/lib/kernel {new}/usr/lib/systemd "
+                  f"{new}/usr/share/mochi {new}/usr/share/polkit-1 {new}/usr/share/applications {new}/usr/share/nautilus-python {new}/home 2>&1 | tail -5; sync", 300), flush=True)
+
+
+def play(iso, out, scene, rpms):
+    """Installs Mochi, starts it from its disk, logs in, and plays the scene there. It has t.word, the password of the account."""
+    tour.Tour.share = SHARE
+    disk = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "mochi-disk.qcow2")
+    t = tour.Tour(iso, out, disk=disk)
+    results, ok = t.results, False
+    try:
+        tour.boot(t)
+        ok = install(t)
+        t.check(ok, "the installer finishes")
+        if ok:
+            if os.environ.get("OVERLAY") != "false":
+                lay_over(t, rpms)
+            with_desktop(t)
+            power_off(t)
+    finally:
+        t.finish()
+    if not ok:
+        return
+    t = tour.Tour(None, out, disk=disk)
+    t.results, t.stage, t.word, t.login = results, "first", WORD, LOGIN
+    t.log_in, t.helper = (lambda: log_in(t)), (lambda: helper(t))
+    try:
+        t.check(log_in(t), "the installed system starts from its disk, and the new account logs in")
+        t.stage = "again"
+        helper(t)
+        scene.scene(t)
+        if t.clips:
+            tour.rd.join_clips(t.clips, os.path.join(out, "scene.mp4"))
+            with open(os.path.join(out, "chapters.json"), "w") as fh:
+                json.dump([[round(at, 2), title] for at, title in t.chapters], fh, indent=1)
+    finally:
+        try:
+            for name, cmd in (("shell-journal", "journalctl --user -b --no-pager -u mochi-shell.service"), ("session-log", "cat ~/.local/state/mochi/session.log"),
+                              ("journal", f"echo {WORD} | sudo -S -p '' journalctl -b --no-pager -p warning | tail -300")):
+                with open(os.path.join(out, name + ".txt"), "w") as fh:
+                    fh.write(t.guest(cmd + " 2>&1"))
+        except Exception as err:  # noqa: BLE001 - logs are a bonus
+            print("logs:", err)
+        t.finish()
+
+
 def main():
     iso, out = sys.argv[1:3]
     rehearse = len(sys.argv) > 3                              # lay this checkout over the live system first
@@ -183,16 +257,10 @@ def main():
         ok = install(t)
         t.check(ok, "the installer finishes")
         if ok:
-            # A virtual PC has no graphics card: ask for the full desktop at every start.
-            print(t.guest("printf '\\n' | sudo -S sh -c \"sed -i 's/^options .*/& mochi.session=hyprland/' /mnt/sysroot/boot/loader/entries/*.conf; "
-                          "grep -h -E '^(title|options)' /mnt/sysroot/boot/loader/entries/*.conf; sync\""), flush=True)
+            with_desktop(t)
         print(t.guest("printf '\\n' | sudo -S tail -15 /tmp/anaconda.log"), flush=True)
         if ok:
-            t.guest("(sleep 1; systemctl poweroff) > /dev/null 2>&1 &")
-            for _ in range(60):
-                if t.vm.proc.poll() is not None:
-                    break
-                time.sleep(1)
+            power_off(t)
     finally:
         t.finish()
     if ok:

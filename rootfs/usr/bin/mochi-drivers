@@ -183,10 +183,13 @@ def detect():
             gpu["hsa_override"] = ROCM_OVERRIDE[target]
         else:
             gpu["rocm"] = "unsupported"
+    nvidia = nvidia_state(secure_boot_enabled())
     for gpu in gpus:
         gpu["advice"] = advice(gpu)
+        if gpu.get("family") in ("maxwell-pascal-volta", "turing-or-newer") and nvidia["installed"] and not nvidia["runs"]:
+            gpu["advice"] = f"NVIDIA's own driver {nvidia['version']} is installed, but not in use."
     return {"gpus": gpus, "secure_boot": secure_boot_enabled(), "live": is_live(),
-            "fedora": fedora_version(), "rpmfusion": rpmfusion_present(), "kernel": running_kernel(), "nvidia": nvidia_state(secure_boot_enabled()),
+            "fedora": fedora_version(), "rpmfusion": rpmfusion_present(), "kernel": running_kernel(), "nvidia": nvidia,
             "codecs_present": [name for name, f in CODEC_FILES.items() if os.path.exists(path(f))]}
 
 

@@ -72,7 +72,12 @@ def going_on():
 
 
 def _part(title, lines, symbol):
-    points = [ui.box(ui.icon(symbol, 15, valign=Gtk.Align.START, margin_top=2), ui.label(line, wrap=True, hexpand=True), spacing=10) for line in lines]
+    points = []
+    for line in lines:
+        mark = ui.icon(symbol, 15)
+        mark.set_valign(Gtk.Align.START)
+        mark.set_margin_top(2)
+        points.append(ui.box(mark, ui.label(line, wrap=True, hexpand=True), spacing=10))
     return ui.box(ui.label(title, "h"), *points, vertical=True, spacing=7)
 
 
@@ -93,16 +98,17 @@ def explain(win, e, card, run, cost=None, free=None, live=False, trouble=""):
         stop = f"There isn't enough room: with the building it wants {cost['need'] / 1e9:.1f} GB."
     if stop:
         parts.insert(0, ui.box(ui.icon("warning", 18), ui.label(stop, wrap=True, hexpand=True), spacing=10, css=("note",)))
-    page = Gtk.ScrolledWindow(child=ui.box(*parts, vertical=True, spacing=18, margin_top=4, margin_end=8), hscrollbar_policy=Gtk.PolicyType.NEVER,
-                              propagate_natural_height=True, max_content_height=430, min_content_width=420)
     version = f" {cost['version']}" if cost and cost.get("version") else ""
-    dialog = Adw.AlertDialog(heading=f"{e['driver']}{version} for {card}", extra_child=page)
-    dialog.set_prefer_wide_layout(True)
-    dialog.add_response("no", "Close" if stop else "Not now")
+    dialog = Adw.Dialog(content_width=660)
+    answers = [ui.chip("Close" if stop else "Not now", lambda: dialog.close())]
     if not stop:
-        dialog.add_response("yes", "Install")
-        dialog.set_response_appearance("yes", Adw.ResponseAppearance.SUGGESTED)
-    dialog.set_close_response("no")
-    dialog.connect("response", lambda _d, what: what == "yes" and run())
+        answers.append(ui.chip("Install", lambda: (dialog.close(), run())))
+        answers[-1].add_css_class("on")
+    head = ui.label(f"{e['driver'].removesuffix(version)}{version} for {card}", "big", wrap=True)
+    page = ui.box(head, *parts, ui.box(*answers, spacing=8, halign=Gtk.Align.END), vertical=True, spacing=18, margin_top=22, margin_bottom=20, margin_start=24, margin_end=24)
+    dialog.set_title(head.get_label())
+    dialog.set_child(Gtk.ScrolledWindow(child=page, hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True))
+    dialog.set_default_widget(answers[-1])
+    dialog.set_focus(answers[0])
     dialog.present(win)
     return dialog

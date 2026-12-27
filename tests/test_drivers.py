@@ -371,6 +371,50 @@ class ExplainTests(unittest.TestCase):
             self.assertEqual(m.explain(m.detect()), {})
 
 
+class WindowTests(unittest.TestCase):
+    """mochi_drivers: what the windows of Settings and Mochi AI know."""
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(ROOT, "rootfs/usr/share/mochi/python"))
+        import mochi_drivers
+        self.md = mochi_drivers
+        self.folder = tempfile.TemporaryDirectory()
+        self.md.PROGRESS = os.path.join(self.folder.name, "drivers.json")
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def test_how_far_it_is(self):
+        self.assertEqual(self.md.going_on(), {})
+        job = {"doing": "install", "says": "Building", "part": .5, "pid": os.getpid(), "done": False, "error": None}
+        write(self.md.PROGRESS, json.dumps(job))
+        self.assertEqual(self.md.going_on(), job)
+        write(self.md.PROGRESS, json.dumps({**job, "pid": 2 ** 22 + 1}))
+        self.assertEqual((self.md.going_on()["done"], self.md.going_on()["error"]), (True, "It was interrupted. Try again."))
+
+    def test_there_are_words_for_every_reason(self):
+        with open(TOOL) as fh:
+            tool = fh.read()
+        self.assertEqual(set(re.findall(r'"(restart|open|kernel|key|other)"', tool)), set(self.md.WHY))
+
+    def test_it_says_why_it_does_not_run(self):
+        pc = FakePC(secure_boot=True).mochi_iso().gpu("0x10de", "0x1c82", "nouveau")
+        m = load(pc.root)
+        m.nvidia_packages = lambda: {"akmod-nvidia-580xx": "580.196.07", "xorg-x11-drv-nvidia-580xx": "580.196.07"}
+        self.assertEqual(m.detect()["nvidia"], {"installed": True, "version": "580.196.07", "built": False, "runs": False, "why": "kernel"})
+        self.assertIn("akmods", [c.split()[0] for c in commands(m.plan(m.detect()))], "then it is built")
+        write(pc.path(f"lib/modules/{KERNEL}.x86_64/extra/nvidia-580xx/nvidia.ko.xz"), "")
+        self.assertEqual(m.detect()["nvidia"]["why"], "key")
+        self.assertIn("580.196.07 is installed, but not in use", m.detect()["gpus"][0]["advice"])
+        self.assertEqual(m.plan(m.detect())["steps"], [], "installing it once more helps nobody")
+        write(pc.path("proc/cmdline"), f"ro quiet modprobe.blacklist={m.NVIDIA_OFF}")
+        self.assertEqual(m.detect()["nvidia"]["why"], "open")
+        m.write_state(ok=True)
+        self.assertEqual(m.detect()["nvidia"]["why"], "restart")
+        os.makedirs(pc.path("sys/module/nvidia"))
+        self.assertEqual((m.detect()["nvidia"]["runs"], m.detect()["nvidia"]["why"]), (True, ""))
+
+
 class InstallTests(unittest.TestCase):
     """Runs install and remove with pretend tools that note how they were called. dnf remembers what is installed, akmods puts
     a module where the real one does; FAIL_ON=tool makes one fail, LIES=1 makes akmods say that all is well without a module."""

@@ -199,6 +199,16 @@ def can(action):
         return "na"
 
 
+def busy():
+    """What must not be cut off now, in the words of whoever does it: ["The graphics driver is being installed"]. An update of the
+    system says it this way, too."""
+    try:
+        locks = _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", "ListInhibitors", reply="(a(ssssuu))")[0]
+    except PowerError:
+        return []
+    return list(dict.fromkeys(why for what, _who, why, mode, _uid, _pid in locks if mode.startswith("block") and "shutdown" in what.split(":")))
+
+
 def do(action):
     if action not in ACTIONS:
         raise PowerError(f"Unknown action: {action}")
