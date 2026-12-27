@@ -413,7 +413,9 @@ def files(t):
     t.key("shift-f10", 1.5)
     t.shot("files-menu")
     seen(t, "memory of Files, MB", t.guest("ps -o rss= -C nautilus | awk '{print $1 / 1024}'"))
-    said = t.guest("journalctl --user -b --no-pager -o cat | grep -iE 'mochi-share.py|Traceback' | tail -5")
+    said = t.guest("journalctl --user -b --no-pager -o short | grep -iE -A16 'mochi-share.py|Traceback' | tail -80")
+    if said:
+        print("--- trouble\n" + said, flush=True)
     t.check(not said, "Files has no trouble with it", said)
     t.key("esc", .5)
 

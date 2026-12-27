@@ -132,7 +132,8 @@ def helper(t):
             if f[0] == first and f[1:].split(".")[0].isdigit():
                 os.unlink(os.path.join(folder, f))
     t.key("meta_l-ret", 6)
-    t.type(f"curl -s 10.0.2.2:{rd.SHARE_PORT}/a >/tmp/a;systemd-run --user sh /tmp/a\n", 3)
+    # The one of the last login may still be there (systemd waits ten seconds before it ends a person's services): two would answer every question twice.
+    t.type(f"curl -s 10.0.2.2:{rd.SHARE_PORT}/a >/tmp/a;systemctl --user stop ask;systemd-run --user --unit=ask --collect sh /tmp/a\n", 3)
     for c in t.clients():
         if c["class"] == "org.gnome.Ptyxis":
             t.guest(f"hyprctl dispatch 'hl.dsp.window.close({{ window = \"address:{c['address']}\" }})'")
