@@ -221,6 +221,7 @@ def play(iso, out, scene, rpms):
         return
     t = tour.Tour(None, out, disk=disk)
     t.results, t.stage, t.word, t.login = results, "first", WORD, LOGIN
+    t.share_port = rd.SHARE_PORT
     t.log_in, t.helper = (lambda: log_in(t)), (lambda: helper(t))
     try:
         t.check(log_in(t), "the installed system starts from its disk, and the new account logs in")
