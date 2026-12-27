@@ -1,0 +1,277 @@
+"""Phase 6, first half: privacy, updates, sign-in pages, OpenVPN, shared folders, drawing on screenshots.
+
+With the real services: firewalld, systemd, NetworkManager, a real OpenVPN server in a network of its own, a real Samba server, a
+program that really crashes. Only the hotel is pretended: a small web server that answers like one. Passwords are typed into
+the real question of polkit (the live user's is empty)."""
+import json
+import os
+import shlex
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../laptop"))
+from host import SUDO  # noqa: E402
+from phase0 import part, say, seen  # noqa: E402
+from phase1_drawing import tour  # noqa: E402
+
+NEEDS = "gvfs-smb gvfs-gphoto2 NetworkManager-config-connectivity-fedora NetworkManager-openvpn dnf5-plugin-automatic swappy gnome-logs hunspell-fa"
+PORTAL = '''import http.server, os
+class Hotel(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        paid = os.path.exists("/tmp/paid")
+        if self.path == "/pay":
+            open("/tmp/paid", "w").close()
+        with open("/tmp/hotel.log", "a") as f:
+            f.write(f"{self.path} {self.headers.get('User-Agent', '')[:40]}\\n")
+        text = "OK" if paid else "<title>Hotel Mochi</title><body style='font: 28px sans-serif; text-align: center; padding: 12%'><h1>Hotel Mochi</h1><p>Room and name, please.</p><a href='/pay'>Connect me</a>"
+        self.send_response(200); self.send_header("Content-Type", "text/html"); self.end_headers(); self.wfile.write(text.encode())
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(("", 8099), Hotel).serve_forever()
+'''
+# A server with its own network, a certificate authority of its own, and one user.
+OPENVPN = r'''set -e
+mkdir -p /tmp/ovpn; cd /tmp/ovpn
+openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 9 -subj /CN=MochiCA -addext basicConstraints=critical,CA:TRUE 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -keyout srv.key -out srv.csr -subj /CN=server 2>/dev/null
+printf 'basicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n' > ext
+openssl x509 -req -in srv.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out srv.crt -days 9 -extfile ext 2>/dev/null
+printf '#!/bin/sh\n[ "$(sed -n 1p "$1")" = mochi ] && [ "$(sed -n 2p "$1")" = "sesame open" ]\n' > check.sh; chmod 755 check.sh
+ip netns add far; ip link add near type veth peer name off netns far; ip addr add 10.77.0.1/24 dev near; ip link set near up
+ip -n far addr add 10.77.0.2/24 dev off; ip -n far link set off up; ip -n far link set lo up
+nmcli dev set near managed no
+cat > server.conf <<X
+dev tun9
+proto udp
+port 1194
+server 10.88.0.0 255.255.255.0
+topology subnet
+ca /tmp/ovpn/ca.crt
+cert /tmp/ovpn/srv.crt
+key /tmp/ovpn/srv.key
+dh none
+verify-client-cert none
+username-as-common-name
+script-security 2
+auth-user-pass-verify /tmp/ovpn/check.sh via-file
+tmp-dir /tmp/ovpn
+keepalive 5 20
+X
+{ printf 'client\ndev tun\nproto udp\nremote 10.77.0.2 1194\nnobind\nremote-cert-tls server\nauth-user-pass\n<ca>\n'; cat ca.crt; echo '</ca>'; } > Office.ovpn
+chmod 755 /tmp/ovpn; chmod 644 Office.ovpn
+setenforce 0
+systemd-run --quiet --unit=far-vpn ip netns exec far openvpn --config /tmp/ovpn/server.conf
+sleep 3; systemctl is-active far-vpn
+'''
+
+
+def password(t, wait=2.5):
+    """The live user's: empty. Typed into the window that polkit opens."""
+    t.pause(1.2)
+    t.key("ret", wait)
+
+
+def until(t, script, true, seconds=20):
+    end = time.time() + seconds
+    while True:
+        said = t.guest(script)
+        if true(said) or time.time() > end:
+            return said
+        time.sleep(.7)
+
+
+def page(t, key, wait=1.5):
+    t.settings_say("page:" + key)
+    time.sleep(wait)
+    return t.settings_say("look:")
+
+
+def privacy(t):
+    tour(t, "open_settings")(t, "privacy")
+    t.guest("systemd-run --user --collect --quiet gnome-calculator; sleep 4; pkill -SEGV gnome-calculator; sleep 6")
+    said = page(t, "home") and page(t, "privacy", 3)["says"]
+    doors = t.guest("firewall-cmd --list-services; firewall-cmd --list-ports; firewall-cmd --state")
+    t.check(any("except for:" in w for w in said), "the firewall's page says what it lets through, without asking for a password", (doors, [w for w in said if "Keeps" in w]))
+    t.check("Calculator" in said and any("SIGSEGV" in w for w in said), "a program that crashed is there, with its name", said)
+    t.shot("privacy")
+    active = "systemctl is-active firewalld; systemctl is-enabled firewalld"
+
+    def cancel():
+        t.set("Firewall", 1.6)
+        t.shot("privacy-password")
+        t.key("esc", 2)
+    t.step("The firewall's switch asks for the password", "Whoever cancels changes nothing, and the switch says so", cancel)
+    now = t.settings_say("look:")
+    t.check(t.guest(active).split() == ["active", "enabled"], "cancelled: the firewall is still on", t.guest(active))
+    t.check(t.settings_say("is:Firewall")["value"] is True, "and its switch, too", now["says"][:4])
+    seen(t, "what Settings said about it", t.guest("journalctl --user -b --no-pager -o cat | grep -i 'needs your password' | tail -2"))
+
+    def off_and_on():
+        t.set("Firewall", 1)
+        password(t)
+        t.pause(1)
+    t.step("With the password it is switched for real", "", off_and_on)
+    t.check(until(t, active, lambda w: w.split() == ["inactive", "disabled"]).split() == ["inactive", "disabled"], "off: firewalld is stopped, and stays off after a restart", t.guest(active))
+    t.shot("privacy-off")
+    t.set("Firewall", 1)
+    password(t)
+    t.check(until(t, active, lambda w: w.split() == ["active", "enabled"]).split() == ["active", "enabled"], "on again", t.guest(active))
+
+
+def updates(t):
+    tour(t, "open_settings")(t, "updates")
+    time.sleep(4)
+    state = "systemctl is-active dnf5-automatic.timer; systemctl is-enabled dnf5-automatic.timer"
+    t.check(t.guest(state).split() == ["inactive", "disabled"], "updates that install themselves: off, until somebody wants them", t.guest(state))
+    seen(t, "firmware, as fwupd says it", t.settings_say("look:")["says"])
+
+    def on():
+        t.set("Install updates by themselves", 1)
+        password(t)
+        t.set("Look now", 1)
+        t.pause(9)
+    t.step("Updates that install themselves: one switch", "Off until somebody wants it", on)
+    t.check(until(t, state, lambda w: w.split() == ["active", "enabled"]).split() == ["active", "enabled"], "on: the real timer", t.guest("systemctl list-timers dnf5-automatic.timer --no-pager | head -2"))
+    said = until(t, "true", lambda _w: any("firmware" in w and "Asking" not in w for w in t.settings_say("look:")["says"][:12]), 90)
+    t.check(any(w.startswith(("No newer firmware", "Couldn't ask")) or "newer firmware" in w for w in t.settings_say("look:")["says"]), "firmware: a clear answer", (said, t.settings_say("look:")["says"]))
+    t.shot("updates")
+    conf = t.guest(f"{SUDO} dnf5 automatic --no-downloadupdates --no-installupdates 2>&1 | tail -4; grep -c 'apply_updates = yes' /etc/dnf/automatic.conf", 100)
+    seen(t, "dnf5 automatic reads its settings", conf)
+    t.set("Install updates by themselves", 1)
+    password(t)
+    t.check(until(t, state, lambda w: w.split() == ["inactive", "disabled"]).split() == ["inactive", "disabled"], "and off again", t.guest(state))
+
+
+def hotel(t):
+    t.guest(f"rm -f /tmp/paid /tmp/hotel.log; printf %s {shlex.quote(PORTAL)} > /tmp/hotel.py; systemd-run --user --collect --quiet --unit=hotel python3 /tmp/hotel.py; "
+            f"printf '[connectivity]\\nenabled=true\\nuri=http://127.0.0.1:8099/look\\nresponse=OK\\ninterval=300\\n' | {SUDO} tee /etc/NetworkManager/conf.d/99-hotel.conf > /dev/null; "
+            f"{SUDO} nmcli general reload conf; sleep 1; nmcli networking connectivity check; mkdir -p /tmp/fox; "
+            "echo 'user_pref(\"browser.aboutwelcome.enabled\", false); user_pref(\"datareporting.policy.dataSubmissionEnabled\", false);' > /tmp/fox/user.js")
+    said = until(t, "nmcli networking connectivity check", lambda w: w == "portal")
+    t.check(said == "portal", "NetworkManager says: this network wants a sign-in", said)
+    messages = until(t, "makoctl list", lambda w: "wants you to sign in" in w)
+    t.check("wants you to sign in" in messages and "Open the page" in messages, "a message with a button", messages[-300:])
+    t.hook("page:wifi")
+    time.sleep(1.5)
+    seen(t, "the panel", t.state()["page_says"])
+    t.key("esc", .5)
+    t.key("esc", 1)
+
+    def sign_in():
+        t.pause(1)
+        t.press("Open the page", 9)
+        t.pause(3)
+        t.shot("hotel")
+    t.step("A hotel's Wi-Fi: Mochi notices that it wants a sign-in", "One click opens its page", sign_in)
+    log = t.guest("cat /tmp/hotel.log")
+    t.check("Mozilla" in log, "Firefox really opened the hotel's page", log[-300:])
+    t.guest("curl -s http://127.0.0.1:8099/pay > /dev/null; nmcli networking connectivity check")
+    messages = until(t, "nmcli networking connectivity check; makoctl list", lambda w: "wants you to sign in" not in w)
+    t.check(messages.startswith("full") and "wants you to sign in" not in messages, "signed in: the message goes away by itself", messages[:200])
+    t.close_all()
+    tour(t, "open_settings")(t, "privacy")
+    t.set("Look for sign-in pages", 1.5)
+    say_ = "busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager ConnectivityCheckEnabled"
+    t.check(t.guest(say_) == "b false", "whoever doesn't want that asking can switch it off", t.guest(say_))
+    t.set("Look for sign-in pages", 1.5)
+    t.check(t.guest(say_) == "b true", "and on", t.guest(say_))
+    t.guest(f"{SUDO} rm /etc/NetworkManager/conf.d/99-hotel.conf; {SUDO} nmcli general reload conf; systemctl --user stop hotel")
+
+
+def vpn(t):
+    t.guest(f"printf %s {shlex.quote(OPENVPN)} > /tmp/far.sh")
+    say(t, "a server far away", f"{SUDO} bash /tmp/far.sh 2>&1 | tail -3", 60)
+    tour(t, "open_settings")(t, "network")
+
+    def add():
+        t.set("Choose a file…", 3)
+        t.shot("vpn-file")
+        t.type("/tmp/ovpn/Office.ovpn", 1)
+        t.key("ret", 3)
+        t.shot("vpn-login")
+        t.type("mochi", .4)
+        t.key("tab", .3)
+        t.type("sesame open", .5)
+        t.key("ret", 2.5)
+    t.step("Settings > Network: a VPN from an OpenVPN file", "Mochi asks for the name and password that the provider gave", add)
+    kept = t.guest(f"nmcli -g vpn.data connection show Office; {SUDO} nmcli -s -g vpn.secrets connection show Office")
+    t.check("username = mochi" in kept and "sesame open" in kept, "NetworkManager has it, with the sign-in", kept[:400])
+    t.guest("mochi-shell-ctl quick-settings; sleep 1.5")
+
+    def on():
+        t.press("VPN", 6)
+        t.pause(3)
+    t.step("Then one switch in Quick Settings", "", on)
+    state = until(t, "nmcli -t -f NAME,TYPE,STATE connection show --active; ping -c 2 -W 2 10.88.0.1 | tail -2", lambda w: "Office:vpn:activated" in w and " 0% packet loss" in w, 30)
+    t.check("Office:vpn:activated" in state and " 0% packet loss" in state, "the tunnel stands, and the other end answers", state)
+    t.shot("vpn-on")
+    t.guest("mochi-shell-ctl quick-settings; nmcli connection down Office; nmcli connection delete Office")
+
+
+def folders(t):
+    say(t, "a PC that shares a folder", f"{SUDO} dnf5 -y install samba 2>&1 | tail -1; mkdir -p /tmp/share; echo 'la la la' > '/tmp/share/Our song.txt'; chmod -R a+rwX /tmp/share; "
+        f"printf '[global]\\nmap to guest = Bad User\\n[Music]\\npath = /tmp/share\\nguest ok = yes\\nread only = no\\n' | {SUDO} tee /etc/samba/smb.conf > /dev/null; {SUDO} setenforce 0; {SUDO} systemctl start smb; systemctl is-active smb", 100)
+    tour(t, "open_settings")(t, "network")
+    before = {c["address"] for c in t.clients()}
+
+    def go():
+        t.click(*t.control("Address of a shared folder"), .5)
+        t.type("\\\\127.0.0.1\\Music", .6)
+        t.key("ret", 1)
+        t.wait_window(before, 30)
+        t.pause(5)
+    t.step("A folder of a Windows PC", "Its address as Windows writes it; Files opens it", go)
+    t.shot("shared-folder")
+    seen(t, "windows", [c["title"] for c in t.clients()])
+    inside = t.guest("gio list smb://127.0.0.1/Music 2>&1; gio cat 'smb://127.0.0.1/Music/Our%20song.txt' 2>&1")
+    t.check("Our song.txt" in inside and "la la la" in inside, "it is open: the file in it can be read", inside)
+
+
+def drawing(t):
+    t.close_all()
+    t.guest("rm -rf ~/Pictures/Screenshots; mochi-screenshot full; sleep 1.5")
+    messages = t.guest("makoctl list")
+    t.check("Draw on it" in messages, "the message of a screenshot has a button for drawing", messages[-250:])
+
+    def draw():
+        t.press("Draw on it", 4)
+        t.shot("draw-open")
+        t.move(560, 420)
+        t.drag(1100, 640, 1.2, 1)
+        t.shot("draw-done")
+        t.key("ctrl-s", 2.5)
+    t.step("A screenshot, and a click on \"Draw on it\"", "Arrows, text, blurred parts; Ctrl + S saves a second picture", draw)
+    files = t.guest("cd ~/Pictures/Screenshots; ls; md5sum * | cut -d' ' -f1 | sort -u | wc -l").split("\n")
+    t.check(any(f.endswith("_drawn.png") for f in files) and len(files) == 3 and files[-1] == "2", "the drawing is saved next to the screenshot, which stays as it was", files)
+    t.close_all()
+
+
+def small_things(t):
+    got = t.guest("ls /usr/share/hunspell/fa_IR.dic; systemctl --user list-unit-files 'gvfs-gphoto2*' --no-pager --no-legend; ls /usr/share/gvfs/remote-volume-monitors | tr '\\n' ' '; "
+                  "readlink /usr/share/polkit-1/actions/org.fedoraproject.FirewallD1.policy; command -v gnome-logs mochi-features")
+    t.check("fa_IR.dic" in got and "gphoto2" in got and "gnome-logs" in got, "Persian spelling, cameras and logs are there", got)
+    before = {c["address"] for c in t.clients()}
+    tour(t, "open_settings")(t, "about")
+    t.guest("systemd-run --user --collect --quiet gnome-logs")
+    t.wait_window(before | {c["address"] for c in t.clients()}, 30)
+    time.sleep(3)
+    t.shot("logs")
+    t.close_all()
+
+
+PARTS = (("Privacy", privacy), ("Updates", updates), ("A hotel's Wi-Fi", hotel), ("OpenVPN", vpn), ("Shared folders", folders), ("Drawing on a screenshot", drawing), ("Small things", small_things))
+
+
+def scene(t):
+    t.close_all()
+    missing = t.guest(f"rpm -q --qf '' {NEEDS} | grep 'not installed' | cut -d' ' -f2 | tr '\\n' ' '")
+    if missing:
+        say(t, "an older ISO: not in it yet", f"{SUDO} dnf5 -y install {missing} 2>&1 | tail -2; {SUDO} systemctl reload NetworkManager; "
+            f"{SUDO} ln -sf org.fedoraproject.FirewallD1.desktop.policy.choice /usr/share/polkit-1/actions/org.fedoraproject.FirewallD1.policy; {SUDO} systemctl restart polkit", 100)
+    for name, fn in PARTS:
+        part(t, name, fn)
+    said = t.guest("journalctl --user -b -u mochi-shell --no-pager -o cat | grep -E 'Traceback|Error|CRITICAL|Gtk-WARNING|mochi-shell: ' | sort | uniq -c | tail -12")
+    t.check(not said, "nothing in the desktop's log", said)
+    seen(t, "Settings' own log", t.guest("journalctl --user -b --no-pager -o cat | grep -A6 'Traceback' | tail -20"))
+    with open(os.path.join(t.out, "care.json"), "w") as fh:
+        json.dump({"missing": missing}, fh)

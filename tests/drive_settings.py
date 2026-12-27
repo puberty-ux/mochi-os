@@ -5,9 +5,11 @@ Runs the real window and adds one D-Bus action, `test`, that presses its
 controls by the names a screen reader reads out:
 
   page:glass          open a page              press:Soft Silver   click a button
+  group:look          click a name in the list on the left
   flip:Turn blur off  move a switch            slide:Opacity=20    set a slider
   pick:Fit=Crop       choose from a drop-down  find:wifi           type in the search
   mark:Balanced       one of several round buttons
+  type:Address=text   write into a field and press Enter
   done:               close the window     where:Dark             its place in the window
   value:Opacity       a slider's place, 0 to 100
   size:900=480        the window's size        chosen:                where the open page is in the list
@@ -70,8 +72,12 @@ class Driven(Settings):
         page = self.stack.get_visible_child() if getattr(self, "stack", None) else None
         with open(ANSWER + ".new", "w") as fh:
             json.dump({"count": self.count, "command": command, "ok": bool(ok), "error": error, "page": self.current, "spot": self.spot,
+                       "side": self.side.get_width(),
+                       "dialog": [w.get_label() for w in everything(self.win.get_visible_dialog()) if isinstance(w, Gtk.Label) and w.get_mapped()]
+                       if self.win.get_visible_dialog() else [],
                        "value": self.value,
                        "pages": [k for k, b in self.nav.items() if b.get_visible()],
+                       "groups": [k for k, b in self.groups.items() if b.get_visible()],
                        "names": sorted({w.called for w in everything(page) if getattr(w, "called", None) and w.get_mapped()}) if page else [],
                        "resting": sorted({w.called for w in everything(page) if getattr(w, "called", None) and not w.get_sensitive()}) if page else [],
                        "says": [w.get_label() for w in everything(page) if isinstance(w, Gtk.Label) and w.get_mapped()] if page else []}, fh)
@@ -80,6 +86,10 @@ class Driven(Settings):
     def do_the_page(self, key, _value):
         self.show_page(key)
         return True
+
+    def do_the_group(self, key, _value):
+        self.groups[key].emit("clicked")
+        return self.groups[key].get_mapped()
 
     def do_the_press(self, name, _value):
         w = named(self, name, Gtk.Button)
@@ -93,6 +103,14 @@ class Driven(Settings):
         if w is None or not w.get_sensitive():
             return False
         w.set_active(not w.get_active())
+        return True
+
+    def do_the_type(self, name, value):
+        w = named(self, name, Gtk.Entry)
+        if w is None:
+            return False
+        w.set_text(value)
+        w.emit("activate")
         return True
 
     def do_the_mark(self, name, _value):
@@ -151,13 +169,18 @@ class Driven(Settings):
         self.value = round(100 * (a.get_value() - a.get_lower()) / (a.get_upper() - a.get_lower()), 1)
         return True
 
+    def do_the_is(self, name, _value):
+        w = named(self, name, Gtk.Switch)
+        self.value = w is not None and w.get_active()
+        return w is not None
+
     def do_the_size(self, wide, high):
         self.win.set_default_size(int(wide), int(high))
         return True
 
     def do_the_chosen(self, _name, _value):
         """[top, bottom] of the open page's name in the list, and how high the list is."""
-        ok, box = self.nav[self.current].compute_bounds(self.pages)
+        ok, box = self.chosen().compute_bounds(self.pages)
         self.value = [round(box.get_y()), round(box.get_y() + box.get_height()), self.pages.get_height()]
         return ok
 

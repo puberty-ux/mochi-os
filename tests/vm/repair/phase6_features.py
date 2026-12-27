@@ -1,0 +1,186 @@
+"""Phase 6, first half: More Features. Everything is really installed from Fedora and Flathub, used, and removed again.
+
+The printer is CUPS' own pretend one (ippeveprinter): it answers in the network like a real printer of today and keeps what it
+prints as a file. The scanner is SANE's test device. The phone is a short program that speaks LocalSend's own protocol."""
+import json
+import os
+import shlex
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../laptop"))
+from host import SUDO  # noqa: E402
+from phase0 import part, say, seen  # noqa: E402
+from phase1_drawing import tour  # noqa: E402
+from phase6_care import password, until  # noqa: E402
+
+STATE = "cat /run/mochi/features.json 2>/dev/null"
+SAYS = "cat /tmp/settings-answer.json"
+PHONE = '''import json, ssl, urllib.request
+ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
+def call(path, data=None, timeout=8):
+    req = urllib.request.Request("https://127.0.0.1:53317/api/localsend/v2/" + path, data=data and json.dumps(data).encode(), headers={"Content-Type": "application/json"})
+    return urllib.request.urlopen(req, context=ctx, timeout=timeout).read().decode()
+import sys
+if sys.argv[1] == "info":
+    print(call("info"))
+else:
+    me = {"alias": "My phone", "version": "2.0", "deviceModel": "Samsung", "deviceType": "mobile", "fingerprint": "abc", "port": 53317, "protocol": "https", "download": False}
+    print(call("prepare-upload", {"info": me, "files": {"one": {"id": "one", "fileName": "holiday.jpg", "size": 1234, "fileType": "image/jpeg"}}}, 40))
+'''
+
+
+def used(t):
+    return int(t.guest("df --output=used -B1 / | tail -1"))
+
+
+def install(t, name, title, note, watch=False, gone=False):
+    """With the mouse: the button, the real numbers, the password, and wait until it is there. Returns what was asked and how the bar moved."""
+    asked = {}
+
+    def go():
+        t.set(f"Install {name}", .5)
+        end = time.time() + 150
+        while time.time() < end:
+            asked["words"] = t.settings_say("look:")["dialog"]
+            if asked["words"]:
+                break
+            time.sleep(1)
+        t.pause(.6)
+        t.shot("ask-" + name.lower().replace(" ", "-"))
+        t.pause(1)
+        t.set("Install", 1)
+        password(t, 2)
+        if gone:                             # the window is closed meanwhile: it goes on
+            t.pause(2)
+            t.close_all()
+        if watch:
+            t.pause(12)
+            t.shot("installing-" + name.lower().replace(" ", "-"))
+    t.step(title, note, go, slow=True, fast=4)
+    seen_, end = [], time.time() + 600
+    while time.time() < end:
+        now = json.loads(t.guest(STATE) or "{}")
+        if not seen_ or seen_[-1] != (now.get("says"), now.get("part")):
+            seen_.append((now.get("says"), now.get("part")))
+        if now.get("done"):
+            break
+        time.sleep(1.5)
+    t.check(now.get("done") and not now.get("error"), f"{name}: installed", now)
+    seen(t, f"{name}: asked, and the bar", (asked.get("words"), [p for _s, p in seen_][:60]))
+    return asked.get("words") or [], seen_
+
+
+def printing(t):
+    before = used(t)
+    words, bar = install(t, "Printing", "More Features: Printing", "First the real size, then the password, and a bar that tells the truth", watch=True)
+    t.check(any("MB to download" in w for w in words) and any("Live USB" in w for w in words), "asked first: the real size, and that the live stick forgets it", words)
+    parts = [p for _s, p in bar if p is not None]
+    t.check(parts == sorted(parts) and len(parts) > 3, "the bar only goes forward", parts[:60])
+    seen(t, "on the disk", f"{(used(t) - before) / 1e6:.0f} MB")
+    t.check(t.guest("systemctl is-active cups.socket cups-browsed").split() == ["active", "active"], "its services run at once", t.guest("systemctl is-active cups.socket cups.service cups-browsed"))
+    time.sleep(1)
+    t.shot("printing-installed")
+    say(t, "a printer in the network", f"{SUDO} dnf5 -y install cups-printerapp cups-ipptool 2>&1 | tail -1; command -v ippeveprinter; {SUDO} systemctl start avahi-daemon; mkdir -p /tmp/paper; "
+        "systemd-run --user --collect --quiet --unit=printer ippeveprinter -k -d /tmp/paper -M Mochi -m 'Laser 1' -f application/pdf,image/urf,image/pwg-raster 'Mochi Laser'; sleep 4; systemctl --user is-active printer", 100)
+    found = until(t, "lpstat -e", lambda w: "Mochi_Laser" in w, 60)
+    t.check("Mochi_Laser" in found, "the printer in the network is found by itself, without a driver", found)
+    t.guest("printf 'Mochi prints.\\n\\nThis page went through CUPS to a printer in the network.\\n' > /tmp/page.txt")
+    before_w = {c["address"] for c in t.clients()}
+    t.close_all()
+    t.guest("systemd-run --user --collect --quiet gnome-text-editor --standalone /tmp/page.txt")
+    t.wait_window(before_w, 30)
+    time.sleep(2)
+
+    def paper():
+        t.key("ctrl-p", 4)
+        t.shot("print-dialog")
+        t.key("ret", 5)
+    t.step("Printing from an app", "The printer is simply there", paper)
+    t.close_all()
+    printed = until(t, "ls -s /tmp/paper; file /tmp/paper/* | head -3", lambda w: "Mochi" in w or "page" in w or "PDF" in w or "raster" in w.lower(), 40)
+    if not any(k in printed for k in ("PDF", "raster", "urf", "pwg")):
+        printed = t.guest("lp -d Mochi_Laser /tmp/page.txt; sleep 8; ls -s /tmp/paper; file /tmp/paper/* | head -3; lpstat -W completed | tail -2")
+    t.check("PDF" in printed or "raster" in printed.lower() or "pwg" in printed or "urf" in printed, "the printer has the page", printed)
+    before_w = {c["address"] for c in t.clients()}
+    t.guest("systemd-run --user --collect --quiet mochi-gnome-settings printers")
+    t.wait_window(before_w, 30)
+    time.sleep(4)
+    t.shot("printers-page")
+    t.close_all()
+
+
+def scanning(t):
+    tour(t, "open_settings")(t, "features")
+    install(t, "Scanning", "Scanning: the window is closed meanwhile", "It goes on by itself", gone=True)
+    t.guest(f"echo test | {SUDO} tee -a /etc/sane.d/dll.conf > /dev/null")
+    found = t.guest("timeout 60 scanimage -L 2>&1 | head -4", 70)
+    t.check("test:0" in found, "a scanner is found", found)
+    tour(t, "open_settings")(t, "features")
+    t.check("Open Scanning" in t.settings_say("look:")["names"], "Settings says that it is there now", [n for n in t.settings_say("look:")["names"] if "Scanning" in n])
+    before = {c["address"] for c in t.clients()}
+
+    def go():
+        t.set("Open Scanning", 1)
+        t.wait_window(before, 30)
+        t.pause(6)
+        t.shot("scanner")
+        t.key("ctrl-1", 8)
+        t.shot("scanned")
+    t.step("Document Scanner", "", go)
+
+
+def send(t):
+    tour(t, "open_settings")(t, "features")
+    before = used(t)
+    words, _bar = install(t, "LocalSend", "LocalSend, from Flathub", "Files between the phone and the PC, without a cable", watch=True)
+    t.check(any("Flathub" in w for w in words) and any("53317" in w for w in words), "asked first: where it comes from, and the door in the firewall", words)
+    seen(t, "on the disk", (f"{(used(t) - before) / 1e6:.0f} MB", t.guest("flatpak list --columns=application,branch,size,origin")))
+    doors = t.guest("firewall-cmd --list-ports; firewall-cmd --permanent --list-ports")
+    t.check(doors.split() == ["53317/tcp", "53317/udp"] * 2, "the firewall lets it through, and only it", doors)
+    t.guest(f"printf %s {shlex.quote(PHONE)} > /tmp/phone.py")
+    before = {c["address"] for c in t.clients()}
+    t.set("Open LocalSend", 1)
+    t.wait_window(before, 60)
+    info = until(t, "python3 /tmp/phone.py info 2>&1 | tail -1", lambda w: "alias" in w, 40)
+    t.check("alias" in info, "it answers phones in the network", info)
+    t.shot("localsend")
+    t.guest("systemd-run --user --collect --quiet --unit=phone python3 /tmp/phone.py send")
+    time.sleep(4)
+    t.shot("localsend-phone")
+    seen(t, "a phone wants to send something", t.guest("systemctl --user is-active phone"))
+    t.close_all()
+
+
+def away(t):
+    """Removed again: nothing stays behind."""
+    tour(t, "open_settings")(t, "features")
+    for name in ("LocalSend", "Printing"):
+        asked = {}
+
+        def go(name=name, asked=asked):
+            t.set(f"Remove {name}", .5)
+            until(t, "true", lambda _w: t.settings_say("look:")["dialog"], 60)
+            asked["words"] = t.settings_say("look:")["dialog"]
+            t.shot("remove-" + name.lower())
+            t.set("Remove", 1)
+            password(t, 2)
+        t.step(f"Removed again: {name}", "", go, slow=True, fast=3)
+        now = json.loads(until(t, STATE, lambda w: '"done": true' in w and f'"feature": "{name.lower()}"' in w, 240))
+        t.check(now["done"] and not now["error"] and now["doing"] == "remove", f"{name}: removed", (asked, now))
+    left = t.guest("firewall-cmd --permanent --list-ports; flatpak list --app; rpm -q cups cups-browsed cups-filters; systemctl is-active cups.socket; cat /var/lib/mochi/features.json")
+    t.check("53317" not in left and "localsend" not in left.lower() and left.count("not installed") == 3, "nothing of them stays: no door, no program, no service", left)
+    t.check("Install Printing" in t.settings_say("page:features")["names"], "and the list says so")
+    t.shot("features-end")
+
+
+def scene(t):
+    t.close_all()
+    tour(t, "open_settings")(t, "features")
+    t.shot("features")
+    t.check(t.guest("mochi-features list | grep -c '^\\*'") == "0", "nothing of it is in Mochi from the start", t.guest("mochi-features list"))
+    for name, fn in (("Printing", printing), ("Scanning", scanning), ("LocalSend", send), ("Away again", away)):
+        part(t, name, fn)
+    seen(t, "log", t.guest("grep -E '^[0-9-]+ [0-9:]+ [$]' /var/log/mochi-features.log | tail -30"))
+    seen(t, "Settings' own log", t.guest("journalctl --user -b --no-pager -o cat | grep -A6 'Traceback' | tail -20"))

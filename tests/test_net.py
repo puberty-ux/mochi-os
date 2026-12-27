@@ -306,6 +306,25 @@ dbusmock.get_object(args[1]).UpdateProperties('{DEVICE_IFACE}', {{'State': dbus.
         self.set_dev(dev, "Driver", "rtw88_8822bu")
         self.assertIn("firmware is missing (driver: rtw88_8822bu)", self.net.hint(self.net.status()))
 
+    def test_a_network_that_wants_a_sign_in(self):
+        self.assertIsNone(self.net.checks_portal(), "a NetworkManager that can't look")
+        self.assertEqual(self.net.portal_page(), self.net.PORTAL)
+        manager = dbus.Interface(self.dbus_con.get_object("org.freedesktop.NetworkManager", MANAGER_OBJ), dbusmock.MOCK_IFACE)
+        for name, value in (("ConnectivityCheckAvailable", True), ("ConnectivityCheckEnabled", True), ("ConnectivityCheckUri", "http://example.org/look")):
+            manager.AddProperty(MANAGER_IFACE, name, value)
+        self.assertIs(self.net.checks_portal(), True)
+        self.assertEqual(self.net.portal_page(), "http://example.org/look")
+        self.net.set_checks_portal(False)
+        self.assertIs(self.net.checks_portal(), False)
+
+    def test_addresses_of_shared_folders(self):
+        for typed, address in (("\\\\PC\\Music", "smb://PC/Music"), ("\\\\192.168.1.5\\Our Photos\\", "smb://192.168.1.5/Our%20Photos"), ("PC/Music", "smb://PC/Music"),
+                               ("smb://PC/Music", "smb://PC/Music"), (" sftp://me@pc/home ", "sftp://me@pc/home"), ("PC", "smb://PC")):
+            self.assertEqual(self.net.shared_folder(typed), address)
+        for wrong in ("", "\\\\", "my computer/x"):
+            with self.assertRaisesRegex(self.net.NetError, "looks like this"):
+                self.net.shared_folder(wrong)
+
     def test_password_rules(self):
         v = self.net.valid_password
         self.assertIsNone(v("open", None))

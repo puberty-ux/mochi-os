@@ -22,6 +22,7 @@ import mochi_hover
 import mochi_hypr
 import mochi_icons
 import mochi_look
+import mochi_net
 import mochi_memory
 import mochi_notify
 import mochi_pages
@@ -115,6 +116,8 @@ class Shell:
         self.ghost = Ghost(self)
         self.hub.on("windows", self.overview.on_windows)
         self.hub.on("urgent", self.wants_front)
+        self.portal = None                   # the network that wanted a sign-in: said once
+        self.hub.on("net", self.wants_sign_in)
 
         for name, fn in (("launcher", lambda: self.launcher.toggle()), ("quick-settings", lambda: self.quick.toggle()),
                          ("notifications", lambda: self.notes.toggle()), ("today", lambda: self.notes.toggle()),
@@ -645,6 +648,23 @@ class Shell:
                                                capture_output=True, text=True, check=False).stdout.strip(),
                         done=lambda said, _error: said == "go" and run())
 
+    # ---- a hotel's or café's network
+    def wants_sign_in(self, st):
+        """It lets nobody out before its own page was filled in. Said once; the message goes away when the internet is there."""
+        used = mochi_net.in_use(st) if st.get("connectivity") == "portal" else None
+        name = used and (used["ssid"] or used["connection"] or used["label"])
+        title = "{} wants you to sign in".format
+        if name and name != self.portal:
+            self.say(title(name), "Fill in its page first, then the internet works here.", "Open the page", self.sign_in)
+        elif self.portal and st.get("connectivity") in ("full", "none"):
+            old = [n["id"] for n in (self.hub.get("notes") or {}).get("items", []) if n["summary"] == title(self.portal)]
+            services.run_bg(lambda: [mochi_notify.dismiss(i) for i in old])
+        if name or st.get("connectivity") in ("full", "none"):
+            self.portal = name
+
+    def sign_in(self):
+        self.open_uri(mochi_net.portal_page())
+
     # ---- graphics
     def graphics_news(self):
         """Say it when the way of drawing had to change. Where Mochi knows of a fault and
@@ -907,7 +927,7 @@ def words_on(widget):
     if isinstance(widget, Gtk.Label):
         found.append(widget.get_label())
     for child in children(widget):
-        found += words_on(child)
+        found += words_on(child) if child.get_visible() else []
     return [w for w in found if w]
 
 
