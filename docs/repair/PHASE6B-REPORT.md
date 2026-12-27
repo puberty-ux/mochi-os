@@ -29,17 +29,20 @@ there for whoever wants them, each explained first and removed with one click; a
 | B69 | **After NVIDIA's driver there was no way back.** Its package changes every line of the boot menu, also the ones of older kernels; with a black screen nothing in it would have helped. Now there is a line of its own for that |
 | B70 | **A driver that couldn't be built was called installed.** The tool that builds it says "fine" also when it failed. Now Mochi looks, and takes a failed one away again |
 | B71 | The PC could be switched off in the middle of a driver's installation without a word. Now it says so first |
+| B72 | **150 MB on the ISO that nobody ever saw**: a second browser, only for the installer's window (which is Firefox on Mochi), and the wallpapers that Hyprland brings along. They are off the ISO now |
 
 And in what was new in this half, found by the virtual PC before anybody else saw it: "Look around" never found a phone (the search was over too soon, and its result
 was forgotten); files over Bluetooth had nowhere to go (BlueZ writes only into a folder of its own); "Remember it" and the driver's size asked for a password
-(two permissions fitted, and the wrong one was taken); an `.msi` was opened by the archive program; Bottles was said to be half as big as it is.
+(two permissions fitted, and the wrong one was taken); an `.msi` was opened by the archive program; Bottles was said to be half as big as it is; and while a
+driver was being installed, the power menu only greyed its buttons out instead of saying why.
 
 ## 3. Different from the plan
 
 * **Mochi Share instead of LocalSend**, the owner's wish. LocalSend is no longer in More Features; whoever has installed it keeps it.
 * **Btrfs' own tools instead of Snapper.** The plan named Snapper. It can remember, but it can't go back on a disk as Fedora's installer makes it. The tools that can are on
   the ISO already, so nothing was added.
-* **All languages are on the ISO** (B67). That costs @@LANG@@ MB. With only English, Persian/Dari and Pashto it would be about 1 MB, but then the other languages in Settings would do little.
+* **All languages are on the ISO** (B67). That is 138 MB, and what was thrown out (B72) made room for it. With only English, Persian/Dari and Pashto the ISO would be about 135 MB smaller, but then the
+  other languages in Settings would do little.
 
 ## 4. How it was tested
 
@@ -66,7 +69,7 @@ was forgotten); files over Bluetooth had nowhere to go (BlueZ writes only into a
 | | Download | On the disk |
 |---|---|---|
 | Windows App Support (Wine) | 626 MB | 2.1 GB as dnf counts it, 1.3 GB on Mochi's compressed disk; the Windows folder in your home 1.7 GB on top |
-| Bottles, with its base system | @@BOTTLES@@ |
+| Bottles, with its base system | 1.2 GB | 3.3 GB |
 | NVIDIA 580xx | asked for each PC, and shown before it begins | |
 
 * Building NVIDIA's driver: 2 min 38 s on two cores.
