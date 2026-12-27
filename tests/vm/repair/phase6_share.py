@@ -413,10 +413,14 @@ def files(t):
     t.key("shift-f10", 1.5)
     t.shot("files-menu")
     seen(t, "memory of Files, MB", t.guest("ps -o rss= -C nautilus | awk '{print $1 / 1024}'"))
-    said = t.guest("journalctl --user -b --no-pager -o short | grep -iE -A16 'mochi-share.py|Traceback' | tail -80")
+    # wsdd, which looks for Windows PCs (gvfsd starts it), stumbles over the IPv6 address of a network that has just come up, and goes on without it. Not Mochi's, not Files'.
+    said = t.guest("journalctl --user -b --no-pager -o short | grep -v ' gvfsd\\[' | grep -iE -A16 'mochi-share.py|Traceback' | tail -80")
     if said:
         print("--- trouble\n" + said, flush=True)
     t.check(not said, "Files has no trouble with it", said)
+    other = t.guest("journalctl --user -b --no-pager -o short | grep ' gvfsd\\[' | grep -E '^.*(Error|ERROR)' | tail -3")
+    if other:
+        seen(t, "trouble of another program, wsdd from Fedora", other)
     t.key("esc", .5)
 
 

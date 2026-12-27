@@ -332,7 +332,8 @@ class Tour:
         shutil.copy(os.path.join(self.vm.dir, "serial.log"), os.path.join(self.out, "serial-tour.log"))
         bad = [r for ok, r in self.results if not ok]
         with open(os.path.join(self.out, "tour-report.txt"), "w") as fh:
-            fh.write(f"{len(self.results) - len(bad)} passed, {len(bad)} failed\n\n")
+            passed = sum(r.startswith("PASS") for _, r in self.results)      # a line "SEEN" only says what was there: nothing was checked
+            fh.write(f"{passed} passed, {len(bad)} failed\n\n")
             fh.write("\n".join(r for _, r in self.results) + "\n\nCHAPTERS\n")
             for t, title in self.chapters:
                 fh.write(f"{int(t) // 60}:{int(t) % 60:02d}  {title}\n")
