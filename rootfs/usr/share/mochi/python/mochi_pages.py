@@ -6,7 +6,7 @@ of them as tabs. Every page keeps its own key, so search, links and `mochi-setti
 PAGES = [
     ("home", "Home", "house", "settings overview start"),
     ("network", "Network", "wifi-high", "wifi wi-fi internet ethernet cable vpn wireguard openvpn phone tethering shared folder windows smb network disk"),
-    ("bluetooth", "Bluetooth", "bluetooth", "headphones mouse keyboard pair device"),
+    ("bluetooth", "Bluetooth", "bluetooth", "headphones mouse keyboard pair device phone android iphone samsung cable photos files share tethering camera"),
     ("sound", "Sound", "speaker-high", "volume audio microphone speaker headphones"),
     ("display", "Display", "monitor", "screen resolution scale refresh night light brightness monitor"),
     ("graphics", "Graphics", "graphics-card", "driver nvidia amd intel gpu mouse pointer flicker rings shadows vulkan opengl "

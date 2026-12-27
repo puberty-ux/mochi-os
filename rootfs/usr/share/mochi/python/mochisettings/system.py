@@ -144,6 +144,8 @@ def page_bluetooth(app, page):
             rows.append(ui.row(d["name"], ui.switch(d["connected"], flip), sub=d["kind"] + battery))
         page.append(ui.group(*(rows or [ui.row("No paired devices yet")]), title="Your devices"))
     page.append(ui.group(link("Pair and manage devices", "Search, pair, forget", ["mochi-connections"])))
+    from .phone import phones                # it needs what is defined here
+    page.append(phones(app))
 
 
 # ---------------------------------------------------------------- Sound
