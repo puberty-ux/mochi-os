@@ -147,7 +147,7 @@ def send(t):
     words = t.settings_say("look:")["dialog"]
     t.check("There isn't enough room for LocalSend" in words and "Install" not in words, "too little room: it says so, and doesn't even begin", words)
     t.shot("no-room")
-    t.set("Close", 1)
+    t.key("esc", 1.2)
     say(t, "a disk with room", f"{SUDO} mkfs.ext4 -q /dev/vda; {SUDO} mkdir -p /var/lib/flatpak; {SUDO} mount /dev/vda /var/lib/flatpak; {SUDO} chmod 755 /var/lib/flatpak; {SUDO} flatpak repair --system > /dev/null 2>&1; df -h /var/lib/flatpak | tail -1")
     before = used(t)
     words, _bar = install(t, "LocalSend", "LocalSend, from Flathub", "Files between the phone and the PC, without a cable", watch=True)

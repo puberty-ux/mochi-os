@@ -1,12 +1,13 @@
 """Phase 6, first half: privacy, updates, sign-in pages, OpenVPN, shared folders, drawing on screenshots.
 
-With the real services: firewalld, systemd, NetworkManager, a real OpenVPN server in a network of its own, a real Samba server, a
-program that really crashes. Only the hotel is pretended: a small web server that answers like one. Passwords are typed into
+With the real services: firewalld, systemd, NetworkManager, a real OpenVPN server on the PC outside, a real Samba server, a program
+that really crashes. Only the hotel is pretended: a small web server that answers like one. Passwords are typed into
 the real question of polkit (the live user's is empty)."""
 import http.server
 import json
 import os
-import shlex
+import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -40,40 +41,36 @@ class Hotel(http.server.BaseHTTPRequestHandler):
         pass
 
 
-# A server with its own network, a certificate authority of its own, and one user.
+# On the PC that runs the virtual one: a server with a certificate authority of its own, and one user.
 OPENVPN = r'''set -e
-mkdir -p /tmp/ovpn; cd /tmp/ovpn
-openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 9 -subj /CN=MochiCA -addext basicConstraints=critical,CA:TRUE 2>/dev/null
-openssl req -newkey rsa:2048 -nodes -keyout srv.key -out srv.csr -subj /CN=server 2>/dev/null
+command -v openvpn > /dev/null || (apt-get -qq update; apt-get -qq -y install openvpn) > /dev/null 2>&1
+rm -rf "$1"; mkdir -p "$1"; cd "$1"
+openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 9 -subj /CN=MochiCA -addext basicConstraints=critical,CA:TRUE 2> /dev/null
+openssl req -newkey rsa:2048 -nodes -keyout srv.key -out srv.csr -subj /CN=server 2> /dev/null
 printf 'basicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\nkeyUsage=digitalSignature,keyEncipherment\n' > ext
-openssl x509 -req -in srv.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out srv.crt -days 9 -extfile ext 2>/dev/null
+openssl x509 -req -in srv.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out srv.crt -days 9 -extfile ext 2> /dev/null
 printf '#!/bin/sh\n[ "$(sed -n 1p "$1")" = mochi ] && [ "$(sed -n 2p "$1")" = "sesame open" ]\n' > check.sh; chmod 755 check.sh
-ip netns add far; ip link add near type veth peer name off netns far; ip addr add 10.77.0.1/24 dev near; ip link set near up
-ip -n far addr add 10.77.0.2/24 dev off; ip -n far link set off up; ip -n far link set lo up
-nmcli dev set near managed no
 cat > server.conf <<X
-dev tun9
+dev tun
 proto udp
 port 1194
 server 10.88.0.0 255.255.255.0
 topology subnet
-ca /tmp/ovpn/ca.crt
-cert /tmp/ovpn/srv.crt
-key /tmp/ovpn/srv.key
+ca $1/ca.crt
+cert $1/srv.crt
+key $1/srv.key
 dh none
 verify-client-cert none
 username-as-common-name
 script-security 2
-auth-user-pass-verify /tmp/ovpn/check.sh via-file
-tmp-dir /tmp/ovpn
+auth-user-pass-verify $1/check.sh via-file
+tmp-dir $1
 keepalive 5 20
-disable-dco
 X
-{ printf 'client\ndev tun\nproto udp\nremote 10.77.0.2 1194\nnobind\nremote-cert-tls server\nauth-user-pass\n<ca>\n'; cat ca.crt; echo '</ca>'; } > Office.ovpn
-chmod 755 /tmp/ovpn; chmod 644 Office.ovpn
-setenforce 0
-systemd-run --quiet --unit=far-vpn ip netns exec far openvpn --config /tmp/ovpn/server.conf
-sleep 3; systemctl is-active far-vpn
+{ printf 'client\ndev tun\nproto udp\nremote 10.0.2.2 1194\nnobind\nremote-cert-tls server\nauth-user-pass\n<ca>\n'; cat ca.crt; echo '</ca>'; } > Office.ovpn
+chmod 755 "$1"; chmod 644 Office.ovpn
+openvpn --config server.conf --daemon --log "$1/log"
+sleep 3; tail -1 "$1/log"; chmod 644 "$1/log"
 '''
 
 
@@ -204,15 +201,18 @@ def hotel(t):
 
 
 def vpn(t):
-    t.guest(f"printf %s {shlex.quote(OPENVPN)} > /tmp/far.sh")
-    say(t, "a server far away", f"{SUDO} bash /tmp/far.sh 2>&1 | tail -3", 60)
+    far = os.path.join(t.work, "ovpn")
+    said = subprocess.run(["sudo", "bash", "-s", far], input=OPENVPN, capture_output=True, text=True, timeout=240)
+    seen(t, "a server, outside the virtual PC", (said.stdout + said.stderr)[-300:])
+    shutil.copy(os.path.join(far, "Office.ovpn"), t.serve)
+    t.guest(f"curl -s -o ~/Downloads/Office.ovpn {t.share}/Office.ovpn; ls -l ~/Downloads")
     tour(t, "open_settings")(t, "network")
 
     def add():
         t.set("Choose a file…", 3)
         t.shot("vpn-file")
         seen(t, "the file dialog", [(c["class"], c["title"], c["at"], c["size"]) for c in t.clients()])
-        t.type("/tmp/ovpn/Office.ovpn", 1)
+        t.type("/home/liveuser/Downloads/Office.ovpn", 1)
         t.key("ret", 3)
         t.shot("vpn-login")
         t.type("mochi", .4)
@@ -222,6 +222,7 @@ def vpn(t):
     t.step("Settings > Network: a VPN from an OpenVPN file", "Mochi asks for the name and password that the provider gave", add)
     kept = t.guest(f"nmcli -g vpn.data connection show Office; {SUDO} nmcli -s -g vpn.secrets connection show Office")
     t.check("username = mochi" in kept and "sesame open" in kept, "NetworkManager has it, with the sign-in", kept[:400])
+    t.close_all()
     t.guest("mochi-shell-ctl quick-settings; sleep 1.5")
 
     def on():
@@ -231,13 +232,7 @@ def vpn(t):
     state = until(t, "nmcli -t -f NAME,TYPE,STATE connection show --active; ping -c 2 -W 2 10.88.0.1 | tail -2", lambda w: "Office:vpn:activated" in w and " 0% packet loss" in w, 30)
     t.check("Office:vpn:activated" in state and " 0% packet loss" in state, "the tunnel stands, and the other end answers", state)
     t.shot("vpn-on")
-    say(t, "this end", "lsmod | grep ovpn; ip -d link show tun0 | tail -2; ip -s link show tun0 | tail -5; ip route get 10.88.0.1; ip route get 10.77.0.2; cat /proc/sys/net/ipv4/conf/{all,tun0,near}/rp_filter; "
-        f"{SUDO} ss -unap | grep -E '1194|openvpn' | head -4; {SUDO} journalctl -b --no-pager -o cat | grep -iE 'nm-openvpn|ovpn' | tail -14")
-    say(t, "the far end", f"{SUDO} ip -n far -s link show tun9 | tail -5; {SUDO} journalctl -u far-vpn --no-pager -o cat | tail -5")
-    if " 0% packet loss" not in state:           # the same tunnel without NetworkManager, with and without the kernel's help
-        for way in ("", "--disable-dco"):
-            say(t, f"openvpn alone {way}", f"nmcli connection down Office > /dev/null; sleep 1; printf 'mochi\\nsesame open\\n' > /tmp/sign; {SUDO} systemd-run --quiet --collect --unit=by-hand openvpn --config /tmp/ovpn/Office.ovpn --auth-user-pass /tmp/sign {way}; "
-                f"sleep 6; ping -c 2 -W 2 10.88.0.1 | tail -2; {SUDO} systemctl stop by-hand; sleep 1")
+    seen(t, "both ends", (t.guest("ip route get 10.88.0.1; ip route get 10.0.2.2"), subprocess.run(["tail", "-4", os.path.join(far, "log")], capture_output=True, text=True).stdout))
     t.guest("mochi-shell-ctl quick-settings; nmcli connection down Office; nmcli connection delete Office")
 
 
