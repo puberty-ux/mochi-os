@@ -48,7 +48,7 @@ def remember(t):
     now = states(t)
     t.check([s["kind"] for s in now["states"]] == ["update", "hand"], "dnf installs something: the state before it is remembered by itself", (now, said))
     first = now["states"][0]["name"]
-    said = root(t, f"mochi-earlier forget {first}; dnf -y install dnf5daemon-client > /dev/null 2>&1; mochi-earlier forget $(mochi-earlier list | awk '/Before an update/{{print $1; exit}}'); "
+    said = root(t, f"mochi-earlier forget {first}; dnf -y install dnf5daemon-client > /dev/null 2>&1; mochi-earlier forget $(mochi-earlier list | awk '/Before an installation or update/{{print $1; exit}}'); "
                 "dnf5daemon-client --assumeyes install sl 2>&1 | tail -2; rpm -q sl", 200)
     now = states(t)
     t.check([s["kind"] for s in now["states"]] == ["update", "hand"], "so does the service that Software uses", (now, said))
