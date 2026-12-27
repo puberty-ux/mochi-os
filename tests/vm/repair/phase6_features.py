@@ -57,13 +57,19 @@ def install(t, name, title, note, watch=False, gone=False, asks=False):
     asked = {}
 
     def go():
-        t.set(f"Install {name}", .5)
-        end = time.time() + 150
-        while time.time() < end:
-            asked["words"] = t.settings_say("look:")["dialog"]
+        for way in ("a click", "a second click, the mouse stays where it is", "the mouse goes away and comes back"):
+            if way.startswith("the mouse"):
+                t.move(700, 60)
+            t.set(f"Install {name}", .5)
+            end = time.time() + (150 if "Looking…" in t.settings_say("look:")["says"] else 6)
+            while time.time() < end:
+                asked["words"] = t.settings_say("look:")["dialog"]
+                if asked["words"]:
+                    break
+                time.sleep(1)
             if asked["words"]:
                 break
-            time.sleep(1)
+            seen(t, f"{way}: nothing happens", t.guest("hyprctl cursorpos; hyprctl activewindow | head -4; hyprctl layers | grep -vE '^$'"))
         t.pause(.6)
         t.shot("ask-" + name.lower().replace(" ", "-"))
         t.pause(1)
