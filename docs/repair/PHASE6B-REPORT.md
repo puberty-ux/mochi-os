@@ -66,7 +66,7 @@ driver was being installed, the power menu only greyed its buttons out instead o
 | | 0.5-test6 | 0.5-test7 |
 |---|---|---|
 | ISO | 2,493.6 MB | 2,483.5 MB |
-| Memory, desktop at rest | 987 MB for everything, 64 MB for the desktop's own program | 1001 MB for everything, 65 MB for the desktop's own program |
+| Memory, desktop at rest | 982 to 993 MB for everything (8 measurements, 0.5-test5 and test6), 64 MB for the desktop's own program | 978 to 1001 MB for everything (3 measurements: 978, 989, 1001), 65 MB for the desktop's own program |
 
 | | Download | On the disk |
 |---|---|---|
