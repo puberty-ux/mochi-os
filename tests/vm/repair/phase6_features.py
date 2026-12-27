@@ -11,7 +11,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../laptop"))
 from host import SUDO  # noqa: E402
-from phase0 import part, say, seen  # noqa: E402
+from phase0 import part, say, seen, share  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 from phase6_care import in_front, password, until, with_password, without_password  # noqa: E402
 
@@ -143,9 +143,10 @@ def printing(t):
 def scanning(t):
     tour(t, "open_settings")(t, "features")
     install(t, "Scanning", "Scanning: the window is closed meanwhile", "It goes on by itself", gone=True)
-    t.guest(f"echo test > /tmp/test.conf; {SUDO} cp /tmp/test.conf /etc/sane.d/dll.d/test.conf")
+    share(t, "escl_scanner.py")
+    t.guest("systemd-run --user --collect --quiet --unit=scanner python3 /tmp/escl_scanner.py; sleep 2")
     found = t.guest("timeout 60 scanimage -L 2>&1 | head -4", 70)
-    t.check("test:0" in found, "a scanner is found", found)
+    t.check("Mochi Scanner" in found, "a scanner in the network is found by itself", found)
     tour(t, "open_settings")(t, "features")
     t.check("Open Scanning" in t.settings_say("look:")["names"], "Settings says that it is there now", [n for n in t.settings_say("look:")["names"] if "Scanning" in n])
     before, new = {c["address"] for c in t.clients()}, []
@@ -153,12 +154,15 @@ def scanning(t):
     def go():
         t.set("Open Scanning", 1)
         new.append(t.wait_window(before, 30))
-        t.pause(6)
+        t.pause(7)
         t.shot("scanner")
         t.key("ctrl-1", 8)
         t.shot("scanned")
-    t.step("Document Scanner", "", go)
+    t.step("Document Scanner", "It finds the scanner in the network, and a page arrives", go)
     in_front(t, "Document Scanner", new[0])
+    asked = t.guest("cat /tmp/scanner.log; systemctl --user stop scanner")
+    t.check(all(any(what in ln and code in ln for ln in asked.splitlines()) for what, code in (("POST /eSCL/ScanJobs", " 201 "), ("NextDocument", " 200 "))),
+            "Document Scanner asked it for a page and got it", asked[-300:])
 
 
 def send(t):

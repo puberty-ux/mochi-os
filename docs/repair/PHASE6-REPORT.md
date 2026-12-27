@@ -51,7 +51,8 @@ instead of on the stick.
   * A real Samba server: `\\127.0.0.1\Music` opens in Files, and the file in it can be read.
   * Printing: really installed; a printer in the network (CUPS' own pretended one) shows up by itself without a driver, and has the page afterwards.
     With the drivers for older printers CUPS knows 17,134 models. Removed again: nothing stays.
-  * Scanning with SANE's test scanner, Backup opens, LocalSend is installed from Flathub, answers in the network, and closes its door in the firewall when it is removed.
+  * Scanning: a [pretended scanner in the network](../../tests/vm/repair/escl_scanner.py) that speaks the language of real ones (eSCL) shows up by itself in Document Scanner, and a page arrives.
+  * Backup opens. LocalSend is installed from Flathub, answers in the network, and closes its door in the firewall when it is removed.
 * **@EXAM@**
 
 ## 4. Numbers
