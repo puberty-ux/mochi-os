@@ -5,7 +5,12 @@
     mochi-drivers plan [--with-rocm]  the exact commands an install would run
     mochi-drivers install [--yes] [--with-rocm]   run them (as root)
     mochi-drivers explain [--json]    in plain words: what an NVIDIA driver changes, step by step, and the way back
+    mochi-drivers size [--json]       what an install would download, asked now (as root)
     mochi-drivers remove [--yes]      back to the open driver (as root)
+    mochi-drivers trust [--yes]       Secure Boot: ask for the driver's key once more at the next start (as root)
+
+With --background, install, remove and trust go on by themselves, whatever happens to the window that asked. How far they
+are: /run/mochi/drivers.json. Settings > Display > Graphics does the same with buttons.
 
 NVIDIA (proprietary driver from RPM Fusion, built for your kernel by akmods):
   * Turing (GTX 16 / RTX 20) and newer: the current driver.
@@ -32,6 +37,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 
 SYSROOT = os.environ.get("MOCHI_SYSROOT", "/")
 STATE_FILE = os.environ.get("MOCHI_DRIVERS_STATE", "/etc/mochi/drivers.json")
@@ -42,8 +48,7 @@ BOOT = os.environ.get("MOCHI_BOOT", "/boot")
 OPEN_TITLE = "with the open graphics driver"
 MARKS = ("# Mochi OS: the way back to the open graphics driver (mochi-drivers writes this part)", "# Mochi OS: end of that part")
 NVIDIA_OFF = "nvidia,nvidia_drm,nvidia_modeset,nvidia_uvm"
-# Measured on Mochi 0.5 on 27 December 2026: MB to download, MB on the disk, with everything that has to come along to build it.
-SIZES = {"maxwell-pascal-volta": (525, 1000), "turing-or-newer": (540, 1100)}
+BUILD_ROOM = 1_500_000_000                   # bytes that the build itself wants meanwhile
 MOK_KEY = "/etc/pki/akmods/certs/public_key.der"
 SECURE_BOOT_VAR = "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
 
@@ -122,6 +127,10 @@ def fedora_version():
     return ""
 
 
+def boot_id():
+    return read("/proc/sys/kernel/random/boot_id")
+
+
 def running_kernel():
     return os.environ.get("MOCHI_KERNEL") or os.uname().release
 
@@ -129,6 +138,24 @@ def running_kernel():
 def module_there(kernel):
     """Is there an NVIDIA driver for this kernel? (Not: does it run. That needs the restart.)"""
     return bool(glob.glob(path(f"lib/modules/{kernel}/extra/**/nvidia.ko*"), recursive=True) or glob.glob(path(f"usr/lib/modules/{kernel}/extra/**/nvidia.ko*"), recursive=True))
+
+
+def nvidia_state(secure_boot):
+    """NVIDIA's own driver: is it there, does it run, and if not, why? why: "" (it runs, or isn't installed), "restart" (installed since
+    the last start), "open" (started with the line for the open driver), "kernel" (none built for this kernel), "key" (Secure Boot
+    doesn't know who signed it), "other"."""
+    there = nvidia_packages()
+    runs = os.path.isdir(path("sys/module/nvidia"))
+    state = {"installed": bool(there), "version": next((v for n, v in there.items() if n.startswith("xorg-x11-drv-nvidia")), read(path("sys/module/nvidia/version"))),
+             "built": module_there(running_kernel()), "runs": runs, "why": ""}
+    if there and not runs:
+        if read(STATE_FILE) and json.loads(read(STATE_FILE)).get("boot") == boot_id():
+            state["why"] = "restart"
+        elif f"modprobe.blacklist={NVIDIA_OFF}" in read(path("proc/cmdline")):
+            state["why"] = "open"
+        else:
+            state["why"] = "kernel" if not state["built"] else "key" if secure_boot else "other"
+    return state
 
 
 def detect():
@@ -159,7 +186,7 @@ def detect():
     for gpu in gpus:
         gpu["advice"] = advice(gpu)
     return {"gpus": gpus, "secure_boot": secure_boot_enabled(), "live": is_live(),
-            "fedora": fedora_version(), "rpmfusion": rpmfusion_present(), "kernel": running_kernel(), "nvidia_built": module_there(running_kernel()),
+            "fedora": fedora_version(), "rpmfusion": rpmfusion_present(), "kernel": running_kernel(), "nvidia": nvidia_state(secure_boot_enabled()),
             "codecs_present": [name for name, f in CODEC_FILES.items() if os.path.exists(path(f))]}
 
 
@@ -205,6 +232,9 @@ def plan(info, with_rocm=False):
     packages, codecs, notes = [], [], []
     needs_kmod = False
     nvidia = [g for g in gpus if g["vendor"] == "NVIDIA" and g["family"] != "kepler-or-older"]
+    there = info.get("nvidia", {})
+    if there.get("runs") or there.get("installed") and there["why"] != "kernel":
+        nvidia = []                                              # nothing is missing
     if nvidia:
         legacy = all(g["family"] == "maxwell-pascal-volta" for g in nvidia)
         if legacy:
@@ -273,20 +303,19 @@ def plan(info, with_rocm=False):
 
 
 def explain(info):
-    """What somebody should know before they say yes. {"card", "driver", "size", "good": [...], "steps": [...], "back": [...]} or {}."""
+    """What somebody should know before they say yes. {"card", "driver", "good": [...], "steps": [...], "back": [...]} or {}.
+    (How much is downloaded: size() asks for it.)"""
     cards = [g for g in info["gpus"] if g["vendor"] == "NVIDIA" and g["family"] != "kepler-or-older"]
     if not cards:
         return {}
     family = "maxwell-pascal-volta" if all(g["family"] == "maxwell-pascal-volta" for g in cards) else "turing-or-newer"
     old = family == "maxwell-pascal-volta"
-    load, disk = SIZES[family]
-    steps = [f"About {load} MB are downloaded, {disk / 1000:g} GB on the disk.",
-             "The driver is built on this PC for its kernel, the heart of the system. That takes five to fifteen minutes, now and after every update of the kernel. Keep the PC on meanwhile."]
+    steps = ["The driver is built on this PC for its kernel, the heart of the system. That takes a few minutes, now and after every update of the kernel. Keep the PC on meanwhile."]
     if info["secure_boot"]:
         steps.append("Secure Boot is on: this PC starts only what is signed. Mochi makes a key and signs the driver with it. At the next start a blue screen (“MOK management”) asks whether to "
                      "trust that key. Choose “Enroll MOK”, “Continue”, “Yes”, and type the number that Mochi shows you afterwards.")
     steps.append("Then the PC has to restart. The driver works from then on.")
-    return {"card": cards[0]["device_id"], "driver": "NVIDIA 580xx" if old else "NVIDIA", "family": family, "size": [load, disk], "secure_boot": info["secure_boot"],
+    return {"card": cards[0]["device_id"], "driver": "NVIDIA 580xx" if old else "NVIDIA", "family": family, "secure_boot": info["secure_boot"],
             "good": ["Games, films and Mochi AI run on the card itself: much faster than with the open driver."] + (
                 ["Your card is of a generation that NVIDIA's newest driver has left behind. The 580xx is the right one for it: NVIDIA repairs its security holes, but adds nothing new."] if old else []),
             "steps": steps,
@@ -360,9 +389,61 @@ def kernel_for(info):
 
 
 def nvidia_packages():
-    """What came with the driver. (nvidia-gpu-firmware is Fedora's own, and the open driver needs it.)"""
-    said = subprocess.run(["rpm", "-qa", "--qf", "%{NAME}\n"], capture_output=True, text=True).stdout.split()
-    return sorted({n for n in said if "nvidia" in n and n != "nvidia-gpu-firmware"})
+    """What came with the driver: {name: version}. (nvidia-gpu-firmware is Fedora's own, and the open driver needs it.)"""
+    try:
+        said = subprocess.run(["rpm", "-qa", "--qf", r"%{NAME} %{VERSION}\n", "*nvidia*"], capture_output=True, text=True).stdout.splitlines()
+    except OSError:
+        return {}
+    return dict(sorted((*line.split(), "")[:2] for line in said if "nvidia" in line and not line.startswith("nvidia-gpu-firmware")))
+
+
+def size(info):
+    """What the install would fetch, asked now: {"download", "disk", "need", "packages", "version", "kernel"}."""
+    sys.path.insert(0, os.environ.get("MOCHI_PYTHON", "/usr/share/mochi/python"))
+    import mochi_features
+    info["kernel_for"] = kernel_for(info)
+    wanted = [a for _what, argv in plan(info)["steps"] if argv[:3] == ["dnf", "-y", "install"] for a in argv[3:] if not a.startswith("http")]
+    if not wanted:
+        raise SystemExit("mochi-drivers: there is nothing to install")
+    said = subprocess.run(["dnf5", "install", "--assumeno", *wanted], capture_output=True, text=True, stdin=subprocess.DEVNULL, env=dict(os.environ, LC_ALL="C.UTF-8"))
+    said = said.stdout + said.stderr
+    try:
+        cost = mochi_features.sizes(said)
+    except mochi_features.FeatureError as err:
+        raise SystemExit(f"mochi-drivers: {err}") from err
+    version = re.search(r"^ akmod-nvidia\S*\s+\S+\s+(?:\d+:)?([\d.]+)-", said, re.MULTILINE)
+    return {**cost, "need": cost["need"] + BUILD_ROOM, "version": version[1] if version else "", "kernel": info["kernel_for"]}
+
+
+def in_background(command):
+    """Away from whoever asked, and nobody switches the PC off meanwhile."""
+    now = json.loads(read(PROGRESS) or "{}")
+    if now and not now["done"] and os.path.isdir(f"/proc/{now['pid']}"):
+        raise SystemExit("mochi-drivers: it is still at work. One after the other.")
+    why = {"install": "The graphics driver is being installed", "remove": "The graphics driver is being removed", "trust": "The driver's key is being prepared"}[command[0]]
+    res = subprocess.run(["systemd-run", "--quiet", "--collect", "--unit=mochi-drivers", "--property=Type=exec",
+                          "systemd-inhibit", "--what=shutdown:sleep", "--who=Mochi OS", "--why=" + why, os.path.abspath(__file__), *command, "--yes"], capture_output=True, text=True)
+    if res.returncode:
+        raise SystemExit("mochi-drivers: " + (res.stderr.strip() or "it couldn't be started"))
+    old, end = now.get("pid"), time.monotonic() + 8              # whoever looks now sees this job, not the last one
+    while time.monotonic() < end and json.loads(read(PROGRESS) or "{}").get("pid") in (None, old):
+        time.sleep(.05)
+    return 0
+
+
+def trust(info):
+    """The blue screen was missed, or said no: the driver is there, but Secure Boot doesn't let it start. Ask once more."""
+    if os.geteuid() != 0 and SYSROOT == "/":
+        print("That needs administrator rights. Run: pkexec mochi-drivers trust")
+        return 4
+    word = "".join(secrets.choice("23456789") for _ in range(8))
+    progress("Asking the firmware to trust the driver's key", None, doing="trust")
+    good = run_step("Secure Boot: ask the firmware to trust the driver's key at the next restart", ["mokutil", "--import", MOK_KEY], word)
+    if good:
+        write_state(ok=True, needs_restart=True, mok_password=word)
+        log(f"Restart. On the blue screen choose 'Enroll MOK' -> 'Continue' -> 'Yes', and type this: {word}")
+    progress("Done" if good else "It didn't work", 1, True, None if good else f"The firmware couldn't be asked. Details: {LOG_FILE}", doing="trust", restart=good, mok=word if good else None)
+    return 0 if good else 5
 
 
 def remove(info, assume_yes, quiet=False):
@@ -395,12 +476,23 @@ def remove(info, assume_yes, quiet=False):
 
 
 def log(msg):
-    print(msg, flush=True)
+    try:
+        print(msg, flush=True)
+    except BrokenPipeError:                  # the window that listened was closed: the work goes on
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
     try:
         with open(LOG_FILE, "a", encoding="utf-8") as handle:
             handle.write(msg + "\n")
     except OSError:
         pass
+
+
+def write_state(**state):
+    """What the last install left to do. The Secure Boot password only works at the firmware's own screen, at the keyboard, to accept a
+    key that root already asked for; keeping it readable lets the windows show it again if they were closed."""
+    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
+    with open(STATE_FILE, "w", encoding="utf-8") as handle:
+        json.dump({**state, "boot": boot_id()}, handle, indent=2)
 
 
 def write_ollama_env(assignment):
@@ -478,7 +570,7 @@ def install(info, with_rocm, assume_yes):
         print("You are running Mochi from the USB stick: drivers installed now would be gone "
               "after a restart. Install Mochi OS first, then run this again.")
         return 3
-    if os.geteuid() == 0 and any(g.get("family") in SIZES for g in info["gpus"]):
+    if os.geteuid() == 0 and explain(info):
         progress("Looking for the right parts", None, doing="install")
         info["kernel_for"] = kernel_for(info)
     p = plan(info, with_rocm)
@@ -507,12 +599,7 @@ def install(info, with_rocm, assume_yes):
     state = {"ok": ok, "steps": [d for d, _ in p["steps"]], "needs_restart": p["needs_restart"]}
     if p["mok_enrollment"] and ok:
         state["mok_password"] = mok_password
-    # The MOK password only works at the firmware screen, at the keyboard, to
-    # accept a key root already asked for; keeping it readable lets the Mochi
-    # AI panel show it again if the window was closed.
-    os.makedirs(os.path.dirname(STATE_FILE), exist_ok=True)
-    with open(STATE_FILE, "w", encoding="utf-8") as handle:
-        json.dump(state, handle, indent=2)
+    write_state(**state)
     progress("Done" if ok else "Nothing was changed", 1, True, None if ok else f"“{desc}” didn't work. Nothing was changed. Details: {LOG_FILE}", doing="install",
              restart=ok and p["needs_restart"], mok=state.get("mok_password"))
     if not ok:
@@ -531,10 +618,11 @@ def install(info, with_rocm, assume_yes):
 
 def main(argv):
     ap = argparse.ArgumentParser(prog="mochi-drivers")
-    ap.add_argument("command", nargs="?", choices=["detect", "plan", "install", "explain", "remove"], default="detect")
+    ap.add_argument("command", nargs="?", choices=["detect", "plan", "install", "explain", "size", "remove", "trust"], default="detect")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--with-rocm", action="store_true")
     ap.add_argument("--yes", action="store_true")
+    ap.add_argument("--background", action="store_true")
     ap.add_argument("--write-ollama-env", metavar="VAR=VALUE")
     ap.add_argument("--way-back", action="store_true", help=argparse.SUPPRESS)           # for kernel-install
     ap.add_argument("--built", metavar="KERNEL", help=argparse.SUPPRESS)
@@ -549,7 +637,17 @@ def main(argv):
         return 0
     if a.built:
         return 0 if module_there(a.built) else 1
+    if a.background and a.command in ("install", "remove", "trust"):
+        if os.geteuid() != 0:
+            raise SystemExit("mochi-drivers: that needs administrator rights")
+        return in_background([a.command, *["--with-rocm"] * a.with_rocm])
     info = detect()
+    if a.command == "size":
+        cost = size(info)
+        print(json.dumps(cost) if a.json else f"{cost['packages']} packages, {cost['download']} to download, {cost['disk']} on the disk, driver {cost['version']} for the kernel {cost['kernel']}.")
+        return 0
+    if a.command == "trust":
+        return trust(info)
     if a.command == "explain":
         e = explain(info)
         print(json.dumps(e, indent=2) if a.json else "\n".join([f"{e['driver']} for the card {e['card']}", *e["good"], *(f"- {s}" for s in e["steps"]), "The way back:", *(f"- {s}" for s in e["back"])])

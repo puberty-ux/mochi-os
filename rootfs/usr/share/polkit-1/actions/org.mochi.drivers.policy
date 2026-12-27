@@ -2,11 +2,24 @@
 <!DOCTYPE policyconfig PUBLIC
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Asking for a size changes nothing (it fetches the lists of packages, as Software does by itself), so it asks for no password;
+     everything else does. -->
 <policyconfig>
   <vendor>Mochi OS</vendor>
+  <action id="org.mochi.drivers.size">
+    <description>Ask how big a graphics driver is</description>
+    <message>Asking how big a graphics driver is needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-drivers</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">size</annotate>
+  </action>
   <action id="org.mochi.drivers">
-    <description>Install graphics drivers</description>
-    <message>Installing graphics drivers needs your password</message>
+    <description>Install or remove graphics drivers</description>
+    <message>Changing the graphics driver needs your password</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
