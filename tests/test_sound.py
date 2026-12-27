@@ -251,6 +251,16 @@ class RealPipeWireTests(unittest.TestCase):
         first.kill()
         self.assertTrue(self.wait_for(lambda: len(self.app("Music")["ids"]) == 1), "a stream that ended is gone")
 
+    def test_two_python_programs_are_two_apps(self):
+        self.play("Video Player", "application.process.binary=python3.15")
+        self.play("Audio Book", "application.process.binary=python3.15")
+        self.assertTrue(self.wait_for(lambda: self.app("Video Player") and self.app("Audio Book")))
+        self.assertNotEqual(self.app("Video Player")["id"], self.app("Audio Book")["id"])
+        self.assertEqual(self.sound.called(self.app("Audio Book")), ["Audio Book", "Audio Book"])
+        import mochi_apps
+        known = [{"id": "org.gnome.Showtime", "name": "Video Player", "exec": "showtime", "wmclass": ""}]
+        self.assertIs(mochi_apps.match_sound(known, self.sound.called(self.app("Video Player"))), known[0], "found by its name")
+
     def test_an_app_that_plays_is_news_once(self):
         news = []
         stop = self.sound.watch(lambda: news.append(time.time()))

@@ -13,8 +13,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../
 from host import SUDO  # noqa: E402
 from phase0 import part, say, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
-from phase6_care import password, until  # noqa: E402
+from phase6_care import password, until, with_password, without_password  # noqa: E402
 
+FEATURE = {"Printing": "printing", "Scanning": "scanning", "LocalSend": "localsend"}
 STATE = "cat /run/mochi/features.json 2>/dev/null"
 SAYS = "cat /tmp/settings-answer.json"
 PHONE = '''import json, ssl, urllib.request
@@ -35,7 +36,7 @@ def used(t):
     return int(t.guest("df --output=used -B1 / | tail -1"))
 
 
-def install(t, name, title, note, watch=False, gone=False):
+def install(t, name, title, note, watch=False, gone=False, asks=False):
     """With the mouse: the button, the real numbers, the password, and wait until it is there. Returns what was asked and how the bar moved."""
     asked = {}
 
@@ -50,8 +51,10 @@ def install(t, name, title, note, watch=False, gone=False):
         t.pause(.6)
         t.shot("ask-" + name.lower().replace(" ", "-"))
         t.pause(1)
+        t.guest(f"rm -f /tmp/story; systemd-run --user --collect --quiet --unit=story sh -c 'while :; do {STATE} >> /tmp/story; echo >> /tmp/story; sleep .4; done'")
         t.set("Install", 1)
-        password(t, 2)
+        if asks:
+            password(t, 2)
         if gone:                             # the window is closed meanwhile: it goes on
             t.pause(2)
             t.close_all()
@@ -59,27 +62,31 @@ def install(t, name, title, note, watch=False, gone=False):
             t.pause(12)
             t.shot("installing-" + name.lower().replace(" ", "-"))
     t.step(title, note, go, slow=True, fast=4)
-    seen_, end = [], time.time() + 600
+    end = time.time() + 600
     while time.time() < end:
         now = json.loads(t.guest(STATE) or "{}")
-        if not seen_ or seen_[-1] != (now.get("says"), now.get("part")):
-            seen_.append((now.get("says"), now.get("part")))
         if now.get("done"):
             break
         time.sleep(1.5)
+    story = [json.loads(line) for line in t.guest("systemctl --user stop story; uniq /tmp/story").split("\n") if line.strip()]
+    bar = [(s["says"], s["part"]) for s in story if s["feature"] == FEATURE[name]]
     t.check(now.get("done") and not now.get("error"), f"{name}: installed", now)
-    seen(t, f"{name}: asked, and the bar", (asked.get("words"), [p for _s, p in seen_][:60]))
-    return asked.get("words") or [], seen_
+    seen(t, f"{name}: asked", asked.get("words"))
+    seen(t, f"{name}: what it said meanwhile", bar[:40])
+    return asked.get("words") or [], bar
 
 
 def printing(t):
     before = used(t)
-    words, bar = install(t, "Printing", "More Features: Printing", "First the real size, then the password, and a bar that tells the truth", watch=True)
+    with_password(t)
+    words, bar = install(t, "Printing", "More Features: Printing", "First the real size, then the password, and a bar that tells the truth", watch=True, asks=True)
+    without_password(t)
+    seen(t, "dnf's lists", t.guest(f"{SUDO} du -sh /var/cache/libdnf5; du -sh ~/.cache/libdnf5 2>&1 | tail -1"))
     t.check(any("MB to download" in w for w in words) and any("Live USB" in w for w in words), "asked first: the real size, and that the live stick forgets it", words)
     parts = [p for _s, p in bar if p is not None]
     t.check(parts == sorted(parts) and len(parts) > 3, "the bar only goes forward", parts[:60])
     seen(t, "on the disk", f"{(used(t) - before) / 1e6:.0f} MB")
-    t.check(t.guest("systemctl is-active cups.socket cups-browsed").split() == ["active", "active"], "its services run at once", t.guest("systemctl is-active cups.socket cups.service cups-browsed"))
+    t.check(t.guest("systemctl is-active cups.socket cups-browsed").split() == ["active", "active"], "its services run at once", t.guest("systemctl is-active cups.socket cups.service cups-browsed avahi-daemon; systemctl is-enabled avahi-daemon avahi-daemon.socket; journalctl -b -u cups-browsed --no-pager -o cat | tail -5"))
     time.sleep(1)
     t.shot("printing-installed")
     say(t, "a printer in the network", f"{SUDO} dnf5 -y install cups-printerapp cups-ipptool 2>&1 | tail -1; command -v ippeveprinter; {SUDO} systemctl start avahi-daemon; mkdir -p /tmp/paper; "
@@ -114,7 +121,7 @@ def printing(t):
 def scanning(t):
     tour(t, "open_settings")(t, "features")
     install(t, "Scanning", "Scanning: the window is closed meanwhile", "It goes on by itself", gone=True)
-    t.guest(f"echo test | {SUDO} tee -a /etc/sane.d/dll.conf > /dev/null")
+    t.guest(f"echo test > /tmp/test.conf; {SUDO} cp /tmp/test.conf /etc/sane.d/dll.d/test.conf")
     found = t.guest("timeout 60 scanimage -L 2>&1 | head -4", 70)
     t.check("test:0" in found, "a scanner is found", found)
     tour(t, "open_settings")(t, "features")
@@ -136,7 +143,7 @@ def send(t):
     before = used(t)
     words, _bar = install(t, "LocalSend", "LocalSend, from Flathub", "Files between the phone and the PC, without a cable", watch=True)
     t.check(any("Flathub" in w for w in words) and any("53317" in w for w in words), "asked first: where it comes from, and the door in the firewall", words)
-    seen(t, "on the disk", (f"{(used(t) - before) / 1e6:.0f} MB", t.guest("flatpak list --columns=application,branch,size,origin")))
+    seen(t, "on the disk", (f"{(used(t) - before) / 1e6:.0f} MB", t.guest("flatpak list --columns=application,branch,size,origin; flatpak remote-info --system flathub org.freedesktop.Platform//26.08 | grep -E 'Download|Installed'; tail -5 /var/log/mochi-features.log")))
     doors = t.guest("firewall-cmd --list-ports; firewall-cmd --permanent --list-ports")
     t.check(doors.split() == ["53317/tcp", "53317/udp"] * 2, "the firewall lets it through, and only it", doors)
     t.guest(f"printf %s {shlex.quote(PHONE)} > /tmp/phone.py")
@@ -165,7 +172,6 @@ def away(t):
             asked["words"] = t.settings_say("look:")["dialog"]
             t.shot("remove-" + name.lower())
             t.set("Remove", 1)
-            password(t, 2)
         t.step(f"Removed again: {name}", "", go, slow=True, fast=3)
         now = json.loads(until(t, STATE, lambda w: '"done": true' in w and f'"feature": "{name.lower()}"' in w, 240))
         t.check(now["done"] and not now["error"] and now["doing"] == "remove", f"{name}: removed", (asked, now))

@@ -12,6 +12,8 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
+from xml.etree import ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PYDIR = os.path.join(ROOT, "rootfs/usr/share/mochi/python")
@@ -94,10 +96,27 @@ class Features(Pretend):
 
     def test_real_numbers(self):
         with open(os.path.join(FIXTURES, "dnf5-assumeno.txt"), encoding="utf-8") as fh:
-            self.assertEqual(mf.sizes(fh.read()), {"download": "11 MB", "disk": "38 MB", "packages": 16})
-        self.assertEqual(mf.look_up("scanning")["packages"], 16)
+            self.assertEqual(mf.sizes(fh.read()), {"download": "11 MB", "disk": "38 MB", "need": 49 * 1024 ** 2, "packages": 16})
+        self.assertEqual(json.loads(self.tool("size", "scanning", "--json").stdout)["packages"], 16)
+        self.assertEqual(self.tool("size", "scanning").stdout, "16 packages, 11 MB to download, 38 MB on the disk.\n")
         with self.assertRaisesRegex(mf.FeatureError, "Is the internet there"):
             mf.sizes(">>> Curl error (6): Could not resolve host: mirrors.fedoraproject.org\nFailed to download metadata")
+
+    def test_the_base_system_counts_once(self):
+        with mock.patch.dict(mf.FEATURES["localsend"], base=(200, 700)):
+            self.assertEqual({k: mf.cost("localsend")[k] for k in ("download", "disk", "need")}, {"download": "About 223 MB", "disk": "758 MB", "need": 981 * 10**6})
+            os.makedirs(os.path.join(self.w, "runtime", mf.FEATURES["localsend"]["runtime"]))
+            self.assertEqual(mf.cost("localsend")["disk"], "58 MB")
+
+    def test_who_is_asked_for_a_password(self):
+        """Only the question for a size goes without one. (pkexec takes the first action that fits the program and its first word.)"""
+        tree = ElementTree.parse(os.path.join(ROOT, "rootfs/usr/share/polkit-1/actions/org.mochi.features.policy"))
+        rules = {}
+        for action in tree.iter("action"):
+            notes = {a.get("key").rsplit(".", 1)[1]: a.text for a in action.iter("annotate")}
+            self.assertEqual(notes["path"], mf.TOOL)
+            rules[notes["argv1"]] = [action.find("defaults/" + who).text for who in ("allow_any", "allow_inactive", "allow_active")]
+        self.assertEqual(rules, {"size": ["auth_admin", "auth_admin", "yes"], **{w: ["auth_admin"] * 3 for w in ("install", "remove", "switch")}})
 
     def test_install_and_remove(self):
         res = self.tool("install", "printing", "--wait")

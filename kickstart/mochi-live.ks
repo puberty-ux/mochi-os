@@ -109,8 +109,9 @@ wl-clipboard
 cliphist
 grim
 slurp
-# Drawing on a screenshot (the button in its message).
+# Drawing on a screenshot (the button in its message); the symbols on its buttons are letters of that font.
 swappy
+fontawesome4-fonts
 # Files: Nautilus; gvfs-mtp/afc open Android phones and iPhones plugged in by USB,
 # gvfs-gphoto2 cameras, gvfs-smb the shared folders of Windows PCs.
 nautilus

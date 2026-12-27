@@ -94,7 +94,6 @@ def page_network(app, page):
     if st.get("available"):
         page.append(ui.group(*rows, title="VPN"))
     where = Gtk.Entry(placeholder_text="\\\\PC\\Folder", valign=Gtk.Align.CENTER, width_chars=22)
-    ui.name_it(where, "Address of a shared folder")
 
     def open_folder():
         try:
@@ -175,7 +174,7 @@ def page_sound(app, page):
             for d in st[key]:
                 name = d["label"]
                 if key == "apps":
-                    known = next(filter(None, (mochi_apps.match_window(installed, w) for w in mochi_sound.called(d))), None)
+                    known = mochi_apps.match_sound(installed, mochi_sound.called(d))
                     name = known["name"] if known else name
                     picture = tile(28, app=known, key=None if known else "sound", custom=app.prefs["icon_custom"], own=app.theme.icons == "theme")
                 else:

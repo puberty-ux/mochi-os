@@ -327,7 +327,8 @@ driver_packages_exist() {
     while read -r p; do
         n=$((n + 1))
         [ -n "$(dnf -q repoquery --latest-limit 1 "$p" 2>/dev/null)" ] || missing="$missing $p"
-    done < <(python3 tests/test_drivers.py --list-packages)
+    done < <(python3 tests/test_drivers.py --list-packages
+             PYTHONPATH=rootfs/usr/share/mochi/python python3 -c 'import mochi_features as m; print(*[p for f in m.FEATURES.values() for p in f.get("packages", ())], sep="\n")')
     [ "$n" -gt 5 ] || { echo "only $n packages listed"; return 1; }
     [ -z "$missing" ] || { echo "missing:$missing"; return 1; }
 }
@@ -442,6 +443,7 @@ check "screenshot, clipboard history and polkit agent tests (fake tools + real h
     python3 tests/test_desktop_tools.py
 check "shell modules: apps, prefs, Hyprland IPC, mako, power (dbusmock), processes, startup apps, keyboard, tips, CSS" \
     python3 tests/test_shell.py
+check "More Features, firewall, updates and crash reports (pretend package manager and services, dnf5's real words)" python3 tests/test_features.py
 check "the look: themes, glass, wallpapers, icons, generated files, calendar, Settings' own logic" python3 tests/test_look.py
 check "files for new users (/etc/skel) match what Mochi generates" python3 scripts/update-skel.py --check
 check "Mochi shell and apps on headless labwc: every panel and menu, Settings changing the desktop, windows, pretend services, pretend Hyprland" \
@@ -489,7 +491,7 @@ check "sysctl keys exist in this kernel" sysctl_keys_exist
 check "Hyprland setup passes --verify-config in every look" hyprland_config_valid
 
 echo "==> graphics drivers"
-check "every package mochi-drivers can install exists (Fedora 45 + RPM Fusion)" driver_packages_exist
+check "every package that mochi-drivers and mochi-features can install exists (Fedora 45 + RPM Fusion)" driver_packages_exist
 
 echo "==> boot menus"
 for f in boot/lorax/grub2-efi.cfg boot/lorax/grub2-bios.cfg; do

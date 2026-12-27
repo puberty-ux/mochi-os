@@ -15,7 +15,7 @@ from host import SUDO  # noqa: E402
 from phase0 import part, say, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 
-NEEDS = "gvfs-smb gvfs-gphoto2 NetworkManager-config-connectivity-fedora NetworkManager-openvpn dnf5-plugin-automatic swappy gnome-logs hunspell-fa"
+NEEDS = "gvfs-smb gvfs-gphoto2 NetworkManager-config-connectivity-fedora NetworkManager-openvpn dnf5-plugin-automatic swappy fontawesome4-fonts gnome-logs hunspell-fa"
 PORTAL = '''import http.server, os
 class Hotel(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
@@ -65,9 +65,19 @@ sleep 3; systemctl is-active far-vpn
 '''
 
 
+def with_password(t):
+    """The live user has none, so polkit asks nothing. For this test there is one, as on an installed Mochi."""
+    t.guest(f"rm -f /tmp/no-password; {SUDO} systemd-run --quiet --collect --unit=give-back sh -c 'echo liveuser:mochi | chpasswd; while [ ! -e /tmp/no-password ]; do sleep .3; done; passwd -d liveuser'; sleep 1")
+
+
+def without_password(t):
+    t.guest("touch /tmp/no-password; sleep 1.5")
+
+
 def password(t, wait=2.5):
-    """The live user's: empty. Typed into the window that polkit opens."""
-    t.pause(1.2)
+    """Typed into the window that polkit opens."""
+    t.pause(1.5)
+    t.type("mochi", .4)
     t.key("ret", wait)
 
 
@@ -88,13 +98,14 @@ def page(t, key, wait=1.5):
 
 def privacy(t):
     tour(t, "open_settings")(t, "privacy")
-    t.guest("systemd-run --user --collect --quiet gnome-calculator; sleep 4; pkill -SEGV gnome-calculator; sleep 6")
+    t.guest("systemd-run --user --collect --quiet gnome-calculator; sleep 4; pkill -SEGV -f '^/usr/bin/gnome-calculator|^gnome-calculator'; sleep 7; coredumpctl list --no-pager | tail -2")
     said = page(t, "home") and page(t, "privacy", 3)["says"]
     doors = t.guest("firewall-cmd --list-services; firewall-cmd --list-ports; firewall-cmd --state")
     t.check(any("except for:" in w for w in said), "the firewall's page says what it lets through, without asking for a password", (doors, [w for w in said if "Keeps" in w]))
     t.check("Calculator" in said and any("SIGSEGV" in w for w in said), "a program that crashed is there, with its name", said)
     t.shot("privacy")
     active = "systemctl is-active firewalld; systemctl is-enabled firewalld"
+    with_password(t)
 
     def cancel():
         t.set("Firewall", 1.6)
@@ -116,6 +127,7 @@ def privacy(t):
     t.set("Firewall", 1)
     password(t)
     t.check(until(t, active, lambda w: w.split() == ["active", "enabled"]).split() == ["active", "enabled"], "on again", t.guest(active))
+    without_password(t)
 
 
 def updates(t):
@@ -126,8 +138,7 @@ def updates(t):
     seen(t, "firmware, as fwupd says it", t.settings_say("look:")["says"])
 
     def on():
-        t.set("Install updates by themselves", 1)
-        password(t)
+        t.set("Install updates by themselves", 2)
         t.set("Look now", 1)
         t.pause(9)
     t.step("Updates that install themselves: one switch", "Off until somebody wants it", on)
@@ -138,13 +149,12 @@ def updates(t):
     conf = t.guest(f"{SUDO} dnf5 automatic --no-downloadupdates --no-installupdates 2>&1 | tail -4; grep -c 'apply_updates = yes' /etc/dnf/automatic.conf", 100)
     seen(t, "dnf5 automatic reads its settings", conf)
     t.set("Install updates by themselves", 1)
-    password(t)
     t.check(until(t, state, lambda w: w.split() == ["inactive", "disabled"]).split() == ["inactive", "disabled"], "and off again", t.guest(state))
 
 
 def hotel(t):
     t.guest(f"rm -f /tmp/paid /tmp/hotel.log; printf %s {shlex.quote(PORTAL)} > /tmp/hotel.py; systemd-run --user --collect --quiet --unit=hotel python3 /tmp/hotel.py; "
-            f"printf '[connectivity]\\nenabled=true\\nuri=http://127.0.0.1:8099/look\\nresponse=OK\\ninterval=300\\n' | {SUDO} tee /etc/NetworkManager/conf.d/99-hotel.conf > /dev/null; "
+            f"printf '[connectivity]\\nenabled=true\\nuri=http://127.0.0.1:8099/look\\nresponse=OK\\ninterval=300\\n' > /tmp/hotel.conf; {SUDO} cp /tmp/hotel.conf /etc/NetworkManager/conf.d/99-hotel.conf; "
             f"{SUDO} nmcli general reload conf; sleep 1; nmcli networking connectivity check; mkdir -p /tmp/fox; "
             "echo 'user_pref(\"browser.aboutwelcome.enabled\", false); user_pref(\"datareporting.policy.dataSubmissionEnabled\", false);' > /tmp/fox/user.js")
     said = until(t, "nmcli networking connectivity check", lambda w: w == "portal")
@@ -186,6 +196,7 @@ def vpn(t):
     def add():
         t.set("Choose a file…", 3)
         t.shot("vpn-file")
+        seen(t, "the file dialog", [(c["class"], c["title"], c["at"], c["size"]) for c in t.clients()])
         t.type("/tmp/ovpn/Office.ovpn", 1)
         t.key("ret", 3)
         t.shot("vpn-login")
@@ -210,12 +221,12 @@ def vpn(t):
 
 def folders(t):
     say(t, "a PC that shares a folder", f"{SUDO} dnf5 -y install samba 2>&1 | tail -1; mkdir -p /tmp/share; echo 'la la la' > '/tmp/share/Our song.txt'; chmod -R a+rwX /tmp/share; "
-        f"printf '[global]\\nmap to guest = Bad User\\n[Music]\\npath = /tmp/share\\nguest ok = yes\\nread only = no\\n' | {SUDO} tee /etc/samba/smb.conf > /dev/null; {SUDO} setenforce 0; {SUDO} systemctl start smb; systemctl is-active smb", 100)
+        f"printf '[global]\\nmap to guest = Bad User\\n[Music]\\npath = /tmp/share\\nguest ok = yes\\nread only = no\\n' > /tmp/smb.conf; {SUDO} cp /tmp/smb.conf /etc/samba/smb.conf; {SUDO} setenforce 0; {SUDO} systemctl start smb; systemctl is-active smb", 100)
     tour(t, "open_settings")(t, "network")
     before = {c["address"] for c in t.clients()}
 
     def go():
-        t.click(*t.control("Address of a shared folder"), .5)
+        t.click(*t.control("Open a shared folder"), .5)
         t.type("\\\\127.0.0.1\\Music", .6)
         t.key("ret", 1)
         t.wait_window(before, 30)

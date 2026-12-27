@@ -724,7 +724,7 @@ try:
     tells("Settings: More Features: and it is gone again", "scanners by cable or in your network. About 11 MB")
     check(not os.path.exists(machine + "/have/simple-scan"), "so is the package")
     do("page:network", .6)
-    do("type:Address of a shared folder=\\\\PC\\My Music", .8)
+    do("type:Open a shared folder=\\\\PC\\My Music", .8)
     with open(machine + "/log") as fh:
         check("nautilus --new-window smb://PC/My%20Music" in fh.read(), "Settings: Network: \\\\PC\\Folder, as Windows writes it, opens in Files")
     shot("settings-network")

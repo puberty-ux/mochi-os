@@ -90,6 +90,22 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
 - [ ] **Settings > Motion > Icons**: off, and the pictures change at once. On again.
 - [ ] Laptop: the brightness keys. The screen changes, and in Quick Settings the sun's rays get longer and shorter with it.
 
+## Repair plan, Phase 6, first half: Settings, sound, Bluetooth, More Features (0.5-test6)
+
+- [ ] **Settings**: eleven names on the left instead of 24. Do you find what you look for? Type `firewall` in its search.
+- [ ] **A volume for each app**: play music and a video, open Quick Settings (Super + S) and the arrow beside the volume. Make only the
+      video quieter. Click its picture: only the video is silent.
+- [ ] **AirPods, or any new Bluetooth device**: Quick Settings, the arrow on Bluetooth, "Pair a new device". For AirPods hold the button
+      on the case until its light is white. Is there sound afterwards?
+- [ ] **Your phone in the same list** (Bluetooth on, its settings open): both show the same number.
+- [ ] **A screenshot** (Print), then "Draw on it" in the message.
+- [ ] **More Features > LocalSend**, and the same app on the phone, both in the same Wi-Fi: send a photo to the PC. (On the live USB it is gone
+      after a restart.)
+- [ ] **More Features > Printing**, if you have a printer: does it show up by itself in an app's print window?
+- [ ] **Settings > Wi-Fi & Network > Open a shared folder**, if another PC shares one.
+- [ ] A **café's or hotel's Wi-Fi**: does the message with "Open the page" come?
+- [ ] **Settings > System > Updates**: what does it say about firmware?
+
 ## Step 2: live USB, display, RAM
 
 - [ ] USB boots on **UEFI** (most PCs since ~2012) and shows the Mochi boot menu.

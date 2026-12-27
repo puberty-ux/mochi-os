@@ -11,6 +11,7 @@ import time
 
 from gi.repository import GLib, Gtk, Pango
 
+import mochi_apps
 import mochi_bt
 import mochi_hover
 import mochi_net
@@ -259,7 +260,7 @@ class QuickSettings(Popup):
         self.out_list = self._list_page("sound-out", "Sound output", "Sound settings", lambda: self.shell.open_settings("sound"),
                                         below=column(text("Apps that play", ("small", "dim"), margin_top=8, margin_start=10), self.app_list,
                                                      spacing=4))
-        self.out_list["mouse"].connect("leave", self.left_apps)
+        self.out_list["mouse"].connect("notify::contains-pointer", self.left_apps)
         self.in_list = self._list_page("sound-in", "Microphone", "Sound settings",
                                        lambda: self.shell.open_settings("sound"))
         self.vpn_list = self._list_page("vpn", "VPN", "Network settings",
@@ -899,8 +900,8 @@ class QuickSettings(Popup):
                 def told(error):
                     self.bt_trouble = str(error or "")          # stays until something else is done here
                 self.shell.sources.reach(dev, told)
-            audio = "audio" in (d["icon"] or "")
-            lines.append((d["address"], go, "headphones" if audio else "bluetooth", d["name"], detail, d["connected"], not audio))
+            picture = device_icon(d["icon"])
+            lines.append((d["address"], go, picture, d["name"], detail, d["connected"], picture == "bluetooth"))
         self._lines(page, lines, "No paired devices yet." if st.get("available") and st.get("adapters") else "")
         # New ones, in the order in which they were found: a list that sorts itself anew would jump under the pointer. (BlueZ knows how
         # strong they are only while it searches, so it is remembered who was there.) Those without a name are a sea of beacons.
@@ -941,7 +942,7 @@ class QuickSettings(Popup):
         """An app that plays: its picture (a click mutes it), its name, and a volume of its own. Made once for each."""
         shell = self.shell
         if key not in self.app_rows:
-            known = next(filter(None, map(shell.app_for_class, mochi_sound.called(app))), None)
+            known = mochi_apps.match_sound(shell.apps, mochi_sound.called(app))
             name = known["name"] if known else app["label"]
             said = text("", ("small", "dim"))
             info = self._slider_row(
@@ -953,7 +954,9 @@ class QuickSettings(Popup):
             self.app_rows[key] = info
         return self.app_rows[key]["box"]
 
-    def left_apps(self, _mouse):
+    def left_apps(self, mouse, _what):
+        if mouse.contains_pointer():
+            return
         if is_inside(self.win.get_focus(), self.app_list):
             self.win.set_focus(None)         # it came with a click, and nobody goes on from there
         if self._on_page("sound-out"):

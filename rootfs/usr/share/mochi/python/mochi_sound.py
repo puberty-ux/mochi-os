@@ -12,12 +12,14 @@ Shared by the `mochi-sound` command and the Mochi Connections window.
 
 import json
 import os
+import re
 import subprocess
 import threading
 import time
 
 PW_DUMP = os.environ.get("MOCHI_PW_DUMP", "pw-dump")
 WPCTL = os.environ.get("MOCHI_WPCTL", "wpctl")
+INTERPRETERS = re.compile(r"(python|perl|ruby|node|java|gjs|electron|wine)[\d.]*(-preloader)?$")
 
 
 class SoundError(Exception):
@@ -71,12 +73,18 @@ def _level(node):
     return round(max(max(volumes), 0.0) ** (1 / 3) * 100), bool(p.get("mute", False))
 
 
+def _program(props):
+    """The program behind a stream. Nothing for one that runs many apps (Python): none of them is called that."""
+    name = os.path.basename(props.get("application.process.binary") or "")
+    return "" if INTERPRETERS.match(name) else name
+
+
 def _app(props):
     """Which app a stream belongs to: (key, name), or None for one that is no app's: a loop inside PipeWire, a short "ping"."""
     if props.get("media.class") != "Stream/Output/Audio" or "node.link-group" in props \
             or str(props.get("media.role", "")).lower() in ("event", "notification"):
         return None
-    program = os.path.basename(props.get("application.process.binary") or "")
+    program = _program(props)
     key = props.get("pipewire.access.portal.app_id") or props.get("application.id") or program or props.get("application.name")
     name = props.get("application.name") or program or props.get("node.name")
     return (key, name) if key and name else None
@@ -92,7 +100,7 @@ def apps(objs=None):
             continue
         volume, muted = _level(o)
         a = found.setdefault(who[0], {"id": who[0], "name": who[0], "label": who[1], "icon": props.get("application.icon-name", ""),
-                                      "program": os.path.basename(props.get("application.process.binary") or ""),
+                                      "program": _program(props),
                                       "ids": [], "volume": 0, "muted": True})
         a["ids"].append(o["id"])
         a["volume"], a["muted"] = max(a["volume"], volume), a["muted"] and muted

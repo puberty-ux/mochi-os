@@ -194,7 +194,11 @@ class Feature:
                 ui.ask(self.app.win, f"Remove {name}?", body, "Remove", lambda: self.start(doing), danger=True)
                 return
             free = shutil.disk_usage("/").free
-            body = [f"{cost['download']} to download, {cost['disk']} on the disk ({free / 1e9:.0f} GB are free).", self.f.get("note"), live_note()]
+            size = f"{cost['download']} to download, {cost['disk']} on the disk" + (" (most of it is a base system that other apps from Flathub share)" if cost.get("base") else "")
+            if cost["need"] + 200e6 > free:
+                ui.ask(self.app.win, f"There isn't enough room for {name}", f"{size}. Only {free / 1e9:.1f} GB are free" + (" in the live USB's memory." if mochi_power.is_live() else "."))
+                return
+            body = [f"{size}. {free / 1e9:.0f} GB are free.", self.f.get("note"), live_note()]
             ui.ask(self.app.win, f"Install {name}?", "\n\n".join(filter(None, body)), "Install", lambda: self.start(doing))
         ui.background(mochi_features.look_up, self.key, doing, done=told)
 
@@ -254,4 +258,5 @@ def ask_login(app, name, done):
     for entry in (user, secret.get_delegate()):
         entry.set_activates_default(True)
     dialog.connect("response", lambda _d, what: what == "yes" and done(user.get_text().strip(), secret.get_text()))
+    dialog.set_focus(user)
     dialog.present(app.win)

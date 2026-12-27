@@ -2,7 +2,7 @@
 """mochi-features: things that not everybody needs, installed when somebody wants them.
 
     mochi-features list                    what there is, and what is installed
-    mochi-features size NAME               what installing it would download, asked now
+    mochi-features size NAME               as root: what installing it would download, asked now
     mochi-features install NAME [--wait]   as root: starts it in the background; --wait stays until it is done
     mochi-features remove NAME [--wait]    as root: the same, the other way round
     mochi-features switch firewall|updates|firmware on|off     as root
@@ -161,7 +161,10 @@ def main():
     parser = argparse.ArgumentParser(prog="mochi-features", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="do", required=True)
     sub.add_parser("list")
-    sub.add_parser("size").add_argument("name", choices=mf.FEATURES)
+    p = sub.add_parser("size")
+    p.add_argument("name", choices=mf.FEATURES)
+    p.add_argument("doing", nargs="?", choices=("install", "remove"), default="install")
+    p.add_argument("--json", action="store_true")
     for doing in ("install", "remove"):
         p = sub.add_parser(doing)
         p.add_argument("name", choices=mf.FEATURES)
@@ -179,12 +182,12 @@ def main():
             for name, f in mf.FEATURES.items():
                 print(f"{'*' if name in have else ' '} {name:13} {f['name']}: {f['about']}. About {f['size'][0]} MB to download, {f['size'][1]} MB on the disk.")
             return 0
-        if args.do == "size":
-            cost = mf.look_up(args.name)
-            print(f"{cost['packages']} packages, {cost['download']} to download, {cost['disk']} on the disk.")
-            return 0
         if os.geteuid() and not os.environ.get("MOCHI_FEATURES_TEST"):
             raise mf.FeatureError("this changes the system: run it with sudo, or use Settings > Apps & Storage > More Features.")
+        if args.do == "size":
+            cost = mf.cost(args.name, args.doing)
+            print(json.dumps(cost) if args.json else f"{cost['packages']} packages, {cost['download']} to download, {cost['disk']} on the disk.")
+            return 0
         if args.do == "work":
             return work(args.doing, args.name)
         if args.do == "switch":

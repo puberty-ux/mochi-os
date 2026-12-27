@@ -1,7 +1,8 @@
 """More Features: what not everybody needs, installed when somebody wants it, and removed again.
 
 The list is fixed. The program that installs (mochi-features, as root) takes only the names in it, never a package from outside.
-Sizes: `about` was measured on Mochi itself (docs/repair/PHASE6-PLAN.md); look_up() asks again, for this PC and today.
+Sizes were measured on Mochi itself (docs/repair/PHASE6-PLAN.md); look_up() asks again, for this PC and today. An app from Flathub
+brings a base system along that others share: `base` is its size, when it is not there yet.
 """
 
 import json
@@ -30,7 +31,7 @@ FEATURES = {
         "packages": ("deja-dup",), "opens": ("deja-dup",)},
     "localsend": {
         "name": "LocalSend", "symbol": "paper-plane-tilt", "about": "Send files between your phone and this PC, without a cable and without the internet",
-        "size": (23, 58), "flatpak": "org.localsend.localsend_app", "ports": ("53317/tcp", "53317/udp"),
+        "size": (23, 58), "flatpak": "org.localsend.localsend_app", "runtime": "org.freedesktop.Platform/x86_64/26.08", "base": (0, 0), "ports": ("53317/tcp", "53317/udp"),
         "opens": ("flatpak", "run", "org.localsend.localsend_app"),
         "note": "It comes from Flathub, the big app store for Linux, which Software then shows, too. One door in the firewall (53317) is opened so that your phone finds this PC."},
 }
@@ -96,27 +97,37 @@ def packages_for(name, doing="install"):
     return [p for p in mine if (p in have) == (doing == "remove")]
 
 
-def look_up(name, doing="install"):
-    """What it would cost, asked now: {"download", "disk", "packages"}. Takes a while the first time: dnf fetches its lists."""
+def cost(name, doing="install"):
+    """What it would cost, asked now: {"download", "disk": words, "need": bytes of room it wants, "packages"}. As root, so that the
+    lists that dnf fetches for it (the first time some 50 MB) are the same ones that the install then uses."""
     f = feature(name)
     if "flatpak" in f:
-        return {"download": f"about {f['size'][0]} MB", "disk": f"about {f['size'][1]} MB", "packages": 1}
+        base = f["base"] if doing == "install" and not os.path.isdir(os.path.join(os.path.dirname(FLATPAKS), "runtime", f["runtime"])) else (0, 0)
+        load, disk = (a + b for a, b in zip(f["size"], base))
+        return {"download": f"About {load} MB", "disk": f"{disk} MB", "need": (load + disk) * 10**6 if doing == "install" else 0, "packages": 1, "base": base[1]}
     wanted = packages_for(name, doing)
     if not wanted:
-        return {"download": "0 MB", "disk": "0 MB", "packages": 0}
-    res = _run(["dnf5", doing, "--assumeno", *wanted], timeout=300)
+        return {"download": "0 MB", "disk": "0 MB", "need": 0, "packages": 0}
+    res = _run(["dnf5", doing, "--assumeno", *wanted], timeout=600)
     return sizes(res.stdout + res.stderr)
+
+
+def look_up(name, doing="install"):
+    """The same for the person at the PC. Takes a while the first time."""
+    return json.loads(as_root("size", name, doing, "--json"))
 
 
 def sizes(said):
     """Reads what dnf5 says before it would start."""
     def one(pattern):
         found = re.search(pattern, said)
-        return found.group(1).replace("iB", "B").replace("KB", "kB") if found else None
-    disk = one(r"After this operation, ([\d.]+ \w+) (?:extra will be used|will be freed)")
+        return (float(found.group(1)), found.group(2)) if found else None
+    disk, load = one(r"After this operation, ([\d.]+) (\w+) (?:extra will be used|will be freed)"), one(r"Need to download ([\d.]+) (\w+)") or (0, "B")
     if disk is None:
         raise FeatureError(trouble(said))
-    return {"download": one(r"Need to download ([\d.]+ \w+)") or "0 B", "disk": disk,
+    room = sum(n * 1024 ** ("B", "KiB", "MiB", "GiB").index(unit) for n, unit in (disk, load) if unit in ("B", "KiB", "MiB", "GiB"))
+    words = [f"{n:g} {unit.replace('iB', 'B').replace('KB', 'kB')}" for n, unit in (load, disk)]
+    return {"download": words[0], "disk": words[1], "need": 0 if "will be freed" in said else round(room),
             "packages": sum(int(n) for n in re.findall(r"^ (?:Installing|Removing):\s+(\d+) package", said, re.M))}
 
 
@@ -132,9 +143,11 @@ def trouble(said):
 
 
 def as_root(*args):
-    """Run mochi-features as root; polkit asks for the password. Returns when it has started the work (install, remove) or done it."""
-    res = _run(["pkexec", TOOL, *args], timeout=300)
+    """Run mochi-features as root; polkit asks for the password. Returns what it said, when it has started the work (install, remove)
+    or done it."""
+    res = _run(["pkexec", TOOL, *args], timeout=900)
     if res.returncode in (126, 127) and not res.stderr.strip().startswith("mochi-features"):
         raise FeatureError("Nothing was changed: that needs your password.")
     if res.returncode:
         raise FeatureError(res.stderr.strip().removeprefix("mochi-features: ") or "It didn't work.")
+    return res.stdout

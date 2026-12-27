@@ -32,7 +32,8 @@ Both sessions use the same shell:
 | Wallpapers | `mochi_wallpaper.py`, `rootfs/usr/share/mochi/wallpapers/` (sources in `artwork/wallpapers`) |
 | What happens to freed memory | `mochi_memory.py` |
 | Icons and the hand logo | `mochi_icons.py`, `mochi_tiles.py`, `rootfs/usr/share/mochi/icons`, `…/logo`, icon themes `Mochi` and `Mochi-Colour` |
-| Mochi Settings | `rootfs/usr/bin/mochi-settings`, code in `mochisettings/` (`app`, `look`, `desk`, `system`) |
+| Mochi Settings | `rootfs/usr/bin/mochi-settings`, code in `mochisettings/` (`app`, `look`, `desk`, `system`, `care`); its pages and their eleven groups in `mochi_pages.py` |
+| More Features | `mochi_features.py` (the fixed list), `rootfs/usr/bin/mochi-features` (the part that runs as root) |
 | The glass window Mochi's own apps share | `mochi_ui.py` |
 | Other Mochi apps | `mochi-taskmanager`, `mochi-commands`, `mochi-connections`, `mochi-ai-panel`, `mochi-welcome` |
 | Hyprland's setup | `rootfs/usr/share/mochi/hypr/mochi.lua` (Mochi's), then `~/.config/mochi/look.lua`, `input.lua`, `monitors.lua` (written by Settings), then `~/.config/hypr/hyprland.lua` (yours, wins) |
@@ -54,6 +55,9 @@ changed is left alone and wins.
 | VPN tile | VPN connections NetworkManager knows; left out when there are none |
 | Bluetooth icon, tile, devices | BlueZ over D-Bus (`mochi_bt`); left out when the PC has no adapter. When the kernel itself holds Bluetooth off (after an airplane key, or another system), the tile unlocks it (`/dev/rfkill`, open to the person at the PC) |
 | Volume, microphone, outputs | PipeWire (`pw-dump` state, `wpctl` changes), refreshed when `pw-dump --monitor` reports a device or a new default (not for every program that asks PipeWire something: asking is such a program too) |
+| Apps that play | Their streams in PipeWire. An app with several (a browser's tabs) is one line; short sounds don't count. A line stays while the mouse or the keyboard is on the list, also when the app has just stopped. PipeWire remembers how loud each app was |
+| Pair a new device | BlueZ: 30 seconds of searching, then its own pairing questions (`mochi_bt.Agent`), asked in the panel. Closing the panel means no. The agent is only there while a device is being paired |
+| Sign-in pages (hotel, café) | NetworkManager's connectivity check with Fedora's address (`NetworkManager-config-connectivity-fedora`); the message opens that address in the browser, and the network answers with its own page |
 | Battery, power mode | UPower, power-profiles API (tuned-ppd); battery left out on desktops |
 | Brightness | `/sys/class/backlight` + logind `SetBrightness` (no root), refreshed when the kernel says that it changed; left out where the screen has no backlight control |
 | Notifications | mako stays the one notification service. While the shell runs, a mako mode hides mako's own popups and the shell draws them; if the shell stops, mako draws them again |

@@ -300,14 +300,15 @@ def chip(text, run, symbol=None, line=False):
     return button(child, run, text, tip=False)
 
 
-def ask(win, heading, body, yes, run, danger=False):
-    """A question with two answers. run() after `yes`; anything else changes nothing."""
+def ask(win, heading, body, yes=None, run=None, danger=False):
+    """A question with two answers. run() after `yes`; anything else changes nothing. Without `yes`: only something to know."""
     from gi.repository import Adw            # not every program with these widgets has it
     dialog = Adw.AlertDialog(heading=heading, body=body)
-    dialog.add_response("no", "Cancel")
-    dialog.add_response("yes", yes)
-    dialog.set_response_appearance("yes", Adw.ResponseAppearance.DESTRUCTIVE if danger else Adw.ResponseAppearance.SUGGESTED)
-    dialog.set_default_response("yes")
+    dialog.add_response("no", "Cancel" if yes else "Close")
+    if yes:
+        dialog.add_response("yes", yes)
+        dialog.set_response_appearance("yes", Adw.ResponseAppearance.DESTRUCTIVE if danger else Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("yes")
     dialog.set_close_response("no")
     dialog.connect("response", lambda _dialog, what: what == "yes" and run())
     dialog.present(win)

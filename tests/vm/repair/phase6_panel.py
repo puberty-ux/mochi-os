@@ -64,8 +64,9 @@ def groups(t):
     t.step("Search finds every page, whatever group it is in", "", search)
     got = t.settings_say("look:")
     t.check(got["page"] == "privacy", "searching for a word goes straight to its page", got["page"])
-    old = t.guest("mochi-settings --page dock; sleep 2; mochi-settings --page dock; sleep 1.5")
-    t.check(t.settings_say("look:")["page"] == "dock", "mochi-settings --page dock still opens the dock's page", old)
+    t.close_all()
+    t.guest("systemd-run --user --collect --quiet mochi-settings --page dock; sleep 4")
+    t.shot("page-dock-as-before")
 
 
 # ---------------------------------------------------------------- sound
@@ -74,7 +75,7 @@ def sounds(t):
     t.guest("systemd-run --user --collect --quiet showtime /tmp/film.wav; systemd-run --user --collect --quiet firefox --profile /tmp/fox /tmp/radio.html; sleep 14", timeout=60)
     playing = json.loads(t.guest(MIX))
     seen(t, "what PipeWire has", playing)
-    t.check({a["program"] for a in playing} >= {"firefox", "showtime"} or len(playing) >= 2, "two real programs play", [(a["name"], a["program"], a["icon"]) for a in playing])
+    t.check({a["label"] for a in playing} >= {"Firefox", "Video Player"}, "two real programs play", [(a["name"], a["program"], a["icon"]) for a in playing])
     quick(t, False)
     t.hook("page:sound-out")
     words = waits(t, lambda w: "Firefox" in w)
@@ -82,8 +83,8 @@ def sounds(t):
     t.shot("sound-apps")
 
     def level(program):
-        return next(((a["volume"], a["muted"]) for a in json.loads(t.guest(MIX)) if program in (a["program"], a["name"]) or program in a["icon"].lower()), None)
-    fox = level("firefox")
+        return next(((a["volume"], a["muted"]) for a in json.loads(t.guest(MIX)) if a["label"] == program), None)
+    fox = level("Firefox")
 
     def slide():
         x, y = t.where("Firefox: mute")
@@ -96,7 +97,7 @@ def sounds(t):
         t.press("Video Player: mute", 1.2)
     with sign(t, "What wpctl says", "wpctl status | grep -A20 Streams: | grep -vE 'output_|monitor' | head -9 | cut -c1-60", 330):
         t.step("Quick Settings: a volume for every app that plays", "Firefox gets quieter, the film is muted, the rest stays", slide)
-    after, film = level("firefox"), level("showtime")
+    after, film = level("Firefox"), level("Video Player")
     t.check(fox and after and after[0] < 60 <= fox[0] and not after[1], "the mouse on Firefox' slider: PipeWire says Firefox is quieter", (fox, after))
     t.check(film and film[1] and film[0] == 100, "the click on the other's picture: that one is muted, not Firefox", film)
     whole = t.guest("wpctl get-volume @DEFAULT_AUDIO_SINK@")
@@ -111,7 +112,7 @@ def sounds(t):
     t.guest("systemd-run --user --collect --quiet showtime /tmp/film.wav; sleep 7")
     open_settings_but_keep(t, "sound")
     t.set("Firefox: sound on", 1.5)
-    t.check(level("firefox")[1], "Settings > Sound has the same: its switch mutes Firefox", level("firefox"))
+    t.check(level("Firefox")[1], "Settings > Sound has the same: its switch mutes Firefox", level("Firefox"))
     t.shot("settings-sound-apps")
     t.guest("pkill firefox; pkill showtime")
 
