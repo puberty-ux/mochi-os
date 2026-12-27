@@ -4,7 +4,7 @@ A virtual PC has no such card. It gets a pretend one: a folder over /sys/bus/pci
 asks which cards there are. The rest is real: the questions, RPM Fusion's packages, the building, the boot menu, the restarts, the way back, taking it
 away. What nobody can see here is the driver drawing a picture: that needs the card.
 
-  A build that fails    make is broken: Mochi takes everything away again, and says so
+  A build that fails    whatever is built, fails: Mochi takes everything away again, and says so
   Install               explained, real sizes, password, bar, restart
   The black screen      the PC is switched off and on in the middle; the boot menu's last line starts it with the open driver
   Take it away          with one click, and nothing of it stays"""
@@ -81,7 +81,7 @@ def watch(t, seconds):
 
 
 def menu(t, seconds=90):
-    """Until the boot menu is there: a screen of text on which one whole line is bright, the one that is chosen."""
+    """Until the boot menu is there (1280x720, 01_mochi_gfx): one line is bright from the left to the right, the one that is chosen."""
     file, end = os.path.join(t.work, "menu.ppm"), time.time() + seconds
     while time.time() < end:
         t.vm.q.cmd("screendump", filename=file, format="ppm")
@@ -89,7 +89,7 @@ def menu(t, seconds=90):
         with open(file, "rb") as f:
             _kind, size, _most, data = f.read().split(b"\n", 3)
         w, h = map(int, size.split())
-        if w == 720 and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
+        if h == 720 and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
             return True
     return False
 
@@ -118,7 +118,7 @@ def nothing_left(t, when):
 
 
 def failing(t):
-    root(t, "printf '#!/bin/sh\\necho pretend: broken >&2\\nexit 1\\n' > /usr/local/bin/make; chmod +x /usr/local/bin/make")
+    root(t, "echo '%__make /bin/false' > /etc/rpm/macros.zz-pretend")        # whatever is built: it fails
     s = graphics(t)
     t.shot("graphics")
     t.check(any("NVIDIA 580xx fits" in w and "1050 Ti" in w for w in s["says"]), "Settings knows the card, and which driver is the right one for it", [w for w in s["says"] if "NVIDIA" in w])
@@ -135,7 +135,7 @@ def failing(t):
     t.check(any("didn't work" in w for w in t.settings_say("look:")["says"]), "Settings says it, too", t.settings_say("look:")["says"])
     t.shot("failed")
     nothing_left(t, "after a failed build")
-    root(t, "rm /usr/local/bin/make")
+    root(t, "rm /etc/rpm/macros.zz-pretend")
 
 
 def install(t):
