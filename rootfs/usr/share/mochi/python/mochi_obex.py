@@ -5,6 +5,7 @@ It is slow, one or two megabytes in ten seconds, but it needs no network at all.
 
 import contextlib
 import os
+import tempfile
 import time
 
 from gi.repository import Gio, GLib
@@ -87,10 +88,26 @@ def send(address, path, move=lambda at, size: None, stopped=lambda: False):
             _call(ROOT, CLIENT, "RemoveSession", GLib.Variant("(o)", (session,)))
 
 
+def room(name):
+    """Where a file can arrive: obexd writes nowhere but below its own folder, and says "not permitted" for the rest. Whoever takes it moves it away
+    from here afterwards, and calls `clear`."""
+    inbox = os.path.join(GLib.get_user_cache_dir(), "obexd")
+    os.makedirs(inbox, exist_ok=True)
+    return os.path.join(tempfile.mkdtemp(prefix="mochi-", dir=inbox), name.replace("/", "_").lstrip(".") or "File")
+
+
+def clear(path):
+    """What `room` made is not needed any more."""
+    with contextlib.suppress(OSError):
+        os.unlink(path)
+    with contextlib.suppress(OSError):
+        os.rmdir(os.path.dirname(path))
+
+
 class Receiver:
     """Takes files that other devices send.
 
-    ask(address, name, size, answer) is called on the main loop for each one; answer(path) takes it and puts it there, answer(None) refuses.
+    ask(address, name, size, answer) is called on the main loop for each one; answer(path) takes it and puts it there (see `room`), answer(None) refuses.
     begun(path, transfer) follows it from a thread: see `follow`."""
 
     def __init__(self, ask, begun):

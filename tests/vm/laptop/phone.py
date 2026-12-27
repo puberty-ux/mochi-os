@@ -117,7 +117,8 @@ async def send(device, address, path):
     await link.say(packet(DISCONNECT))
     with contextlib.suppress(asyncio.TimeoutError):
         await asyncio.wait_for(link.queue.get(), 5)
-    await client.shutdown()
+    with contextlib.suppress(asyncio.TimeoutError):
+        await asyncio.wait_for(client.shutdown(), 3)
 
 
 class Raw(bytes):

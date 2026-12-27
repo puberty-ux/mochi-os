@@ -246,6 +246,30 @@ class WindowTests(unittest.TestCase):
         self.assertIn("Nobody yet", self.told()[1])
         self.assertIn("Bluetooth is off", self.told(on=False)[1])
 
+    def test_a_file_arrives(self):
+        """obexd writes only below ~/.cache/obexd (its source: filesystem.c, EPERM). From there it goes to Downloads, under a name that is free."""
+        with tempfile.TemporaryDirectory() as d:
+            inbox, downloads = os.path.join(d, "obexd"), os.path.join(d, "Mochi Share")
+            self.app.share = self.w.mochi_share.Share("PC", downloads)
+            answers = []
+            with mock.patch.object(self.w.mochi_obex.GLib, "get_user_cache_dir", return_value=d), mock.patch.object(self.w.mochi_bt, "state", return_value={"devices": [{"address": "AA", "name": "Galaxy"}]}), \
+                    mock.patch.object(self.app, "question", side_effect=lambda head, _body, _yes, said: said(True)) as asked, mock.patch.object(self.app, "poke"):
+                for good, there in ((True, ["photo.jpg"]), (True, ["photo (2).jpg", "photo.jpg"]), (False, ["photo (2).jpg", "photo.jpg"])):
+                    self.app.wants_to_send("AA", "photo.jpg", 5, answers.append)
+                    path = answers[-1]
+                    self.assertTrue(path.startswith(inbox + "/") and path.endswith("/photo.jpg"), path)
+                    with open(path, "w") as f:
+                        f.write("bytes")
+                    with mock.patch.object(self.w.mochi_obex, "follow", return_value=good):
+                        self.app.follow_push(path, f"/transfer{len(answers)}")
+                        for w in threading.enumerate():
+                            if w is not threading.current_thread():
+                                w.join(5)
+                    self.assertEqual((sorted(os.listdir(downloads)), os.listdir(inbox)), (there, []))
+            asked.assert_called_once()                           # ten photos are not ten questions
+            states = [(m.name, m.state, os.path.basename(m.path)) for m in self.app.share.coming.values()]
+            self.assertEqual(states, [("photo.jpg", "done", "photo.jpg"), ("photo.jpg", "done", "photo (2).jpg"), ("photo.jpg", "stopped", "photo.jpg")])
+
     def test_who_answers(self):
         """Also while it only sends: a phone that was never here wants to be paired first."""
         with mock.patch.object(self.w.mochi_bt, "Agent") as agent:

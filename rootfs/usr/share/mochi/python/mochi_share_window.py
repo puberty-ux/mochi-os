@@ -518,8 +518,7 @@ class MochiShare(Adw.Application):
             if not yes:
                 return answer(None)
             self.trusted[address] = time.time()
-            os.makedirs(self.share.folder, exist_ok=True)
-            return answer(mochi_share.place(self.share.folder, name))
+            return answer(mochi_obex.room(name))
         if time.time() - self.trusted.get(address, 0) < 120:
             return said(True)
         return self.question(f"{guest} wants to send something", f"{name}, {size(count)}" if count else name, "Take it", said)
@@ -535,12 +534,17 @@ class MochiShare(Adw.Application):
                 self.poke()
             good = mochi_obex.follow(transfer, moved)
             whole = good or good is None and move.size and os.path.exists(path) and os.path.getsize(path) >= move.size
+            try:
+                if whole:
+                    move.path = mochi_share.place(self.share.folder, move.name)
+                    shutil.move(path, move.path)
+                    move.size = os.path.getsize(move.path)
+            except OSError:                                      # no room there
+                whole = False
             move.state = "done" if whole else "stopped"
             if whole and self.share.everybody:
-                self.share.add(path, move.guest)
-            elif not whole:
-                with contextlib.suppress(OSError):
-                    os.unlink(path)
+                self.share.add(move.path, move.guest)
+            mochi_obex.clear(path)
             self.poke()
         threading.Thread(target=work, daemon=True).start()
 
