@@ -97,7 +97,7 @@ On the live USB (nothing is changed on the PC):
 - [ ] **Mochi Share, same Wi-Fi**: open it, point the phone's camera at the code, tap the link. Send a photo to the PC, and a big film to the phone.
       Does an **iPhone** do it, too?
 - [ ] **Mochi Share, own network**: does the phone join it with the first code? (Some phones ask "no internet, stay connected?": yes.) Is the PC back in
-      your Wi-Fi after "Stop"?
+      your Wi-Fi after "End the network"?
 - [ ] **Mochi Share, Bluetooth**: on the phone "Share > Bluetooth", then the name of the PC. And the other way round.
 - [ ] **A phone on a cable**: is it on Settings > Bluetooth & Devices, and do its files open? Then switch on USB tethering on the phone.
 - [ ] **Your own language** in the welcome guide, and the tour at its end.
