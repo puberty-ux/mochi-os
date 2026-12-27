@@ -1,0 +1,172 @@
+<!doctype html>
+<!-- What another device sees of Mochi Share (mochi_share.py). Written for old browsers, too: phones and TVs of ten years ago. -->
+<html lang="en"><head><meta charset="utf-8"><title>@pc@ · Mochi Share</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="@paper@">
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
+html { background: @paper@ }
+body { margin: 0 auto; max-width: 640px; padding: 22px 16px 40px; color: @ink@; font: 17px/1.4 -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Naskh Arabic", sans-serif }
+header { display: flex; align-items: center; margin: 2px 4px 20px }
+header svg { width: 46px; height: 46px; flex: none; color: @ink@ }
+h1 { margin: 0 14px; font-size: 25px; font-weight: 650; letter-spacing: -.3px; overflow-wrap: anywhere }
+h1 small { display: block; font-size: 14px; font-weight: 400; letter-spacing: 0; color: @dim@ }
+section { margin: 0 0 16px; padding: 16px; border-radius: 22px; background: @card@ }
+h2 { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 10px; font-size: 17px; font-weight: 650 }
+p { margin: 4px 2px; color: @dim@ }
+.row { display: flex; align-items: center; min-height: 60px; padding: 7px 0; border-top: 1px solid @hair@ }
+.row:first-child { border-top: 0 }
+.pic { flex: none; width: 46px; height: 46px; border-radius: 12px; background: @hair@ center/cover; display: flex; align-items: center; justify-content: center }
+.pic svg, .go svg { width: 24px; height: 24px; fill: currentColor }
+.words { flex: 1; min-width: 0; margin: 0 12px; color: inherit; text-decoration: none }
+.words b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.words small { display: block; color: @dim@; font-size: 14px }
+.long b { white-space: pre-wrap; overflow-wrap: anywhere }
+[dir=ltr] .words b { text-align: left }
+[dir=rtl] .words b { text-align: right }
+button, .go { font: inherit; border: 0; cursor: pointer; text-decoration: none; background: @hair@; color: @ink@ }
+.go { flex: none; min-width: 46px; height: 46px; padding: 0 13px; border-radius: 23px; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600 }
+.go + .go { margin-inline-start: 8px }
+.main { display: block; width: 100%; min-height: 60px; border-radius: 18px; font-size: 18px; font-weight: 650; background: @acc@; color: @onacc@ }
+.second { display: block; width: 100%; min-height: 48px; margin-top: 8px; border-radius: 16px }
+.over { outline: 3px dashed @acc@; outline-offset: -8px }
+form { display: flex; margin-top: 12px }
+textarea { flex: 1; min-width: 0; height: 48px; padding: 11px 14px; border: 1px solid @hair@; border-radius: 16px; background: @paper@; color: inherit; font: inherit; resize: vertical }
+form button { flex: none; margin-inline-start: 8px; padding: 0 18px; border-radius: 16px; font-weight: 600 }
+.bar { height: 6px; margin-top: 6px; border-radius: 3px; background: @hair@; overflow: hidden }
+.bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: @acc@ }
+#lost { display: none; position: fixed; left: 12px; right: 12px; bottom: 14px; padding: 14px 18px; border-radius: 18px; background: @bad@; color: #fff; text-align: center }
+input { display: none }
+:focus-visible { outline: 3px solid @acc@; outline-offset: 2px }
+</style></head><body>
+<header>@logo@<h1>@pc@<small id="near"></small></h1></header>
+<section><h2><span id="t-you"></span><a class="go" id="all" href="all.zip"></a></h2><div id="texts"></div><div id="items"></div><p id="none"></p></section>
+<section id="drop"><h2><span id="t-to"></span></h2>
+<button class="main" id="pick" type="button"></button><button class="second" id="pickall" type="button"></button>
+<input type="file" id="files" multiple><input type="file" id="folder" multiple>
+<form id="text"><textarea id="words" rows="1"></textarea><button id="t-send"></button></form>
+<div id="mine"></div></section>
+<p id="note"></p><div id="lost"></div>
+<script>
+(function () {
+'use strict';
+var PC = document.querySelector('h1').firstChild.nodeValue, TEXT = {
+en: { near: 'shares with you', you: 'For you', none: 'Nothing here yet. It appears by itself.', all: 'Get everything', to: 'Send to {pc}', files: 'Choose files', folder: 'Choose a folder',
+  words: 'A text or a link', send: 'Send', sent: 'Sent', waits: 'Waiting', again: 'Try again', stop: 'Stop', stopped: 'Stopped', copy: 'Copy', copied: 'Copied', open: 'Open', save: 'Save', folderis: 'Folder',
+  full: 'There isn’t enough room on {pc}', broken: 'That didn’t work', gone: '{pc} doesn’t take it any more', offline: 'Waiting for the connection…',
+  lost: 'The connection to {pc} is gone. Is Mochi Share still open there?', note: 'Everything goes straight to {pc}, not through the internet. Keep this page open while it sends.' },
+fa: { near: 'با شما شریک می‌سازد', you: 'برای شما', none: 'هنوز چیزی نیست. خودش ظاهر می‌شود.', all: 'گرفتن همه', to: 'ارسال به {pc}', files: 'انتخاب فایل‌ها', folder: 'انتخاب یک پوشه',
+  words: 'یک متن یا لینک', send: 'ارسال', sent: 'ارسال شد', waits: 'در انتظار', again: 'دوباره', stop: 'توقف', stopped: 'متوقف شد', copy: 'کاپی', copied: 'کاپی شد', open: 'باز کردن', save: 'ذخیره', folderis: 'پوشه',
+  full: 'در {pc} جای کافی نیست', broken: 'نشد', gone: '{pc} دیگر آن را نمی‌گیرد', offline: 'در انتظار ارتباط…',
+  lost: 'ارتباط با {pc} قطع شد. آیا Mochi Share هنوز آنجا باز است؟', note: 'همه چیز مستقیم به {pc} می‌رود، نه از راه انترنت. تا پایان ارسال این صفحه را باز نگه دارید.' },
+ps: { near: 'له تاسو سره شریکوي', you: 'ستاسو لپاره', none: 'تر اوسه څه نشته. پخپله به ښکاره شي.', all: 'ټول واخلئ', to: '{pc} ته لېږل', files: 'فایلونه وټاکئ', folder: 'یوه پوښۍ وټاکئ',
+  words: 'یو متن یا لېنک', send: 'ولېږئ', sent: 'ولېږل شو', waits: 'په تمه', again: 'بیا هڅه', stop: 'ودرول', stopped: 'ودرېد', copy: 'کاپي', copied: 'کاپي شو', open: 'پرانیزئ', save: 'خوندي کړئ', folderis: 'پوښۍ',
+  full: 'په {pc} کې کافي ځای نشته', broken: 'ونه شو', gone: '{pc} یې نور نه اخلي', offline: 'د اړیکې په تمه…',
+  lost: 'له {pc} سره اړیکه پرې شوه. ایا Mochi Share هلته لا هم خلاص دی؟', note: 'هر څه نېغ په نېغه {pc} ته ځي، نه د انټرنېټ له لارې. تر پایه دا پاڼه خلاصه وساتئ.' } };
+var ICON = {
+  save: 'M224 144v64a8 8 0 0 1-8 8H40a8 8 0 0 1-8-8v-64a8 8 0 0 1 16 0v56h160v-56a8 8 0 0 1 16 0Zm-101.7 5.7a8 8 0 0 0 11.4 0l40-40a8 8 0 0 0-11.4-11.4L136 124.700V32a8 8 0 0 0-16 0v92.700L93.700 98.300a8 8 0 0 0-11.400 11.400Z',
+  file: 'M213.700 82.300l-56-56A8 8 0 0 0 152 24H56a16 16 0 0 0-16 16v176a16 16 0 0 0 16 16h144a16 16 0 0 0 16-16V88a8 8 0 0 0-2.300-5.700ZM152 88V44l44 44Z',
+  folder: 'M216 72h-84.700L104 44.700A15.900 15.900 0 0 0 92.700 40H40a16 16 0 0 0-16 16v144.600A15.400 15.400 0 0 0 39.400 216h177.500a15.100 15.100 0 0 0 15.100-15.100V88a16 16 0 0 0-16-16Z' };
+var tongue = 'en', wants = navigator.languages || [navigator.language || 'en'], i;
+for (i = 0; i < wants.length; i++) { var w = wants[i].toLowerCase().split('-')[0]; w = w === 'prs' ? 'fa' : w; if (TEXT[w]) { tongue = w; break; } }
+document.documentElement.lang = tongue; document.documentElement.dir = tongue === 'en' ? 'ltr' : 'rtl';
+function say(what) { return (TEXT[tongue][what] || what).replace('{pc}', PC); }
+function $(id) { return document.getElementById(id); }
+function make(kind, looks, words) { var e = document.createElement(kind); if (looks) e.className = looks; if (words !== undefined) e.textContent = words; return e; }
+function icon(name) { var s = make('span'); s.innerHTML = '<svg viewBox="0 0 256 256"><path d="' + ICON[name] + '"/></svg>'; return s.firstChild; }
+function size(n) { if (n === null) return ''; var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0; while (n >= 1000 && i < 4) { n /= 1000; i++; } return '\u2066' + (i && n < 100 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i] + '\u2069'; }
+function empty(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+function ask(way, url, data, done, moving) {                       // done(number of the answer or 0, what it says)
+  var x = new XMLHttpRequest(); x.open(way, url, true);
+  x.onload = function () { var a = {}; try { a = JSON.parse(x.responseText); } catch (e) { /* not for us */ } done(x.status, a); };
+  x.onerror = x.ontimeout = function () { done(0, {}); };
+  if (moving && x.upload) x.upload.onprogress = moving; else if (!data) x.timeout = 8000;
+  x.send(data === undefined ? null : data); return x;
+}
+var names = { 't-you': 'you', 't-to': 'to', none: 'none', near: 'near', all: 'all', pick: 'files', pickall: 'folder', 't-send': 'send', note: 'note', lost: 'lost' }, id;
+for (id in names) $(id).textContent = say(names[id]);
+$('words').placeholder = say('words'); $('words').setAttribute('aria-label', say('words'));
+
+// ---- what there is for this device
+var version = 0, missed = 0;
+function row(pic, title, sub, long) {
+  var r = make('div', 'row'), w = make('div', 'words' + (long ? ' long' : '')); if (pic) r.appendChild(pic);
+  var b = make('b', '', title); b.dir = 'auto'; w.appendChild(b); w.appendChild(make('small', '', sub)); r.appendChild(w); r.words = w; r.sub = w.lastChild; return r;
+}
+function show(now) {
+  empty($('items')); empty($('texts'));
+  now.texts.slice().reverse().forEach(function (t) {
+    var r = row(null, t.text, t.from || PC, true), link = /^https?:\/\/\S+$/.test(t.text), copy = make('button', 'go', say('copy'));
+    copy.onclick = function () {
+      var a = make('textarea'); a.value = t.text; document.body.appendChild(a); a.select(); a.setSelectionRange(0, t.text.length);
+      if (document.execCommand('copy')) copy.textContent = say('copied'); document.body.removeChild(a);
+    };
+    if (link) { var go = make('a', 'go', say('open')); go.href = t.text; go.target = '_blank'; go.rel = 'noreferrer noopener'; r.appendChild(go); }
+    r.appendChild(copy); $('texts').appendChild(r);
+  });
+  now.items.forEach(function (f) {
+    var pic = make('div', 'pic'), url = 'get/' + f.id + '/' + encodeURIComponent(f.name), r = row(pic, f.name, [f.folder ? say('folderis') : '', size(f.size), f.from || ''].filter(Boolean).join(' · '));
+    pic.appendChild(icon(f.folder ? 'folder' : 'file'));
+    if (f.picture) { var p = new Image(); p.onload = function () { empty(pic); pic.style.backgroundImage = 'url(small/' + f.id + ')'; }; p.src = 'small/' + f.id; }
+    if (f.see) { var a = make('a', 'words'); a.href = url + '?see'; a.target = '_blank'; while (r.words.firstChild) a.appendChild(r.words.firstChild); r.replaceChild(a, r.words); }
+    var save = make('a', 'go'); save.href = url; save.setAttribute('download', f.folder ? f.name + '.zip' : f.name); save.setAttribute('aria-label', say('save') + ': ' + f.name); save.appendChild(icon('save'));
+    r.appendChild(save); $('items').appendChild(r);
+  });
+  $('none').style.display = now.items.length || now.texts.length ? 'none' : ''; $('all').style.display = now.all ? '' : 'none';
+}
+function look() {
+  ask('GET', 'now?v=' + version, undefined, function (code, now) {
+    missed = code === 200 ? 0 : code === 403 || code === 404 ? 9 : missed + 1;
+    $('lost').style.display = missed > 2 ? 'block' : 'none';
+    if (code === 200 && now.items) { version = now.v; show(now); }
+    setTimeout(look, document.hidden ? 5000 : 2000);
+  });
+}
+
+// ---- what this device sends: one after the other, in pieces, and on from the same place after a broken connection
+var queue = [], busy = false, PIECE = 8 << 20;
+function add(list) {
+  for (var i = 0; i < list.length; i++) (function (file) {
+    var name = file.webkitRelativePath || file.name || 'photo.jpg', job = { file: file, name: name, at: 0, tries: 0 }, bar = make('div', 'bar');
+    job.row = row(null, name, say('waits')); job.fill = make('i'); bar.appendChild(job.fill); job.row.words.appendChild(bar);
+    job.stop = make('button', 'go', say('stop')); job.stop.type = 'button'; job.stop.onclick = function () { job.over ? again(job) : halt(job); };
+    job.row.appendChild(job.stop); $('mine').insertBefore(job.row, $('mine').firstChild); queue.push(job);
+  })(list[i]);
+  next();
+}
+function next() { if (busy) return; var job = queue.shift(); if (!job) return; if (job.over) return next(); busy = job; begin(job); }
+function end(job, words, good) { job.over = true; job.row.sub.textContent = words; job.fill.parentNode.style.display = 'none'; if (good) job.row.removeChild(job.stop); else job.stop.textContent = say('again'); if (busy === job) { busy = false; next(); } }
+function halt(job) { job.over = true; if (job.x) job.x.abort(); if (job.id) ask('DELETE', 'in/' + job.id, undefined, function () {}); end(job, say('stopped')); }
+function again(job) { job.over = false; job.id = null; job.at = job.tries = 0; job.stop.textContent = say('stop'); job.row.sub.textContent = say('waits'); job.fill.parentNode.style.display = ''; queue.push(job); next(); }
+function told(job, extra) { var at = Math.min(job.at + (extra || 0), job.file.size); job.fill.style.width = (job.file.size ? at / job.file.size * 100 : 100) + '%'; job.row.sub.textContent = size(at) + ' / ' + size(job.file.size); }
+function why(code) { return say(code === 507 ? 'full' : code === 410 || code === 403 || code === 404 ? 'gone' : 'broken'); }
+function later(job, then) { if (++job.tries > 60) return end(job, say('broken')); job.row.sub.textContent = say('offline'); setTimeout(function () { if (!job.over) then(job); }, 1500); }
+function begin(job) {
+  ask('POST', 'in', JSON.stringify({ name: job.name, size: job.file.size, when: job.file.lastModified || 0 }), function (code, a) {
+    if (job.over) return; if (!code) return later(job, begin); if (code !== 200) return end(job, why(code));
+    job.id = a.id; a.done ? end(job, say('sent'), true) : piece(job);
+  });
+}
+function piece(job) {
+  told(job); var cut = job.file.slice(job.at, Math.min(job.at + PIECE, job.file.size));
+  job.x = ask('PUT', 'in/' + job.id + '?at=' + job.at, cut, function (code, a) {
+    if (job.over) return; if (code === 200 || code === 409) { job.at = a.at; job.tries = 0; return a.done ? end(job, say('sent') + ' · ' + size(job.file.size), true) : piece(job); }
+    if (code) return end(job, why(code)); later(job, where);
+  }, function (e) { told(job, e.loaded); });
+}
+function where(job) { ask('GET', 'in/' + job.id, undefined, function (code, a) { if (job.over) return; if (!code) return later(job, where); if (code !== 200 || a.gone) return end(job, why(code || 410)); job.at = a.at; a.done ? end(job, say('sent'), true) : piece(job); }); }
+$('pick').onclick = function () { $('files').click(); };
+$('pickall').onclick = function () { $('folder').click(); };
+$('files').onchange = $('folder').onchange = function () { add(this.files); this.value = ''; };
+if ('webkitdirectory' in $('folder') && !/Android|iPhone|iPad|Mobile/.test(navigator.userAgent) && !('ontouchstart' in window && screen.width < 900)) $('folder').webkitdirectory = true; else $('pickall').style.display = 'none';
+$('text').onsubmit = function (e) {
+  e.preventDefault(); var words = $('words').value; if (!words.trim()) return;
+  ask('POST', 'say', JSON.stringify({ text: words }), function (code) { var r = row(null, words, code === 200 ? say('sent') : why(code), true); $('mine').insertBefore(r, $('mine').firstChild); if (code === 200) $('words').value = ''; });
+};
+var drop = $('drop');
+document.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('over'); });
+document.addEventListener('dragleave', function (e) { if (!e.relatedTarget) drop.classList.remove('over'); });
+document.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('over'); add(e.dataTransfer.files); });
+window.onbeforeunload = function () { if (busy) return say('note'); };
+look();
+})();
+</script></body></html>

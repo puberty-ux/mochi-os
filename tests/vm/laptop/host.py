@@ -34,7 +34,7 @@ def hand_over(t):
         subprocess.run([sys.executable, "-m", "pip", "download", "-q", "--no-deps", "-d", wheels, *BUMBLE], check=True)
         for wheel in os.listdir(wheels):
             shutil.unpack_archive(os.path.join(wheels, wheel), stack, "zip")
-        for name in ("laptop.py", "buds.py"):
+        for name in ("laptop.py", "buds.py", "phone.py"):
             shutil.copy(os.path.join(HERE, name), os.path.join(folder, "laptop"))
         subprocess.run(["tar", "-czf", os.path.join(t.serve, "laptop.tgz"), "-C", folder, "laptop"], check=True)
     return t.guest(f"cd /tmp; curl -s -O {t.share}/laptop.tgz; curl -s -O {t.share}/radio.rpm; tar xzf laptop.tgz; "
@@ -49,7 +49,7 @@ def laptop(t, *words, seconds=100):
         raise RuntimeError(f"laptop {' '.join(map(str, words))}: {said[-300:]}")
 
 
-def buds(t, more=False):
-    """A Bluetooth adapter, and headphones in range of it. more: two devices that want a code, too."""
-    t.guest(f"{SUDO} modprobe hci_vhci; {SUDO} systemd-run --quiet --unit=mochi-buds python3 /tmp/laptop/buds.py /tmp/laptop/bumble{' more' if more else ''}; "
+def buds(t, more=False, phone=False):
+    """A Bluetooth adapter, and headphones in range of it. more: two devices that want a code, too. phone: one that sends and takes files."""
+    t.guest(f"{SUDO} modprobe hci_vhci; {SUDO} systemd-run --quiet --unit=mochi-buds python3 /tmp/laptop/buds.py /tmp/laptop/bumble{' more' if more else ''}{' phone' if phone else ''}; "
             f"for i in $(seq 40); do [ -d /sys/class/bluetooth/hci0 ] && break; sleep .25; done; sleep 2; {SUDO} systemctl start bluetooth")

@@ -204,6 +204,15 @@ def set_powered(on, patience=3.0):
             time.sleep(.15)
 
 
+def set_visible(on):
+    """Can other devices find this PC? BlueZ switches it off again after three minutes by itself; here it lasts until somebody says so."""
+    adapter = _adapter()["path"]
+    _set(adapter, ADAPTER, "DiscoverableTimeout", GLib.Variant("u", 0 if on else 180))
+    if on:
+        _set(adapter, ADAPTER, "Pairable", GLib.Variant("b", True))
+    _set(adapter, ADAPTER, "Discoverable", GLib.Variant("b", on))
+
+
 def start_discovery():
     adapter = _adapter()
     if not adapter["powered"]:

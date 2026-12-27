@@ -117,6 +117,7 @@ fontawesome4-fonts
 # Files: Nautilus; gvfs-mtp/afc open Android phones and iPhones plugged in by USB,
 # gvfs-gphoto2 cameras, gvfs-smb the shared folders of Windows PCs.
 nautilus
+nautilus-python
 gvfs-mtp
 gvfs-afc
 gvfs-gphoto2

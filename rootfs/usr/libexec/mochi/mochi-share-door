@@ -1,0 +1,40 @@
+#!/usr/bin/python3
+"""mochi-share-door open|close PORT: lets other devices reach Mochi Share. Runs as root (pkexec, org.mochi.share.policy).
+
+It knows three ports and nothing else. A door is open for a quarter of an hour; Mochi Share asks again as long as its window is open. So
+it closes by itself, too, when the program ends in a way that nobody planned. Nothing of it is saved: after a restart it is closed."""
+
+import subprocess
+import sys
+
+PORTS, OPEN_FOR = ("5050", "5051", "5052"), "900"
+SHARED = "nm-shared"                    # where NetworkManager puts a network that this PC makes itself
+
+
+def firewall(*args):
+    return subprocess.run(["firewall-cmd", "--quiet", *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env={"PATH": "/usr/sbin:/usr/bin", "LC_ALL": "C"})
+
+
+def main(argv):
+    if len(argv) != 2 or argv[0] not in ("open", "close") or argv[1] not in PORTS:
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        if firewall("--state").returncode:
+            return 0                                             # no firewall: nothing is closed
+    except FileNotFoundError:
+        return 0
+    said = subprocess.run(["firewall-cmd", "--get-active-zones"], capture_output=True, text=True).stdout.splitlines()
+    default = subprocess.run(["firewall-cmd", "--get-default-zone"], capture_output=True, text=True).stdout.strip()
+    zones = {line.split()[0] for line in said if line and not line[0].isspace()} | {default, SHARED}
+    good = True
+    for zone in sorted(zones - {""}):
+        # Asking twice doesn't make it longer: it has to be closed for a moment. Connections that are there aren't touched by that.
+        firewall(f"--zone={zone}", f"--remove-port={argv[1]}/tcp")
+        if argv[0] == "open":
+            good = not firewall(f"--zone={zone}", f"--add-port={argv[1]}/tcp", f"--timeout={OPEN_FOR}").returncode and good or zone == SHARED and good
+    return 0 if good else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

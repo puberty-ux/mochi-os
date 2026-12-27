@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""A Bluetooth adapter for the PC, and a pair of headphones in range of it.  buds.py FOLDER_WITH_BUMBLE [more]
+"""A Bluetooth adapter for the PC, and a pair of headphones in range of it.  buds.py FOLDER_WITH_BUMBLE [more] [phone]
 
 The kernel's /dev/vhci is an adapter without hardware: what BlueZ sends to it ends up here, in the virtual radio of
 Bumble (Google, Apache-2.0, https://google.github.io/bumble). The headphones are a second Bumble device in the same
@@ -7,7 +7,7 @@ air. Everything above, BlueZ first of all, is real.
 
 With "more" there are two others, as strict as real ones can be: a speaker with a small screen (both have to show the same
 code: it prints its own as "code 123456") and a keyboard (the PC shows a code that has to be typed on it: that is what the
-test writes into /tmp/laptop/typed)."""
+test writes into /tmp/laptop/typed). With "phone" there is a phone that sends and takes files (phone.py)."""
 
 import asyncio
 import os
@@ -24,6 +24,7 @@ from bumble.pairing import PairingConfig, PairingDelegate  # noqa: E402
 from bumble.profiles.battery_service import BatteryService  # noqa: E402
 from bumble.transport import open_transport  # noqa: E402
 from bumble.transport.common import AsyncPipeSink  # noqa: E402
+from phone import orders, phone  # noqa: E402
 
 NAME, LOOKS = "Mochi Buds", 0x0943            # the number says: headphones that sit in the ear
 
@@ -93,6 +94,10 @@ async def main():
     kinds = PairingDelegate.IoCapability
     more = [await another(air, "Mochi Speaker", 0x0841, 3, Screen(kinds.DISPLAY_OUTPUT_AND_YES_NO_INPUT)),
             await another(air, "Mochi Keys", 0x03C1, 4, Keys(kinds.KEYBOARD_INPUT_ONLY))] if "more" in sys.argv else []
+    if "phone" in sys.argv:
+        more.append(await phone(air, "Mochi Phone", "C0:98:E5:00:00:05", "/tmp/laptop/phone"))
+        todo = asyncio.create_task(orders(more[-1], "C0:98:E5:00:00:01", "/tmp/laptop/phone-send"))
+        todo.add_done_callback(lambda _t: print("the phone takes no more orders", flush=True))
     print("in range", *(d.name for d in more), flush=True)
     await asyncio.get_running_loop().create_future()
 
