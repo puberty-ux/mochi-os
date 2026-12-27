@@ -1,0 +1,51 @@
+38 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [63 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the firewall's page says what it lets through, without asking for a password  [('dhcpv6-client mdns ssh\nrunning', ['Keeps other devices in the network out of this PC, except for: getting an address, finding it by its name, remote login (S]
+PASS  a program that crashed is there, with its name  [['Users & Privacy', 'Users', 'Privacy', 'Firewall', 'Keeps other devices in the network out of this PC, except for: getting an address, finding it by its name, ]
+PASS  cancelled: the firewall is still on  [active enabled]
+PASS  and its switch, too  [['Users & Privacy', 'Users', 'Privacy', 'Firewall']]
+SEEN  what Settings said about it
+PASS  off: firewalld is stopped, and stays off after a restart  [inactive disabled]
+PASS  and the page says what that means
+PASS  on again  [active enabled]
+PASS  updates that install themselves: off, until somebody wants them  [inactive disabled]
+SEEN  firmware, as fwupd says it  [['System', 'Power', 'Updates', 'Mochi AI', 'AI Boost', 'About', 'Apps and system', 'Live USB: it works, but it is gone after a restart. Install Mochi to keep it.', 'Software', 'Shows what is new, and installs it when you say so', 'Open', 'Install updates by themselves', 'Every morning, or soon after the next start. A new kernel counts after a restart.', 'Firmware', 'No newer firmware for this PC',]
+PASS  on: the real timer  [NEXT LEFT LAST PASSED UNIT ACTIVATES Mon 2026-12-28 06:48:25 UTC 20h - - dnf5-automatic.timer dnf5-automatic.service]
+PASS  firmware: a clear answer  [('', ['System', 'Power', 'Updates', 'Mochi AI', 'AI Boost', 'About', 'Apps and system', 'Live USB: it works, but it is gone after a restart. Install Mochi to ke]
+SEEN  dnf5 automatic reads its settings  [Transaction Summary: Installing: 3 packages Replacing: 1 package 1]
+PASS  and off again  [inactive disabled]
+PASS  NetworkManager says: this network wants a sign-in  [portal]
+PASS  a message with a button  [Notification 1: Wired connection 1 wants you to sign in App name: Mochi Urgency: critical Actions: go: Open the page]
+PASS  the panel has the same button  [['Back', 'Back', 'Wi-Fi', 'Wired connection 1 wants you to sign in first.', 'Sign in to this network', 'Sign in to this network', 'All connections', 'All connec]
+PASS  Firefox really opened the hotel's page  [['/look ', '/look ', '/look ', '/look Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Fir', '/favicon.ico Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gec]
+PASS  signed in: the message goes away by itself  [full]
+PASS  whoever doesn't want that asking can switch it off  [b false]
+PASS  and on  [b true]
+SEEN  a server, outside the virtual PC  [2026-12-27 10:50:14 Initialization Sequence Completed]
+SEEN  the file dialog  [[('org.mochi.Settings', 'Settings', [70, 59], [1140, 640]), ('xdg-desktop-portal-gtk', 'Choose the file of your VPN', [65, 59], [1150, 640])]]
+PASS  NetworkManager has it, with the sign-in  [ca = /home/liveuser/.local/share/networkmanagement/certificates/nm-openvpn/Office-ca.pem, challenge-response-flags = 2, connection-type = password, dev = tun, p]
+PASS  the tunnel stands, and the other end answers  [Office:vpn:activated Wired connection 1:802-3-ethernet:activated lo:loopback:activated tun0:tun:activated 2 packets transmitted, 2 received, 0% packet loss, tim]
+SEEN  both ends  [('10.88.0.1 dev tun0 src 10.88.0.2 uid 1000 \n cache \n10.0.2.2 dev ens3 src 10.0.2.15 uid 1000 \n cache', '2026-12-27 10:50:49 udp4:127.0.0.1:38042 peer info: IV_COMP_STUB=1\n2026-12-27 10:50:49 udp4:127.0.0.1:38042 peer info: IV_COMP_STUBv2=1\n2026-12-27 10:50:49 udp4:127.0.0.1:38042 [mochi] Peer Connection Initiated with [AF_INET]127.0.0.1:38042\n2026-12-27 10:50:49 mochi/udp4:127.0.0.1:38042 M]
+SEEN  windows  [['Settings', 'music on 127.0.0.1']]
+PASS  it is open: the file in it can be read  [Our song.txt la la la]
+PASS  Files is in front of Settings  [[('org.mochi.Settings', 'Settings', True, [70, 59], [1140, 640]), ('org.gnome.Nautilus', 'music on 127.0.0.1', True, [70, 59], [1140, 640])]]
+PASS  opened any other way, Files is a tile as before  [('Home', False, [1250, 648])]
+PASS  the message of a screenshot has a button for drawing  [Notification 2: Screenshot saved and copied App name: Screenshot Urgency: normal Actions: draw: Draw on it]
+PASS  the drawing is saved next to the screenshot, which stays as it was  [['Screenshot_2026-12-27_10-51-53.png', 'Screenshot_2026-12-27_10-52-04_drawn.png', '2']]
+PASS  the home folder has the usual folders  [Desktop Documents Downloads Music Pictures Projects Public Templates Videos /home/liveuser/Downloads]
+PASS  Persian spelling, cameras and logs are there  [/usr/share/hunspell/fa_IR.dic gvfs-gphoto2-volume-monitor.service static - afc.monitor goa.monitor gphoto2.monitor mtp.monitor udisks2.monitor org.fedoraproject]
+PASS  nothing in the desktop's log
+SEEN  Settings' own log
+
+CHAPTERS
+0:00  Power on
+0:10  The firewall's switch asks for the password
+0:17  With the password it is switched for real
+0:26  Updates that install themselves: one switch
+0:44  A hotel's Wi-Fi: Mochi notices that it wants a sign-in
+0:58  Settings > Network: a VPN from an OpenVPN file
+1:15  Then one switch in Quick Settings
+1:26  A folder of a Windows PC
+1:42  A screenshot, and a click on "Draw on it"
