@@ -410,7 +410,7 @@ dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-g
     pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils \
     labwc grim wl-clipboard cliphist dconf gtk4-layer-shell python3-psutil mako libnotify wtype xkeyboard-config \
     util-linux dbus-tools foot wlr-randr swaylock python3-pywayland python3-cairo vercel-geist-vf-fonts \
-    adwaita-icon-theme procps-ng >/dev/null
+    adwaita-icon-theme procps-ng qrencode-libs >/dev/null
 dnf -y -q copr enable sdegler/hyprland >/dev/null
 # Mochi ships RPM Fusion (codecs): the kickstart checks need its packages too.
 dnf -y -q install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm \
