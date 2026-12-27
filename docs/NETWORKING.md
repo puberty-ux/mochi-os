@@ -81,7 +81,7 @@ Settings → Wi-Fi & Network → Open a shared folder takes the address as Windo
 ## Sending files between phone and PC without a cable
 
 Settings → Apps & Storage → More Features installs [LocalSend](https://localsend.org) from Flathub: 23 MB for itself, and
-about 600 MB (1.7 GB on the disk) for the base system that all apps from Flathub share, when it is the first of them. The phone needs the same app (Android, iPhone, Windows, Mac). Both must be in the same network; no internet and
+about 600 MB (1.2 GB on the disk) for the base system that all apps from Flathub share, when it is the first of them. The phone needs the same app (Android, iPhone, Windows, Mac). Both must be in the same network; no internet and
 no account are needed. Mochi opens the one port that it uses (53317) in the firewall, and closes it again when it is removed.
 
 Chosen instead of Quick Share clients (Packet, RQuickShare: Android only, and Samsung's version often refuses them) and

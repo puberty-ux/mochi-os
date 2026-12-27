@@ -31,7 +31,7 @@ FEATURES = {
         "packages": ("deja-dup",), "opens": ("deja-dup",)},
     "localsend": {
         "name": "LocalSend", "symbol": "paper-plane-tilt", "about": "Send files between your phone and this PC, without a cable and without the internet",
-        "size": (23, 58), "flatpak": "org.localsend.localsend_app", "runtime": "org.freedesktop.Platform/x86_64/26.08", "base": (600, 1710), "ports": ("53317/tcp", "53317/udp"),
+        "size": (23, 58), "flatpak": "org.localsend.localsend_app", "runtime": "org.freedesktop.Platform/x86_64/26.08", "base": (600, 1240), "ports": ("53317/tcp", "53317/udp"),
         "opens": ("flatpak", "run", "org.localsend.localsend_app"),
         "note": "It comes from Flathub, the big app store for Linux, which Software then shows, too. One door in the firewall (53317) is opened so that your phone finds this PC."},
 }
@@ -119,7 +119,9 @@ def cost(name, doing="install"):
     lists that dnf fetches for it (the first time some 50 MB) are the same ones that the install then uses."""
     f = feature(name)
     if "flatpak" in f:
-        load, disk = about(name) if doing == "install" else f["size"]
+        load, disk = about(name)
+        if doing == "remove" and set(os.listdir(FLATPAKS)) <= {f["flatpak"]}:       # nobody else needs the base system any more
+            disk += f["base"][1]
         return {"download": f"About {words(load)}", "disk": words(disk), "need": (load + disk) * 10**6 if doing == "install" else 0, "packages": 1,
                 "base": disk > f["size"][1]}
     wanted = packages_for(name, doing)

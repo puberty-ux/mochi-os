@@ -108,6 +108,10 @@ class Features(Pretend):
                              {"download": "About 223 MB", "disk": "1.8 GB", "need": 1981 * 10**6, "base": True})
             os.makedirs(os.path.join(self.w, "runtime", mf.FEATURES["localsend"]["runtime"]))
             self.assertEqual((mf.cost("localsend")["disk"], mf.about("localsend")), ("58 MB", (23, 58)))
+            for others, back in ((["org.localsend.localsend_app"], "1.8 GB"), (["org.localsend.localsend_app", "org.other.App"], "58 MB")):
+                for app in others:
+                    os.makedirs(os.path.join(mf.FLATPAKS, app), exist_ok=True)
+                self.assertEqual(mf.cost("localsend", "remove")["disk"], back, "the base system goes with the last app that uses it")
 
     def test_who_is_asked_for_a_password(self):
         """Only the question for a size goes without one. (pkexec takes the first action that fits the program and its first word.)"""
