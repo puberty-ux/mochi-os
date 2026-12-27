@@ -58,9 +58,13 @@ def graphics(t):
 def offer(t):
     """The button, the real sizes, and what it says."""
     t.set("Look closer…", 1)
-    until(t, "true", lambda _w: t.settings_say("look:")["dialog"], 240)
+    until(t, "true", lambda _w: t.settings_say("look:")["dialog"], 180)
     t.pause(1)
-    return t.settings_say("look:")["dialog"]
+    words = t.settings_say("look:")["dialog"]
+    if not words:
+        t.shot("no-explanation")
+        raise RuntimeError("it doesn't explain anything")
+    return words
 
 
 def watch(t, seconds):
@@ -76,17 +80,31 @@ def watch(t, seconds):
     return now, story
 
 
+def menu(t, seconds=90):
+    """Until the boot menu is there: a screen of text on which one whole line is bright, the one that is chosen."""
+    file, end = os.path.join(t.work, "menu.ppm"), time.time() + seconds
+    while time.time() < end:
+        t.vm.q.cmd("screendump", filename=file, format="ppm")
+        time.sleep(.2)
+        with open(file, "rb") as f:
+            _kind, size, _most, data = f.read().split(b"\n", 3)
+        w, h = map(int, size.split())
+        if w == 720 and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
+            return True
+    return False
+
+
 def again(t, hard=False, keys=()):
     """The PC starts again: normally, or switched off and on. keys: what is pressed in the boot menu."""
     if hard:
         t.vm.q.cmd("system_reset")
-    for i in range(14):                              # the start in pictures
-        time.sleep(1.5)
-        t.shot(f"start-{t.starts}-{i:02d}")
-        if i == 7:
-            for k in keys:
-                t.key(k, .6)
-                t.shot(f"menu-{t.starts}-{k}")
+    if keys:
+        t.check(menu(t), "the boot menu shows itself")
+        t.shot(f"menu-{t.starts}")
+        for k in keys:
+            t.key(k, .5)
+            t.shot(f"menu-{t.starts}-{k}")
+    time.sleep(14 if keys else 26)                   # a black screen stands still, too: log_in mustn't take it for the login
     t.starts += 1
     ok = t.log_in()
     t.helper()

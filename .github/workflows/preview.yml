@@ -48,7 +48,7 @@ jobs:
       fail-fast: false
       matrix:
         scene: ${{ fromJSON(needs.plan.outputs.scenes) }}
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       RUN_ID: ${{ needs.plan.outputs.iso }}
       OVERLAY: ${{ needs.plan.outputs.overlay }}
