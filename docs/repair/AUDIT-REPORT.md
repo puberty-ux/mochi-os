@@ -57,7 +57,7 @@ the worst one was in the boot menu since the first ISO: on an old PC the line "s
 | `[FIXED]` B98 | Any change in Settings brought the effects back while AI Boost was on | Hyprland's setup asks whether it is on |
 | `[PASS]` | The AI engine only listens on 127.0.0.1:11434. (Fedora does that by itself; now Mochi says it, too, and a check refuses 0.0.0.0) | `ss` on the running system |
 | `[PASS]` | It gives its memory back: 12 MB after the start, 414 MB with a small model, 31 MB after "Free it", 0 when switched off | Measured on the running system. Memory of a real graphics card: HW-7 |
-| `[FIXED]` B104 | `mochi-net wifi` showed the list of the last look around, not of now; `wifi on` said "on" also when a switch on the laptop holds it off | It waits for NetworkManager's look around, and says what really is |
+| `[FIXED]` B104 | `mochi-net wifi` showed the list of the last look around, not of now; `wifi on` said "on" also when a switch on the laptop holds it off | It waits until NetworkManager has looked around after the question (two or three seconds), and says what really is. A pretend router that was switched on a second before is in the list |
 | `[FIXED]` B105 | With two Bluetooth adapters "off" (and airplane mode) switched only one off | All of them |
 | `[PASS]` | `mochi-sound` always asks WirePlumber | A change with `wpctl` is there at once |
 | `[MANUAL-HW-NEEDED]` | Real memory pressure, a laptop's own switch, two real adapters, the card's memory | HW-7, HW-9, HW-10 |

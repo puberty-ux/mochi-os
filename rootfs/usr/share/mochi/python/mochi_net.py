@@ -493,10 +493,16 @@ def networks(bus=None):
 
 def scan(bus=None, wait=0.0):
     """Ask every Wi-Fi adapter for a fresh scan (NetworkManager may refuse if one just ran). It takes some seconds, and until then networks() says what the
-    last one has found, maybe long ago. The windows hear of the new ones by themselves; whoever can't, waits: up to `wait` seconds."""
+    last one has found, maybe long ago. The windows hear of the new ones by themselves; whoever can't, waits: up to `wait` seconds, for a scan that ends
+    after this question. (One that ended two seconds before it knows nothing of what came into range since.)"""
     bus = bus or _bus()
     paths = [d["path"] for d in _wifi_devices(bus)]
-    recent, until, asked = time.clock_gettime(time.CLOCK_BOOTTIME) * 1000 - 3000, time.monotonic() + wait, set()
+
+    def last(path):
+        with contextlib.suppress(NetError):
+            return _get(path, WIFI, "LastScan", bus)                                  # when it ended, in ms since the PC started; -1: never
+        return None                                                                   # unplugged
+    before, until, asked = {path: last(path) for path in paths} if wait else {}, time.monotonic() + wait, set()
 
     def ask(path):
         with contextlib.suppress(NetError):          # "scanning not allowed immediately following previous scan" is fine
@@ -504,9 +510,8 @@ def scan(bus=None, wait=0.0):
             asked.add(path)
 
     def done(path):
-        with contextlib.suppress(NetError):
-            return _get(path, WIFI, "LastScan", bus) >= recent                        # when it ended, in ms since the PC started; -1: never
-        return True                                                                   # unplugged meanwhile
+        now = last(path)
+        return now is None or now != before[path]
     for path in paths:
         ask(path)
     while time.monotonic() < until and not all(map(done, paths)):

@@ -243,11 +243,11 @@ dbusmock.get_object(args[1]).UpdateProperties('{DEVICE_IFACE}', {{'State': dbus.
         self.assertEqual((out.returncode, "Wi-Fi is on" in out.stdout), (1, False), out)
         self.assertFalse(self.net.set_wifi(False), "off is off")
 
-    def look_around(self, dev, takes, sees="New Router"):
-        """The adapter's scan as it really is: asked for, it takes a while, and only then NetworkManager knows more."""
+    def look_around(self, dev, takes, sees="New Router", ago=600):
+        """The adapter's scan as it really is: asked for, it takes a while, and only then NetworkManager knows more. The one before ended `ago` seconds ago."""
         wireless = "org.freedesktop.NetworkManager.Device.Wireless"
         now = lambda: dbus.Int64(time.clock_gettime(time.CLOCK_BOOTTIME) * 1000)
-        old = now() - 600_000
+        old = now() - ago * 1000
         try:
             self.mock.SetProperty(dev, wireless, "LastScan", old)
         except dbus.exceptions.DBusException:
@@ -255,7 +255,7 @@ dbusmock.get_object(args[1]).UpdateProperties('{DEVICE_IFACE}', {{'State': dbus.
 
         def ends():
             time.sleep(takes)
-            self.mock.AddAccessPoint(dev, "new", sees, "11:11:11:11:11:09", InfrastructureMode.NM_802_11_MODE_INFRA, 2412, 54000, 77, OPEN)
+            self.mock.AddAccessPoint(dev, sees.replace(" ", ""), sees, "11:11:11:11:11:09", InfrastructureMode.NM_802_11_MODE_INFRA, 2412, 54000, 77, OPEN)
             self.mock.SetProperty(dev, wireless, "LastScan", now())
         return ThreadPoolExecutor(1).submit(ends)
 
@@ -270,9 +270,26 @@ dbusmock.get_object(args[1]).UpdateProperties('{DEVICE_IFACE}', {{'State': dbus.
         self.assertTrue(.8 < took < 3, took)
         self.assertIn("New Router", [n["ssid"] for n in self.net.networks()])
         began = time.monotonic()
-        self.net.scan(wait=8)                    # it ended a moment ago: nothing to wait for
-        self.assertLess(time.monotonic() - began, .5)
         self.net.scan()                          # as the windows do it: at once
+        self.assertLess(time.monotonic() - began, .5)
+
+    def test_a_scan_from_a_moment_ago_is_not_from_now(self):
+        """NetworkManager looks around by itself every now and then. Such a scan may have ended a second before somebody asks, and a router that was switched
+        on since isn't in it. (Found on the finished ISO of 0.5-test9: three seconds were good enough until then.)"""
+        dev = self.wifi()
+        job = self.look_around(dev, .8, sees="Just Switched On", ago=1)
+        self.net.scan(wait=8)
+        found = [n["ssid"] for n in self.net.networks()]
+        job.result()
+        self.assertIn("Just Switched On", found)
+
+    def test_nobody_waits_for_ever(self):
+        dev = self.wifi()
+        job = self.look_around(dev, 2.5)
+        began = time.monotonic()
+        self.net.scan(wait=1)
+        self.assertTrue(.9 < time.monotonic() - began < 2)
+        job.result()
 
     def test_the_command_waits_for_it(self):
         dev = self.wifi()

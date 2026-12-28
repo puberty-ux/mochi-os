@@ -83,7 +83,7 @@ def main():
         tour.run(iso, out, prepare=lambda t: overlay(t, rpms), only_safe=scene == "film-safe")
         return
     mod = load("scene", scene)
-    if getattr(mod, "RUN", None):                # it starts its virtual PCs itself
+    if callable(getattr(mod, "RUN", None)):      # it starts its virtual PCs itself
         mod.RUN(tour, iso, out)
         return
     if getattr(mod, "LAPTOP", False):
