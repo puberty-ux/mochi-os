@@ -53,7 +53,7 @@ for line in open("/tmp/rootfs.list"):
 
 def root(t, script, seconds=100):
     t.guest("cat > /tmp/r.sh <<'ROOT'\n" + script + "\nROOT")
-    said = t.guest(f"{sudo(t)} bash /tmp/r.sh 2>&1", seconds)
+    said = t.guest(f"{sudo(t)} true 2> /dev/null; {sudo(t)} bash /tmp/r.sh 2>&1", seconds)          # the first time sudo lectures
     return re.sub(r"\[sudo\] password for \w+: ?", "", said).strip()
 
 
@@ -78,6 +78,11 @@ def files(t, allowed=()):
     t.guest(f"cd /tmp; curl -s -O {t.share}/rootfs.list; curl -s -O {t.share}/look.py")
     found = [ln for ln in root(t, "python3 /tmp/look.py").splitlines() if not (ln.startswith("changed ") and ln.split(" ", 1)[1] in allowed)]
     t.check(not found, f"all {len(lines)} files of rootfs/ are there: unchanged, root's, 0644 or 0755", "; ".join(found[:8]))
+    # Whose are they besides? What a package brings, its next update brings again, unless the package itself calls it a setting ("cn": config, noreplace).
+    said = root(t, "while read -r _ _ p; do o=$(rpm -qf --qf '%{NAME}' \"$p\" 2>/dev/null) && echo \"$(rpm -q --qf '[%{FILENAMES} %{FILEFLAGS:fflags}\\n]' $o | awk -v p=\"$p\" '$1 == p {print $2; exit}') $o $p\"; done < /tmp/rootfs.list")
+    seen(t, "Mochi's files that a package has, too", said or "none")
+    lost = [ln for ln in said.splitlines() if not ln.startswith("cn ")]
+    t.check(not lost, "an update of Fedora's overwrites none of them", "; ".join(lost))
     wrong = root(t, "restorecon -nR -v /etc /usr /var /boot /root /opt /srv /home 2>/dev/null | grep -E '^Would relabel'").splitlines()
     print("\n".join(wrong[:60]), flush=True)
     t.check(not wrong, "every file has the SELinux label that Fedora's rules give it", f"{len(wrong)}: " + "; ".join(w.removeprefix("Would relabel ") for w in wrong[:4]))
@@ -96,6 +101,8 @@ def files(t, allowed=()):
     t.check(not unsigned, "every package on the system is signed", unsigned)
     seen(t, "by whom", keys)
     seen(t, "keys that the system trusts", known)
+    t.check("sdegler" in known, "among them the one of the repository that Hyprland comes from", "")
+    seen(t, "what comes from there", root(t, "rpm -qa --qf '%{NAME} %|RSAHEADER?{%{RSAHEADER:pgpsig}}:{-}|\\n' | grep -i c043104207862204 | cut -d' ' -f1 | sort | tr '\\n' ' '"))
 
 
 def network(t):
@@ -119,7 +126,7 @@ def memory(t):
     after = t.guest(effects)
     t.guest("mochi-lowram off; sleep 3; " + services.replace("{0}", "after").replace("{{", "{").replace("}}", "}"))
     back = t.guest(effects)
-    gone = t.guest("comm -23 /tmp/before /tmp/after; comm -23 /tmp/before.user /tmp/after.user")
+    gone = t.guest("(comm -23 /tmp/before /tmp/after; comm -23 /tmp/before.user /tmp/after.user) | grep -vE '^(systemd-(hostnamed|localed|timedated)|fprintd|packagekit|dnf5daemon)'")     # those end by themselves when nobody asks them
     t.check(not gone, "Low-RAM mode, switched on twice and off once: every service is back", gone)
     t.check(boosted.split() == ["0", "0", "0"] and back == first, "its effects are off meanwhile, and back afterwards", (first, boosted, back))
     t.check(after == boosted, "and they stay off when something is changed in Settings meanwhile", (boosted, after))
@@ -127,6 +134,7 @@ def memory(t):
 
 
 def tools(t):
+    t.share_port = int(t.share.rpartition(":")[2])
     share(t, "ask_shell.py")
     say(t, "handed over", "true " + shlex.quote(hand_over(t)))
     laptop(t, "wifi", "/tmp/laptop/mac80211_hwsim.ko.xz")
@@ -148,7 +156,8 @@ def tools(t):
     t.guest("wpctl set-mute @DEFAULT_AUDIO_SINK@ 0")
 
 
-ENGINE = ("echo procs $(pgrep -c -x ollama || true) $(pgrep -c -f 'ollama runner' || true); echo mem $(( $(cat /sys/fs/cgroup/system.slice/ollama.service/memory.current 2>/dev/null || echo 0) / 1048576 )); "
+# anon: what really is in memory and can't be thrown away. (The rest is a copy of what is on the disk: free, as soon as somebody wants it.)
+ENGINE = ("echo procs $(pgrep -c -x ollama || true) $(pgrep -c -f 'ollama runner' || true); echo mem $(( $(sed -n 's/^anon //p' /sys/fs/cgroup/system.slice/ollama.service/memory.stat 2>/dev/null || echo 0) / 1048576 )); "
           "echo listen $(ss -Hltn 'sport = :11434' | awk '{print $4}')")
 
 

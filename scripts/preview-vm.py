@@ -83,6 +83,9 @@ def main():
         tour.run(iso, out, prepare=lambda t: overlay(t, rpms), only_safe=scene == "film-safe")
         return
     mod = load("scene", scene)
+    if getattr(mod, "RUN", None):                # it starts its virtual PCs itself
+        mod.RUN(tour, iso, out)
+        return
     if getattr(mod, "LAPTOP", False):
         os.environ["VM_LAPTOP"] = load("laptop", os.path.join(ROOT, "tests/vm/laptop/host.py")).table()
     if getattr(mod, "INSTALLED", False):         # on a Mochi that was installed on a disk

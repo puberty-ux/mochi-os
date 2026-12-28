@@ -132,6 +132,8 @@ if grep -q "can't start the desktop with Mochi's setup: mochi.lua:91: attempt to
 else
     fail=$((fail + 1)); echo "FAIL the line isn't in the log"; tail -5 "$work/state/mochi/session.log"
 fi
+FAKE_SETUP=" " run_case "it doesn't fit, and Hyprland doesn't say why -> the safe session all the same" \
+    "quiet" dri-yes 0 "labwc reason=This version of Hyprland doesn't get along with Mochi renderer=pixman gsk=cairo"
 FAKE_SETUP="mochi.lua:55: unknown config key 'misc.gone'" FAKE_SETUP_READS=1 run_case "an option is gone, and the desktop starts all the same -> Hyprland" \
     "quiet" dri-yes 0 "hyprland"
 FAKE_DUMB=1 run_case "a Hyprland that can't be asked -> it is simply started" "quiet" dri-yes 0 "hyprland"

@@ -77,6 +77,7 @@ class Tour:
         self.server = rd.start_share_server(self.serve, self.guest_dir)
         self.iso = self.film_iso(iso) if session and iso else iso
         sticks = rd.make_usb_sticks(self.work, media=rd.make_media(self.work)) if iso and not disk else None
+        self.disk = disk
         self.vm = rd.VM(self.work, self.iso, "vm-tour", mem=6144, usb_image=sticks, disk=disk)
         self.rec = rd.Recorder(self.vm.rec_sock, 12)
         self.rec.start()
@@ -325,6 +326,16 @@ class Tour:
 
     def shot(self, name):
         self.vm.step_shot(self.steps, name)
+
+    def other_firmware(self, kind):
+        """The PC is off. It starts from its disk again with other settings of its firmware ("secure": Secure Boot on), which has forgotten all else, as after a reset."""
+        self.rec.quit = True
+        os.environ["VM_FIRMWARE"] = kind
+        if os.path.exists(self.disk + ".vars"):
+            os.replace(self.disk + ".vars", self.disk + ".vars-before")
+        self.vm = rd.VM(self.work, None, "vm-" + kind, mem=6144, disk=self.disk)
+        self.rec = rd.Recorder(self.vm.rec_sock, 12)
+        self.rec.start()
 
     def finish(self):
         self.rec.quit = True
@@ -929,7 +940,7 @@ def main():
 
 
 def boot_safe(t):
-    """Not filmed: start-up of the safe session."""
+    """Not filmed: start-up of the safe session. (A line of the boot menu may have been chosen before.)"""
     ok = t.vm.wait_for(rd.desktop_visible, 900, "safe desktop")
     t.vm.wait_stable(3, 60)
     t.check(ok, "boots without any graphics driver", f"{time.time() - t.vm.started:.0f} s in the virtual PC")
