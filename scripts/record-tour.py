@@ -31,6 +31,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("rd", os.path.join(HERE, "record-demo.py"))
 rd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rd)
+sys.path.insert(0, HERE)
+import ppm2png  # noqa: E402
 
 AGENT = f"""#!/bin/sh
 cd /tmp || exit 1
@@ -939,6 +941,12 @@ def main():
     return 0
 
 
+def picture(t, name):
+    """A picture of the screen, and in words what is on it (scripts/ppm2png.py)."""
+    t.shot(name)
+    return ppm2png.describe(os.path.join(t.steps, name + ".png"))
+
+
 def boot_safe(t):
     """Not filmed: start-up of the safe session. (A line of the boot menu may have been chosen before.)"""
     ok = t.vm.wait_for(rd.desktop_visible, 900, "safe desktop")
@@ -946,6 +954,9 @@ def boot_safe(t):
     t.check(ok, "boots without any graphics driver", f"{time.time() - t.vm.started:.0f} s in the virtual PC")
     if not ok:
         raise RuntimeError("no safe desktop")
+    # Everything can be there, and the screen still show confetti (the kernel and the graphics card disagreed about the mode).
+    shown = picture(t, "safe-boot")
+    t.check(shown.endswith("a desktop"), "and the picture is whole", shown)
     t.key("meta_l-ret", 5)
     t.type(f"curl -s 10.0.2.2:{rd.SHARE_PORT}/a >/tmp/a;systemd-run --user sh /tmp/a\n", 3)
     t.guest("pkill foot")

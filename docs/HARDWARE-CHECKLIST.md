@@ -29,7 +29,7 @@ The [audit](repair/AUDIT-REPORT.md) tried everything else. These numbers are use
 | | On a real PC | Where |
 |---|---|---|
 | **HW-1** | The USB stick starts with this PC's own firmware: BIOS, or UEFI with Secure Boot on. The menu can be read | live USB |
-| **HW-2** | The menu's second line, "safe graphics": a picture of 1280 x 720, bar and dock. (A firmware that doesn't know this size takes 1024 x 768) | live USB |
+| **HW-2** | The menu's second line, "safe graphics": bar and dock, in a picture of 1280x720 (UEFI; a firmware that doesn't know this size takes 1024x768) or 1024x768 (BIOS). If a text screen says "Undefined video mode number": Space, and tell us | live USB |
 | **HW-3** | Sleep and wake up: is the picture whole? | live USB |
 | **HW-4** | The open driver (nouveau): smooth, and quiet when nothing moves? | live USB |
 | **HW-5** | NVIDIA's driver 580xx: does it draw, are the colours right, does a film play, does sleep work, does "Back to the open driver…" lead back? | installed |
@@ -167,8 +167,9 @@ On an installed Mochi only (Mochi warns first; **these change the system**):
 - [ ] **Secure Boot on**: the USB still boots (Fedora's signed shim + kernel).
 - [ ] Boot menu text is readable (1280×720), not tiny and not cut off.
 - [ ] **Start Mochi OS** reaches the desktop with the mountains and the welcome guide.
-- [ ] **Safe graphics (1280x720)** reaches the desktop too, with the "Safe
-      graphics" note in the welcome window.
+- [ ] **Safe graphics** (the second line; 1280x720, on an old PC with BIOS
+      1024x768) reaches the desktop too, with the "Safe graphics" note in the
+      welcome window.
 - [ ] NVIDIA PC without drivers: no black screen; Mochi falls back to safe
       graphics automatically.
 - [ ] Keyboard, mouse/touchpad, Wi-Fi list and sound work in the live session.

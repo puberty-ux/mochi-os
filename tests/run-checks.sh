@@ -571,6 +571,7 @@ for f in boot/lorax/grub2-efi.cfg boot/lorax/grub2-bios.cfg; do
     check "grub2-script-check $f" grub_cfg_valid "$f"
 done
 check "grub2-script-check 01_mochi_gfx output" grub_gfx_snippet_valid
+check "the boot menus keep their word: every line with safe graphics leads to the picture that it promises" python3 tests/test_boot_menus.py
 
 echo
 if [ "$failures" -eq 0 ]; then echo "All checks passed."; else echo "$failures check(s) failed."; fi

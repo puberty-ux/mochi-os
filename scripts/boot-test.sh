@@ -1,17 +1,26 @@
 #!/usr/bin/env bash
 # Boot a Mochi OS ISO in QEMU (no GPU) and save screenshots of what a user sees.
 #
-#   scripts/boot-test.sh out/mochi-os-0.1-x86_64.iso [bios|uefi|secure] [out-dir]      secure: UEFI with Secure Boot on, and Microsoft's keys
+#   scripts/boot-test.sh out/mochi-os-0.1-x86_64.iso [bios|uefi|secure|bios-safe|uefi-safe] [out-dir]
 #
-# QEMU's plain virtual screen has no 3D GPU driver, so this exercises the
-# safe-graphics path (the labwc session). Exits non-zero if the screen is
-# still blank at the last screenshot (hang or black-screen bug).
+#   secure     UEFI with Secure Boot on, and Microsoft's keys
+#   ...-safe   the second line of the menu, "safe graphics": no driver for the graphics card at all. The picture has to have the size that the line promises.
+#
+# QEMU's virtual screens have no 3D driver, so all of them lead to the safe-graphics desktop (the labwc session). Exits non-zero unless the last
+# screenshot shows a desktop: a blank screen, a text login or a garbled picture is none.
 # Needs: qemu-system-x86_64, socat, python3 (and OVMF for uefi).
 set -euo pipefail
 
 ISO="$1"
 FIRMWARE="${2:-bios}"
 OUT="${3:-boot-test-$FIRMWARE}"
+SAFE=""
+SCREEN=std
+if [ "${FIRMWARE%-safe}" != "$FIRMWARE" ]; then
+    FIRMWARE="${FIRMWARE%-safe}"
+    # What the line of the menu promises. For UEFI the screen has to be one that the boot loader has no driver of its own for, as in every real PC.
+    if [ "$FIRMWARE" = bios ]; then SAFE=1024x768; else SAFE=1280x720 SCREEN=virtio; fi
+fi
 WAIT="${BOOT_TEST_WAIT:-600}"     # seconds to wait for the desktop
 SHOTS="${BOOT_TEST_SHOTS:-30 90 180 300 450 600}"
 mkdir -p "$OUT"
@@ -44,7 +53,7 @@ elif [ "$FIRMWARE" = uefi ]; then
 fi
 
 qemu-system-x86_64 "${accel[@]}" -m 4096 -smp 2 "${firmware[@]}" \
-    -cdrom "$ISO" -boot d -vga std -display none \
+    -cdrom "$ISO" -boot d -vga "$SCREEN" -display none \
     -nic user,model=virtio-net-pci \
     -monitor "unix:$MON,server,nowait" \
     -serial "file:$OUT/serial.log" &
@@ -57,7 +66,23 @@ shot() {
     python3 "$(dirname "$0")/ppm2png.py" "$OUT/$1.ppm" "$OUT/$1.png" && rm -f "$OUT/$1.ppm"
 }
 
+look() { python3 "$(dirname "$0")/ppm2png.py" --describe "$OUT/$1.png"; }
+press() { echo "sendkey $1" | socat - "UNIX-CONNECT:$MON" > /dev/null; sleep 1; }
+
 start=$(date +%s)
+for _ in $(seq 100); do [ -S "$MON" ] && break; sleep .1; done
+if [ -n "$SAFE" ]; then
+    # The menu is there as soon as the screen has its size and shows something. It waits ten seconds for a key.
+    for _ in $(seq 120); do
+        kill -0 $QEMU_PID 2>/dev/null || { echo "QEMU exited early" >&2; exit 1; }
+        shot menu
+        case "$(look menu)" in "1280x720"*blank) ;; "1280x720"*) break ;; esac
+    done
+    press down
+    shot menu
+    press ret
+    echo "chose the second line of the menu, after $(( $(date +%s) - start )) s ($(look menu))"
+fi
 last=""
 for t in $SHOTS; do
     [ "$t" -le "$WAIT" ] || break
@@ -65,13 +90,17 @@ for t in $SHOTS; do
     [ "$t" -gt "$now" ] && sleep $(( t - now ))
     kill -0 $QEMU_PID 2>/dev/null || { echo "QEMU exited early" >&2; exit 1; }
     shot "screen-${t}s"
-    last=$(python3 "$(dirname "$0")/ppm2png.py" --describe "$OUT/screen-${t}s.png")
+    last=$(look "screen-${t}s")
     echo "saved $OUT/screen-${t}s.png ($last)"
 done
 
-# By the last screenshot the desktop should be up. A blank screen means a hang
-# or a black-screen bug, so fail the test (screenshots are kept for a look).
+# By the last screenshot the desktop has to be up (the screenshots are kept for a look).
 case "$last" in
-    *blank*) echo "FAIL: the screen is still blank at the end of the boot test" >&2; exit 1 ;;
+    *": a desktop") ;;
+    *) echo "FAIL: at the end there is no desktop on the screen, but this: $last" >&2; exit 1 ;;
 esac
-echo "PASS: the screen shows content at the end of the boot test"
+if [ -n "$SAFE" ] && [ "${last%%,*}" != "$SAFE" ]; then
+    echo "FAIL: the menu promises safe graphics at $SAFE, and the screen has ${last%%,*}" >&2
+    exit 1
+fi
+echo "PASS: the desktop is there at the end of the boot test${SAFE:+, with safe graphics at $SAFE}"

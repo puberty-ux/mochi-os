@@ -26,8 +26,8 @@ desktop in between. Monochrome by default, any colour you like in one click.
 3. Boot your PC from the USB stick and pick **Start Mochi OS**.
    Nothing on the PC changes until you press **Install Mochi OS**.
 
-If the screen goes black or looks wrong, reboot and pick
-**Start Mochi OS (safe graphics, 1280x720)**.
+If the screen goes black or looks wrong, reboot and pick the second line,
+**Start Mochi OS (safe graphics, ...)**: 1280x720, on old PCs with BIOS 1024x768.
 
 Boot options (press `e` on a boot-menu entry, add to the `linux` line):
 `mochi.session=safe` always uses the safe session; `mochi.session=hyprland`

@@ -85,3 +85,4 @@ mv "$WORK/result/$ISO_NAME" "$OUT/$ISO_NAME"
 cp -a "$WORK/result"/*.log "$OUT/logs/" 2>/dev/null || :
 ( cd "$OUT" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256" )
 log "Done: $OUT/$ISO_NAME ($(du -h "$OUT/$ISO_NAME" | cut -f1))"
+log "SHA-256: $(cut -d' ' -f1 "$OUT/$ISO_NAME.sha256")"

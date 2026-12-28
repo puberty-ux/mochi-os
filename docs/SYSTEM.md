@@ -89,6 +89,7 @@ Settings > System > Power, "When nobody is at the PC". Mochi's own values are "N
 | And a third time | The safe session |
 | A typo in your own `~/.config/hypr/hyprland.lua` | While the desktop runs, Hyprland says it in a red line and goes on. At the next login the file is tried out first; if Mochi's setup wouldn't be read because of the mistake, Mochi starts without the file, and a message says which line it is and opens it |
 | The desktop's own program (bar, dock, panels) crashes | It is back after three seconds, the windows stay. See [GRAPHICS.md](GRAPHICS.md) |
+| Not even the safe session can draw (no driver, and no picture from the firmware) | A text says why, and which line of the boot menu helps; Enter leads to the login screen. See [Safe graphics](#safe-graphics-a-picture-without-a-driver) |
 | One of Mochi's own files is broken | It is skipped, and written anew |
 
 ## Where updates come from, and what they may do
@@ -107,14 +108,26 @@ Settings > System > Power, "When nobody is at the PC". Mochi's own values are "N
   the main branch).
 - **Mochi itself has no updates yet.** An installed system gets everything from the table, but not Mochi's own repairs: those come with a new ISO.
 
-## Installed with safe graphics
+## Safe graphics: a picture without a driver
 
-Whoever starts the USB stick with "safe graphics" and installs from there gets the same on the disk: Fedora's installer keeps the word `nomodeset`. That is right for a card whose
-open driver shows nothing. NVIDIA's own driver takes the word out by itself. To try the normal graphics by hand:
+The second line of the USB stick's menu starts without any driver for the graphics card (`nomodeset`). Then the picture that the PC's own firmware offers is all there is, and
+Mochi draws the safe session into it:
 
-    sudo grubby --update-kernel=ALL --remove-args=nomodeset
+| | The second line | Troubleshooting |
+|---|---|---|
+| A PC with UEFI | 1280x720 (the menu's own size, which the kernel takes over) | 1024x768 |
+| An old PC (BIOS) | 1024x768 (the kernel's word `vga=791`) | 800x600 (`vga=788`) |
 
-and restart. If the screen stays black: in the boot menu press `e`, write `nomodeset` at the end of the line that begins with `linux`, and press F10.
+On an old PC `nomodeset` alone is not enough: Fedora's boot loader goes back to the text screen before it starts the kernel, and nothing can draw there. If that happens, or if a
+card really offers nothing, Mochi says so on the text screen, with the line that helps.
+
+**Installed from there**, the disk gets the same: Fedora's installer keeps `nomodeset` and `vga=...`. That is right for a card whose open driver shows nothing. NVIDIA's own driver
+takes `nomodeset` out by itself. To try the normal graphics by hand:
+
+    sudo grubby --update-kernel=ALL --remove-args="nomodeset vga"
+
+and restart. If the screen stays black: in the boot menu press `e`, go to the end of the line that begins with `linux`, write `nomodeset` there (on an old PC with BIOS
+`nomodeset vga=791`), and press F10.
 
 ## Windows programs
 

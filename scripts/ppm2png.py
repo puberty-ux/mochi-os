@@ -2,9 +2,10 @@
 """Tiny helpers for the boot test, using only the Python standard library.
 
   ppm2png.py IN.ppm OUT.png     convert a QEMU screendump to PNG
-  ppm2png.py --describe IN.png  print size and how "blank" the image is
+  ppm2png.py --describe IN.png  print its size and what it shows: "blank", "text or a logo", "garbled" or "a desktop"
 """
 
+import collections
 import struct
 import sys
 import zlib
@@ -92,12 +93,24 @@ def read_png(path):
 
 
 def describe(path):
+    """What is on the screen? Measured on real pictures: text has 2 colours, the desktop 2400 to 3500 (a wallpaper), and neighbouring pixels differ by 2 to 5.
+    Where the kernel and the graphics card disagree about the mode, there are as many colours, and they differ by 18 to 40: confetti."""
     width, height, pixels = read_png(path)
-    sample = pixels[::3 * 97]
-    distinct = len(set(sample))
-    bright = sum(sample) / max(len(sample), 1)
-    verdict = "blank" if distinct < 4 else "has content"
-    return f"{width}x{height}, {distinct} distinct sampled values, mean {bright:.0f}: {verdict}"
+    points = collections.Counter(pixels[i:i + 3] for i in range(0, len(pixels) - 2, 3 * 7))
+    ground = points.most_common(1)[0][1] / sum(points.values())            # how much of it is one single colour
+    differ = count = 0
+    for y in range(0, height, 8):
+        row = pixels[y * width * 3:(y + 1) * width * 3]
+        differ += sum(abs(a - b) for a, b in zip(row, row[3:]))
+        count += len(row) - 3
+    rough = differ / max(count, 1)
+    if len(points) < 2:
+        verdict = "blank"
+    elif len(points) < 250 or ground > .8:
+        verdict = "text or a logo"
+    else:
+        verdict = "garbled" if rough > 10 else "a desktop"
+    return f"{width}x{height}, {len(points)} colours, {ground:.0%} of it one colour, neighbours differ by {rough:.1f}: {verdict}"
 
 
 def main(argv):

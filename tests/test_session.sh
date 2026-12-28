@@ -57,6 +57,8 @@ EOF
 cat > "$work/bin/labwc" << 'EOF'
 #!/bin/sh
 echo "labwc reason=$MOCHI_SAFE_REASON renderer=$WLR_RENDERER gsk=$GSK_RENDERER" >> "$OUT"
+[ -z "${FAKE_LABWC_UP:-}" ] || { mkdir -p "$XDG_RUNTIME_DIR/mochi" && : > "$XDG_RUNTIME_DIR/mochi/ready"; }       # mochi-session-ready does this
+exit "${FAKE_LABWC_RC:-0}"
 EOF
 cat > "$work/bin/xdg-user-dirs-update" << 'EOF'
 #!/bin/sh
@@ -365,6 +367,60 @@ if env XDG_CONFIG_HOME="$work/fresh" PATH="$work/bin:$PATH" OUT="$work/out" MOCH
 else
     fail=$((fail + 1)); echo "FAIL mochi-lock: a lock screen that crashes: started $(wc -l < "$work/out") times"
 fi
+
+# Nobody can draw, not even labwc: what the person reads then. On a real terminal, with somebody who presses Enter as soon as he is asked to.
+cat > "$work/reader.py" << 'EOF'
+import os, pty, select, sys, time
+child, screen = pty.fork()
+if child == 0:
+    os.execvp(sys.argv[1], sys.argv[1:])
+text, pressed, began = b"", False, time.time()
+while time.time() - began < 20:
+    if select.select([screen], [], [], .5)[0]:
+        try:
+            piece = os.read(screen, 4096)
+        except OSError:
+            break
+        if not piece:
+            break
+        text += piece
+    if b"Press Enter" in text and not pressed:
+        os.write(screen, b"\n")
+        pressed = True
+else:
+    print("IT NEVER ENDED")
+print(text.decode().replace("\r", "").split("\033[2J")[-1])
+EOF
+mkdir -p "$work/sys-efi/firmware/efi" "$work/dri-simple"
+: > "$work/dri-simple/card0"
+read_case() {  # name, cmdline, dri dir, fake sysfs, what has to be there, what must not be there
+    local name=$1 fault=""
+    printf '%s\n' "$2" > "$work/cmdline"
+    env -u GSK_RENDERER HOME="$work/home" XDG_STATE_HOME="$work/home/.local/state" PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_CMDLINE="$work/cmdline" \
+        MOCHI_DRI_DIR="$work/$3" MOCHI_SYSFS="$work/$4" FAKE_LABWC_RC=1 python3 "$work/reader.py" bash "$session" > "$work/read"
+    grep -qF -- "$5" "$work/read" || fault="it doesn't say: $5"
+    [ -z "${6:-}" ] || ! grep -qF -- "$6" "$work/read" || fault="it says: $6"
+    # A bare text screen has 80 columns and 25 lines.
+    awk 'length($0) > 80 { long = 1 } END { exit !(long || NR > 24) }' "$work/read" && fault="it doesn't fit on a text screen"
+    if [ -z "$fault" ]; then
+        pass=$((pass + 1)); echo "ok   nobody can draw: $name"
+    else
+        fail=$((fail + 1)); echo "FAIL nobody can draw: $name: $fault"; cat "$work/read"
+    fi
+}
+stick="BOOT_IMAGE=/images/pxeboot/vmlinuz root=live:CDLABEL=MOCHI rd.live.image"
+read_case "the USB stick, normal line -> the line with safe graphics" "$stick quiet" dri-no sys-none "Start Mochi OS (safe graphics ...)" "nomodeset"
+read_case "the USB stick, nomodeset written by hand -> the line with safe graphics" "$stick quiet nomodeset" dri-no sys-none "Start Mochi OS (safe graphics ...)" "800x600"
+read_case "the USB stick in an old PC, safe graphics at 1024x768 -> the smaller one" "$stick nomodeset vga=791 mochi.safegfx=1 quiet" dri-no sys-none "(safe graphics, 800x600)" "second line"
+read_case "the USB stick in an old PC, the smaller one too -> nothing is left to try" "$stick nomodeset vga=788 mochi.safegfx=1 quiet" dri-no sys-none "Safe graphics is on already" "What helps"
+read_case "the USB stick, safe graphics, UEFI -> nothing is left to try" "$stick nomodeset mochi.safegfx=1 quiet" dri-no sys-efi "Safe graphics is on already" "800x600"
+read_case "installed in an old PC -> both words" "root=UUID=1 ro quiet" dri-no sys-none "      nomodeset vga=791" "stick"
+read_case "installed in an old PC, one word is there already" "root=UUID=1 ro nomodeset quiet" dri-no sys-none "      nomodeset vga=791"
+read_case "installed in an old PC, both are there, in any order" "root=UUID=1 ro vga=791 quiet nomodeset" dri-no sys-none "Safe graphics is on already" "What helps"
+read_case "installed, UEFI -> one word" "root=UUID=1 ro quiet" dri-no sys-efi "      nomodeset" "vga="
+read_case "there is a picture, but labwc fails" "root=UUID=1 ro quiet" dri-simple sys-efi "gave up at once" "nothing to draw on"
+read_case "it says where the report is" "root=UUID=1 ro quiet" dri-simple sys-efi "/.local/state/mochi/session.log"
+FAKE_LABWC_UP=1 read_case "the desktop was there, and ended with an error -> not a word" "root=UUID=1 ro quiet" dri-simple sys-efi "" "Mochi cannot"
 
 # The language that the person chose in Settings; without a choice it stays the system's.
 export SHOW_LANG=1 LANG=de_DE.UTF-8

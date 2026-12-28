@@ -28,9 +28,9 @@ bad=$(
     done
     chroot "$work/root" setfiles -n -v -F -e /proc -e /sys -e /dev -e /run -e /tmp /etc/selinux/targeted/contexts/files/file_contexts / 2>&1 |
         sed -n 's/^Would relabel/wrong SELinux label:/p'
-    for menu in boot/grub2/grub.cfg EFI/BOOT/grub.cfg; do
-        grep -qs 'nomodeset mochi.safegfx=1' "$work/iso/$menu" || echo "no line for safe graphics in the boot menu $menu"
-    done
+    # The word that gives the kernel a picture without a driver: tests/test_boot_menus.py says why.
+    grep -qs 'nomodeset vga=791 mochi.safegfx=1' "$work/iso/boot/grub2/grub.cfg" || echo "no line for safe graphics in the boot menu for BIOS"
+    grep -qs 'nomodeset bochs.modeset=1 mochi.safegfx=1' "$work/iso/EFI/BOOT/grub.cfg" || echo "no line for safe graphics in the boot menu for UEFI"
 )
 if [ -n "$bad" ]; then
     echo "ERROR: the finished ISO isn't as it should be:" >&2
