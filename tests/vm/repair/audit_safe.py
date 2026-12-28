@@ -15,7 +15,7 @@ from phase0 import part, seen  # noqa: E402
 
 SECOND, SMALLER = ["down"], ["down", "down", "down", "ret"]          # the second line; Troubleshooting, and there the first
 PCS = [
-    ("old-pc", "an old PC (BIOS), safe graphics", "bios", "std", SECOND, (1024, 768), " nomodeset vga=791 mochi.safegfx=1 "),
+    ("old-pc", "an old PC (BIOS), safe graphics", "bios", "std", SECOND, (1024, 768), " nomodeset vga=792 mochi.safegfx=1 "),
     ("old-pc-smaller", "an old PC (BIOS), the smaller picture", "bios", "std", SMALLER, (800, 600), " nomodeset vga=788 mochi.safegfx=1 "),
     ("new-pc", "a new PC (Secure Boot on), safe graphics", "secure", "virtio", SECOND, (1280, 720), " nomodeset bochs.modeset=1 mochi.safegfx=1 "),
     ("new-pc-smaller", "a new PC (Secure Boot on), 1024x768", "secure", "virtio", SMALLER, (1024, 768), " nomodeset bochs.modeset=1 mochi.safegfx=1 "),

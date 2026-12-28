@@ -127,13 +127,18 @@ def log_in(t):
     return ok
 
 
-def helper(t):
-    """Start the guest helper of a fresh session; it counts from one, so old questions and answers must go."""
+def fresh(t):
+    """The guest helper of a new session counts from one: old questions and answers must go."""
     t.n = 0
     for folder, first in ((t.serve, "c"), (t.guest_dir, "o")):
         for f in os.listdir(folder):
             if f[0] == first and f[1:].split(".")[0].isdigit():
                 os.unlink(os.path.join(folder, f))
+
+
+def helper(t):
+    """Start the guest helper of a fresh session, from a terminal window."""
+    fresh(t)
     t.key("meta_l-ret", 6)
     # The one of the last login may still be there (systemd waits ten seconds before it ends a person's services): two would answer every question twice.
     t.type(f"curl -s 10.0.2.2:{rd.SHARE_PORT}/a >/tmp/a;systemctl --user stop ask;systemd-run --user --unit=ask --collect sh /tmp/a\n", 3)
@@ -256,7 +261,7 @@ def play(iso, out, scene, rpms):
     t.clips, t.chapters, t.seconds = first.clips, first.chapters, first.seconds              # what was filmed during the installation
     t.results, t.stage, t.word, t.login = results, "first", WORD, LOGIN
     t.share_port = rd.SHARE_PORT
-    t.log_in, t.helper = (lambda: log_in(t)), (lambda: helper(t))
+    t.log_in, t.helper, t.fresh = (lambda: log_in(t)), (lambda: helper(t)), (lambda: fresh(t))
     try:
         t.check(log_in(t), "the installed system starts from its disk, and the new account logs in")
         t.stage = "again"

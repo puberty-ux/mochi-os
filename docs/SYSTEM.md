@@ -116,7 +116,7 @@ Mochi draws the safe session into it:
 | | The second line | Troubleshooting |
 |---|---|---|
 | A PC with UEFI | 1280x720 (the menu's own size, which the kernel takes over) | 1024x768 |
-| An old PC (BIOS) | 1024x768 (the kernel's word `vga=791`) | 800x600 (`vga=788`) |
+| An old PC (BIOS) | 1024x768 (the kernel's word `vga=792`) | 800x600 (`vga=788`) |
 
 On an old PC `nomodeset` alone is not enough: Fedora's boot loader goes back to the text screen before it starts the kernel, and nothing can draw there. If that happens, or if a
 card really offers nothing, Mochi says so on the text screen, with the line that helps.
@@ -127,7 +127,7 @@ takes `nomodeset` out by itself. To try the normal graphics by hand:
     sudo grubby --update-kernel=ALL --remove-args="nomodeset vga"
 
 and restart. If the screen stays black: in the boot menu press `e`, go to the end of the line that begins with `linux`, write `nomodeset` there (on an old PC with BIOS
-`nomodeset vga=791`), and press F10.
+`nomodeset vga=792`), and press F10.
 
 ## Windows programs
 

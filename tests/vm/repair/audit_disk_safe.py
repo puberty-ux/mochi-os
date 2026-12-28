@@ -31,8 +31,8 @@ def restart(t):
 
 
 def both(t):
-    said = words(t, '--args="nomodeset vga=791"', "--remove-args=mochi.session=hyprland")
-    t.check(all(" nomodeset vga=791" in line for line in said.splitlines()), "both words are in every line of the menu", said)
+    said = words(t, '--args="nomodeset vga=792"', "--remove-args=mochi.session=hyprland")
+    t.check(all(" nomodeset vga=792" in line for line in said.splitlines()), "both words are in every line of the menu", said)
     restart(t)
     t.check(t.log_in(), "with both words the PC starts, and the account logs in")
     size = t.vm.stats()[2]
@@ -57,12 +57,13 @@ def only_one(t):
     t.shot("one-word-login")
     t.type(t.word + "\n", 12)                                           # the login screen remembers the name
     t.shot("one-word")
+    t.fresh()
     t.key("ctrl-alt-f3", 4)
     t.type(t.login + "\n", 3)
     t.type(t.word + "\n", 5)
     t.type(f"curl -s 10.0.2.2:{t.share_port}/a >/tmp/a; setsid sh /tmp/a >/dev/null 2>&1 &\n", 5)
     told = root(t, "cat /dev/vcs1 | fold -w 80")
-    t.check("Mochi cannot show its desktop on this PC yet." in told and "nomodeset vga=791" in told, "a text says which words help", told)
+    t.check("Mochi cannot show its desktop on this PC yet." in told and "nomodeset vga=792" in told, "a text says which words help", told)
 
 
 def taken_away(t):

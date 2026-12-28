@@ -93,8 +93,9 @@ def read_png(path):
 
 
 def describe(path):
-    """What is on the screen? Measured on real pictures: text has 2 colours, the desktop 2400 to 3500 (a wallpaper), and neighbouring pixels differ by 2 to 5.
-    Where the kernel and the graphics card disagree about the mode, there are as many colours, and they differ by 18 to 40: confetti."""
+    """What is on the screen? Measured on real pictures: text has 2 to 13 colours and the boot logo 129, both on 92 to 99 % of one colour. The desktop has 2400
+    to 3500 (170 on a screen with 16 bits), one of them on 22 to 37 %, and neighbouring pixels differ by 2 to 5. Where the kernel and the graphics card disagree
+    about the mode, there are as many colours, and neighbours differ by 17 to 40: confetti."""
     width, height, pixels = read_png(path)
     points = collections.Counter(pixels[i:i + 3] for i in range(0, len(pixels) - 2, 3 * 7))
     ground = points.most_common(1)[0][1] / sum(points.values())            # how much of it is one single colour
@@ -106,7 +107,7 @@ def describe(path):
     rough = differ / max(count, 1)
     if len(points) < 2:
         verdict = "blank"
-    elif len(points) < 250 or ground > .8:
+    elif len(points) < 60 or ground > .8:
         verdict = "text or a logo"
     else:
         verdict = "garbled" if rough > 10 else "a desktop"

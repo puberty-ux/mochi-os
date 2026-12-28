@@ -167,7 +167,7 @@ dead_end() {
         help="restart the PC, and press the key E in the first menu.
   Go to the end of the line that begins with \"linux\", and add there:
 
-      nomodeset${bios:+ vga=791}
+      nomodeset${bios:+ vga=792}
 
   F10 starts Mochi with safe graphics, this one time."
     fi

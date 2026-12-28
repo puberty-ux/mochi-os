@@ -7,7 +7,7 @@
 #          GPU driver (amdgpu, i915, nouveau or NVIDIA) picks the native mode
 #   BIOS   nothing: Fedora's boot loader goes back to text mode. A PC that has to
 #          live without a driver ("nomodeset") needs the kernel's own word, too:
-#          vga=791 (1024x768). The installer keeps both words of the USB stick's
+#          vga=792 (1024x768). The installer keeps both words of the USB stick's
 #          safe graphics.
 cat <<'EOF'
 ### BEGIN /etc/grub.d/01_mochi_gfx ###

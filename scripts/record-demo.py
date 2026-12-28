@@ -323,9 +323,9 @@ class VM:
 
 
 def desktop_visible(mean, distinct, size):
-    # A wallpaper with bar and dock: many shades (First Light: mean 122, over 1000).
+    # A wallpaper with bar and dock: many shades (First Light: mean 122, over 1000; far fewer on a screen with 16 bits).
     # The boot menu, the splash and text screens are nearly black with few colours.
-    return mean > 45 and distinct > 150
+    return mean > 45 and distinct > 40
 
 
 # ------------------------------------------------------------- file exchange
