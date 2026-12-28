@@ -370,6 +370,42 @@ class HelperTests(unittest.TestCase):
         self.assertIn("avahi-daemon.service", active)
         self.assertIn("cups.service", active)
 
+    def test_a_list_that_was_shortened_meanwhile(self):
+        # What "on" has stopped comes back, also when somebody took it off the list in between.
+        self.assertEqual(self.helper("on").returncode, 0)
+        self.assertEqual(self.read(self.active).split(), [])
+        write(self.conf, 'SYSTEM_UNITS="ModemManager.service"\n')
+        self.assertEqual(self.helper("off").returncode, 0)
+        self.assertEqual(sorted(self.read(self.active).split()), ["avahi-daemon.service", "avahi-daemon.socket", "cups.service"])
+
+    def test_the_services_of_the_person(self):
+        """mochi-lowram itself, with a pretend `systemctl --user`: on, on again, off."""
+        tools, running = os.path.join(self.tmp.name, "bin"), os.path.join(self.tmp.name, "mine")
+        write(running, "obex.service\n")
+        for name, text in (("systemctl", f"""\
+                #!/bin/sh
+                [ "$1" = --user ] || exit 9
+                case $2 in
+                    is-active) grep -qx "$4" "{running}" ;;
+                    stop) grep -vx "$3" "{running}" > "{running}.new"; mv "{running}.new" "{running}" ;;
+                    start) echo "$3" >> "{running}" ;;
+                esac
+                """), ("pkexec", '#!/bin/sh\nexec "$@"\n'), ("notify-send", "#!/bin/sh\n")):
+            write(os.path.join(tools, name), textwrap.dedent(text))
+            os.chmod(os.path.join(tools, name), 0o755)
+        write(self.conf, 'SYSTEM_UNITS="cups.service"\nUSER_UNITS="obex.service other.service"\n')
+        env = dict(self.env, PATH=tools + os.pathsep + os.environ["PATH"], XDG_RUNTIME_DIR=self.tmp.name, MOCHI_LOWRAM_HELPER=HELPER,
+                   MOCHI_LOWRAM_STATE=os.path.join(self.run_dir, "lowram.state"))
+        env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
+        told = lambda what: subprocess.run([sys.executable, LOWRAM, what], capture_output=True, text=True, env=env, check=True).stdout
+        self.assertIn("now on", told("on"))
+        self.assertEqual(self.read(running).split(), [])
+        told("on")                               # the watcher, or a second click
+        self.assertIn("now off", told("off"))
+        self.assertEqual(self.read(running).split(), ["obex.service"], "nothing is forgotten, and nothing starts that didn't run before")
+        told("off")
+        self.assertEqual(self.read(running).split(), ["obex.service"])
+
     def test_rejects_anything_but_on_off(self):
         for args in ((), ("status",), ("on", "extra"), ("--unit=sshd.service",)):
             self.assertEqual(self.helper(*args).returncode, 2, args)

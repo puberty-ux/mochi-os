@@ -31,6 +31,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("rd", os.path.join(HERE, "record-demo.py"))
 rd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rd)
+sys.path.insert(0, HERE)
+import ppm2png  # noqa: E402
 
 AGENT = f"""#!/bin/sh
 cd /tmp || exit 1
@@ -77,6 +79,7 @@ class Tour:
         self.server = rd.start_share_server(self.serve, self.guest_dir)
         self.iso = self.film_iso(iso) if session and iso else iso
         sticks = rd.make_usb_sticks(self.work, media=rd.make_media(self.work)) if iso and not disk else None
+        self.disk = disk
         self.vm = rd.VM(self.work, self.iso, "vm-tour", mem=6144, usb_image=sticks, disk=disk)
         self.rec = rd.Recorder(self.vm.rec_sock, 12)
         self.rec.start()
@@ -326,6 +329,16 @@ class Tour:
     def shot(self, name):
         self.vm.step_shot(self.steps, name)
 
+    def other_firmware(self, kind):
+        """The PC is off. It starts from its disk again with other settings of its firmware ("secure": Secure Boot on), which has forgotten all else, as after a reset."""
+        self.rec.quit = True
+        os.environ["VM_FIRMWARE"] = kind
+        if os.path.exists(self.disk + ".vars"):
+            os.replace(self.disk + ".vars", self.disk + ".vars-before")
+        self.vm = rd.VM(self.work, None, "vm-" + kind, mem=6144, disk=self.disk)
+        self.rec = rd.Recorder(self.vm.rec_sock, 12)
+        self.rec.start()
+
     def finish(self):
         self.rec.quit = True
         self.vm.stop()
@@ -350,7 +363,7 @@ def menu(t, seconds=90):
         with open(file, "rb") as f:
             _kind, size, _most, data = f.read().split(b"\n", 3)
         w, h = map(int, size.split())
-        if h == 720 and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
+        if (h == 720 or os.environ.get("VM_FIRMWARE") == "secure") and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
             return True
     return False
 
@@ -358,7 +371,7 @@ def menu(t, seconds=90):
 def boot(t):
     folder = os.path.join(t.work, "s000")
     t.rec.start_segment(folder)
-    if os.environ.get("VM_FIRMWARE") == "uefi":
+    if os.environ.get("VM_FIRMWARE") in ("uefi", "secure"):
         # The files that UEFI reads are in a small disk image inside the ISO, so the word for the full desktop is typed: E, at the end of the line "linux", F10.
         t.check(menu(t), "UEFI: the boot menu shows itself")
         t.shot("menu-uefi")
@@ -928,13 +941,22 @@ def main():
     return 0
 
 
+def picture(t, name):
+    """A picture of the screen, and in words what is on it (scripts/ppm2png.py)."""
+    t.shot(name)
+    return ppm2png.describe(os.path.join(t.steps, name + ".png"))
+
+
 def boot_safe(t):
-    """Not filmed: start-up of the safe session."""
+    """Not filmed: start-up of the safe session. (A line of the boot menu may have been chosen before.)"""
     ok = t.vm.wait_for(rd.desktop_visible, 900, "safe desktop")
     t.vm.wait_stable(3, 60)
     t.check(ok, "boots without any graphics driver", f"{time.time() - t.vm.started:.0f} s in the virtual PC")
     if not ok:
         raise RuntimeError("no safe desktop")
+    # Everything can be there, and the screen still show confetti (the kernel and the graphics card disagreed about the mode).
+    shown = picture(t, "safe-boot")
+    t.check(shown.endswith("a desktop"), "and the picture is whole", shown)
     t.key("meta_l-ret", 5)
     t.type(f"curl -s 10.0.2.2:{rd.SHARE_PORT}/a >/tmp/a;systemd-run --user sh /tmp/a\n", 3)
     t.guest("pkill foot")

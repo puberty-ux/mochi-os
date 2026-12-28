@@ -22,6 +22,24 @@ Starting from the USB stick changes nothing on the PC.
 - [ ] **Sleep**: Super + Shift + E, Sleep; wake it up again. Does everything still work?
 - [ ] **Shut down** from the same menu: the PC really switches off.
 
+## After the audit (0.5-test9): what no virtual PC can say
+
+The [audit](repair/AUDIT-REPORT.md) tried everything else. These numbers are used there. **Bold numbers fit the owner's PC** (GTX 1050 Ti, i7-2700K, HDMI screen).
+
+| | On a real PC | Where |
+|---|---|---|
+| **HW-1** | The USB stick starts with this PC's own firmware: BIOS, or UEFI with Secure Boot on. The menu can be read | live USB |
+| **HW-2** | The menu's second line, "safe graphics": bar and dock, in a picture of 1280x720 (UEFI; a firmware that doesn't know this size takes 1024x768) or 1024x768 (BIOS). If a text screen says "Undefined video mode number": Space, and tell us | live USB |
+| **HW-3** | Sleep and wake up: is the picture whole? | live USB |
+| **HW-4** | The open driver (nouveau): smooth, and quiet when nothing moves? | live USB |
+| **HW-5** | NVIDIA's driver 580xx: does it draw, are the colours right, does a film play, does sleep work, does "Back to the open driver…" lead back? | installed |
+| HW-6 | Secure Boot on: the blue screen of this PC's firmware takes the number, and `lsmod` shows `nvidia` afterwards | installed, UEFI |
+| **HW-7** | Mochi AI on the card: `mochi-lowram status` shows how much of its memory a model takes, and that all of it is free again after "Free it" and after switching the engine off | installed, with NVIDIA's driver |
+| HW-8 | AMD, and Intel since Broadwell: a film in Firefox runs on the card (`vainfo` lists H264). **Older Intel** (the i7-2700K has such a chip, if the BIOS leaves it on): Settings > Display > Graphics offers `libva-intel-driver` | installed |
+| HW-9 | A laptop's switch or key for Wi-Fi: `mochi-net wifi on` says that the switch holds it off. Two Bluetooth adapters: "off" switches both off | live USB |
+| **HW-10** | Real memory pressure: many tabs and a game or a model. Low-RAM mode goes on by itself, and later off again | installed |
+| **HW-11** | Beside a real Windows, with a backup: the installer makes room, both start | installed |
+
 ## Repair plan, Phase 1: pointer, rings, shadows (0.5-test1)
 
 Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From the USB stick.
@@ -149,8 +167,9 @@ On an installed Mochi only (Mochi warns first; **these change the system**):
 - [ ] **Secure Boot on**: the USB still boots (Fedora's signed shim + kernel).
 - [ ] Boot menu text is readable (1280×720), not tiny and not cut off.
 - [ ] **Start Mochi OS** reaches the desktop with the mountains and the welcome guide.
-- [ ] **Safe graphics (1280x720)** reaches the desktop too, with the "Safe
-      graphics" note in the welcome window.
+- [ ] **Safe graphics** (the second line; 1280x720, on an old PC with BIOS
+      1024x768) reaches the desktop too, with the "Safe graphics" note in the
+      welcome window.
 - [ ] NVIDIA PC without drivers: no black screen; Mochi falls back to safe
       graphics automatically.
 - [ ] Keyboard, mouse/touchpad, Wi-Fi list and sound work in the live session.
@@ -178,7 +197,8 @@ On an **installed** Mochi (drivers can't be kept on the USB stick):
       Hyprland starts (not safe graphics).
 - [ ] **NVIDIA GTX 750 – GTX 10 series**: same, with "580xx legacy driver".
 - [ ] **Secure Boot on + NVIDIA**: a blue "MOK management" screen appears at the
-      restart; Enroll MOK → Continue → Yes → the code Mochi showed → Reboot.
+      restart; a key within ten seconds, Enroll MOK → Continue → Yes → the code
+      Mochi showed (nothing is shown while you type) → Reboot.
       Afterwards `mokutil --list-enrolled | grep -i akmods` finds the key and
       the driver loads (`lsmod | grep nvidia`).
 - [ ] **AMD**: "Install drivers" adds full video decoding; a YouTube video in

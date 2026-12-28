@@ -1,5 +1,39 @@
 # Films of Mochi OS
 
+## Repair plan, Phase 7: everything tested again
+
+| | |
+|---|---|
+| File | [`mochi-os-repair-phase7_build-85a7856_2026-12-28_restarts-sleep-crashes-windows-apps.mp4`](mochi-os-repair-phase7_build-85a7856_2026-12-28_restarts-sleep-crashes-windows-apps.mp4), 4:19, 1280 x 880, 9.5 MB |
+| Build | "Now": test ISO `mochi-os-0.5-test8-x86_64.iso`, commit `85a7856`, run 52276653466, as it is. "Before": `mochi-os-0.5-test7-x86_64.iso`, commit `d9b46c5`, run 52135698548, as it is |
+| Recorded | 2026-12-28, run 52284212258; before: runs 52267975414 and 52280481478. In full: artifacts `mochi-preview-phase7_*` of these runs, 5 days |
+| Machine | Virtual PC (QEMU/KVM), the processor draws. **Not a real PC.** Pretended: the lid of the laptop, and Windows (its partitions, its boot loader's files and somebody's photos, no Windows). Real: the PC sleeps (S3), the crashes, the installer, the partitions that are made smaller, the restarts |
+| How | Real clicks, mouse moves and key presses, cut with `scripts/phase-film.py`. The speed is written on the picture |
+| Not shown | Sleeping and waking up with a real graphics card, a real Windows starting from Mochi's boot menu: that needs the real PC |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:09 | Sleeping: the desktop lay open afterwards | Before, 0.5-test7. Nobody is asked for a password |
+| 0:31 | Now the PC waits until it is locked | Now, 0.5-test8. Then the password, and all is as before |
+| 0:57 | Nobody is there: the screen goes off, and it is locked | New, and off until you choose it. The password brings the desktop back |
+| 1:04 | One missing bracket in your own hyprland.lua | Before, 0.5-test7. After the next login there is no desktop |
+| 1:15 | Now there is one, and it says which line it is | Now, 0.5-test8. Mochi started without the file, and a button opens it |
+| 1:23 | Hyprland crashes: its emergency setup comes | Before, 0.5-test7. None of Mochi's shortcuts work there |
+| 1:33 | Now it is Mochi again after a moment | Now, 0.5-test8. And it says what happened. (The terminal at the end belongs to the test) |
+| 1:47 | The lock screen crashes: nobody gets in any more | Before, 0.5-test7. What to do is written there, for people who know what a tty is |
+| 1:58 | Now it is there again, and still wants the password | Now, 0.5-test8. Killed twice |
+| 2:08 | The disk gets full: now somebody says it | While something can still be done. The button leads to where the room has gone |
+| 2:13 | Task Manager under a mouse that lies still | Left the scroll bar comes and goes for ever, and the desktop is drawn for it. Right only the numbers change |
+| 2:22 | The graphics card at rest | Pictures that are drawn in a second while nothing moves, counted by the kernel: The mouse lies on the dock's lower edge: 75 before, 0 now. Task Manager: 1.2 now, 7 to 10 before.   Mochi AI: 0.2 now, 11 before. The other windows, all panels, all kinds of glass: 0 to 0.2. |
+| 2:31 | 72 settings on 16 pages, then a restart | The first five pages |
+| 2:48 | The same desktop comes back | Every setting is asked back from the system itself: Hyprland, NetworkManager, BlueZ, PipeWire |
+| 3:01 | One disk, and Windows has all of it | The installer keeps Windows, and asks how much smaller it may become |
+| 3:16 | Before anything is written, it says what will happen | And it wants a tick for it. Every file of Windows was the same afterwards, byte by byte |
+| 3:22 | Both can be started | Windows itself is pretended: its partitions, its boot loader's files, somebody's photos |
+| 3:31 | Its files, with a click | The password is asked for once |
+| 3:41 | Word, Excel, PowerPoint, OpenDocument, PDF | Each opened as Files does it; one is changed, saved, and is still a Word file |
+| 3:58 | A downloaded app opens in Software, which installs it | It opened as an archive before |
+
 ## Repair plan, Phase 6, second half: Mochi Share, Windows programs, NVIDIA's driver, first start, a phone on a cable, earlier states
 
 | | |

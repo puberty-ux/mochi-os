@@ -24,7 +24,7 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" 
 settings_file("monitors.lua")
 
 ---------------------------------------------------------------- start
-hl.on("hyprland.start", function ()
+local starts = hl.on("hyprland.start", function ()
     -- Announce the desktop to background services first (portals need it).
     -- (This also starts mochi-shell: wallpaper, bar, dock, launcher.)
     hl.exec_cmd("/usr/libexec/mochi/mochi-session-ready")
@@ -79,6 +79,18 @@ hl.config({
     ecosystem = { no_update_news = true, no_donation_nag = true },
 })
 settings_file("look.lua")
+
+-- AI Boost (Low-RAM mode) is on: nothing moves and nothing is blurred, unless /etc/mochi/lowram.conf says otherwise. Settings has all of this read again
+-- after every change, and that must not bring the effects back.
+local function says(path, what)
+    local file = io.open(path, "r")
+    local text = file and "\n" .. (file:read("a") or "") or ""
+    if file then file:close() end
+    return text:find(what) ~= nil
+end
+if says(os.getenv("MOCHI_LOWRAM_STATE") or "/run/mochi/lowram.state", "^\non") and not says("/etc/mochi/lowram.conf", '\nREDUCE_EFFECTS="?no') then
+    hl.config({ animations = { enabled = false }, decoration = { blur = { enabled = false }, shadow = { enabled = false } } })
+end
 
 ---------------------------------------------------------------- keyboard, mouse, touchpad
 hl.config({
@@ -228,9 +240,10 @@ pcall(hl.on, "window.minimize", function (window, away)
 end)
 
 ---------------------------------------------------------------- read to the end
--- For mochi-hyprland, which tries out a changed file before the desktop starts with it.
+-- For mochi-hyprland, which tries this out before the desktop starts with it. Without the start event (a later Hyprland may call it something else) there
+-- would be no desktop, however far this was read.
 local mark = os.getenv("MOCHI_CHECK")
-if mark then
+if mark and starts then
     local file = io.open(mark, "w")
     if file then file:close() end
 end

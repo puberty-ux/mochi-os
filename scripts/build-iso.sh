@@ -42,6 +42,8 @@ log "Staging Mochi files and boot menus"
 rm -rf /mochi-overlay "$WORK"
 mkdir -p "$WORK" "$OUT/logs"
 cp -a "$SRC/rootfs" /mochi-overlay
+# Root's from here on, whoever cloned the repository. (The kickstart packs them as root's once more, and scripts/check-iso.sh looks at the finished ISO.)
+chown -R 0:0 /mochi-overlay
 # Python caches left over from running the tests don't belong in the OS.
 find /mochi-overlay -name __pycache__ -prune -exec rm -rf {} +
 cp -a /usr/share/lorax/templates.d/99-generic "$WORK/templates"
@@ -78,7 +80,11 @@ livemedia-creator \
     --compress-arg="-Xbcj x86" --compress-arg="-b 1M" --compress-arg="-Xdict-size 100%" \
     "${proxy_args[@]}"
 
+log "Looking into the finished ISO"
+bash "$SRC/scripts/check-iso.sh" "$WORK/result/$ISO_NAME" /mochi-overlay
+
 mv "$WORK/result/$ISO_NAME" "$OUT/$ISO_NAME"
 cp -a "$WORK/result"/*.log "$OUT/logs/" 2>/dev/null || :
 ( cd "$OUT" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256" )
 log "Done: $OUT/$ISO_NAME ($(du -h "$OUT/$ISO_NAME" | cut -f1))"
+log "SHA-256: $(cut -d' ' -f1 "$OUT/$ISO_NAME.sha256")"

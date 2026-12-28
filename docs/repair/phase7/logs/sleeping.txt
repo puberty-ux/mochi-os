@@ -1,0 +1,38 @@
+30 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [71 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  the PC starts again, now with Wi-Fi and Bluetooth built in
+PASS  the menu: the PC sleeps  [2.0 s]
+PASS  the menu: woken up, it asks for the password  [2918]
+PASS  the menu: and nobody saw the desktop before  [9% of the picture was the desktop's]
+PASS  the menu: the password opens it
+PASS  the menu: windows, network, sound and the bar are as before  [HomeNet Wired connection 1]
+PASS  the menu: the clock is right  [0 s off]
+PASS  the lid: the PC sleeps  [1.2 s]
+PASS  the lid: woken up, it asks for the password  [3886]
+PASS  the lid: and nobody saw the desktop before  [10% of the picture was the desktop's]
+PASS  the lid: the password opens it
+PASS  the lid: windows, network, sound and the bar are as before  [Wired connection 1]
+PASS  the lid: the clock is right  [1 s off]
+PASS  the lid is open: the PC stays awake
+PASS  six times in a row  [6]
+PASS  nothing piles up in the desktop's memory  [0 MiB more than 68]
+PASS  and no lock screen is left behind
+PASS  no service has failed
+PASS  nothing in the desktop's log
+SEEN  errors since the first sleep  [8 profiles/audio/media.c:media_endpoint_create() Unable initialize endpoint for UUID 0000110a-0000-1000-8000-00805f9b34fb 5 profiles/audio/media.c:media_endpoint_create() Unable initialize endpoint for UUID 0000110b-0000-1000-8000-00805f9b34fb 1 virt/tdx: TDX not supported by the host platform 1 src/adv_monitor.c:btd_adv_monitor_power_down() Unexpected NULL btd_adv_monitor_manager object upon powe]
+PASS  safe session: the PC sleeps  [1.6 s]
+PASS  safe session: woken up, it asks for the password  [2000 1948]
+PASS  safe session: and nobody saw the desktop before  [38% of the picture was the desktop's]
+PASS  safe session: the password opens it
+PASS  safe session: windows, network, sound and the bar are as before  [HomeNet Wired connection 1]
+PASS  safe session: the clock is right  [1 s off]
+
+CHAPTERS
+0:00  Power on
+0:13  Sleep, from the menu
+0:39  The lid is closed, and opened

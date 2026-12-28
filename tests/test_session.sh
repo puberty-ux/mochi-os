@@ -26,13 +26,19 @@ while [ -e "$XDG_RUNTIME_DIR/began" ] && [ "$rc" -ne 0 ]; do
 done
 exit 0
 EOF
-# Hyprland itself. FAKE_HYPR_RC=1: it can't start. FAKE_CRASHES=2: it comes up, and crashes twice.
+# Hyprland itself. FAKE_HYPR_RC=1: it can't start. FAKE_CRASHES=2: it comes up, and crashes twice. FAKE_HANGS=1: it runs, and no desktop comes.
+# What it says about a file: FAKE_MISTAKE and FAKE_READS for one's own, FAKE_SETUP (mistake) and FAKE_SETUP_READS for Mochi's. FAKE_DUMB=1: it can't be asked.
 cat > "$work/bin/Hyprland" << 'EOF'
 #!/bin/sh
 case " $* " in
     *" --version-json "*) echo '{"version": "0.57.2", "flags": []}'; exit ;;        # the real guard asks for it first
     *" --verify-config "*)
-        echo "tried $(basename "$4")" >> "$OUT.tried"
+        echo "tried $(basename "$3")" >> "$OUT.tried"
+        [ -z "${FAKE_DUMB:-}" ] || { echo "unknown option: --verify-config"; exit 1; }
+        if [ "$(basename "$3")" = mochi.lua ]; then
+            FAKE_MISTAKE=${FAKE_SETUP:-}
+            [ -n "$FAKE_MISTAKE" ] && FAKE_READS=${FAKE_SETUP_READS:-} || FAKE_READS=1
+        fi
         [ -z "${FAKE_READS:-}" ] || : > "$MOCHI_CHECK"
         printf 'some log\n======== Config parsing result:\n\n%s\n' "${FAKE_MISTAKE:-config ok}"
         [ -z "${FAKE_MISTAKE:-}" ]
@@ -42,6 +48,8 @@ config=$(printf '%s\n' "$*" | sed -n 's/.*--config .*\/\([^ ]*\).*/\1/p')
 echo "hyprland${config:+ config=$config}${MOCHI_RESTARTED:+ again=$MOCHI_RESTARTED}${MOCHI_OWN_MISTAKE:+ mistake=$MOCHI_OWN_MISTAKE}${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}${MOCHI_POINTER:+ pointer=$MOCHI_POINTER}${MOCHI_GLASS:+ glass=$MOCHI_GLASS}${SHOW_LANG:+ lang=$LANG all=${LC_ALL:-none}}" >> "$OUT"
 case " $* " in *" --safe-mode "*) echo "in Hyprland's emergency setup" >> "$OUT" ;; esac
 [ "${FAKE_HYPR_RC:-0}" -eq 0 ] || exit "$FAKE_HYPR_RC"
+[ -z "${FAKE_OWN_WAY:-}" ] || { sleep "$FAKE_OWN_WAY"; exit; }
+[ -z "${FAKE_HANGS:-}" ] || { : > "$XDG_RUNTIME_DIR/began"; sleep 20 & nap=$!; trap 'kill $nap; exit' TERM; wait; exit; }
 : > "$XDG_RUNTIME_DIR/mochi/ready"                          # mochi-session-ready does this
 : > "$XDG_RUNTIME_DIR/began"
 [ "$(grep -c ^hyprland "$OUT")" -gt "${FAKE_CRASHES:-0}" ] || exit 139
@@ -49,6 +57,8 @@ EOF
 cat > "$work/bin/labwc" << 'EOF'
 #!/bin/sh
 echo "labwc reason=$MOCHI_SAFE_REASON renderer=$WLR_RENDERER gsk=$GSK_RENDERER" >> "$OUT"
+[ -z "${FAKE_LABWC_UP:-}" ] || { mkdir -p "$XDG_RUNTIME_DIR/mochi" && : > "$XDG_RUNTIME_DIR/mochi/ready"; }       # mochi-session-ready does this
+exit "${FAKE_LABWC_RC:-0}"
 EOF
 cat > "$work/bin/xdg-user-dirs-update" << 'EOF'
 #!/bin/sh
@@ -106,7 +116,7 @@ run_case "nomodeset beats mochi.session=hyprland" \
 run_case "mochi.session=safe with a GPU -> safe session" \
     "quiet mochi.session=safe" dri-yes 0 "labwc reason=safe graphics was picked at boot renderer=pixman gsk=cairo"
 run_case "safe-graphics boot entry -> safe session" \
-    "rd.live.image nomodeset mochi.safegfx=1" dri-yes 0 "labwc reason=nomodeset was set at boot renderer=pixman gsk=cairo"
+    "rd.live.image nomodeset mochi.safegfx=1" dri-yes 0 "labwc reason=safe graphics was picked at boot renderer=pixman gsk=cairo"
 run_case "Hyprland can't start, and its guard says that all is well -> safe session" \
     "quiet" dri-yes 1 "hyprland|labwc reason=Hyprland could not start (exit 0 after 0s) renderer=pixman gsk=cairo"
 FAKE_CRASHES=1 run_case "Hyprland crashes -> it starts again as it was, not in its emergency setup" \
@@ -116,13 +126,34 @@ FAKE_CRASHES=2 run_case "and crashes again -> without one's own file" \
 FAKE_CRASHES=9 run_case "and a third time -> safe session" \
     "quiet" dri-yes 0 "hyprland|hyprland again=1|hyprland config=mochi.lua again=2|labwc reason=Hyprland crashed again and again (0s) renderer=pixman gsk=cairo"
 
+# A later Hyprland that doesn't get along with Mochi's setup any more: never a black screen, and never silently.
+FAKE_SETUP="mochi.lua:91: attempt to call a nil value (field 'gesture')" run_case "Mochi's setup isn't read to its end -> safe session, and it says why" \
+    "quiet" dri-yes 0 "labwc reason=This version of Hyprland doesn't get along with Mochi renderer=pixman gsk=cairo"
+if grep -q "can't start the desktop with Mochi's setup: mochi.lua:91: attempt to call" "$work/state/mochi/session.log"; then
+    pass=$((pass + 1)); echo "ok   and the line is in the log"
+else
+    fail=$((fail + 1)); echo "FAIL the line isn't in the log"; tail -5 "$work/state/mochi/session.log"
+fi
+FAKE_SETUP=" " run_case "it doesn't fit, and Hyprland doesn't say why -> the safe session all the same" \
+    "quiet" dri-yes 0 "labwc reason=This version of Hyprland doesn't get along with Mochi renderer=pixman gsk=cairo"
+FAKE_SETUP="mochi.lua:55: unknown config key 'misc.gone'" FAKE_SETUP_READS=1 run_case "an option is gone, and the desktop starts all the same -> Hyprland" \
+    "quiet" dri-yes 0 "hyprland"
+FAKE_DUMB=1 run_case "a Hyprland that can't be asked -> it is simply started" "quiet" dri-yes 0 "hyprland"
+FAKE_HANGS=1 MOCHI_PATIENCE=1 run_case "Hyprland runs and no desktop comes -> safe session after a while" \
+    "quiet" dri-yes 0 "hyprland|labwc reason=Hyprland started, but no desktop came renderer=pixman gsk=cairo"
+MOCHI_PATIENCE=1 run_case "the desktop is there: nobody ends it later" "quiet" dri-yes 0 "hyprland"
+sleep 1.5
+if pgrep -f "sleep 20" > /dev/null || [ -e "$XDG_RUNTIME_DIR/mochi/hyprland-gave-up" ]; then fail=$((fail + 1)); echo "FAIL somebody is still waiting"; else pass=$((pass + 1)); fi
+
 # One's own Hyprland file: tried out before, and only when somebody has changed it.
 mkdir -p "$work/home/.config/hypr"
 cp rootfs/etc/skel/.config/hypr/hyprland.lua "$work/home/.config/hypr/"
 own_case() {  # name, whether Mochi's setup was read (1) or not, Hyprland's complaint, expected, how often it was tried out
     rm -f "$work/out.tried"
     FAKE_READS=$2 FAKE_MISTAKE=$3 run_case "$1" "quiet" dri-yes 0 "$4"
-    if [ "$(cat "$work/out.tried" 2> /dev/null | wc -l)" = "$5" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL $1: tried out $(cat "$work/out.tried" 2> /dev/null | wc -l) times, not $5"; fi
+    local tried
+    tried=$(grep -c 'tried hyprland.lua' "$work/out.tried" 2> /dev/null)
+    if [ "$tried" = "$5" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL $1: tried out $tried times, not $5"; fi
 }
 own_case "one's own file as it came: not even looked at" "" "" "hyprland" 0
 echo 'hl.config({ general = { gaps_out = 8 }' >> "$work/home/.config/hypr/hyprland.lua"
@@ -131,6 +162,8 @@ own_case "a bracket is missing in it -> Mochi's setup alone, and it is said wher
 own_case "a wrong word in it, further down -> the file counts, Hyprland says it itself" 1 "/h/hyprland.lua:12: unknown config key" "hyprland" 1
 own_case "changed, and all is well" 1 "" "hyprland" 1
 own_case "somebody's setup without Mochi's: that is a choice" "" "" "hyprland" 1
+FAKE_OWN_WAY=2.2 MOCHI_PATIENCE=1 own_case "it never announces a desktop: nobody ends it, and logging out isn't \"could not start\"" "" "" "hyprland" 1
+FAKE_OWN_WAY=0 own_case "it ends at once: that one really could not start" "" "" "hyprland|labwc reason=Hyprland could not start (exit 0 after 0s) renderer=pixman gsk=cairo" 1
 rm -rf "$work/home/.config/hypr"
 
 # The same with Hyprland's real guard, where it is installed: does it still behave like the one above?
@@ -147,6 +180,14 @@ if [ -n "$guard" ]; then
     FAKE_CRASHES=1 run_case "the real guard: Hyprland crashes -> it starts again as it was" "quiet" dri-yes 0 "hyprland|hyprland again=1"
     FAKE_CRASHES=9 run_case "the real guard: three times -> safe session" \
         "quiet" dri-yes 0 "hyprland|hyprland again=1|hyprland config=mochi.lua again=2|labwc reason=Hyprland crashed again and again (0s) renderer=pixman gsk=cairo"
+    FAKE_SETUP="mochi.lua:91: attempt to call a nil value" run_case "the real guard: Mochi's setup doesn't fit -> safe session" \
+        "quiet" dri-yes 0 "labwc reason=This version of Hyprland doesn't get along with Mochi renderer=pixman gsk=cairo"
+    # Up, but no desktop, and it dies when it is told to go. The guard takes that for a crash, and must not bring it back.
+    # shellcheck disable=SC2016
+    sed -e 's|^\[ -z "${FAKE_HANGS:-}" \].*|[ -z "${FAKE_HANGS:-}" ] \|\| { echo vax >\&"$2"; sleep 20 \& nap=$!; trap "kill $nap; kill -KILL $$" TERM; wait; }|' -i "$work/bin/Hyprland"
+    grep -qF 'kill -KILL $$' "$work/bin/Hyprland" || { fail=$((fail + 1)); echo "FAIL the stand-in wasn't changed"; }
+    FAKE_HANGS=1 MOCHI_PATIENCE=1 run_case "the real guard: Hyprland runs and no desktop comes -> safe session" \
+        "quiet" dri-yes 0 "hyprland|labwc reason=Hyprland started, but no desktop came renderer=pixman gsk=cairo"
     mv "$work/guard" "$work/bin/start-hyprland"; mv "$work/bin/Hyprland.off" "$work/bin/Hyprland"
 fi
 run_case "NVIDIA driver on the main screen -> NVIDIA video decoding" \
@@ -326,6 +367,60 @@ if env XDG_CONFIG_HOME="$work/fresh" PATH="$work/bin:$PATH" OUT="$work/out" MOCH
 else
     fail=$((fail + 1)); echo "FAIL mochi-lock: a lock screen that crashes: started $(wc -l < "$work/out") times"
 fi
+
+# Nobody can draw, not even labwc: what the person reads then. On a real terminal, with somebody who presses Enter as soon as he is asked to.
+cat > "$work/reader.py" << 'EOF'
+import os, pty, select, sys, time
+child, screen = pty.fork()
+if child == 0:
+    os.execvp(sys.argv[1], sys.argv[1:])
+text, pressed, began = b"", False, time.time()
+while time.time() - began < 20:
+    if select.select([screen], [], [], .5)[0]:
+        try:
+            piece = os.read(screen, 4096)
+        except OSError:
+            break
+        if not piece:
+            break
+        text += piece
+    if b"Press Enter" in text and not pressed:
+        os.write(screen, b"\n")
+        pressed = True
+else:
+    print("IT NEVER ENDED")
+print(text.decode().replace("\r", "").split("\033[2J")[-1])
+EOF
+mkdir -p "$work/sys-efi/firmware/efi" "$work/dri-simple"
+: > "$work/dri-simple/card0"
+read_case() {  # name, cmdline, dri dir, fake sysfs, what has to be there, what must not be there
+    local name=$1 fault=""
+    printf '%s\n' "$2" > "$work/cmdline"
+    env -u GSK_RENDERER HOME="$work/home" XDG_STATE_HOME="$work/home/.local/state" PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_CMDLINE="$work/cmdline" \
+        MOCHI_DRI_DIR="$work/$3" MOCHI_SYSFS="$work/$4" FAKE_LABWC_RC=1 python3 "$work/reader.py" bash "$session" > "$work/read"
+    grep -qF -- "$5" "$work/read" || fault="it doesn't say: $5"
+    [ -z "${6:-}" ] || ! grep -qF -- "$6" "$work/read" || fault="it says: $6"
+    # A bare text screen has 80 columns and 25 lines.
+    awk 'length($0) > 80 { long = 1 } END { exit !(long || NR > 24) }' "$work/read" && fault="it doesn't fit on a text screen"
+    if [ -z "$fault" ]; then
+        pass=$((pass + 1)); echo "ok   nobody can draw: $name"
+    else
+        fail=$((fail + 1)); echo "FAIL nobody can draw: $name: $fault"; cat "$work/read"
+    fi
+}
+stick="BOOT_IMAGE=/images/pxeboot/vmlinuz root=live:CDLABEL=MOCHI rd.live.image"
+read_case "the USB stick, normal line -> the line with safe graphics" "$stick quiet" dri-no sys-none "Start Mochi OS (safe graphics ...)" "nomodeset"
+read_case "the USB stick, nomodeset written by hand -> the line with safe graphics" "$stick quiet nomodeset" dri-no sys-none "Start Mochi OS (safe graphics ...)" "fewer colours"
+read_case "the USB stick in an old PC, safe graphics -> the line with fewer colours" "$stick nomodeset vga=792 mochi.safegfx=1 quiet" dri-no sys-none "(safe graphics, 1024x768, fewer colours)" "second line"
+read_case "the USB stick in an old PC, that one too -> nothing is left to try" "$stick nomodeset vga=791 mochi.safegfx=1 quiet" dri-no sys-none "Safe graphics is on already" "What helps"
+read_case "the USB stick, safe graphics, UEFI -> nothing is left to try" "$stick nomodeset mochi.safegfx=1 quiet" dri-no sys-efi "Safe graphics is on already" "fewer colours"
+read_case "installed in an old PC -> both words" "root=UUID=1 ro quiet" dri-no sys-none "      nomodeset vga=792" "stick"
+read_case "installed in an old PC, one word is there already" "root=UUID=1 ro nomodeset quiet" dri-no sys-none "      nomodeset vga=792"
+read_case "installed in an old PC, both are there, in any order" "root=UUID=1 ro vga=792 quiet nomodeset" dri-no sys-none "Safe graphics is on already" "What helps"
+read_case "installed, UEFI -> one word" "root=UUID=1 ro quiet" dri-no sys-efi "      nomodeset" "vga="
+read_case "there is a picture, but labwc fails" "root=UUID=1 ro quiet" dri-simple sys-efi "gave up at once" "nothing to draw on"
+read_case "it says where the report is" "root=UUID=1 ro quiet" dri-simple sys-efi "/.local/state/mochi/session.log"
+FAKE_LABWC_UP=1 read_case "the desktop was there, and ended with an error -> not a word" "root=UUID=1 ro quiet" dri-simple sys-efi "" "Mochi cannot"
 
 # The language that the person chose in Settings; without a choice it stays the system's.
 export SHOW_LANG=1 LANG=de_DE.UTF-8

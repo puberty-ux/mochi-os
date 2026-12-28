@@ -219,7 +219,8 @@ class VM:
             usb += ["-drive", f"if=none,id=stick{n},format=raw,file={img}",
                     "-device", f"usb-storage,bus=xhci.0,drive=stick{n}"]
         # VM_NEIGHBOUR: a disk that belongs to somebody else's system. It is the PC's first one, Mochi's own the second.
-        neighbour, uefi = os.environ.get("VM_NEIGHBOUR"), os.environ.get("VM_FIRMWARE") == "uefi"
+        neighbour, firmware = os.environ.get("VM_NEIGHBOUR"), os.environ.get("VM_FIRMWARE")
+        uefi = firmware in ("uefi", "secure")
         drives = ["-cdrom", iso] if iso else []
         if neighbour:
             drives += ["-drive", f"file={neighbour},if=virtio,format=raw"]
@@ -227,18 +228,22 @@ class VM:
             drives += ["-drive", f"file={disk},if=none,id=mine,format=qcow2", "-device", "virtio-blk-pci,drive=mine" + ("" if iso else ",bootindex=1")]
         elif disk:
             drives += ["-drive", f"file={disk},if=virtio,format=qcow2"]
+        machine = []
         if uefi:                                 # as PCs since about 2012 start. What it remembers (who may boot) stays with the disk.
             code = next(f for f in ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_CODE.fd", "/usr/share/edk2/ovmf/OVMF_CODE.fd") if os.path.exists(f))
-            memory = (disk or os.path.join(self.dir, "uefi")) + ".vars"
+            memory, new = (disk or os.path.join(self.dir, "uefi")) + ".vars", code.replace("CODE", "VARS")
+            if firmware == "secure":             # Secure Boot is on, with Microsoft's keys, like in a PC from the shop. Only the firmware itself may write to its memory (SMM).
+                code, new = "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd", "/usr/share/OVMF/OVMF_VARS_4M.ms.fd"
+                machine = ["-machine", "q35,smm=on", "-global", "driver=cfi.pflash01,property=secure,value=on", "-global", "ICH9-LPC.disable_s3=1"]
             if not os.path.exists(memory):
-                shutil.copyfile(code.replace("CODE", "VARS"), memory)
+                shutil.copyfile(new, memory)
             drives += ["-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={memory}"]
         # VM_GRAPHICS=virtio: a graphics card with a pointer chip, which logs every order for it.
         screen = (["-device", "virtio-vga", "-msg", "timestamp=on", "-trace", "enable=virtio_gpu_update_cursor"]
                   if os.environ.get("VM_GRAPHICS") == "virtio" else ["-vga", "std"])
         # VM_LAPTOP: a table that gives it a battery and a charger, translated from tests/vm/laptop/laptop.asl.
         laptop = ["-acpitable", f"file={os.environ['VM_LAPTOP']}"] if os.environ.get("VM_LAPTOP") else []
-        cmd = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(smp), *drives, *boot,
+        cmd = ["qemu-system-x86_64", *accel, *machine, "-m", str(mem), "-smp", str(smp), *drives, *boot,
                *screen, "-display", "none", "-nic", "user,model=virtio-net-pci",
                "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci",
                "-audiodev", "none,id=snd0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=snd0",
@@ -318,9 +323,9 @@ class VM:
 
 
 def desktop_visible(mean, distinct, size):
-    # A wallpaper with bar and dock: many shades (First Light: mean 122, over 1000).
+    # A wallpaper with bar and dock: many shades (First Light: mean 122, over 1000; far fewer on a screen with 16 bits).
     # The boot menu, the splash and text screens are nearly black with few colours.
-    return mean > 45 and distinct > 150
+    return mean > 45 and distinct > 40
 
 
 # ------------------------------------------------------------- file exchange

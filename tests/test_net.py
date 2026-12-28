@@ -233,6 +233,54 @@ dbusmock.get_object(args[1]).UpdateProperties('{DEVICE_IFACE}', {{'State': dbus.
         nm = self.dbus_con.get_object("org.freedesktop.NetworkManager", MANAGER_OBJ)
         self.assertFalse(nm.Get(MANAGER_IFACE, "WirelessEnabled", dbus_interface=dbus.PROPERTIES_IFACE))
 
+    def test_a_switch_on_the_pc_holds_it_off(self):
+        # NetworkManager says "WirelessEnabled" as soon as somebody wishes it; the radio is off all the same.
+        self.wifi()
+        self.mock.SetProperty(MANAGER_OBJ, MANAGER_IFACE, "WirelessHardwareEnabled", False)
+        with self.assertRaisesRegex(self.net.NetError, "hardware switch"):
+            self.net.set_wifi(True)
+        out = subprocess.run([sys.executable, CLI, "wifi", "on"], capture_output=True, text=True, env=dict(os.environ, MOCHI_PYDIR=PYDIR))
+        self.assertEqual((out.returncode, "Wi-Fi is on" in out.stdout), (1, False), out)
+        self.assertFalse(self.net.set_wifi(False), "off is off")
+
+    def look_around(self, dev, takes, sees="New Router"):
+        """The adapter's scan as it really is: asked for, it takes a while, and only then NetworkManager knows more."""
+        wireless = "org.freedesktop.NetworkManager.Device.Wireless"
+        now = lambda: dbus.Int64(time.clock_gettime(time.CLOCK_BOOTTIME) * 1000)
+        old = now() - 600_000
+        try:
+            self.mock.SetProperty(dev, wireless, "LastScan", old)
+        except dbus.exceptions.DBusException:
+            dbus.Interface(self.dbus_con.get_object("org.freedesktop.NetworkManager", dev), dbusmock.MOCK_IFACE).AddProperty(wireless, "LastScan", old)
+
+        def ends():
+            time.sleep(takes)
+            self.mock.AddAccessPoint(dev, "new", sees, "11:11:11:11:11:09", InfrastructureMode.NM_802_11_MODE_INFRA, 2412, 54000, 77, OPEN)
+            self.mock.SetProperty(dev, wireless, "LastScan", now())
+        return ThreadPoolExecutor(1).submit(ends)
+
+    def test_the_list_is_from_now(self):
+        # Until 0.5-test8 `mochi-net wifi` asked for a scan and printed what the one before had found.
+        dev = self.wifi()
+        job = self.look_around(dev, .9)
+        began = time.monotonic()
+        self.net.scan(wait=8)
+        took = time.monotonic() - began
+        job.result()
+        self.assertTrue(.8 < took < 3, took)
+        self.assertIn("New Router", [n["ssid"] for n in self.net.networks()])
+        began = time.monotonic()
+        self.net.scan(wait=8)                    # it ended a moment ago: nothing to wait for
+        self.assertLess(time.monotonic() - began, .5)
+        self.net.scan()                          # as the windows do it: at once
+
+    def test_the_command_waits_for_it(self):
+        dev = self.wifi()
+        job = self.look_around(dev, 1.2)
+        out = subprocess.run([sys.executable, CLI, "wifi"], capture_output=True, text=True, env=dict(os.environ, MOCHI_PYDIR=PYDIR))
+        job.result()
+        self.assertIn("New Router", out.stdout)
+
     def test_the_kernel_needs_a_moment(self):
         """NetworkManager says yes at once, and says that Wi-Fi is on only when the kernel has told it so."""
         self.wifi()
@@ -243,10 +291,11 @@ dbusmock.get_object(args[1]).UpdateProperties('{DEVICE_IFACE}', {{'State': dbus.
             return False if name == "WirelessEnabled" and len(asked) < 4 else real(path, iface, name, bus)
         with mock.patch.object(self.net, "_get", slow):
             self.assertTrue(self.net.set_wifi(True))
-        self.assertEqual(asked, ["WirelessEnabled"] * 4)
+        self.assertEqual([a for a in asked if a == "WirelessEnabled"], ["WirelessEnabled"] * 4)
         began = time.monotonic()
         with mock.patch.object(self.net, "_get", return_value=False):          # a switch on the laptop holds it off
-            self.net.set_wifi(True)
+            with self.assertRaisesRegex(self.net.NetError, "hardware switch"):
+                self.net.set_wifi(True)
         self.assertTrue(1.4 < time.monotonic() - began < 2.5, "but it isn't waited for for ever")
 
     def test_hint_without_wifi_adapter(self):

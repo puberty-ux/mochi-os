@@ -210,9 +210,9 @@ def turn_on(conf):
     write(STATE_FILE, "on")
 
 
-def turn_off(conf):
-    allowed = set(units(conf, "SYSTEM_UNITS", PAUSABLE))
-    paused = [unit for unit in read(STOPPED_FILE).split() if unit in allowed]
+def turn_off(_conf):
+    # Not only what is on the list now: somebody may have shortened it since. (Only root can write to that file.)
+    paused = [unit for unit in read(STOPPED_FILE).split() if PAUSABLE.match(unit)]
     if paused:
         subprocess.run([SYSTEMCTL, "start", *paused])
     try:

@@ -5,6 +5,14 @@ on:
     branches: [main, test-iso]         # test-iso: an ISO to try on a real PC before anything reaches main
   pull_request:
   workflow_dispatch:
+  schedule:
+    # Every Monday the checks alone: do Fedora and the Hyprland repository, as they are by now, still go together with Mochi? Better to hear it here than at
+    # somebody's black screen. (GitHub only does this once the file is on the main branch.)
+    - cron: "43 4 * * 1"
+
+# Nothing here writes to the repository.
+permissions:
+  contents: read
 
 jobs:
   checks:
@@ -19,7 +27,7 @@ jobs:
   iso:
     name: Build live ISO
     needs: checks
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -58,7 +66,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        firmware: [bios, uefi]
+        # secure: UEFI with Secure Boot on. safe: the menu's line "safe graphics", without any driver for the graphics card
+        firmware: [bios, uefi, secure, bios-safe, uefi-safe]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -27,8 +27,8 @@ url --mirrorlist=https://mirrors.fedoraproject.org/mirrorlist?repo=fedora-45&arc
 # Anaconda reuses a same-named system repo, which it has just switched off, and
 # then silently installs nothing from it.
 repo --name=mochi-updates --mirrorlist=https://mirrors.fedoraproject.org/mirrorlist?repo=updates-released-f45&arch=x86_64
-# Hyprland is not in Fedora itself; it comes from this community (COPR) repository.
-repo --name=copr-hyprland --baseurl=https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/fedora-45-x86_64/
+# Hyprland is not in Fedora itself; it comes from this community (COPR) repository. That, and nothing else (rootfs/etc/yum.repos.d says the same).
+repo --name=copr-hyprland --baseurl=https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/fedora-45-x86_64/ --includepkgs=hypr*,aquamarine*,uwsm*,xdg-desktop-portal-hyprland*
 # RPM Fusion: video and audio codecs Fedora can't ship (H.264, H.265/HEVC, AAC...)
 # and hardware video decoding. Set up the way RPM Fusion documents it: the
 # rpmfusion-*-release packages below install the signed repos and keys.
@@ -263,8 +263,10 @@ if [ ! -d /mochi-overlay ]; then
 fi
 # As root, whoever checked the repository out: with the builder's user id on / and
 # /etc, systemd refuses to work there and a user with that id would own the system.
+# Folders and programs 0755, everything else 0644, however strict or careless the umask
+# of the checkout was (with 077 nobody but root could have read a single one of them).
 # Folders that packages made keep their own owner and rights.
-tar -C /mochi-overlay --owner=root:0 --group=root:0 -cf - . | tar -C "$ANA_INSTALL_PATH" -xpf - --no-overwrite-dir --keep-directory-symlink
+tar -C /mochi-overlay --mode='u=rwX,go=rX' --owner=root:0 --group=root:0 -cf - . | tar -C "$ANA_INSTALL_PATH" -xpf - --no-overwrite-dir --keep-directory-symlink
 %end
 
 %post --erroronfail
@@ -301,8 +303,9 @@ systemctl --global enable mochi-aiboost-watch.service
 # The Mochi desktop shell (both sessions; restarts itself if it crashes).
 systemctl --global enable mochi-shell.service
 
-# --- trust the Hyprland community repo on the installed system too
-rpm --import https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/pubkey.gpg || :
+# --- trust the Hyprland community repo on the installed system too. From a file: nothing here can reach the internet. (Until 0.5-test8 the key was
+# asked for there. That failed at every build, and nobody was told.)
+rpmkeys --import /etc/pki/rpm-gpg/RPM-GPG-KEY-copr-sdegler-hyprland
 
 # --- trust RPM Fusion's signing keys (shipped by the signed release packages)
 rpmkeys --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-free-fedora-45 \
@@ -331,11 +334,6 @@ plymouth-set-default-theme mochi
 # --- icon cache, so the launcher finds the Mochi AI icon
 gtk4-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || :
 
-# --- give copied files the right SELinux labels
-restorecon -RF /etc /usr/bin /usr/libexec/mochi /usr/libexec/livesys /usr/share/mochi \
-    /usr/share/polkit-1 /usr/share/wayland-sessions /usr/lib/systemd/user \
-    /usr/local/share/applications /usr/share/applications /usr/share/icons/hicolor 2>/dev/null || :
-
 # --- standard Fedora live-image cleanup
 systemctl enable tmp.mount
 cat >> /etc/fstab << EOF
@@ -346,6 +344,15 @@ rm -f /var/lib/rpm/__db*
 # the first update doesn't have to ask.
 releasever=$(rpm -q --qf '%{version}\n' --whatprovides system-release)
 rpmkeys --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary
+# Every package here is signed with one of the keys that the system trusts. Otherwise its first update would ask a question that nobody can answer.
+known=$(rpmkeys --list | awk '{print tolower(substr($1, length($1) - 15))}' | tr '\n' ' ')
+strangers=$(rpm -qa --qf '%{NAME} %|RSAHEADER?{%{RSAHEADER:pgpsig}}:{%|OPENPGP?{%{OPENPGP}}:{unsigned}|}|\n' |
+    awk -v known="$known" 'BEGIN {split(known, k, " "); for (i in k) ok[k[i]] = 1} $1 != "gpg-pubkey" && !(tolower($NF) in ok) {print $1, $NF}')
+if [ -n "$strangers" ]; then
+    echo "ERROR: packages that nobody signed whom this system trusts:" >&2
+    echo "$strangers" | head -20 >&2
+    exit 1
+fi
 echo "Packages within this live image (largest first)"
 rpm -qa --qf '%{size}\t%{name}-%{version}-%{release}.%{arch}\n' | sort -rn | head -40
 rm -f /var/lib/rpm/__db*
@@ -357,4 +364,17 @@ echo 'File created by kickstart. See systemd-update-done.service(8).' | tee /etc
 rm -f /boot/*-rescue*
 rm -f /etc/machine-id
 touch /etc/machine-id
+
+# --- SELinux labels for everything, last of all. (restorecon does nothing where the building PC's kernel has no SELinux, as on GitHub, and says that all is
+# well. setfiles writes the labels there, too. lorax calls it once more at the very end, but only warns when that fails.)
+labels() {
+    setfiles "$@" -F -e /proc -e /sys -e /dev -e /run -e /tmp -e /boot/efi /etc/selinux/targeted/contexts/files/file_contexts /
+}
+labels
+wrong=$(labels -n -v | grep '^Would relabel' || :)
+if [ -n "$wrong" ]; then
+    echo "ERROR: files with a wrong SELinux label:" >&2
+    echo "$wrong" | head -20 >&2
+    exit 1
+fi
 %end

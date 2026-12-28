@@ -12,23 +12,30 @@ Settings > Display > Graphics. Command line: `mochi-drivers explain`, `size`, `i
 | GTX 750 to GTX 10, Titan V (Maxwell, Pascal, Volta) | 580xx (`akmod-nvidia-580xx`): NVIDIA's newest driver has dropped these cards. This branch gets security repairs, nothing new |
 | Older (Kepler and before) | None: the open driver (nouveau) stays |
 
-Checked against Fedora 45 and RPM Fusion on 27 December 2026: 580.196.07 builds for kernel 7.3.11 (two and a half minutes on two cores).
+Checked against Fedora 45 and RPM Fusion on 27 December 2026: 580.196.07 builds for kernel 7.3.11 (two and a half minutes on two cores). Which card needs
+which driver was compared with NVIDIA's own lists (the README of 580.196.07 and of 620.85.02): 1178 chips, all the same.
 
 What happens, in this order. Each step is shown while it runs, and goes on when the window is closed; the PC can't be switched off meanwhile without
 being told (`systemd-inhibit`):
 
 1. The real size is asked for, and everything is explained: what the card gets, what happens, the way back. Then the password.
 2. The system is remembered as it is (below).
-3. With **Secure Boot**: a key is made (`kmodgenca`), and the firmware is asked to trust it (`mokutil`). At the next start a blue screen wants a number that
-   Mochi shows. If somebody misses that screen, Settings says so and can ask again.
+3. A key is made on this PC, and the driver will be signed with it (`kmodgenca`), also where Secure Boot is off: many switch it on later, and a driver that
+   nobody signed would never start again. With **Secure Boot** on, the firmware is asked to trust the key (`mokutil`). At the next start a blue screen wants
+   a number that Mochi shows. If somebody misses that screen, Settings says so and can ask again; a driver that was built without a key is then built once more
+   first. Asked twice before the restart, the last number counts. If the firmware knows the key already, there is no blue screen, and no number.
 4. The driver is installed, and built on this PC for its kernel. Fedora only keeps the parts for the newest kernel; if yours is older, the newest one comes
    along, and yours stays beside it.
 5. Mochi looks whether the driver was really built (akmods says "fine" also when it wasn't). If not, everything goes away again.
 6. The boot menu gets a line at its end: **Mochi OS with the open graphics driver**. If the screen stays black after the restart: switch the PC off and on,
    and choose that line. It is in GRUB's `custom.cfg` and not beside the others, because updates of the driver rewrite those. A new kernel
-   renews it (`95-mochi-open-driver.install`).
+   renews it (`95-mochi-open-driver.install`). Whoever had to install Mochi with safe graphics has the word `nomodeset` in the boot menu; NVIDIA's package takes it
+   out of the normal lines, and Mochi keeps it in this one, because the open driver shows nothing on such a PC.
 
-"Back to the open driver…" takes the packages, the words for the kernel and that line away again.
+"Back to the open driver…" takes the packages, the words for the kernel and that line away again (and puts `nomodeset` back where it was).
+
+**Video decoding.** AMD: `mesa-va-drivers-freeworld`, on the ISO. Intel since Broadwell (2014): `intel-media-driver`, on the ISO. Older Intel chips and Cherry Trail
+have a driver of their own, `libva-intel-driver`; Settings offers it on such a PC.
 
 Only a PC with such a card can show whether the driver itself draws well. Everything around it is tested on an installed Mochi with a pretend
 GTX 1050 Ti (`tests/vm/repair/phase6_nvidia.py`).
@@ -74,13 +81,53 @@ Settings > System > Power, "When nobody is at the PC". Mochi's own values are "N
 
 | What happens | What Mochi does |
 |---|---|
+| A later Hyprland doesn't get along with Mochi's setup | Mochi asks it before every start (0.03 s). An option that is gone is skipped. If the setup couldn't be read to its end, or the event that starts the desktop has another name, the safe session comes; its first window says why and leads to Settings > Updates |
+| Hyprland runs, but no desktop comes | After a minute Mochi ends it, and the safe session comes. (Not with your own `hyprland.lua` that doesn't load Mochi's setup: that is your choice) |
 | Hyprland can't start at all | The safe session comes by itself. What counts is whether the desktop has announced itself; the guard's exit code is 0 in this case, too |
 | Hyprland crashes | It starts again as it was, without a login, and a message says so. (The guard alone would start an emergency setup without any of Mochi's shortcuts.) What was open is closed |
 | It crashes a second time within two minutes | Once more, but without your own `hyprland.lua` |
 | And a third time | The safe session |
 | A typo in your own `~/.config/hypr/hyprland.lua` | While the desktop runs, Hyprland says it in a red line and goes on. At the next login the file is tried out first; if Mochi's setup wouldn't be read because of the mistake, Mochi starts without the file, and a message says which line it is and opens it |
 | The desktop's own program (bar, dock, panels) crashes | It is back after three seconds, the windows stay. See [GRAPHICS.md](GRAPHICS.md) |
+| Not even the safe session can draw (no driver, and no picture from the firmware) | A text says why, and which line of the boot menu helps; Enter leads to the login screen. See [Safe graphics](#safe-graphics-a-picture-without-a-driver) |
 | One of Mochi's own files is broken | It is skipped, and written anew |
+
+## Where updates come from, and what they may do
+
+| From | What | Who vouches for it |
+|---|---|---|
+| Fedora 45 | The system | Fedora's key |
+| RPM Fusion | Codecs, NVIDIA's driver | RPM Fusion's two keys |
+| `sdegler/hyprland` (a community repository, COPR) | Hyprland and what belongs to it, nothing else: `includepkgs` in `/etc/yum.repos.d/_copr_sdegler-hyprland.repo` | Its own key, which comes with Mochi (`/etc/pki/rpm-gpg/`) |
+| Flathub | Apps, when you switch it on | Flathub's key |
+
+- **A library that no longer fits:** Hyprland is made of about a dozen packages that must fit together. If the repository has only half of a change, dnf leaves all of it out
+  until the rest is there. (Really happened on 23 December 2026: hyprgraphics 0.9 came half an hour before the Hyprland that was built for it.)
+- **A Hyprland that no longer fits to Mochi:** the table above. Before each update the system was remembered, so the way back is Settings > System > Updates > Earlier states.
+- **Before Mochi hears of it:** every Monday GitHub tries Mochi's setup with whatever Hyprland and Fedora are by then (`.github/workflows/build.yml`; it begins when that file is on
+  the main branch).
+- **Mochi itself has no updates yet.** An installed system gets everything from the table, but not Mochi's own repairs: those come with a new ISO.
+
+## Safe graphics: a picture without a driver
+
+The second line of the USB stick's menu starts without any driver for the graphics card (`nomodeset`). Then the picture that the PC's own firmware offers is all there is, and
+Mochi draws the safe session into it:
+
+| | The second line | Troubleshooting |
+|---|---|---|
+| A PC with UEFI | 1280x720 (the menu's own size, which the kernel takes over) | 1024x768 |
+| An old PC (BIOS) | 1024x768 (the kernel's word `vga=792`) | 1024x768 with fewer colours (`vga=791`), for a card that doesn't know the first |
+
+On an old PC `nomodeset` alone is not enough: Fedora's boot loader goes back to the text screen before it starts the kernel, and nothing can draw there. If that happens, or if a
+card really offers nothing, Mochi says so on the text screen, with the line that helps.
+
+**Installed from there**, the disk gets the same: Fedora's installer keeps `nomodeset` and `vga=...`. That is right for a card whose open driver shows nothing. NVIDIA's own driver
+takes `nomodeset` out by itself. To try the normal graphics by hand:
+
+    sudo grubby --update-kernel=ALL --remove-args="nomodeset vga"
+
+and restart. If the screen stays black: in the boot menu press `e`, go to the end of the line that begins with `linux`, write `nomodeset` there (on an old PC with BIOS
+`nomodeset vga=792`), and press F10.
 
 ## Windows programs
 

@@ -39,7 +39,7 @@ def files():
         home + "mako/config": mochi_look.MAKO_FILE,
         home + "gtk-4.0/gtk.css": mochi_look.GTK_FILE, home + "gtk-3.0/gtk.css": mochi_look.GTK_FILE,
         home + "gtk-4.0/mochi.css": mochi_look.gtk4_css(theme), home + "gtk-3.0/mochi.css": mochi_look.gtk3_css(theme),
-        "etc/xdg/fuzzel/fuzzel.ini": fuzzel.replace(
+        "usr/share/mochi/fuzzel.ini": fuzzel.replace(
             mochi_look.NOTE + ".", "Mochi's default look for fuzzel (scripts/update-skel.py). "
                                    "~/.config/fuzzel/fuzzel.ini overrides it."),
     }

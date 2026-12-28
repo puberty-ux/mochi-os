@@ -5,7 +5,11 @@ baseurl=https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/fedo
 type=rpm-md
 skip_if_unavailable=True
 gpgcheck=1
+# Its key came with Mochi (/etc/pki/rpm-gpg/RPM-GPG-KEY-copr-sdegler-hyprland). This one is for the day when it changes.
 gpgkey=https://download.copr.fedorainfracloud.org/results/sdegler/hyprland/pubkey.gpg
 repo_gpgcheck=0
 enabled=1
 enabled_metadata=1
+# Hyprland and what belongs to it, nothing else: a community repository must not put its own version in the place of one of Fedora's packages
+# (it also has kitty, waybar, fonts and more). Take this line away if you want something else from there.
+includepkgs=hypr*,aquamarine*,uwsm*,xdg-desktop-portal-hyprland*

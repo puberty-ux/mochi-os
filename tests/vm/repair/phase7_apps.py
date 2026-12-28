@@ -7,6 +7,7 @@
   Files          a real double click, a new folder, copy, rename, bin, and an archive"""
 import json
 import os
+import random
 import shlex
 import shutil
 import site
@@ -64,6 +65,10 @@ def make(folder):
         if done.returncode:
             missing.append((name, done.stderr.strip()[-160:]))
     here = lambda n: os.path.join(folder, n)
+    if "voice.amr" in dict(missing):             # a phone's voice message, and no encoder for it here. Its pieces of 20 ms take any bits: it is a noise, but a valid one
+        with open(here("voice.amr"), "wb") as fh:
+            fh.write(b"#!AMR\n" + b"".join(b"\x3c" + random.Random(n).randbytes(31) for n in range(700)))
+        missing = [m for m in missing if m[0] != "voice.amr"]
     import docx
     import openpyxl
     import pillow_heif

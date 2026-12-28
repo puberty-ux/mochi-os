@@ -491,17 +491,29 @@ def networks(bus=None):
     return sorted(best.values(), key=lambda e: (not e["active"], -e["strength"], e["ssid"].lower()))
 
 
-def scan(bus=None):
-    """Ask every Wi-Fi adapter for a fresh scan (NetworkManager may refuse if one just ran)."""
+def scan(bus=None, wait=0.0):
+    """Ask every Wi-Fi adapter for a fresh scan (NetworkManager may refuse if one just ran). It takes some seconds, and until then networks() says what the
+    last one has found, maybe long ago. The windows hear of the new ones by themselves; whoever can't, waits: up to `wait` seconds."""
     bus = bus or _bus()
-    asked = 0
-    for dev in _wifi_devices(bus):
-        try:
-            _call(dev["path"], WIFI, "RequestScan", GLib.Variant("(a{sv})", ({},)), bus=bus)
-            asked += 1
-        except NetError:
-            pass  # "scanning not allowed immediately following previous scan" is fine
-    return asked
+    paths = [d["path"] for d in _wifi_devices(bus)]
+    recent, until, asked = time.clock_gettime(time.CLOCK_BOOTTIME) * 1000 - 3000, time.monotonic() + wait, set()
+
+    def ask(path):
+        with contextlib.suppress(NetError):          # "scanning not allowed immediately following previous scan" is fine
+            _call(path, WIFI, "RequestScan", GLib.Variant("(a{sv})", ({},)), bus=bus)
+            asked.add(path)
+
+    def done(path):
+        with contextlib.suppress(NetError):
+            return _get(path, WIFI, "LastScan", bus) >= recent                        # when it ended, in ms since the PC started; -1: never
+        return True                                                                   # unplugged meanwhile
+    for path in paths:
+        ask(path)
+    while time.monotonic() < until and not all(map(done, paths)):
+        time.sleep(.25)
+        for path in set(paths) - asked:              # just switched on, or in the middle of a scan
+            ask(path)
+    return len(asked)
 
 
 def _set_radios(kind, enabled, patience=1.5):
@@ -509,14 +521,17 @@ def _set_radios(kind, enabled, patience=1.5):
     after this should hear the truth, so wait for it, but not for long (a switch on the laptop can hold it off)."""
     _call(NM_PATH, PROPS, "Set", GLib.Variant("(ssv)", (NM, kind, GLib.Variant("b", enabled))))
     until = time.monotonic() + patience
-    while _get(NM_PATH, NM, kind) != enabled and time.monotonic() < until:
+    while (now := _get(NM_PATH, NM, kind)) != enabled and time.monotonic() < until:
         time.sleep(.03)
-    return enabled
+    return now
 
 
 def set_wifi(enabled):
-    """Turn Wi-Fi radios on or off."""
-    return _set_radios("WirelessEnabled", enabled)
+    """Turn Wi-Fi radios on or off. NetworkManager only notes the wish when a switch on the PC holds them off: that isn't "on"."""
+    now = _set_radios("WirelessEnabled", enabled)
+    if enabled and not _get(NM_PATH, NM, "WirelessHardwareEnabled"):
+        raise NetError("Wi-Fi is switched off by a hardware switch or key.")
+    return now
 
 
 def set_wwan(enabled):
