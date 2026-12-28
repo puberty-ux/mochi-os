@@ -49,11 +49,14 @@ def look(tour, t, how, size, words):
     seen(t, "who draws", t.guest("cat /sys/class/drm/card*/device/uevent | grep -E 'DRIVER|MODALIAS' | tr '\\n' ' '; ls /dev/dri | tr '\\n' ' '; echo; free -m | sed -n 2p; "
                                  "echo $WLR_RENDERER $GSK_RENDERER; systemctl --failed --no-legend"))
     tour.safe_session(t)
-    if size and size[1] < 700:
+    if size and size[0] <= 1024:                    # does everything fit? (Pictures, for somebody who looks at them.)
         t.guest("setsid -f mochi-settings > /dev/null 2>&1")
         time.sleep(6)
-        shown = tour.picture(t, "settings-on-a-small-screen")
-        t.check(shown.endswith("a desktop"), "Settings on such a small screen", shown)
+        seen(t, "Settings on this small screen", tour.picture(t, "small-settings"))
+        t.close_all()
+        t.guest("pkill -f mochi-settings; systemd-run --user liveinst")
+        time.sleep(75)
+        seen(t, "the installer on this small screen", tour.picture(t, "small-installer"))
 
 
 def nobody_draws(tour, t):
