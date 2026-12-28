@@ -233,6 +233,8 @@ def play(iso, out, scene, rpms):
         os.environ["VM_FIRMWARE"] = "uefi"
     if getattr(scene, "NEIGHBOUR", None):
         os.environ["VM_NEIGHBOUR"] = scene.NEIGHBOUR(os.path.dirname(disk))
+    if getattr(scene, "OWN_DISK", None):                      # the PC's disk isn't empty
+        scene.OWN_DISK(disk)
     t = tour.Tour(iso, out, disk=disk)
     results, ok = t.results, False
     try:

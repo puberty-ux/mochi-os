@@ -4,7 +4,7 @@
   The choice     the installer has to be told which disk; what does it take by itself?
   Untouched      after the installation the disk of Windows is compared with a copy from before, byte by byte
   The menu       Windows is in the boot menu, so that both can be started
-  The files      the photos can be opened from Mochi"""
+  The files      its disks are in Files; a click opens them, for reading and writing"""
 import hashlib
 import os
 import subprocess
@@ -13,11 +13,13 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE]
-from phase0 import part, say  # noqa: E402
-from phase6_nvidia import again, root  # noqa: E402
+from phase0 import part, say, seen, share  # noqa: E402
+from phase6_care import until  # noqa: E402
+from phase6_nvidia import again, password, root  # noqa: E402
 
 INSTALLED = UEFI = True
 DISK = {}
+SPOTS = {"Windows": (88, 365), "Data": (74, 403)}          # in the side of Files, should the accessibility tree not say it
 MAKE = r"""set -e
 truncate -s 6G "$1"
 sgdisk -Z "$1" > /dev/null 2>&1 || true
@@ -98,7 +100,7 @@ def AFTER_INSTALL(t):
 
 
 def scene(t):
-    t.starts = 1
+    t.starts, t.share_port = 1, type(t).share.rsplit(":", 1)[1]
     t.close_all()
     say(t, "disks", "lsblk -f; cat /proc/cmdline; [ -d /sys/firmware/efi ] && echo UEFI; efibootmgr 2>/dev/null")
     t.check("yes" in t.guest("[ -d /sys/firmware/efi ] && echo yes"), "it was started by UEFI")
@@ -115,9 +117,22 @@ def scene(t):
         t.guest("systemd-run --user --collect --quiet nautilus --new-window; sleep 4")
         t.wait_window(before, 20)
         t.shot("files-disks")
-        said = t.guest("for l in Windows Data; do d=$(blkid -L $l || lsblk -nrpo NAME,LABEL | awk -v l=$l '$2==l{print $1}'); udisksctl mount -b $d --no-user-interaction 2>&1; done; "
-                       "cat /run/media/$USER/Windows/Users/Owner/Pictures/list.txt; echo 'from Mochi' > /run/media/$USER/Data/hello.txt; cat /run/media/$USER/Data/hello.txt /run/media/$USER/Data/work.txt; "
-                       "for l in Windows Data; do udisksctl unmount -b $(lsblk -nrpo NAME,LABEL | awk -v l=$l '$2==l{print $1}') 2>&1; done", 60)
-        t.check("my photos" in said and "from Mochi" in said and "years of work" in said, "the files on it can be read and written from Mochi", said)
+        share(t, "a11y.py")
+        asked = []
+        for name in ("Windows", "Data"):
+            spot = t.guest(f"python3 /tmp/a11y.py where nautilus {name}", 40).split()
+            win = next(c for c in t.clients() if "autilus" in c["class"])
+            print(name, spot, win["at"], flush=True)
+            t.click(*((win["at"][0] + int(spot[0]), win["at"][1] + int(spot[1])) if len(spot) >= 2 and spot[0].lstrip("-").isdigit() else SPOTS[name]), 3)
+            if "yes" not in t.guest(f"mountpoint -q /run/media/$USER/{name} && echo yes"):
+                asked.append(name)
+                password(t)                      # like every disk that is built in: the owner's password, once
+            until(t, f"mountpoint -q /run/media/$USER/{name} && echo yes; sleep 1", lambda s: "yes" in s, 15)
+            t.shot("files-" + name)
+        said = t.guest("cat /run/media/$USER/Windows/Users/Owner/Pictures/list.txt; echo 'from Mochi' > /run/media/$USER/Data/hello.txt; cat /run/media/$USER/Data/hello.txt /run/media/$USER/Data/work.txt", 60)
+        t.check("my photos" in said and "from Mochi" in said and "years of work" in said, "the files on it can be read and written from Mochi, with a click in Files", said)
+        seen(t, "the password was asked for", asked)
+        said = t.guest("for l in Windows Data; do udisksctl unmount -b $(lsblk -nrpo NAME,LABEL | awk -v l=$l '$2==l{print $1}') 2>&1; done", 60)
+        t.check(said.count("Unmounted") == 2, "and put away again", said)
     part(t, "The boot menu", menu)
     part(t, "The files", files)
