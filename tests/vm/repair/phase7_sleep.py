@@ -132,6 +132,7 @@ def lid(t):
     time.sleep(35)                               # systemd looks away from the lid for half a minute after a start
     t.step("The lid is closed, and opened", "A laptop sleeps while it is closed", lambda: once(
         t, "the lid", lambda t: t.guest(f"({sudo(t)} python3 {t.bench}/laptop.py key closed) > /dev/null 2>&1 &")))         # its answer would come after waking up
+    t.check(asleep(t, 50) is None, "the lid is open: the PC stays awake")                     # systemd looks at the lid again half a minute after waking up
 
 
 WATCH = """(for i in $(seq 150); do echo "$(date +%T) $(timeout 3 nmcli -t g 2>&1 | head -1) | $(timeout 3 nmcli -t -f DEVICE,STATE dev 2>&1 | tr '\\n' ' ') | $(ip -br -4 a | tr -s ' ' | tr '\\n' ' ')"; sleep 1.5; done > /tmp/net.txt 2>&1 &)"""
@@ -144,6 +145,11 @@ def network_story(t):
     except RuntimeError as err:
         print("!!", err, flush=True)
         t.shot("no-answer")
+        if t.vm.q.cmd("query-status").get("status") == "suspended":
+            t.check(False, "the PC stays awake after waking up")
+            t.vm.q.cmd("system_wakeup")
+            time.sleep(4)
+            unlock(t)
         for _ in range(4):
             try:
                 print(t.guest("uptime", 60), flush=True)

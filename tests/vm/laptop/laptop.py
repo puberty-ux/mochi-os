@@ -57,7 +57,10 @@ def battery(percent, state="on-battery"):
 
 
 def key(name):
+    percent, state = read(os.path.dirname(ALARM) + "/capacity"), read(os.path.dirname(ALARM) + "/status")
     write(ALARM, 1000 * {"brighter": 104001, "darker": 104002, "closed": 104003, "open": 104004}[name])
+    # The kernel tells the battery its last "alarm" once more whenever the PC wakes up. Without this the lid would be closed again then.
+    battery(percent, {"Discharging": "on-battery", "Charging": "charging"}.get(state, "full"))
 
 
 def phys():

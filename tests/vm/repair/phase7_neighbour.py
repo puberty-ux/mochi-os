@@ -121,6 +121,8 @@ def files(t):
     said = t.guest("cat /run/media/$USER/Windows/Users/Owner/Pictures/list.txt; echo 'from Mochi' > /run/media/$USER/Data/hello.txt; cat /run/media/$USER/Data/hello.txt /run/media/$USER/Data/work.txt", 60)
     t.check("my photos" in said and "from Mochi" in said and "years of work" in said, "the files on it can be read and written from Mochi, with a click in Files", said)
     seen(t, "the password was asked for", asked)
+    t.close_all()                            # as long as Files shows such a folder, it is busy
+    t.guest("pkill nautilus; sleep 2")
     said = t.guest("for l in Windows Data; do udisksctl unmount -b $(lsblk -nrpo NAME,LABEL | awk -v l=$l '$2==l{print $1}') 2>&1; done", 60)
     t.check(said.count("Unmounted") == 2, "and put away again", said)
 
