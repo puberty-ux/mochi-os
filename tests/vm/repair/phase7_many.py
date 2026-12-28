@@ -20,9 +20,10 @@ M = {}
 def minimise(t):
     for _ in range(3):
         t.key("meta_l-m", 1)
-        icon = next((d for d in t.state()["docks"][0] if "minimised" in d), None)
-        if icon:
-            t.press(icon, .8)
+        s = t.state()
+        n = next((i for i, d in enumerate(s["docks"][0]) if "minimised" in d), None)
+        if n is not None:
+            t.click(s["dock_spots"][0][n]["at"], 748, .8)
 
 
 WORK = (("nothing moves", nothing), ("workspaces", spaces), ("overview", overview), ("minimise and back", minimise))

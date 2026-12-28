@@ -206,6 +206,38 @@ lock_case "safe session: swaylock with the file Mochi Settings writes" fresh non
     "swaylock --daemonize --config $work/fresh/mochi/swaylock.conf"
 lock_case "already locked: nothing more" fresh none abc 0 ""
 
+# mochi-lock --wait comes back when Hyprland says that it is locked, and not before; and it doesn't wait for a lock screen that is gone.
+rm -f "$work/bin/pidof" "$work/bin/hyprlock"               # links to the stand-in above
+cat > "$work/bin/hyprctl" << 'EOF3'
+#!/bin/sh
+n=$(cat "$OUT.asked" 2> /dev/null || echo 0); echo $((n + 1)) > "$OUT.asked"
+[ "$n" -ge "${AFTER:-3}" ] && echo '{ "locked": true }' || echo '{ "locked": false }'
+EOF3
+cat > "$work/bin/pidof" << 'EOF3'
+#!/bin/sh
+[ -e "$OUT.runs" ]
+EOF3
+cat > "$work/bin/hyprlock" << 'EOF3'
+#!/bin/sh
+echo "hyprlock $*" >> "$OUT"; : > "$OUT.runs"; sleep "${STAYS:-3}"; rm -f "$OUT.runs"
+EOF3
+chmod +x "$work/bin/hyprctl" "$work/bin/pidof" "$work/bin/hyprlock"
+wait_case() {  # name, how often Hyprland says no first, how long the lock screen lives, expected
+    local got rc
+    rm -f "$work/out" "$work/out.asked" "$work/out.runs"
+    env XDG_CONFIG_HOME="$work/fresh" PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$work/none" AFTER="$2" STAYS="$3" \
+        HYPRLAND_INSTANCE_SIGNATURE=abc sh "$lock" --wait > /dev/null 2>&1
+    rc=$?
+    got="exit $rc, asked $(cat "$work/out.asked"), $(wc -l < "$work/out") started"
+    if [ "$got" = "$4" ]; then
+        pass=$((pass + 1)); echo "ok   mochi-lock --wait: $1"
+    else
+        fail=$((fail + 1)); echo "FAIL mochi-lock --wait: $1"; echo "     expected: $4"; echo "     got:      $got"
+    fi
+}
+wait_case "until it is locked" 3 3 "exit 0, asked 4, 1 started"
+wait_case "a lock screen that ends at once is not waited for" 99 .15 "exit 1, asked 2, 1 started"
+
 # The language that the person chose in Settings; without a choice it stays the system's.
 export SHOW_LANG=1 LANG=de_DE.UTF-8
 unset LC_ALL

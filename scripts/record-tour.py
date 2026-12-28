@@ -358,14 +358,14 @@ def boot(t):
     folder = os.path.join(t.work, "s000")
     t.rec.start_segment(folder)
     if os.environ.get("VM_FIRMWARE") == "uefi":
-        # The files that UEFI reads are in a small disk image inside the ISO, so the word for the full desktop is typed: E, at the end of the line "linux", Ctrl + X.
+        # The files that UEFI reads are in a small disk image inside the ISO, so the word for the full desktop is typed: E, at the end of the line "linux", F10.
         t.check(menu(t), "UEFI: the boot menu shows itself")
         t.shot("menu-uefi")
         for k in ("e", "down", "down", "end"):
             t.key(k, .5)
         t.type(f" mochi.session={t.session}", .5)
         t.shot("menu-uefi-typed")
-        t.key("ctrl-x", 0)
+        t.key("f10", 0)
     else:
         time.sleep(6)
         t.key("ret", 0)              # "Start Mochi OS": no need to wait for the countdown

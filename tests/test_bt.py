@@ -123,6 +123,27 @@ class BtTests(dbusmock.DBusTestCase):
         self.assertIn("in use with a phone", self.bt._friendly(GLib.Error("GDBus.Error:org.bluez.Error.Failed: le-connection-refused")))
         self.assertEqual(self.bt._friendly(GLib.Error("GDBus.Error:org.bluez.Error.Failed: br-connection-canceled")), "Stopped.")
 
+    def test_off_stays_off_after_a_restart(self):
+        """BlueZ switches every adapter on when the PC starts. systemd remembers what the kernel holds off."""
+        self.two_devices()
+        name = self.bt.state()["adapters"][0]["path"].rsplit("/", 1)[-1]
+        env, order = self.lock()
+        folder = os.path.dirname(order) + "/class/rfkill"
+        for n, (who, index) in enumerate((("thinkpad_bluetooth_sw", 3), (name, 7), ("phy0", 1)), 1):
+            os.makedirs(f"{folder}/rfkill{n}")
+            for what, text in (("name", who), ("index", index)):
+                with open(f"{folder}/rfkill{n}/{what}", "w") as fh:
+                    fh.write(f"{text}\n")
+        with env:
+            self.bt.set_powered(False)
+            with open(order, "rb") as fh:
+                # struct rfkill_event: this one, kind Bluetooth, "change it", soft, not hard. Not the switch that takes the adapter away altogether.
+                self.assertEqual(fh.read(), (7).to_bytes(4, sys.byteorder) + bytes((2, 2, 1, 0)))
+            self.assertFalse(self.bt.state()["adapters"][0]["powered"])
+        with env, mock.patch.dict(os.environ, MOCHI_RFKILL=order + "/none"):
+            self.bt.set_powered(True)
+            self.assertFalse(self.bt.set_powered(False), "whoever may not write there can switch it off all the same")
+
     def test_locked_by_the_kernel(self):
         """After an airplane key, or a session that left it so, BlueZ alone can't switch Bluetooth on."""
         self.two_devices()

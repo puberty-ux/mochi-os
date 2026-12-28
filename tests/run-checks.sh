@@ -444,6 +444,8 @@ check "graphics tests (who draws the pointer and the apps, crashes, the picture 
 check "AI engine tests (fake Ollama, fake model library)" python3 tests/test_ai.py
 check "network tests (fake NetworkManager on a private bus)" python3 tests/test_net.py
 check "Bluetooth tests (fake BlueZ, pairing agent)" python3 tests/test_bt.py
+check "nobody at the PC: hypridle's file, and when it runs" python3 tests/test_idle.py
+check "the screen is locked before the PC sleeps (dbusmock's logind)" python3 tests/test_sleep.py
 check "airplane mode: every radio off, and only what was on comes back (fake NetworkManager and BlueZ)" python3 tests/test_radio.py
 check "sound tests (real PipeWire with pretend devices)" python3 tests/test_sound.py
 check "screenshot, clipboard history and polkit agent tests (fake tools + real headless labwc)" \
