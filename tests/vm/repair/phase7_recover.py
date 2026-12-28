@@ -2,7 +2,7 @@
 
   A typo         in the file for one's own Hyprland settings, which Mochi invites people to change: while the desktop runs, and at the next login
   Broken files   everything that Mochi writes for itself is rubbish
-  It dies        the desktop's program, then Hyprland itself
+  It dies        the desktop's program; then Hyprland itself, once, and three times in two minutes
   A full disk    not a byte is free in the home folder: can somebody log in, and make room?
   No Hyprland    it doesn't start at all: the safe session comes, and says why
   The password   a wrong one at the login screen
@@ -96,7 +96,18 @@ def rubbish(t):
     t.guest("cp -a ~/kept/. ~/.config/mochi/; rm -rf ~/kept; sleep 2")
 
 
+def back(t, seconds=60):
+    """A desktop again, without anybody typing a password? The test's helper went down with the old one."""
+    time.sleep(8)
+    ok = t.vm.wait_for(tour(t, "rd").desktop_visible, seconds, "a desktop, without a login")
+    t.vm.wait_stable(3, 40)
+    if ok:
+        t.helper()
+    return ok
+
+
 def dies(t):
+    whole = int(t.guest(BINDS))
     t.guest("systemd-run --user --collect --quiet gnome-text-editor; sleep 4")
     t.guest("pkill -KILL -f bin/mochi-shell")
     began = time.time()
@@ -104,24 +115,33 @@ def dies(t):
     t.check(there(t), "the desktop's program dies: it is back by itself", f"after {time.time() - began:.0f} s")
     t.check(any("TextEditor" in c["class"] for c in t.clients()), "and the windows never went away")
     t.guest("(sleep 1; pkill -KILL -x Hyprland) > /dev/null 2>&1 &")
-    time.sleep(12)
+    ok = back(t)
     t.shot("hyprland-died")
-    ok = t.vm.wait_for(tour(t, "rd").desktop_visible, 20, "a desktop, without a login")
-    seen(t, "after Hyprland died", "it came back by itself" if ok else "the login screen")
+    t.check(ok and there(t), "Hyprland crashes: the desktop is back without a login")
     if not ok:
-        ok = t.log_in()
-    t.helper()
-    t.check(ok and there(t), "Hyprland dies: the way back to a desktop is short")
+        t.log_in()
+        t.helper()
+    t.check(int(t.guest(BINDS)) >= whole, "and it is Mochi's own, with every shortcut, not Hyprland's emergency setup", f"{t.guest(BINDS)} of {whole}")
+    said = t.guest("makoctl list -j; makoctl history -j")
+    t.check("crashed and started again" in said, "and it says what happened", said[-200:])
+    t.guest("makoctl dismiss -a")
+    for _ in range(2):
+        t.guest("(sleep 1; pkill -KILL -x Hyprland) > /dev/null 2>&1 &")
+        ok = back(t)
+    t.shot("three-crashes")
+    t.check(ok and "labwc" in t.guest("pgrep -a labwc"), "three crashes in two minutes: the safe session comes by itself")
+    seen(t, "why, says the log", t.guest("tail -3 ~/.local/state/mochi/session.log"))
+    t.check(reboot(t) and "Hyprland" in t.guest("pgrep -a Hyprland"), "and after a restart the full desktop is tried again")
 
 
 def full(t):
-    t.guest("sleep 1; n=$(df --output=avail -B1M ~ | tail -1); dd if=/dev/zero of=~/film.bin bs=1M 2> /dev/null; dd if=/dev/zero of=~/film2.bin bs=4k 2> /dev/null; sync; df -h ~ | tail -1", 400)
-    said = t.guest("df -h ~ | tail -1; echo x > ~/probe; ls -s ~/probe")
+    t.guest("n=$(df --output=avail -B1M ~ | tail -1); fallocate -l $((n - 300))M ~/film.bin; timeout 60 dd if=/dev/urandom of=$HOME/film2.bin bs=1M 2> /dev/null; sync; df -h ~ | tail -1", 100)
+    said = t.guest("df -h ~ | tail -1; head -c 3000000 /dev/urandom > ~/probe && echo there was room || echo no room")
     print("full:", said, flush=True)
-    t.check(there(t), "the disk is full: the desktop goes on", said)
+    t.check("no room" in said and there(t), "not a byte is free: the desktop goes on", said)
     ok = relogin(t)
     t.shot("full-login")
-    t.check(ok, "the disk is full: somebody can log in all the same")
+    t.check(ok, "not a byte is free: somebody can log in all the same")
     t.helper()
     t.check(there(t), "with bar, dock and wallpaper")
     look = t.guest("python3 -c \"import json, os; d = json.load(open(os.path.expanduser('~/.config/mochi/shell.json'))); print(len(d))\"")
@@ -158,7 +178,9 @@ def password(t):
 
 def update(t):
     before = t.guest("uname -r; rpm -q hyprland gtk4 mesa-dri-drivers systemd | tr '\\n' ' '")
-    said = root(t, "dnf -y upgrade --refresh > /tmp/upgrade.txt 2>&1; echo \"exit $?\"; grep -cE '^\\[ *[0-9]+/[0-9]+\\] (Upgrading|Installing)' /tmp/upgrade.txt; grep -iE 'error|conflict|failed|problem' /tmp/upgrade.txt | head -8", 2400)
+    root(t, "systemd-run --quiet --collect --unit=test-upgrade sh -c 'dnf -y upgrade --refresh > /tmp/upgrade.txt 2>&1; echo \"exit $?\" >> /tmp/upgrade.txt'")
+    until(t, "tail -1 /tmp/upgrade.txt; sleep 8", lambda s: s.startswith("exit"), 2400)
+    said = t.guest("tail -1 /tmp/upgrade.txt; grep -iE 'error|conflict|failed|problem' /tmp/upgrade.txt | head -8")
     print(said, flush=True)
     t.check("exit 0" in said, "everything that Fedora has newer is installed", said)
     seen(t, "how many packages", t.guest("grep -E '^ (Upgrading|Installing|Removing|Replacing|Reinstalling)' /tmp/upgrade.txt | tr '\\n' ' '"))

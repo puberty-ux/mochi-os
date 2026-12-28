@@ -71,7 +71,9 @@ def files():
         for path in glob.glob(os.path.join(HOME, pattern)):
             if os.path.isfile(path) and not path.endswith((".lock", "shell.json")):
                 with open(path, "rb") as fh:
-                    out[os.path.relpath(path, HOME)] = hashlib.sha256(fh.read()).hexdigest()[:12]
+                    text = fh.read()
+                # Mochi's own small files line by line, so that a difference can be seen.
+                out[os.path.relpath(path, HOME)] = hashlib.sha256(text).hexdigest()[:12] if len(text) > 6000 or b"\0" in text else text.decode(errors="replace").splitlines()
     return out
 
 

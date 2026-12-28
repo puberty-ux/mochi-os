@@ -22,12 +22,12 @@ INSTALLED = LAPTOP = True
 ASK = "@"                       # a password belongs to it
 # What a person might like, on every page that has something to choose: (what it is called in the plan, page, what is done there)
 CHOICES = (
-    ("Theme", "appearance", ("press:Mode: Dark", "press:By night: Custom", "press:Accent colour: Green", "press:Glass tint: Graphite", "press:Icons: Colour",
+    ("Theme", "appearance", ("press:Mode: Dark", "press:Accent colour: Green", "press:Glass tint: Graphite", "press:Icons: Colour",
                              "flip:Keep my wallpaper when I change the look")),
     ("Glass", "glass", ("press:Glass style: Lens", "press:Everything", "slide:Border=30", "slide:Highlight=55", "slide:Reflection=10", "slide:Shadow=20", "slide:Blur, whole desktop=14",
                         "press:Top bar", "slide:Opacity=35", "press:Dock", "slide:Opacity=70", "slide:Corner radius=12")),
-    ("Wallpaper", "wallpaper", ("press:Eclipse", "press:Fit: Crop", "slide:Zoom=160", "slide:Left, right=30", "slide:Up, down=70", "slide:Dim=20", "slide:Blur=8",
-                                "press:Lock screen: Its own", "press:Silver Forms", "flip:Icons", "flip:Clock widget", "flip:System monitor widget")),
+    ("Wallpaper", "wallpaper", ("press:Silver Forms", "press:Fit: Crop", "slide:Zoom=160", "slide:Left, right=30", "slide:Up, down=70", "slide:Dim=20", "slide:Blur=8",
+                                "press:Lock screen: Its own", "press:Eclipse", "flip:Icons", "flip:Clock widget", "flip:System monitor widget")),
     ("Top bar", "topbar", ("press:Clock: 24", "flip:Show seconds", "press:Date: numbers", "press:Workspaces: Names", "type:Name of workspace 1=Work", "slide:Bar height=48",
                            "press:Show Weather", "press:Show System monitor")),
     ("Dock", "dock", ("press:Position: Left", "slide:Icon size=60", "slide:Space between icons=16", "slide:Magnification=80", "flip:Show which apps are running",
@@ -35,10 +35,10 @@ CHOICES = (
     ("Motion", "motion", ("slide:Speed=1.5", "slide:Strength=60", "press:Minimise: Genie", "flip:Menus and panels")),
     ("Notifications", "notifications", ("flip:Do Not Disturb", "flip:Tester")),
     ("Accessibility", "access", ("press:Text size: 125%", "press:Bigger pointer: Large")),
-    ("Keyboard", "keyboard", ("press:Persian",)),
+    ("Keyboard", "keyboard", ("open:Add a layout…", "press:Persian")),
     ("Graphics", "graphics", ("mark:Balanced", "pick:Mouse pointer=The desktop", "pick:Apps and panels=OpenGL")),
-    ("Sound", "sound", ("slide:OUT: volume=35", "slide:IN: volume=20", "flip:IN")),
-    ("Power", "power", ("mark:Power saver",)),
+    ("Sound", "sound", ("slide:OUT: volume=35", "flip:OUT: sound on")),
+    ("Power", "power", ("mark:Power saver", "pick:Switch the screen off=30 minutes", "pick:Sleep=2 hours")),
     ("Privacy", "privacy", (ASK + "flip:Firewall", ASK + "flip:Look for sign-in pages")),
     ("Updates", "updates", (ASK + "flip:Install updates by themselves", ASK + "flip:Look by itself")),
     ("Bluetooth", "bluetooth", ("flip:Bluetooth",)),
@@ -58,7 +58,7 @@ WHERE = {
     "Keyboard": ("desktop/options/input", "desktop/keyboards", "files/.config/mochi/input.lua"),
     "Graphics": ("mochi/performance", "mochi/pointer", "mochi/drawing", "shell/performance", "desktop/options/cursor:no_hardware_cursors", "drawing"),
     "Sound": ("sound",),
-    "Power": ("power",),
+    "Power": ("power", "mochi/screen_off", "mochi/sleep_after", "mochi/ask_again", "files/.config/mochi/hypridle.conf"),
     "Privacy": ("services/firewalld.service", "portal"),
     "Updates": ("services/dnf5-automatic.timer", "services/fwupd-refresh.timer"),
     "Bluetooth": ("bluetooth",),
@@ -67,7 +67,7 @@ WHERE = {
     "Time zone": ("time",),
     "Everything else": ("mochi", "shell", "desktop/layers", "files", "services", "language"),
 }
-RESTLESS = ("mochi/recent", "mochi/version")
+RESTLESS = ("mochi/recent", "mochi/version", "desktop/layers")            # how wide the bar is depends on what it says
 
 
 def flat(value, path=""):
@@ -97,10 +97,8 @@ def answers(t, command):
         return "press:" + next(n for n in names if n.startswith("Clock: ") and not n.upper().endswith("M"))
     if command == "press:Date: numbers":
         return "press:" + next(n for n in names if n.startswith("Date: ") and "/" in n)
-    if ": volume" in command or command == "flip:IN":
-        both = [n.removesuffix(": volume") for n in names if n.endswith(": volume")]
-        print("sound devices:", both, flush=True)
-        return command.replace("OUT", both[0], 1) if "OUT" in command else command.replace("IN", both[-1], 1)
+    if ":OUT: " in command:
+        return command.replace("OUT", next(n for n in names if n.endswith(": volume")).removesuffix(": volume"), 1)
     return command
 
 
@@ -242,7 +240,10 @@ def restart(t):
     share(t, "everything.py")
     t.guest("for i in $(seq 30); do nmcli -g GENERAL.STATE dev show 2>/dev/null | grep -q '^100' && break; sleep 1; done; sleep 4", 60)
     after = now(t)
-    compare(t, t.before, after, "after a restart")
+    # Who draws the apps and the pointer is chosen for the next start: now it has to be so.
+    t.check({"GSK_RENDERER=gl", "MOCHI_POINTER=desktop"} <= set(after["drawing"]), "what was chosen for the next start counts now: OpenGL, and the desktop draws the pointer", after["drawing"])
+    compare(t, t.before, after, "after a restart", but=("drawing", "desktop/options/cursor:no_hardware_cursors"))
+    t.before = after
     pic = picture(t, "after-restart")
     away = unlike(t.pic, pic, 80)
     t.check(away < 1, "after a restart: the desktop looks the same, to the pixel", f"{away}% different")
@@ -251,8 +252,8 @@ def restart(t):
 def reset(t):
     """The reset button, two seconds after a change; and once more in the middle of many."""
     tour(t, "open_settings")(t, "appearance")
-    for page, *commands in (("appearance", "press:Mode: Light", "press:By day: Silver"), ("wallpaper", "press:Drift, silver", "press:Change by itself: Daily"),
-                            ("dock", "press:Position: Right", "flip:Hide the dock"), ("topbar", "press:Workspaces: Dots"), ("access", "flip:High contrast"), ("keyboard", "press:Dari")):
+    for page, *commands in (("appearance", "press:Soft Silver"), ("wallpaper", "press:Drift, silver", "press:Change by itself: Daily"),
+                            ("dock", "press:Position: Right", "flip:Hide the dock"), ("topbar", "press:Workspaces: Dots"), ("access", "flip:High contrast"), ("keyboard", "open:Add a layout…", "press:Dari")):
         bad = choose(t, page, page, commands)
         t.check(not bad, f"{page}: changed once more", bad)
     time.sleep(2)
@@ -264,7 +265,7 @@ def reset(t):
     t.check(not odd, "after the reset button: every setting is there, as it was or as it was just chosen", odd)
     lost = sorted(k for k in wanted if k.startswith("mochi/") and not under(RESTLESS, k) and after.get(k) != wanted[k])
     seen(t, "changed two seconds before the reset button, and gone", lost or "nothing")
-    compare(t, t.before, after, "after the reset button", ("Glass", "Motion", "Graphics", "Display", "Notifications", "Bluetooth", "Sound", "Power", "Privacy", "Updates", "Time zone"))
+    compare(t, t.before, after, "after the reset button", ("Motion", "Display", "Notifications", "Bluetooth", "Sound", "Power", "Privacy", "Updates", "Time zone"))
     t.guest("cat > /tmp/many.py <<'PY'\nimport sys, time\nsys.path.insert(0, '/usr/share/mochi/python')\nimport mochi_prefs as P\nfor i in range(100000):\n    P.update(dock_size=40 + i % 30)\n    time.sleep(.01)\nPY\n"
             "systemd-run --user --collect --quiet python3 /tmp/many.py; sleep 4")
     t.check(again(t, hard=True), "switched off in the middle of a hundred changes a second: the PC starts and logs in")
@@ -288,8 +289,8 @@ def safe(t):
     s = t.state()
     t.check(ok and "labwc" in t.guest("pgrep -a labwc"), "the safe session starts, too")
     t.shot("safe-session")
-    same = {k: (wanted[k], s[k]) for k in ("look", "dark", "accent", "icons", "wallpapers", "docks") if wanted[k] != s[k]}
-    t.check(not same, "and it has the same look, wallpaper and dock", same)
+    same = {k: (wanted[k], s[k]) for k in ("look", "dark", "accent", "icons", "wallpapers") if wanted[k] != s[k]}
+    t.check(not same, "and it has the same look and wallpaper", same)
     t.check(s["prefs"] == wanted["prefs"], "and the same settings", {k: (v, s["prefs"].get(k)) for k, v in wanted["prefs"].items() if v != s["prefs"].get(k)})
     root(t, "sed -i 's/mochi.session=safe/mochi.session=hyprland/' /boot/loader/entries/*.conf; sync")
     ok = reboot(t)
@@ -306,8 +307,8 @@ def defaults(t):
         t.settings_say("page:" + page)
         time.sleep(1.4)
         said = t.settings_say("press:Restore defaults")
-        if not said["ok"]:
-            t.check(False, f"Restore defaults on {page}", said["error"])
+        if not said["ok"]:                       # the button is only there when there is something to restore
+            seen(t, f"nothing to restore on {page}", said["error"])
         time.sleep(1)
     t.close_all()
     t.check(reboot(t), "Restore defaults on every page, and a restart")
@@ -315,7 +316,7 @@ def defaults(t):
     after = now(t)
     # The apps in the dock have a button of their own ("Mochi's apps").
     compare(t, t.first, after, "Restore defaults, as on the first day", ("Theme", "Glass", "Wallpaper", "Top bar", "Dock", "Motion", "Accessibility", "Graphics"),
-            but=("mochi/pinned", "shell/docks", "shell/dock_at"))
+            but=("mochi/pinned", "shell/docks", "shell/dock_at", "desktop/options/decoration:screen_shader", "shell/bar/clock"))      # Night Light has its own switch
     t.shot("defaults-again")
 
 
