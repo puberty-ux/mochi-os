@@ -7,6 +7,7 @@ Only the hardware at the very bottom is pretended, by the kernel's own test part
   laptop.py screen [off]                 a chip that dims the screen (/sys/class/backlight), or none
   laptop.py battery 42 [charging|full]   what the battery says from now on (see laptop.asl)
   laptop.py key brighter|darker          the laptop's own keys
+  laptop.py key closed|open              its lid
   laptop.py wifi [HWSIM.ko]              a Wi-Fi adapter, and three routers nearby (their passwords: "correct horse")
   laptop.py signal -60 [HomeNet]         how strongly the adapter hears them (or one of them), in dBm
   laptop.py router HomeNet on|off|again  one of them loses its power
@@ -56,7 +57,7 @@ def battery(percent, state="on-battery"):
 
 
 def key(name):
-    write(ALARM, 1000 * {"brighter": 104001, "darker": 104002}[name])
+    write(ALARM, 1000 * {"brighter": 104001, "darker": 104002, "closed": 104003, "open": 104004}[name])
 
 
 def phys():

@@ -6,6 +6,7 @@
 //     echo $((101042 * 1000)) > /sys/class/power_supply/BAT0/alarm        42%, on battery
 //   101000 + percent   on battery       102000 + percent   charging       103100   full, plugged in
 //   104001, 104002     the keys for brighter and darker
+//   104003, 104004     the lid is closed, and opened
 DefinitionBlock ("laptop.aml", "SSDT", 2, "MOCHI", "LAPTOP", 0x00000001)
 {
     External (\_SB.PCI0.S10, DeviceObj)          // the graphics card's place in QEMU's standard PC
@@ -15,6 +16,13 @@ DefinitionBlock ("laptop.aml", "SSDT", 2, "MOCHI", "LAPTOP", 0x00000001)
         Name (PLUG, 1)                           // is the power supply plugged in?
         Name (LEVL, 78)                          // percent
         Name (MODE, 2)                           // as _BST wants it: 1 discharging, 2 charging, 0 neither
+        Name (OPEN, 1)                           // is the lid open?
+
+        Device (LID0)
+        {
+            Name (_HID, EisaId ("PNP0C0D"))
+            Method (_LID) { Return (OPEN) }
+        }
 
         Device (AC0)
         {
@@ -50,7 +58,12 @@ DefinitionBlock ("laptop.aml", "SSDT", 2, "MOCHI", "LAPTOP", 0x00000001)
                 If (Local1 == 4)
                 {
                     If (Arg0 == 104001) { Notify (\_SB.PCI0.S10.LCD0, 0x86) }
-                    Else { Notify (\_SB.PCI0.S10.LCD0, 0x87) }
+                    If (Arg0 == 104002) { Notify (\_SB.PCI0.S10.LCD0, 0x87) }
+                    If (Arg0 >= 104003)
+                    {
+                        OPEN = Arg0 - 104003
+                        Notify (\_SB.LID0, 0x80)
+                    }
                     Return ()
                 }
                 LEVL = Arg0 % 1000
@@ -60,6 +73,14 @@ DefinitionBlock ("laptop.aml", "SSDT", 2, "MOCHI", "LAPTOP", 0x00000001)
                 Notify (\_SB.BAT0, 0x80)
             }
         }
+    }
+
+    // Whoever opens the lid wakes the laptop, so after sleeping it is open.
+    Method (\_WAK, 1)
+    {
+        \_SB.OPEN = 1
+        Notify (\_SB.LID0, 0x80)
+        Return (Package () { 0, 0 })
     }
 
     Scope (\_SB.PCI0.S10)

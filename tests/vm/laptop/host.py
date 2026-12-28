@@ -14,6 +14,31 @@ KERNELS = "https://kojipkgs.fedoraproject.org/packages/kernel/{version}/{release
 BUMBLE = ("bumble==0.0.236", "pyee==16.1.2", "typing_extensions==4.16.0")
 SUDO = "printf '\\n' | sudo -S"
 RUN = f"{SUDO} python3 /tmp/laptop/laptop.py"
+# An installed Mochi has the pretend hardware at every start, before the services that look for it: as if it were built in.
+UNITS = {"pretend-radio": """[Unit]
+Before=NetworkManager.service
+After=systemd-modules-load.service local-fs.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+SELinuxContext=unconfined_u:unconfined_r:unconfined_t:s0
+ExecStart=/usr/bin/python3 /opt/laptop/laptop.py wifi
+[Install]
+WantedBy=multi-user.target
+""", "pretend-buds": """[Unit]
+Before=bluetooth.service
+[Service]
+SELinuxContext=unconfined_u:unconfined_r:unconfined_t:s0
+ExecStartPre=/usr/sbin/modprobe hci_vhci
+ExecStart=/usr/bin/python3 /opt/laptop/buds.py /opt/laptop/bumble
+[Install]
+WantedBy=multi-user.target
+"""}
+
+
+def sudo(t):
+    """The live system's person has no password; the one of an installed Mochi does."""
+    return f"echo {t.word} | sudo -S -p ''" if getattr(t, "word", None) else SUDO
 
 
 def table():
@@ -44,12 +69,24 @@ def hand_over(t):
 
 def laptop(t, *words, seconds=100):
     """One order for laptop.py. What it has to say is an error."""
-    said = re.sub(r"\[sudo\] password for \w+: ?", "", t.guest(f"{RUN} {' '.join(str(w) for w in words)} 2>&1", timeout=seconds)).strip()
+    said = re.sub(r"\[sudo\] password for \w+: ?", "", t.guest(f"{sudo(t)} python3 {getattr(t, 'bench', '/tmp/laptop')}/laptop.py {' '.join(str(w) for w in words)} 2>&1", timeout=seconds)).strip()
     if said:
         raise RuntimeError(f"laptop {' '.join(map(str, words))}: {said[-300:]}")
 
 
+def build_in(t):
+    """For an installed Mochi: Wi-Fi with three routers around, and Bluetooth with headphones, from the next start on. The test forgets nothing at a restart."""
+    print(hand_over(t), flush=True)
+    for name, text in UNITS.items():
+        t.guest(f"cat > /tmp/{name}.service <<'UNIT'\n{text}UNIT")
+    t.bench = "/opt/laptop"
+    said = t.guest(f"{sudo(t)} sh -c 'rm -rf /opt/laptop; cp -r /tmp/laptop /opt/; d=/lib/modules/$(uname -r)/extra; mkdir -p $d; mv /opt/laptop/mac80211_hwsim.ko.xz $d/; depmod -a; "
+                   f"mv /tmp/pretend-*.service /etc/systemd/system/; chown -R root: /opt/laptop $d /etc/systemd/system; restorecon -RF /opt/laptop /lib/modules/$(uname -r) /etc/systemd/system; "
+                   f"systemctl daemon-reload; systemctl enable {' '.join(UNITS)}' 2>&1", 200)
+    print(said, flush=True)
+
+
 def buds(t, more=False, phone=False):
     """A Bluetooth adapter, and headphones in range of it. more: two devices that want a code, too. phone: one that sends and takes files."""
-    t.guest(f"{SUDO} modprobe hci_vhci; {SUDO} systemd-run --quiet --unit=mochi-buds python3 /tmp/laptop/buds.py /tmp/laptop/bumble{' more' if more else ''}{' phone' if phone else ''}; "
-            f"for i in $(seq 40); do [ -d /sys/class/bluetooth/hci0 ] && break; sleep .25; done; sleep 2; {SUDO} systemctl start bluetooth")
+    t.guest(f"{sudo(t)} modprobe hci_vhci; {sudo(t)} systemd-run --quiet --unit=mochi-buds python3 /tmp/laptop/buds.py /tmp/laptop/bumble{' more' if more else ''}{' phone' if phone else ''}; "
+            f"for i in $(seq 40); do [ -d /sys/class/bluetooth/hci0 ] && break; sleep .25; done; sleep 2; {sudo(t)} systemctl start bluetooth")

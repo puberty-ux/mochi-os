@@ -70,6 +70,7 @@ class Tour:
         self.slow = 1                   # 4 while movement is filmed slowed down
         self.build = {}
         self.mouse = (640, 400)
+        self.size = (1280, 800)         # what the desktop counts in; other numbers after another resolution or scale was chosen
         with open(os.path.join(self.serve, "a"), "w") as fh:
             fh.write(AGENT)
         self.server = rd.start_share_server(self.serve, self.guest_dir)
@@ -191,8 +192,8 @@ class Tour:
             f = f * (2 - f) if at_once else f * f * (3 - 2 * f)
             px, py = x0 + (x - x0) * f, y0 + (y - y0) * f
             self.vm.q.cmd("input-send-event", events=[
-                {"type": "abs", "data": {"axis": "x", "value": int(px * 32767 / 1280)}},
-                {"type": "abs", "data": {"axis": "y", "value": int(py * 32767 / 800)}}])
+                {"type": "abs", "data": {"axis": "x", "value": int(px * 32767 / self.size[0])}},
+                {"type": "abs", "data": {"axis": "y", "value": int(py * 32767 / self.size[1])}}])
             time.sleep(seconds / n)
         self.mouse = (x, y)
 
