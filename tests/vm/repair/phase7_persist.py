@@ -338,7 +338,8 @@ def defaults(t):
     after = now(t)
     # The apps in the dock have a button of their own ("Mochi's apps").
     compare(t, t.first, after, "Restore defaults, as on the first day", ("Theme", "Glass", "Wallpaper", "Top bar", "Dock", "Motion", "Accessibility", "Graphics"),
-            but=("mochi/pinned", "shell/docks", "shell/dock_at", "desktop/options/decoration:screen_shader", "shell/bar/clock"))      # Night Light has its own switch
+            # Night Light has its own switch; the screen is still the small one that was chosen, so the bar has less room.
+            but=("mochi/pinned", "shell/docks", "shell/dock_at", "desktop/options/decoration:screen_shader", "shell/bar/clock", "shell/bar/modules"))
     t.shot("defaults-again")
 
 
