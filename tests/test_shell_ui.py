@@ -417,12 +417,31 @@ try:
     click(300, 500)
     check(not when(lambda s: not s["popups"]["notifications"], 4)["popups"]["notifications"], "and a click on the desktop closes them")
 
+    # The mouse lies on the dock: the icons grow under it, and then the dock rests as well. (GTK says after every layout where the pointer is. The dock took
+    # that for a movement, laid itself out again, and so on: it was drawn all the time.)
+    s = state()
+    middle = next(k["at"] for k in s["dock_spots"][0] if k["key"] == "org.gnome.Nautilus")
+    hand.move(middle, s["dock_at"][0][1] + 30)
+    grown = when(lambda s: max(k["scale"] for k in s["dock_spots"][0]) > 1.2)
+    check(max(k["scale"] for k in grown["dock_spots"][0]) > 1.2, "the icons grow under the pointer")
+    time.sleep(1.5)
+    before = state()["dock_ticks"][0]
+    time.sleep(1.5)
+    after = state()["dock_ticks"][0]
+    check(after - before <= 1, f"and then the dock rests, although the pointer is still there ({after - before} layouts in 1.5 s)")
+    hand.move(700, 420)
+    time.sleep(1)
+    before = state()["dock_ticks"][0]
+    time.sleep(1)
+    check(state()["dock_ticks"][0] == before, "it rests as well when the pointer has gone")
+
     def bell(s):
         return s["bars"][0]["icons"]["notifications"]
     action("test", "click:dnd")
     s = when(lambda s: s["quick"]["dnd"]["on"])
     check("do-not-disturb" in modes(), "Do Not Disturb tile switches mako's do-not-disturb mode on")
     check(s["quick"]["dnd"]["on"], "Do Not Disturb tile shows on after mako confirms")
+    check(when(lambda s: s["prefs"]["do_not_disturb"], 4)["prefs"]["do_not_disturb"], "and it is written down for the next login, which mako doesn't do")
     s = when(lambda s: bell(s)["icon"] == "bell-slash" and not bell(s)["moves"])
     check((bell(s)["icon"], s["quick"]["dnd"]["icon"]) == ("bell-slash", "bell-slash"), f"the bell is crossed out, in the bar and on the tile ({bell(s)})")
     run("notify-send", "-a", "Tester", "Quiet", "please", env=env)
@@ -431,6 +450,7 @@ try:
     action("test", "click:dnd")
     when(lambda s: not s["quick"]["dnd"]["on"])
     check("do-not-disturb" not in modes(), "and off again")
+    check(not when(lambda s: not s["prefs"]["do_not_disturb"], 4)["prefs"]["do_not_disturb"], "written down, too")
     s = when(lambda s: bell(s)["icon"] == "bell" and not bell(s)["moves"])
     check((bell(s)["icon"], s["quick"]["dnd"]["icon"]) == ("bell", "bell"), "and the bell is a bell again")
     for way, icon in (("-a", "bell-slash"), ("-r", "bell")):
@@ -675,6 +695,21 @@ try:
     do("page:topbar", 1)
     works("press:Show Weather", lambda s: "weather" in s["bars"][0]["modules"], "Top bar: a hidden module comes out")
     works("flip:Show seconds", lambda s: s["bars"][0]["clock"].count(":") == 2, "Top bar: seconds")
+    clocks = [state()["bars"][0]["clock"] for _ in range(4) if not time.sleep(.7)]
+    check(len(set(clocks)) >= 3, f"and they count at once ({clocks})")
+    # Many parts, big letters, a small screen: the least important ones step aside, and nothing is beyond the edge.
+    settings("dict(bar_right=['monitor', 'weather', 'search', 'ai', 'network', 'bluetooth', 'sound', 'battery', 'notifications', 'clock', 'user'], bar_workspaces='names', "
+             "workspace_names={'1': 'Work', '2': 'Music', '3': 'Photos', '4': 'Games'})")
+    run("gsettings", "set", "org.gnome.desktop.interface", "text-scaling-factor", "1.5", env=env)
+    run("wlr-randr", "--output", "HEADLESS-1", "--custom-mode", "960x540", env=env)
+    b = when(lambda s: "weather" in s["bars"][0]["gone"] and s["bars"][0]["wants"] <= 960, 12)["bars"][0]
+    check(b["wants"] <= 960 and "weather" in b["gone"] and not {"clock", "user", "network", "sound", "notifications"} & set(b["gone"]),
+          f"a small screen and big letters: the bar fits, and the clock and the power button are there (it wants {b['wants']} px; gone: {b['gone']})")
+    shot("bar-small")
+    run("gsettings", "set", "org.gnome.desktop.interface", "text-scaling-factor", "1.0", env=env)
+    run("wlr-randr", "--output", "HEADLESS-1", "--custom-mode", "1600x900", env=env)
+    b = when(lambda s: not s["bars"][0]["gone"], 12)["bars"][0]
+    check(not b["gone"], f"and with room again everything is back ({b['gone']})")
     works("press:Date: Hidden", lambda s: s["bars"][0]["clock"][:1].isdigit() and " Dec" not in s["bars"][0]["clock"], "Top bar: no date")
     works("press:Workspaces: Dots", lambda s: s["prefs"]["bar_workspaces"] == "dots", "Top bar: workspaces as dots")
     works("slide:Bar height=52", lambda s: s["prefs"]["bar_height"] == 52, "Top bar: height")
@@ -712,6 +747,12 @@ try:
     works("press:Restore defaults", lambda s: s["alpha"]["quick"] < .9 and s["prefs"]["performance"] == "auto", "Accessibility: Restore defaults")
     check(wait_for(lambda: "1.0" in run("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor", env=env).stdout),
           "Settings: Accessibility: normal text again")
+    text_size = lambda: run("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor", env=env).stdout
+    do("press:Text size: 125%")
+    check(wait_for(lambda: "1.25" in text_size()) and do("press:Restore defaults")["ok"] and wait_for(lambda: "1.0" in text_size()), "it is offered, too, when nothing but the size of the text was changed")
+    check(do("press:Undo")["ok"] and wait_for(lambda: "1.25" in text_size()), "and Undo makes it big again")
+    do("press:Restore defaults")
+    check(wait_for(lambda: "1.0" in text_size()), "and back")
     found = do("find:wifi")
     check(found["pages"] == ["network"] and not found["groups"], f"Settings: typing 'wifi' leaves the Network page ({found['pages']})")
     found = do("find:")
@@ -738,6 +779,14 @@ try:
             return all(any(w in line for line in got["says"]) for w in words)
         check(bool(wait_for(there, seconds)), f"{what} ({[w for w in words if not any(w in line for line in got['says'])] or 'all there'})")
         return got
+    page = do("page:power", 1)
+    check("Switch the screen off" in page["resting"] and "Not in safe graphics" in page["says"], "Settings: Power says what the safe session can't do, and doesn't offer it")
+    works("pick:Sleep=30 minutes", lambda s: s["prefs"]["sleep_after"] == 30, "Power: sleeps by itself")
+    works("flip:Ask for the password afterwards", lambda s: s["prefs"]["ask_again"] is False, "Power: no password afterwards")
+    check(wait_for(lambda: "systemctl suspend" in text_of(".config/mochi/hypridle.conf")), "the desktop has written it down for hypridle")
+    shot("settings-power")
+    works("press:Restore defaults", lambda s: s["prefs"]["sleep_after"] == 0 and s["prefs"]["ask_again"], "Power: Restore defaults")
+    check(wait_for(lambda: not os.path.exists(os.path.join(home, ".config/mochi/hypridle.conf"))), "and with nothing to wait for that file is gone")
     do("page:privacy", .8)
     tells("Settings: Privacy: the firewall is off and says what that means; what crashed", "Off: other devices in the network", "Memory fault", "SIGSEGV")
     do("flip:Firewall", 1)

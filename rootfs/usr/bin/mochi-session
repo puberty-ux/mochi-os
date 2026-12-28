@@ -98,15 +98,22 @@ done
 if [ -z "$safe_reason" ]; then
     note "starting Hyprland"
     started=$(date +%s)
-    XDG_CURRENT_DESKTOP=Hyprland start-hyprland >> "$log" 2>&1
+    # What start-hyprland's exit code says can't be trusted: it is 0 as well when Hyprland couldn't start at all. The desktop announces itself
+    # when it is up (mochi-session-ready); without that there was none.
+    seen="${XDG_RUNTIME_DIR:-/tmp}/mochi"
+    rm -f "$seen/ready" "$seen/hyprland-gave-up" "$seen/hyprland-crashes"
+    XDG_CURRENT_DESKTOP=Hyprland start-hyprland --path "${MOCHI_LIBEXEC:-/usr/libexec/mochi}/mochi-hyprland" >> "$log" 2>&1
     rc=$?
     end_session
     ran_for=$(( $(date +%s) - started ))
-    if [ "$rc" -eq 0 ] || [ "$ran_for" -ge 20 ]; then
+    if [ -e "$seen/hyprland-gave-up" ]; then
+        safe_reason="Hyprland crashed again and again (${ran_for}s)"
+    elif [ -e "$seen/ready" ]; then
         note "Hyprland ended (exit $rc after ${ran_for}s)"
         exit "$rc"
+    else
+        safe_reason="Hyprland could not start (exit $rc after ${ran_for}s)"
     fi
-    safe_reason="Hyprland could not start (exit $rc after ${ran_for}s)"
 fi
 
 note "safe graphics session: $safe_reason"

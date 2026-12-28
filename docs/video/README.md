@@ -1,5 +1,46 @@
 # Films of Mochi OS
 
+## Repair plan, Phase 6, second half: Mochi Share, Windows programs, NVIDIA's driver, first start, a phone on a cable, earlier states
+
+| | |
+|---|---|
+| File | [`mochi-os-repair-phase6b_build-d9b46c5_2026-12-27_share-windows-nvidia-first-start-earlier.mp4`](mochi-os-repair-phase6b_build-d9b46c5_2026-12-27_share-windows-nvidia-first-start-earlier.mp4), 4:46, 1280 x 880, 7.5 MB |
+| Build | Test ISO `mochi-os-0.5-test7-x86_64.iso`, commit `d9b46c5`, run 52135698548, as it is |
+| Recorded | 2026-12-27, run 52140478872. In full: artifacts `mochi-preview-phase6_share`, `_windows`, `_nvidia`, `_first`, `_phone` and `_earlier` of this run, 5 days |
+| Machine | Virtual PC (QEMU/KVM), the processor draws. **Not a real PC.** Pretended: the graphics card, the Wi-Fi's air, the Bluetooth phone, the phone on the cable. The phones beside the PC are a Chrome that behaves like a Galaxy and one like an iPhone. Real: the network Mochi makes, BlueZ, NetworkManager, Wine and the Windows programs, NVIDIA's driver being built, the installed system and its restarts |
+| How | Real clicks, mouse moves and key presses, cut with `scripts/phase-film.py`. The speed is written on the picture; where the waiting was cut out, it says so |
+| Not shown | NVIDIA's driver drawing a picture, a camera in front of the screen, a real iPhone or Galaxy: that needs the real PC |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:09 | Mochi Share: files for the others | Real speed. Chosen in the usual window, or dropped there |
+| 0:18 | A phone scans the code: its normal browser, no app | Real speed. Right: that phone, a Chrome that behaves like a Galaxy |
+| 0:25 | The phone sends two files and a link | Real speed. They land in Downloads, in Mochi Share |
+| 0:29 | A text for the others | Real speed |
+| 0:35 | A common table: an iPhone gets what the Galaxy has sent | Real speed |
+| 0:41 | No Wi-Fi around? The PC makes a network | Real speed. The first code joins it, the second opens the page |
+| 0:50 | Afterwards the PC is back in its Wi-Fi by itself | Real speed |
+| 0:55 | Bluetooth: the two pair once, then the PC asks | Real speed. Both show the same code. Nothing is taken without a yes |
+| 1:11 | Looking around, and sending to somebody new | Twice as fast |
+| 1:19 | A double click on a Windows program | Real speed. What it is, and what Linux has instead |
+| 1:28 | Windows App Support, for whoever wants it | First the real size, then the password. The waiting is shortened |
+| 1:42 | And the program runs | Twice as fast |
+| 1:49 | 7-Zip's own installer for Windows | Twice as fast |
+| 2:02 | Its program is in Mochi's launcher at once | Real speed |
+| 2:09 | NVIDIA's driver: what happens, how big, and the way back | Real speed. Only the card is pretended. "It didn't work" below is from the test before: a build that fails on purpose |
+| 2:32 | Built on this PC, for its kernel | Two and a half minutes of building, not shown |
+| 2:38 | Black screen? The last line of the boot menu helps | The boot menu of the installed system. That line starts the open driver |
+| 2:44 | And back to the open driver | Real speed. The waiting is shortened |
+| 2:56 | The first start: ten short steps, without a network | Twice as fast |
+| 3:12 | A tour of the real desktop | Real speed |
+| 3:32 | Another language, from the next login on | Real speed |
+| 3:44 | Files in Persian | Mochi's own menus stay in English |
+| 3:50 | A phone on a cable: Settings sees it at once | Real speed |
+| 3:55 | Its files, with one click | Real speed |
+| 4:02 | Its internet for this PC: nothing to set up | Real speed |
+| 4:12 | Earlier states: remember the system as it is | Real speed |
+| 4:18 | And go back to it | Real speed. The waiting is shortened. Your own files stay |
+
 ## Repair plan, Phase 6, first half: Settings in groups, a volume for each app, pairing in the panel, More Features
 
 | | |

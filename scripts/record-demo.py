@@ -218,7 +218,21 @@ class VM:
         for n, img in enumerate(usb_image or []):
             usb += ["-drive", f"if=none,id=stick{n},format=raw,file={img}",
                     "-device", f"usb-storage,bus=xhci.0,drive=stick{n}"]
-        drives = (["-cdrom", iso] if iso else []) + (["-drive", f"file={disk},if=virtio,format=qcow2"] if disk else [])
+        # VM_NEIGHBOUR: a disk that belongs to somebody else's system. It is the PC's first one, Mochi's own the second.
+        neighbour, uefi = os.environ.get("VM_NEIGHBOUR"), os.environ.get("VM_FIRMWARE") == "uefi"
+        drives = ["-cdrom", iso] if iso else []
+        if neighbour:
+            drives += ["-drive", f"file={neighbour},if=virtio,format=raw"]
+        if disk and neighbour and not uefi:      # whoever has two systems tells the BIOS which disk to start from
+            drives += ["-drive", f"file={disk},if=none,id=mine,format=qcow2", "-device", "virtio-blk-pci,drive=mine" + ("" if iso else ",bootindex=1")]
+        elif disk:
+            drives += ["-drive", f"file={disk},if=virtio,format=qcow2"]
+        if uefi:                                 # as PCs since about 2012 start. What it remembers (who may boot) stays with the disk.
+            code = next(f for f in ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_CODE.fd", "/usr/share/edk2/ovmf/OVMF_CODE.fd") if os.path.exists(f))
+            memory = (disk or os.path.join(self.dir, "uefi")) + ".vars"
+            if not os.path.exists(memory):
+                shutil.copyfile(code.replace("CODE", "VARS"), memory)
+            drives += ["-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={memory}"]
         # VM_GRAPHICS=virtio: a graphics card with a pointer chip, which logs every order for it.
         screen = (["-device", "virtio-vga", "-msg", "timestamp=on", "-trace", "enable=virtio_gpu_update_cursor"]
                   if os.environ.get("VM_GRAPHICS") == "virtio" else ["-vga", "std"])

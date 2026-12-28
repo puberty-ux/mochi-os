@@ -264,7 +264,7 @@ default-timeout=0
 def hyprlock_conf(t, prefs, picture, twelve_hour=False, face=""):
     """Clock 148 px, date, picture, password field, as in the design."""
     light = "255, 255, 255"
-    fade = ms(t, 500), ms(t, 450)
+    fade = ms(t, 500), ms(t, 450)                # hyprlock takes nothing under 1 (100 ms), also where nothing moves
     fmt = '%-I:%M' if twelve_hour else '%H:%M'
     solid = t.solid
     field = f"rgba({light}, {0.34 if solid else 0.16})"
@@ -284,14 +284,15 @@ image {{
 general {{
     hide_cursor = true
     ignore_empty_input = true
+    fail_timeout = 2500
 }}
 
 animations {{
     enabled = {_lua(t.motion['on'])}
     bezier = glide, 0.22, 1, 0.36, 1
     bezier = settle, 0.32, 0.72, 0, 1
-    animation = fadeIn, 1, {max(1, fade[0]) / 100:.1f}, glide
-    animation = fadeOut, 1, {max(1, fade[1]) / 100:.1f}, glide
+    animation = fadeIn, 1, {max(100, fade[0]) / 100:.1f}, glide
+    animation = fadeOut, 1, {max(100, fade[1]) / 100:.1f}, glide
     animation = inputFieldDots, 1, 2, settle
     animation = inputFieldColors, 1, 3, glide
 }}
@@ -364,7 +365,6 @@ input-field {{
     font_family = Geist
     placeholder_text = Password
     fail_text = $PAMFAIL
-    fail_timeout = 2500
     position = 0, 100
     halign = center
     valign = bottom

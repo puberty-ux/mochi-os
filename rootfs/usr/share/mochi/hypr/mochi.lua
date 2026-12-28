@@ -46,6 +46,9 @@ hl.env("HYPRCURSOR_SIZE", "24")
 -- before the start (mochi-graphics); then Hyprland draws the pointer into the picture.
 -- It has to be set from the start: later it only counts when the pointer changes its shape.
 hl.config({ cursor = { no_hardware_cursors = os.getenv("MOCHI_POINTER") == "desktop" and 1 or 2 } })
+-- Its size belongs to the person (Settings > Accessibility). Left alone, Hyprland writes its own 24 px into GNOME's settings at every start, and a
+-- bigger pointer is gone after each login. Mochi tells it the right size once the desktop is there.
+hl.config({ cursor = { sync_gsettings_theme = false } })
 
 ---------------------------------------------------------------- look
 -- Until Mochi has written look.lua once: the same values as its default look.
@@ -68,6 +71,8 @@ hl.config({
         -- Shown only while the shell (which draws the wallpaper) isn't running.
         background_color = 0xff17181a,
         animate_manual_resizes = true,
+        -- If the lock screen crashes, the screen stays locked, and a new lock screen may take over (mochi-lock starts it).
+        allow_session_lock_restore = true,
     },
     -- Hyprland opens windows of its own after updates and twice a year (to ask for
     -- donations; Mochi's README has that link). Updates are Mochi's to announce.
@@ -221,3 +226,11 @@ pcall(hl.on, "window.minimize", function (window, away)
         hl.exec_cmd("mochi-shell-ctl " .. (away and "minimise" or "restore") .. " " .. tostring(window.address or ""))
     end
 end)
+
+---------------------------------------------------------------- read to the end
+-- For mochi-hyprland, which tries out a changed file before the desktop starts with it.
+local mark = os.getenv("MOCHI_CHECK")
+if mark then
+    local file = io.open(mark, "w")
+    if file then file:close() end
+end

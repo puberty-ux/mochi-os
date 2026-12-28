@@ -90,6 +90,23 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
 - [ ] **Settings > Motion > Icons**: off, and the pictures change at once. On again.
 - [ ] Laptop: the brightness keys. The screen changes, and in Quick Settings the sun's rays get longer and shorter with it.
 
+## Repair plan, Phase 7: everything once more (0.5-test8)
+
+What a virtual PC can't know. On the live USB (nothing is changed on the PC):
+
+- [ ] **Sleep**: Super + Shift + E, Sleep. Wake it up. Is the picture whole, are Wi-Fi, sound and the mouse there? (Without a password: the live USB has none.)
+- [ ] **Your graphics card at rest**: let the mouse lie on the dock for a minute. Do the PC's fans get quieter than before?
+- [ ] **A film in full screen** for ten minutes.
+- [ ] **A downloaded app**: for example Chrome's .rpm from google.com/chrome. A double click opens Software, which offers to install it.
+
+On an installed Mochi only:
+
+- [ ] **Sleep**: after waking up it asks for your password, and nothing of your desktop is to be seen before. The same when a laptop's lid was closed.
+- [ ] **Settings > System > Power, "When nobody is at the PC"**: screen off after 1 minute. Does the screen really go dark (its light too)? Does a film keep it on?
+- [ ] **Everything stays**: wallpaper, glass, dock, bar, Do Not Disturb, Bluetooth off. Restart, and look.
+- [ ] **Beside Windows**: only with a backup of your files. The installer keeps Windows if you don't say otherwise ("Share disk with other operating
+      systems"), and asks how much smaller it shall become. In Windows, first: switch "Fast startup" off, and BitLocker, if it is on.
+
 ## Repair plan, Phase 6, second half: Mochi Share, Windows programs, NVIDIA, first start, earlier states (0.5-test7)
 
 On the live USB (nothing is changed on the PC):
@@ -97,7 +114,7 @@ On the live USB (nothing is changed on the PC):
 - [ ] **Mochi Share, same Wi-Fi**: open it, point the phone's camera at the code, tap the link. Send a photo to the PC, and a big film to the phone.
       Does an **iPhone** do it, too?
 - [ ] **Mochi Share, own network**: does the phone join it with the first code? (Some phones ask "no internet, stay connected?": yes.) Is the PC back in
-      your Wi-Fi after "Stop"?
+      your Wi-Fi after "End the network"?
 - [ ] **Mochi Share, Bluetooth**: on the phone "Share > Bluetooth", then the name of the PC. And the other way round.
 - [ ] **A phone on a cable**: is it on Settings > Bluetooth & Devices, and do its files open? Then switch on USB tethering on the phone.
 - [ ] **Your own language** in the welcome guide, and the tour at its end.

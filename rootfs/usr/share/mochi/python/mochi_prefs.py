@@ -183,6 +183,10 @@ SCHEMA = {
     "performance": ("auto", _one_of("auto", *mochi_theme.PERFORMANCE), "graphics"),
     "pointer": ("auto", _one_of("auto", "desktop", "card"), "graphics"),     # who draws the mouse pointer
     "drawing": ("auto", _one_of("auto", "vulkan", "gl", "cairo"), "graphics"),       # how apps draw
+    # power: minutes without anybody at the PC. 0: never
+    "screen_off": (0, _whole(0, 240), "power"),
+    "sleep_after": (0, _whole(0, 480), "power"),
+    "ask_again": (True, _bool, "power"),                                     # the password, after the PC slept or the screen was off
     # desktop
     "desktop_icons": (True, _bool, "desktop"),
     "desktop_mark": (True, _bool, "desktop"),
@@ -193,10 +197,11 @@ SCHEMA = {
     "quiet_apps": ([], _texts, None),                                        # apps whose popups stay hidden
     "terminal_tips": (True, _bool, None),
     "night_light": (False, _bool, None),
+    "do_not_disturb": (False, _bool, None),                                  # mako forgets it with every start
     "welcome_done": (False, _bool, None),
 }
 DEFAULTS = {key: spec[0] for key, spec in SCHEMA.items()}
-PAGES = ("appearance", "glass", "wallpaper", "icons", "topbar", "dock", "motion", "access", "graphics", "desktop")
+PAGES = ("appearance", "glass", "wallpaper", "icons", "topbar", "dock", "motion", "access", "graphics", "power", "desktop")
 
 
 def path():
@@ -283,6 +288,17 @@ def update(**changes):
         prefs = clean({"version": VERSION, **prefs})
         save(prefs)
     return prefs
+
+
+def to_disk():
+    """What was chosen outlives a power cut a moment later. By itself the file system writes it down within half a minute. (Slow: not on the main thread.)"""
+    for place in (path(), os.path.dirname(path())):
+        with contextlib.suppress(OSError):
+            handle = os.open(place, os.O_RDONLY)
+            try:
+                os.fsync(handle)
+            finally:
+                os.close(handle)
 
 
 def restore(page):

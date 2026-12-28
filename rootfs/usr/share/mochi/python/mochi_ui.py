@@ -166,6 +166,7 @@ class Dress:
         self.win, self.extra, self.changed = win, extra, changed
         Gtk.Widget.set_default_direction(Gtk.TextDirection.LTR)      # Mochi's words are English, also where the system speaks Persian
         mochi_hover.tooltips_ignore_pointer()
+        mochi_hover.rest(win)
         display = Gdk.Display.get_default()
         import os
         Gtk.IconTheme.get_for_display(display).add_search_path(os.environ.get("MOCHI_ICONS", ICONS))

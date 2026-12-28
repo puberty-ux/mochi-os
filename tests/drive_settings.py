@@ -8,7 +8,7 @@ controls by the names a screen reader reads out:
   group:look          click a name in the list on the left
   flip:Turn blur off  move a switch            slide:Opacity=20    set a slider
   pick:Fit=Crop       choose from a drop-down  find:wifi           type in the search
-  mark:Balanced       one of several round buttons
+  mark:Balanced       one of several round buttons        open:Add a layout…    the list behind a button
   type:Address=text   write into a field and press Enter
   done:               close the window     where:Dark             its place in the window
   value:Opacity       a slider's place, 0 to 100
@@ -37,7 +37,7 @@ def everything(widget):
 
 
 def says(widget, name):
-    return getattr(widget, "called", None) == name or isinstance(widget, Gtk.Button) and widget.get_label() == name
+    return getattr(widget, "called", None) == name or isinstance(widget, (Gtk.Button, Gtk.MenuButton)) and widget.get_label() == name
 
 
 def named(app, name, kind):
@@ -118,6 +118,13 @@ class Driven(Settings):
         if w is None or not w.get_sensitive():
             return False
         w.set_active(True)
+        return True
+
+    def do_the_open(self, name, _value):
+        w = named(self, name, Gtk.MenuButton)
+        if w is None or not w.get_sensitive():
+            return False
+        w.popup()
         return True
 
     def do_the_slide(self, name, value):

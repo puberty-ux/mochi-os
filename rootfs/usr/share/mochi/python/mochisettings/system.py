@@ -14,6 +14,7 @@ import mochi_apps
 import mochi_bt
 import mochi_drivers
 import mochi_hypr
+import mochi_idle
 import mochi_keyboard
 import mochi_net
 import mochi_notify
@@ -311,9 +312,10 @@ def save_monitor(name, line):
         pass
     lines.append(line)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path + ".tmp", "w", encoding="utf-8") as f:              # whole, or not at all: Hyprland reads it when it starts
         f.write("-- Display settings saved by Mochi Settings (read by hyprland.lua).\n")
         f.write("\n".join(lines) + "\n")
+    os.replace(path + ".tmp", path)
 
 
 # ---------------------------------------------------------------- Notifications
@@ -366,12 +368,30 @@ def page_power(app, page):
         check.connect("toggled", lambda c, x=pid: c.get_active() and ui.background(mochi_power.set_profile, x, done=lambda _r, e: e and app.toast(e)))
         rows.append(ui.row(name, picture=check, sub=about.get(pid), run=lambda c=check: c.set_active(True)))
     page.append(ui.group(*(rows or [ui.row("Not available", sub="This PC has no power modes to choose.")]), title="Power mode"))
+    nobody_there(app, page)
     br = mochi_power.brightness()
     if br["available"]:
         page.append(ui.group(ui.slider_row("Screen brightness", ui.slider(br["percent"], 1, 100, lambda v: ui.background(
             mochi_power.set_brightness, int(v), done=lambda _r, e: e and app.toast(e)), lambda v: f"{round(v)}%"))))
     else:
         page.append(ui.group(ui.row("Screen brightness", sub="Desktop monitors change it with their own buttons.")))
+
+
+def nobody_there(app, page):
+    """The screen goes dark, the PC sleeps; and who may come back. mochi-shell does what is chosen here."""
+    live, full = mochi_power.is_live(), mochi_hypr.available()
+    screen, sleep = (ui.drop_down(mochi_idle.choices(key, app.prefs[key]), app.prefs[key], lambda v, k=key: app.save(**{k: v})) for key in ("screen_off", "sleep_after"))
+    screen.set_sensitive(full)
+    again = ui.switch(app.prefs["ask_again"] and not live, lambda on: app.save(ask_again=on), sensitive=not live)
+    page.append(ui.group(
+        ui.row("Switch the screen off", screen, sub="Films and video calls keep it on" if full else "Not in safe graphics"),
+        ui.row("Sleep", sleep, sub="What is open stays open. Wakes up in a few seconds"),
+        ui.row("Ask for the password afterwards", again, sub="The live USB has no password" if live else "After sleeping, also when a laptop was closed, and when the screen was off"),
+        title="When nobody is at the PC"))
+
+    def show(prefs, _t):
+        ui.set_switch(again, prefs["ask_again"] and not live)
+    app.on_change(show)
 
 
 # ---------------------------------------------------------------- Keyboard

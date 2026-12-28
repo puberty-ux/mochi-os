@@ -1,0 +1,13 @@
+[Unit]
+Description=Mochi: the screen goes dark and the PC sleeps while nobody is there
+Documentation=file:///usr/share/mochi/python/mochi_idle.py
+# Started by mochi-shell, and only when somebody chose a time in Settings > Power.
+PartOf=mochi-session.target
+After=mochi-session.target
+ConditionPathExists=%E/mochi/hypridle.conf
+
+[Service]
+ExecStart=/usr/bin/hypridle --quiet --config %E/mochi/hypridle.conf
+Restart=on-failure
+RestartSec=2
+Slice=session.slice

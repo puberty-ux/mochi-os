@@ -59,11 +59,34 @@ def interface():
     return mochi_prefs._interface()
 
 
-def clock_defaults():
+# What these pages show, and other programs use too: it is kept in GSettings, not in Mochi's file.
+SHARED = {"topbar": ("clock-format", "clock-show-seconds"), "access": ("text-scaling-factor", "cursor-size")}
+
+
+def shared_values(page):
+    """{key: its value}, of those that aren't as Mochi comes."""
     s = interface()
-    if s is not None:
-        s.reset("clock-format")
-        s.reset("clock-show-seconds")
+    return {k: s.get_value(k) for k in SHARED.get(page, ()) if s.get_value(k) != s.get_default_value(k)} if s is not None else {}
+
+
+def shared_restore(page, values=None):
+    """As Mochi comes, or (for "Undo") as they were."""
+    s = interface()
+    for key in SHARED.get(page, ()) if s is not None else ():
+        value = (values or {}).get(key) or s.get_default_value(key)
+        if key == "cursor-size":                              # Hyprland has to be told
+            mochi_prefs.set_pointer_size(value.unpack())
+        elif key in (values or {}):
+            s.set_value(key, value)
+        else:
+            s.reset(key)
+
+
+def shared_watch(page, changed):
+    """changed() whenever one of them does. Returns what stops that."""
+    s = interface()
+    ids = [s.connect("changed::" + k, lambda *_: changed()) for k in SHARED.get(page, ())] if s is not None else []
+    return lambda: [s.disconnect(i) for i in ids]
 
 
 def page_topbar(app, page):
@@ -423,11 +446,7 @@ TEXT = ((1.0, "100%"), (1.25, "125%"), (1.5, "150%"), (2.0, "200%"))
 POINTERS = ((24, "Normal"), (36, "Large"), (48, "Extra large"))
 
 
-def access_defaults(app):
-    s = interface()
-    if s is not None:
-        s.reset("text-scaling-factor")
-    mochi_prefs.set_pointer_size(mochi_prefs.POINTER)
+def reader_off():
     if reader_state() == "on":
         ui.background(lambda: subprocess.run(["mochi-screen-reader", "off"], capture_output=True, timeout=30))
 

@@ -74,12 +74,32 @@ class Debounce:
         self.fn()
         return False
 
+    def stop(self):
+        """Whoever asked for it is gone."""
+        if self.source:
+            GLib.source_remove(self.source)
+            self.source = 0
+
     def now(self, then=None):
         """Without waiting: whoever just changed something wants to see it. then() runs when it has been read."""
         if self.source:
             GLib.source_remove(self.source)
             self.source = 0
         self.fn(then)
+
+
+LITTLE = 2_000_000_000                      # bytes. Less than this on a disk (or 8% of a small one) is little room
+
+
+def room_left(paths=("/", os.path.expanduser("~")), stat=os.statvfs):
+    """(how much of "little room" there still is, the free bytes), of the fuller disk: below 1 somebody should know."""
+    disks = []
+    for path in paths:
+        with contextlib.suppress(OSError, ZeroDivisionError):
+            st = stat(path)
+            free = st.f_bavail * st.f_frsize
+            disks.append((free / min(LITTLE, st.f_blocks * st.f_frsize * .08), free))
+    return min(disks, default=(9, 0))
 
 
 class Hub:
@@ -424,6 +444,12 @@ class Sources:
         elif not on and self.weather_source:
             GLib.source_remove(self.weather_source)
             self.weather_source = 0
+
+    def weather_again(self):
+        """The PC has slept: what is shown may be hours old."""
+        if self.weather_source:
+            self.watch_weather(False)
+            self.watch_weather(True)
 
     def _slow_poll(self):
         self.power()

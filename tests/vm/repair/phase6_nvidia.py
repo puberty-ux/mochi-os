@@ -80,26 +80,12 @@ def watch(t, seconds):
     return now, story
 
 
-def menu(t, seconds=90):
-    """Until the boot menu is there (1280x720, 01_mochi_gfx): one line is bright from the left to the right, the one that is chosen."""
-    file, end = os.path.join(t.work, "menu.ppm"), time.time() + seconds
-    while time.time() < end:
-        t.vm.q.cmd("screendump", filename=file, format="ppm")
-        time.sleep(.2)
-        with open(file, "rb") as f:
-            _kind, size, _most, data = f.read().split(b"\n", 3)
-        w, h = map(int, size.split())
-        if h == 720 and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
-            return True
-    return False
-
-
 def again(t, hard=False, keys=()):
     """The PC starts again: normally, or switched off and on. keys: what is pressed in the boot menu."""
     if hard:
         t.vm.q.cmd("system_reset")
     if keys:
-        t.check(menu(t), "the boot menu shows itself")
+        t.check(tour(t, "menu")(t), "the boot menu shows itself")
         t.shot(f"menu-{t.starts}")
         for k in keys:
             t.key(k, .5)
@@ -109,6 +95,13 @@ def again(t, hard=False, keys=()):
     t.helper()
     t.close_all()
     return ok
+
+
+def reboot(t, seconds=15):
+    """The PC is told to start again, and somebody logs in."""
+    t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
+    time.sleep(seconds)
+    return again(t)
 
 
 def nothing_left(t, when):

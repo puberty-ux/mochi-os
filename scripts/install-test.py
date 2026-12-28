@@ -33,8 +33,8 @@ rd = tour.rd
 SHARE = f"http://10.0.2.2:{rd.SHARE_PORT}"
 
 
-def install(t):
-    """Through the installer, page by page. True when it says it is done."""
+def install(t, choose=None):
+    """Through the installer, page by page. True when it says it is done. choose(t, use, text): something to do on a page before going on, e.g. the right disk."""
     shutil.copy(os.path.join(HERE, "../tests/vm/a11y.py"), t.serve)
     t.guest(f"curl -s -o /tmp/a11y.py {SHARE}/a11y.py; gsettings set org.gnome.desktop.interface toolkit-accessibility true; "
             "gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set "
@@ -64,6 +64,9 @@ def install(t):
                 t.type(value, .5)
             time.sleep(1.5)
             t.shot(f"install-{page:02d}-filled")
+        if choose:
+            text = choose(t, use, text) or text
+            low = text.casefold()
         done = [b for b in ("Exit to live desktop", "Reboot", "Restart now") if f"button | {b}".casefold() in low]
         if done:
             return True
@@ -132,7 +135,8 @@ def helper(t):
             if f[0] == first and f[1:].split(".")[0].isdigit():
                 os.unlink(os.path.join(folder, f))
     t.key("meta_l-ret", 6)
-    t.type(f"curl -s 10.0.2.2:{rd.SHARE_PORT}/a >/tmp/a;systemd-run --user sh /tmp/a\n", 3)
+    # The one of the last login may still be there (systemd waits ten seconds before it ends a person's services): two would answer every question twice.
+    t.type(f"curl -s 10.0.2.2:{rd.SHARE_PORT}/a >/tmp/a;systemctl --user stop ask;systemd-run --user --unit=ask --collect sh /tmp/a\n", 3)
     for c in t.clients():
         if c["class"] == "org.gnome.Ptyxis":
             t.guest(f"hyprctl dispatch 'hl.dsp.window.close({{ window = \"address:{c['address']}\" }})'")
@@ -225,11 +229,17 @@ def play(iso, out, scene, rpms):
     """Installs Mochi, starts it from its disk, logs in, and plays the scene there. It has t.word, the password of the account."""
     tour.Tour.share = SHARE
     disk = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "mochi-disk.qcow2")
+    if getattr(scene, "UEFI", False):
+        os.environ["VM_FIRMWARE"] = "uefi"
+    if getattr(scene, "NEIGHBOUR", None):
+        os.environ["VM_NEIGHBOUR"] = scene.NEIGHBOUR(os.path.dirname(disk))
+    if getattr(scene, "OWN_DISK", None):                      # the PC's disk isn't empty
+        scene.OWN_DISK(disk)
     t = tour.Tour(iso, out, disk=disk)
     results, ok = t.results, False
     try:
         tour.boot(t)
-        ok = install(t)
+        ok = install(t, getattr(scene, "CHOOSE", None))
         t.check(ok, "the installer finishes")
         if ok:
             if os.environ.get("OVERLAY") != "false":
@@ -238,9 +248,12 @@ def play(iso, out, scene, rpms):
             power_off(t)
     finally:
         t.finish()
+    if getattr(scene, "AFTER_INSTALL", None):
+        scene.AFTER_INSTALL(t)
     if not ok:
         return
-    t = tour.Tour(None, out, disk=disk)
+    first, t = t, tour.Tour(None, out, disk=disk)
+    t.clips, t.chapters, t.seconds = first.clips, first.chapters, first.seconds              # what was filmed during the installation
     t.results, t.stage, t.word, t.login = results, "first", WORD, LOGIN
     t.share_port = rd.SHARE_PORT
     t.log_in, t.helper = (lambda: log_in(t)), (lambda: helper(t))

@@ -1,7 +1,7 @@
 # Phase 6, second half: Mochi Share, Windows programs, NVIDIA, first start, phones, earlier states
 
 27 December 2026. Approved by the owner ([the plan](PHASE6-PLAN.md)), with one change of his: a small sharing app of Mochi's own instead of LocalSend.
-Test version `0.5-test7`, built from commit `@@COMMIT@@`; branch `repair`, from commit `e86c632` on. `main` is untouched. The way back: branch
+Test version `0.5-test7`, built from commit `d9b46c5`; branch `repair`, from commit `e86c632` on. `main` is untouched. The way back: branch
 `checkpoint-before-phase6b` (`e86c632`).
 
 **In one sentence:** files go to any phone, tablet or PC and back without an app over there; Windows programs, NVIDIA's driver and other languages are
@@ -57,14 +57,16 @@ driver was being installed, the power menu only greyed its buttons out instead o
   * [First start](../../tests/vm/repair/phase6_first.py): the whole guide without a network, the tour, then a session in Persian: Files, LibreOffice, the clock.
   * [Earlier states](../../tests/vm/repair/phase6_earlier.py): by hand, before dnf, and before the service that Software uses. Back, forward again; and back after the kernel itself was exchanged and the old one deleted.
   * [A phone on a cable](../../tests/vm/repair/phase6_phone.py): its files (MTP), and its internet with the parts of the kernel that Android itself uses.
-* **Everything again on the finished ISO: @@SCENES@@ tests in virtual PCs, @@TOTAL@@ checks, @@FAILED@@.** The tour through the whole desktop: @@TOUR@@ checks, all passed. It starts with BIOS and with UEFI.
+* **Everything again on the finished ISO: 27 tests in virtual PCs, 657 checks, all passed.** The tour through the whole desktop: 57 checks, all passed. It starts with BIOS and with UEFI. ([The reports](phase6/logs))
+  * On the first go 3 checks failed, and all three were the tests' own fault. After a quick second login two helpers of the test answered every question at once (2), and the test blamed Files for
+    a stumble of `wsdd` (1). The tests were repaired, the ISO wasn't touched, and both ran again on it.
 
 ## 5. Numbers
 
 | | 0.5-test6 | 0.5-test7 |
 |---|---|---|
-| ISO | 2,493.6 MB | @@ISO@@ MB |
-| Memory, desktop at rest | 987 MB for everything, 64 MB for the desktop's own program | @@MEM@@ |
+| ISO | 2,493.6 MB | 2,483.5 MB |
+| Memory, desktop at rest | 982 to 993 MB for everything (8 measurements, 0.5-test5 and test6), 64 MB for the desktop's own program | 978 to 1001 MB for everything (3 measurements: 978, 989, 1001), 65 MB for the desktop's own program |
 
 | | Download | On the disk |
 |---|---|---|
@@ -85,6 +87,7 @@ driver was being installed, the power menu only greyed its buttons out instead o
 * Windows games with anti-cheat, Windows drivers and Microsoft Store apps don't work with Wine. Mochi says so for the ones it knows.
 * The page of Mochi Share isn't encrypted. In a network with strangers the own network is the better way: that one is.
 * Going back doesn't touch `/home`, so settings that an app has changed in your home folder stay as they are.
+* Seen, not Mochi's: `wsdd`, Fedora's program that looks for Windows PCs, trips over the IPv6 address of a network that has just come up, writes an error into the log, and goes on over IPv4.
 
 ## 7. Film
 

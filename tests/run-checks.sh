@@ -101,7 +101,7 @@ owners = {"org.gnome.Papers": "papers", "org.gnome.Loupe": "loupe", "org.gnome.S
           "org.gnome.Rhythmbox3": "rhythmbox", "libreoffice-writer": "libreoffice-writer",
           "libreoffice-calc": "libreoffice-calc", "libreoffice-impress": "libreoffice-impress",
           "org.mozilla.firefox": "firefox", "org.gnome.TextEditor": "gnome-text-editor",
-          "gnome-disk-image-mounter": "gnome-disk-utility", "org.gnome.FileRoller": "file-roller",
+          "gnome-disk-image-mounter": "gnome-disk-utility", "org.gnome.FileRoller": "file-roller", "gnome-software-local-file-packagekit": "gnome-software",
           "org.gnome.Nautilus": "nautilus", "org.gnome.Calendar": "gnome-calendar"}
 pkgs = set()
 with open(sys.argv[2]) as fh:
@@ -122,9 +122,9 @@ for mime, app in d.items():
 must = {"application/pdf": "org.gnome.Papers", "image/png": "org.gnome.Loupe", "image/jpeg": "org.gnome.Loupe",
         "video/mp4": "org.gnome.Showtime", "video/webm": "org.gnome.Showtime", "audio/mpeg": "org.gnome.Rhythmbox3",
         "audio/x-flac": "org.gnome.Rhythmbox3", "audio/flac": "org.gnome.Rhythmbox3",
-        "audio/ogg": "org.gnome.Rhythmbox3", "audio/x-wav": "org.gnome.Rhythmbox3", "text/plain": "org.gnome.TextEditor", "text/html": "org.mozilla.firefox",
+        "audio/ogg": "org.gnome.Rhythmbox3", "audio/x-wav": "org.gnome.Rhythmbox3", "audio/AMR": "org.gnome.Showtime", "text/plain": "org.gnome.TextEditor", "text/html": "org.mozilla.firefox",
         "x-scheme-handler/https": "org.mozilla.firefox", "inode/directory": "org.gnome.Nautilus",
-        "application/zip": "org.gnome.FileRoller",
+        "application/zip": "org.gnome.FileRoller", "application/x-rpm": "gnome-software-local-file-packagekit", "application/x-shellscript": "org.gnome.TextEditor",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "libreoffice-writer",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "libreoffice-calc",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation": "libreoffice-impress",
@@ -277,6 +277,8 @@ for n, changes in enumerate([{}, *({"look": k} for k in mochi_theme.LOOK_NAMES),
         p.update(changes)
     with open(f"{sys.argv[1]}/look-{n}.lua", "w") as fh:
         fh.write(mochi_look.hypr_lua(mochi_theme.resolve(p), p))
+    with open(f"{sys.argv[1]}/lock-{n}.conf", "w") as fh:
+        fh.write(mochi_look.hyprlock_conf(mochi_theme.resolve(p), p, "/usr/share/mochi/wallpapers"))
 PYEOF
     chmod -R a+rX "$home"
     for look in "$home"/look-*.lua; do
@@ -285,6 +287,13 @@ PYEOF
               Hyprland --verify-config -c "$home/hypr/hyprland.lua" 2>&1)
         if grep -qiE 'error|failed' <<< "$out" || ! grep -q 'config ok' <<< "$out"; then
             echo "$(basename "$look"):"; tail -15 <<< "$out"; rc=1
+        fi
+    done
+    # hyprlock reads its file, says what it doesn't know, and then ends here, because there is no desktop to lock.
+    for look in "$home"/lock-*.conf; do
+        out=$(runuser -u mochicheck -- env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR=/tmp hyprlock --config "$look" 2>&1)
+        if grep -qi 'config.*error' <<< "$out" || ! grep -qi 'wayland' <<< "$out"; then
+            echo "$(basename "$look"):"; head -8 <<< "$out"; rc=1
         fi
     done
     # mochi.lua goes on without this file when something is wrong in it, and says nothing.
@@ -415,7 +424,7 @@ dnf -y -q copr enable sdegler/hyprland >/dev/null
 # Mochi ships RPM Fusion (codecs): the kickstart checks need its packages too.
 dnf -y -q install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm \
     https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm >/dev/null
-dnf -y -q install --setopt=install_weak_deps=False hyprland >/dev/null
+dnf -y -q install --setopt=install_weak_deps=False hyprland hyprlock hypridle >/dev/null
 
 echo "==> kickstart"
 check "ksvalidator mochi-live.ks" ksvalidator kickstart/mochi-live.ks
@@ -444,6 +453,8 @@ check "graphics tests (who draws the pointer and the apps, crashes, the picture 
 check "AI engine tests (fake Ollama, fake model library)" python3 tests/test_ai.py
 check "network tests (fake NetworkManager on a private bus)" python3 tests/test_net.py
 check "Bluetooth tests (fake BlueZ, pairing agent)" python3 tests/test_bt.py
+check "nobody at the PC: hypridle's file, and when it runs" python3 tests/test_idle.py
+check "the screen is locked before the PC sleeps (dbusmock's logind)" python3 tests/test_sleep.py
 check "airplane mode: every radio off, and only what was on comes back (fake NetworkManager and BlueZ)" python3 tests/test_radio.py
 check "sound tests (real PipeWire with pretend devices)" python3 tests/test_sound.py
 check "screenshot, clipboard history and polkit agent tests (fake tools + real headless labwc)" \
@@ -465,6 +476,7 @@ check "Mochi shell and apps on headless labwc: every panel and menu, Settings ch
     dbus-run-session -- python3 tests/test_shell_ui.py
 check "Mochi shell over time: nothing stays behind, surfaces keep their size, screens come and go" \
     dbus-run-session -- python3 tests/test_shell_life.py
+check "windows that refresh themselves rest under a resting mouse: Task Manager, Mochi AI" dbus-run-session -- python3 tests/test_rest.py
 check "minimised windows come back where they were: thousands of layouts in a pretend Hyprland" python3 tests/test_windows.py
 check "windows fly into the dock and back, whatever happens on the way" dbus-run-session -- python3 tests/test_flight.py
 for renderer in cairo gl; do
@@ -504,7 +516,7 @@ check "launcher config (fuzzel --check-config)" fuzzel_config_valid
 check "polkit actions: what needs no password, and only one that fits each command" python3 tests/test_permissions.py
 check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave
 check "sysctl keys exist in this kernel" sysctl_keys_exist
-check "Hyprland setup passes --verify-config in every look" hyprland_config_valid
+check "Hyprland and its lock screen understand Mochi's setup in every look" hyprland_config_valid
 
 echo "==> graphics drivers"
 check "every package that mochi-drivers and mochi-features can install exists (Fedora 45 + RPM Fusion)" driver_packages_exist

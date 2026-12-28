@@ -69,8 +69,8 @@ def beside(part, stamp, tag):
     """The PC, smaller, and the phone that does something with it at the same moment."""
     speed = part.get("speed", 1)
     return (f"color=c={INK}:s={W}x{H}:r=30[ground];[0:v]setpts=(PTS-STARTPTS)/{speed},fps=30,crop={W}:{H}:0:0,scale=880:550:flags=lanczos[pc];"
-            f"[1:v]setpts=(PTS-STARTPTS)/{speed},fps=30,scale=-2:760:flags=lanczos[phone];"
-            "[ground][pc]overlay=14:125[both];[both][phone]overlay=x=908+(360-w)/2:y=20," + caption(part, stamp, tag))
+            f"[1:v]setpts=(PTS-STARTPTS)/{speed},fps=30,scale=360:760:force_original_aspect_ratio=decrease:flags=lanczos[phone];"
+            "[ground][pc]overlay=14:125[both];[both][phone]overlay=x=908+(360-w)/2:y=20+(760-h)/2," + caption(part, stamp, tag))
 
 
 def card(part, stamp):

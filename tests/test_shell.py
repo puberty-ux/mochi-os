@@ -171,6 +171,15 @@ class PrefsTests(unittest.TestCase):
         self.assertEqual(mochi_prefs.load()["mode"], "dark")
         self.assertEqual(mochi_prefs.load()["dock_size"], 56)
 
+    def test_written_to_the_disk(self):
+        asked = []
+        with mock.patch.object(os, "fsync", lambda handle: asked.append(os.readlink(f"/proc/self/fd/{handle}"))):
+            mochi_prefs.update(dock_size=61)
+            mochi_prefs.to_disk()
+            self.assertEqual(asked, [mochi_prefs.path(), os.path.dirname(mochi_prefs.path())], "the file, and that it has this name")
+            with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": "/nowhere"}):
+                mochi_prefs.to_disk()                            # nothing there: nothing to do
+
     def test_recent_apps(self):
         p = mochi_prefs.load()
         for a in ["a", "b", "c", "a"] + [f"x{i}" for i in range(10)]:
@@ -620,6 +629,28 @@ class ServiceTests(unittest.TestCase):
         later()
         self.assertTrue(self.loop(lambda: len(seen) > 1))
         self.assertEqual(seen, ["told", None])
+
+    def test_a_disk_that_gets_full(self):
+        from types import SimpleNamespace as Bag
+        from mochishell import app, services
+        gb = 1_000_000_000
+
+        def disk(total, free):
+            return Bag(f_blocks=int(total * gb) // 4096, f_bavail=int(free * gb) // 4096, f_frsize=4096)
+        for total, free, little in ((1000, 500, False), (1000, 2.2, False), (1000, 1.9, True), (16, 1.4, False), (16, 1.2, True), (.8, .1, False), (.8, .05, True)):
+            part, left = services.room_left(("/",), lambda _path, st=disk(total, free): st)
+            self.assertEqual(part < 1, little, (total, free, part))
+            self.assertAlmostEqual(left / gb, free, 4)
+        disks = {"/": disk(100, 50), "/home": disk(1000, 1)}
+        self.assertAlmostEqual(services.room_left(("/", "/home"), disks.__getitem__)[1] / gb, 1, 3, "the fuller one counts")
+        self.assertEqual(services.room_left(("/nowhere",)), (9, 0), "and one that can't be asked doesn't")
+
+        said, shell = [], Bag(room=None, open_settings=lambda _page: None)
+        shell.say = lambda title, body, _button, _run: said.append(body.split(".")[0] + body.split("left")[0][-3:])
+        for free in (90, 1.9, 1.8, 2.1, 1.9, .6, .45, .4, 90, 1.5, 1.4):
+            with mock.patch.object(services, "room_left", lambda f=free: (f / 2, f * gb)):
+                app.Shell.disk_news(shell)
+        self.assertEqual(len(said), 3, f"at 1.9, again at 0.45 GB, and anew after there was room: {said}")
 
     def test_ai_boost_is_read_from_its_file(self):
         services = shell_part(self, "services")

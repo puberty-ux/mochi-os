@@ -36,10 +36,11 @@ AGENT = f"""#!/bin/sh
 cd /tmp || exit 1
 n=1
 while :; do
-    if curl -sf -o /tmp/c.sh http://10.0.2.2:{rd.SHARE_PORT}/c$n.sh; then
+    # (Not for ever: when the PC sleeps in the middle of a question, its answer never comes.)
+    if curl -sf --max-time 10 -o /tmp/c.sh http://10.0.2.2:{rd.SHARE_PORT}/c$n.sh; then
         timeout 90 sh /tmp/c.sh > /tmp/o.txt 2>&1
         echo "__END__" >> /tmp/o.txt
-        curl -s -T /tmp/o.txt http://10.0.2.2:{rd.SHARE_PORT}/o$n.txt > /dev/null
+        until curl -s --max-time 60 -T /tmp/o.txt http://10.0.2.2:{rd.SHARE_PORT}/o$n.txt > /dev/null; do sleep 0.5; done
         n=$((n + 1))
     else
         sleep 0.2
@@ -70,6 +71,7 @@ class Tour:
         self.slow = 1                   # 4 while movement is filmed slowed down
         self.build = {}
         self.mouse = (640, 400)
+        self.size = (1280, 800)         # what the desktop counts in; other numbers after another resolution or scale was chosen
         with open(os.path.join(self.serve, "a"), "w") as fh:
             fh.write(AGENT)
         self.server = rd.start_share_server(self.serve, self.guest_dir)
@@ -191,8 +193,8 @@ class Tour:
             f = f * (2 - f) if at_once else f * f * (3 - 2 * f)
             px, py = x0 + (x - x0) * f, y0 + (y - y0) * f
             self.vm.q.cmd("input-send-event", events=[
-                {"type": "abs", "data": {"axis": "x", "value": int(px * 32767 / 1280)}},
-                {"type": "abs", "data": {"axis": "y", "value": int(py * 32767 / 800)}}])
+                {"type": "abs", "data": {"axis": "x", "value": int(px * 32767 / self.size[0])}},
+                {"type": "abs", "data": {"axis": "y", "value": int(py * 32767 / self.size[1])}}])
             time.sleep(seconds / n)
         self.mouse = (x, y)
 
@@ -332,17 +334,42 @@ class Tour:
         shutil.copy(os.path.join(self.vm.dir, "serial.log"), os.path.join(self.out, "serial-tour.log"))
         bad = [r for ok, r in self.results if not ok]
         with open(os.path.join(self.out, "tour-report.txt"), "w") as fh:
-            fh.write(f"{len(self.results) - len(bad)} passed, {len(bad)} failed\n\n")
+            passed = sum(r.startswith("PASS") for _, r in self.results)      # a line "SEEN" only says what was there: nothing was checked
+            fh.write(f"{passed} passed, {len(bad)} failed\n\n")
             fh.write("\n".join(r for _, r in self.results) + "\n\nCHAPTERS\n")
             for t, title in self.chapters:
                 fh.write(f"{int(t) // 60}:{int(t) % 60:02d}  {title}\n")
 
 
+def menu(t, seconds=90):
+    """Until the boot menu is there (1280x720, 01_mochi_gfx): one line is bright from the left to the right, the one that is chosen."""
+    file, end = os.path.join(t.work, "menu.ppm"), time.time() + seconds
+    while time.time() < end:
+        t.vm.q.cmd("screendump", filename=file, format="ppm")
+        time.sleep(.2)
+        with open(file, "rb") as f:
+            _kind, size, _most, data = f.read().split(b"\n", 3)
+        w, h = map(int, size.split())
+        if h == 720 and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
+            return True
+    return False
+
+
 def boot(t):
     folder = os.path.join(t.work, "s000")
     t.rec.start_segment(folder)
-    time.sleep(6)
-    t.key("ret", 0)                  # "Start Mochi OS": no need to wait for the countdown
+    if os.environ.get("VM_FIRMWARE") == "uefi":
+        # The files that UEFI reads are in a small disk image inside the ISO, so the word for the full desktop is typed: E, at the end of the line "linux", F10.
+        t.check(menu(t), "UEFI: the boot menu shows itself")
+        t.shot("menu-uefi")
+        for k in ("e", "down", "down", "end"):
+            t.key(k, .5)
+        t.type(f" mochi.session={t.session}", .5)
+        t.shot("menu-uefi-typed")
+        t.key("f10", 0)
+    else:
+        time.sleep(6)
+        t.key("ret", 0)              # "Start Mochi OS": no need to wait for the countdown
     ok = t.vm.wait_for(rd.desktop_visible, 900, "desktop")
     t.vm.wait_stable(3, 40)
     took = time.time() - t.vm.started

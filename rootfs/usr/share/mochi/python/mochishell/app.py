@@ -8,6 +8,7 @@ the panels. Keyboard shortcuts reach the shell as GTK application actions over
 D-Bus (mochi-shell-ctl), so a key press costs no Python start-up.
 """
 
+import contextlib
 import json
 import os
 import shutil
@@ -21,13 +22,16 @@ import mochi_graphics
 import mochi_hover
 import mochi_hypr
 import mochi_icons
+import mochi_idle
 import mochi_look
 import mochi_net
 import mochi_memory
 import mochi_notify
 import mochi_pages
 import mochi_person
+import mochi_power
 import mochi_prefs
+import mochi_sysinfo
 import mochi_theme
 import mochi_wallpaper
 
@@ -119,7 +123,11 @@ class Shell:
         self.hub.on("windows", self.overview.on_windows)
         self.hub.on("urgent", self.wants_front)
         self.portal = None                   # the network that wanted a sign-in: said once
+        self.room = None                     # how little room the disk had when it was said
         self.hub.on("net", self.wants_sign_in)
+        self.idle = ""                       # what hypridle was told last
+        # Whatever makes the PC sleep (a menu, the lid of a laptop): it waits until the screen is locked.
+        self.guard = mochi_power.Guard(self.before_sleep, self.awake)
 
         for name, fn in (("launcher", lambda: self.launcher.toggle()), ("quick-settings", lambda: self.quick.toggle()),
                          ("notifications", lambda: self.notes.toggle()), ("today", lambda: self.notes.toggle()),
@@ -149,12 +157,14 @@ class Shell:
         # tiles are ready on first open.
         self.quick._ensure()
         self.notes._ensure()
-        services.run_bg(self._own_notifications, True)
+        services.run_bg(self._start_notifications, done=lambda *_: self.hub.on("notes", self._remember_quiet))
         self.sources.start()
+        self.write_down = services.Debounce(700, lambda: services.run_bg(mochi_prefs.to_disk))
         self.monitor = mochi_prefs.watch(self.on_prefs_file)
         self.apply_system_prefs(startup=True)
         self._extras()
         self.check_recording()               # it may be running since before the desktop restarted
+        GLib.timeout_add_seconds(3, self.session_news)
         GLib.timeout_add_seconds(6, self.graphics_news)
         GLib.timeout_add_seconds(30, self.clock_tick)
 
@@ -190,6 +200,7 @@ class Shell:
             print(f"mochi-shell: {what}: {err}", file=sys.stderr)
 
     def on_shutdown(self, _app):
+        self.guard.end()
         self._own_notifications(False)       # mako shows its own popups again
 
     @staticmethod
@@ -202,6 +213,34 @@ class Shell:
                     return
                 import time
                 time.sleep(.5)
+
+    def _start_notifications(self):
+        """(In the background) mako forgets Do Not Disturb with every start. Mochi doesn't."""
+        self._own_notifications(True)
+        if self.prefs["do_not_disturb"]:
+            with contextlib.suppress(mochi_notify.NotifyError):
+                mochi_notify.set_dnd(True)
+
+    def _remember_quiet(self, st):
+        """Whoever switched it: Quick Settings, Mochi Settings, or makoctl. Nothing that is drawn hangs on it, so it is only written down."""
+        if st.get("available") and st["dnd"] != self.prefs["do_not_disturb"]:
+            self.prefs = mochi_prefs.update(do_not_disturb=st["dnd"])
+
+    # ---- sleeping
+    def before_sleep(self):
+        """(On a thread; the PC waits for it.)"""
+        if self.prefs["ask_again"] and not mochi_power.is_live():
+            mochi_power.lock_screen()
+
+    def awake(self):
+        """Timers stand still while the PC sleeps. What they were waiting for may be long past."""
+        for m in self.per_monitor:
+            m["bar"].look_at_the_clock()
+        self.clock_tick()
+        if self.wall_timer:                  # wallpapers that change with the time of day
+            GLib.source_remove(self.wall_timer)
+            self._next_wallpaper()
+        self.sources.weather_again()
 
     # ---- the look
     def new_theme(self):
@@ -446,6 +485,7 @@ class Shell:
         self.apply_prefs()
 
     def on_prefs_file(self, prefs):
+        self.write_down()
         if prefs != self.prefs:
             self.prefs = prefs
             self.apply_prefs()
@@ -502,6 +542,10 @@ class Shell:
         self.apply_look()
         if startup:
             mochi_prefs.apply_buttons("safe" if self.safe else "hyprland")
+        idle = mochi_idle.text(self.prefs, self.full, mochi_power.is_live())
+        if idle != self.idle:
+            self.idle = idle
+            services.run_bg(mochi_idle.apply, idle, done=lambda _r, err: err and print(f"mochi-shell: idle: {err}", file=sys.stderr))
         if startup and self.prefs["night_light"]:
             def night():
                 if services.night_light_available():
@@ -535,6 +579,7 @@ class Shell:
     def clock_tick(self):
         if self.prefs["mode"] == "auto" and mochi_prefs.dark_now("auto") != self.dark:
             self.apply_prefs()
+        self.disk_news()
         return True
 
     def set_pinned(self, aid, pinned):
@@ -667,6 +712,36 @@ class Shell:
 
     def sign_in(self):
         self.open_uri(mochi_net.portal_page())
+
+    # ---- the session
+    def session_news(self):
+        """What mochi-hyprland had to do so that there is a desktop."""
+        mistake = os.environ.get("MOCHI_OWN_MISTAKE", "")
+        if mistake:
+            place, _, what = mistake.partition(": ")
+            path, _, line = place.rpartition(":")
+            where = f"Line {line}: {what[:1].upper()}{what[1:]}." if line.isdigit() else ""
+            self.say("Your own Hyprland file has a mistake", f"Mochi started without it. {where or mistake}".strip(),
+                     "Open the file", lambda: self.spawn(["gnome-text-editor", path or mistake]))
+        elif os.environ.get("MOCHI_RESTARTED"):
+            folder = os.path.join(GLib.get_user_cache_dir(), "hyprland")
+            self.say("The desktop crashed and started again", "What was open is closed. Hyprland has written down what happened.", "Show it", lambda: self.open_uri(GLib.filename_to_uri(folder)))
+        return False
+
+    # ---- a disk that gets full
+    def disk_news(self):
+        """Said while there is still room to do something about it: programs that can't save any more say the strangest things.
+        Once; and once more when only a quarter of that is left."""
+        part, free = services.room_left()
+        if part > 1.5:
+            self.room = None                 # there is room again: next time it counts anew
+        elif part < 1 and (self.room is None or part < self.room / 4):
+            self.room = part
+            live = mochi_power.is_live()
+            self.say("The live USB's memory is almost full" if live else "The disk is almost full",
+                     f"{mochi_sysinfo.human(free)} left. " + ("What you save here is only kept in the PC's memory. Delete something, or install Mochi." if live else
+                                                             "When it is full, apps can't save anything any more. Delete what you don't need, and empty the Trash."),
+                     "See what is there", lambda: self.open_settings("storage"))
 
     # ---- graphics
     def graphics_news(self):
@@ -884,7 +959,7 @@ class Shell:
             b, d = m["bar"], m["dock"]
             bars.append({"app_name": b.app_name.get_label() if "app" in b.parts else "",
                          "clock": b.clock_label.get_label() if "clock" in b.parts else "",
-                         "modules": list(b.parts),
+                         "modules": list(b.parts), "wants": b.win.measure(Gtk.Orientation.HORIZONTAL, -1)[0], "gone": b.gone,
                          "workspaces": [w.get_tooltip_text() for w in children(b.ws_box)] if "workspaces" in b.parts else [],
                          "network": tip(b, "network"), "bluetooth": tip(b, "bluetooth"), "sound": tip(b, "sound"),
                          "battery": tip(b, "battery"), "bell": tip(b, "notifications"),
@@ -907,7 +982,7 @@ class Shell:
                 "session_buttons": {k: b.get_sensitive() for k, b in getattr(self.session, "buttons", {}).items()},
                 "dock_bounds": [[round(v) for v in m["dock"].bounds] for m in self.per_monitor],
                 "dock_at": [[round(v) for v in m["dock"].spot() or ()] for m in self.per_monitor],
-                "dock_hidden": [m["dock"].hidden.end for m in self.per_monitor],
+                "dock_hidden": [m["dock"].hidden.end for m in self.per_monitor], "dock_ticks": [m["dock"].ticks for m in self.per_monitor],
                 "dark": self.dark, "look": t.look, "icons": t.icons, "accent": t["acc"], "blur": t.blur_on, "performance": t.performance,
                 "alpha": {k: p["alpha"] for k, p in t.parts.items()}, "motion": t.motion, "prefs": self.prefs,
                 "wallpapers": [m["desktop"].shown[0] if m["desktop"].shown else "" for m in self.per_monitor],

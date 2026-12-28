@@ -25,7 +25,8 @@ from . import care, desk, drawing, language, look, system  # noqa: E402
 PAGES = mochi_pages.PAGES
 # Pages whose settings can go back to Mochi's own, and the settings they hold.
 RESTORES = {"appearance": ("appearance",), "glass": ("glass",), "wallpaper": ("wallpaper", "desktop"),
-            "icons": ("icons",), "topbar": ("topbar",), "dock": ("dock",), "motion": ("motion",), "access": ("access",), "graphics": ("graphics",)}
+            "icons": ("icons",), "topbar": ("topbar",), "dock": ("dock",), "motion": ("motion",), "access": ("access",), "graphics": ("graphics",),
+            "power": ("power",)}
 ALSO = {"appearance": ("icons",)}            # settings of another page that this one shows too
 OPACITY = {"dock": "dock", "topbar": "bar"}  # pages that show how see-through one part is
 
@@ -36,6 +37,7 @@ class Settings(Adw.Application):
         super().__init__(application_id="org.mochi.Settings", flags=flags)
         self.first_page = page
         self.for_app = None                  # --app ID: whose icon to change
+        self.way_back = None                 # the last message with "Undo"
         self.connect("activate", lambda *_: self.present_window(self.first_page))
         if command_line:
             # A second `mochi-settings --page x` lands here in the running copy.
@@ -171,7 +173,12 @@ class Settings(Adw.Application):
         if key in RESTORES:
             self.reset = ui.chip("Restore defaults", self.restore, "arrow-clockwise")
             head.append(self.reset)
-            self.on_change(lambda prefs, _t: self.reset.set_visible(any(prefs[k] != v for k, v in own_values(key, prefs).items())))
+
+            def offer(*_):
+                prefs = self.prefs
+                self.reset.set_visible(any(prefs[k] != v for k, v in own_values(key, prefs).items()) or bool(desk.shared_values(key)))
+            self.leave.append(desk.shared_watch(key, offer))
+            self.on_change(offer)
         page = ui.box(head, vertical=True, spacing=20, css=("page",))
         focus = self.win.get_focus()
         from_tab = self.tabs is not None and focus is not None and focus.is_ancestor(self.tabs)
@@ -217,15 +224,17 @@ class Settings(Adw.Application):
 
     def restore(self):
         """Mochi's own values for this page, with a way back."""
-        own = own_values(self.current, self.prefs)
-        before = {k: self.prefs[k] for k in own}
+        page, own = self.current, own_values(self.current, self.prefs)
+        before, shared = {k: self.prefs[k] for k in own}, desk.shared_values(page)
         self.save(**own)
-        if self.current == "topbar":
-            desk.clock_defaults()
-        if self.current == "access":
-            desk.access_defaults(self)
+        desk.shared_restore(page)
+        if page == "access":
+            desk.reader_off()
         toast = Adw.Toast(title="Mochi's own settings are back", button_label="Undo", timeout=8)
-        toast.connect("button-clicked", lambda *_: (self.save(**before), self.refresh()))
+        toast.connect("button-clicked", lambda *_: (self.save(**before), desk.shared_restore(page, shared), self.refresh()))
+        if self.way_back is not None:        # messages wait for each other: its "Undo" would be about the page before
+            self.way_back.dismiss()
+        self.way_back = toast
         self.toasts.add_toast(toast)
         self.refresh()
 
