@@ -422,7 +422,8 @@ class Panel(Adw.ApplicationWindow):
         if state.get("mok_password"):
             dialog.set_body(
                 "Secure Boot is on. After you restart, a blue screen appears:\n"
-                "choose Enroll MOK → Continue → Yes, type this code, then Reboot.\n"
+                "press any key within ten seconds, choose Enroll MOK → Continue → Yes,\n"
+                "type this code (nothing is shown while you type), then Reboot.\n"
                 "Write it down now:")
             code = Gtk.Label(label=state["mok_password"], selectable=True)
             code.add_css_class("mochi-secret")

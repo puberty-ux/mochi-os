@@ -263,7 +263,7 @@ polkit_rules_behave() {
 }
 
 fuzzel_config_valid() {
-    XDG_RUNTIME_DIR=$(mktemp -d) fuzzel --config rootfs/etc/xdg/fuzzel/fuzzel.ini --check-config
+    XDG_RUNTIME_DIR=$(mktemp -d) fuzzel --config rootfs/usr/share/mochi/fuzzel.ini --check-config
 }
 
 user_unit_valid() {

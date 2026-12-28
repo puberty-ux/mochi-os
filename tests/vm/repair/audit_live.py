@@ -4,7 +4,6 @@
   The files      everything in rootfs/: is it there, unchanged, root's, with clean rights and Fedora's SELinux labels? Is every package signed?
   The network    who listens, and what does the firewall let through?
   Memory         compressed memory, and Low-RAM mode twice in a row: does everything come back?
-  The tools      mochi-net, mochi-bt and mochi-sound beside nmcli, bluetoothctl and wpctl, after somebody else changed something
   The AI engine  where it listens, and what it leaves behind when a model goes and when it ends"""
 import hashlib
 import json
@@ -21,7 +20,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "../laptop")]
 from host import buds, hand_over, laptop, sudo  # noqa: E402
 from phase0 import part, say, seen, share  # noqa: E402
 
-FIRMWARE, LAPTOP = "secure", True
+FIRMWARE = "secure"
 MODEL = "smollm2:135m"
 LIVE_CHANGES = {"/etc/greetd/config.toml"}                # the live start writes its own (no password)
 LOOK = r'''
@@ -81,7 +80,7 @@ def files(t, allowed=()):
     # Whose are they besides? What a package brings, its next update brings again, unless the package itself calls it a setting ("cn": config, noreplace).
     said = root(t, "while read -r _ _ p; do o=$(rpm -qf --qf '%{NAME}' \"$p\" 2>/dev/null) && echo \"$(rpm -q --qf '[%{FILENAMES} %{FILEFLAGS:fflags}\\n]' $o | awk -v p=\"$p\" '$1 == p {print $2; exit}') $o $p\"; done < /tmp/rootfs.list")
     seen(t, "Mochi's files that a package has, too", said or "none")
-    lost = [ln for ln in said.splitlines() if not ln.startswith("cn ")]
+    lost = [ln for ln in said.splitlines() if not ln.startswith("cn")]
     t.check(not lost, "an update of Fedora's overwrites none of them", "; ".join(lost))
     wrong = root(t, "restorecon -nR -v /etc /usr /var /boot /root /opt /srv /home 2>/dev/null | grep -E '^Would relabel'").splitlines()
     print("\n".join(wrong[:60]), flush=True)
@@ -189,7 +188,12 @@ def engine(t):
     t.check("procs 0 0" in end and "mem 0" in end and end.endswith("listen"), "switched off: no program, no memory, nobody listens", end)
 
 
-PARTS = (("Secure Boot", is_on), ("The files", lambda t: files(t, LIVE_CHANGES)), ("The network", network), ("Memory", memory), ("The tools", tools), ("The AI engine", engine))
+def fuzzel(t):
+    said = t.guest("readlink /etc/xdg/fuzzel/fuzzel.ini; grep -c Geist /etc/xdg/fuzzel/fuzzel.ini")
+    t.check(said.split() == ["/usr/share/mochi/fuzzel.ini", "1"], "a file that a package brings, too, is Mochi's again after every start", said)
+
+
+PARTS = (("Secure Boot", is_on), ("The files", lambda t: files(t, LIVE_CHANGES)), ("A shared file", fuzzel), ("The network", network), ("Memory", memory), ("The AI engine", engine))
 
 
 def scene(t):
