@@ -171,6 +171,15 @@ class PrefsTests(unittest.TestCase):
         self.assertEqual(mochi_prefs.load()["mode"], "dark")
         self.assertEqual(mochi_prefs.load()["dock_size"], 56)
 
+    def test_written_to_the_disk(self):
+        asked = []
+        with mock.patch.object(os, "fsync", lambda handle: asked.append(os.readlink(f"/proc/self/fd/{handle}"))):
+            mochi_prefs.update(dock_size=61)
+            mochi_prefs.to_disk()
+            self.assertEqual(asked, [mochi_prefs.path(), os.path.dirname(mochi_prefs.path())], "the file, and that it has this name")
+            with mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": "/nowhere"}):
+                mochi_prefs.to_disk()                            # nothing there: nothing to do
+
     def test_recent_apps(self):
         p = mochi_prefs.load()
         for a in ["a", "b", "c", "a"] + [f"x{i}" for i in range(10)]:

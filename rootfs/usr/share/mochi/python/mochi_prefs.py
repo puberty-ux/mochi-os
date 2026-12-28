@@ -290,6 +290,17 @@ def update(**changes):
     return prefs
 
 
+def to_disk():
+    """What was chosen outlives a power cut a moment later. By itself the file system writes it down within half a minute. (Slow: not on the main thread.)"""
+    for place in (path(), os.path.dirname(path())):
+        with contextlib.suppress(OSError):
+            handle = os.open(place, os.O_RDONLY)
+            try:
+                os.fsync(handle)
+            finally:
+                os.close(handle)
+
+
 def restore(page):
     """Restore defaults for one Settings page."""
     return update(**{k: copy.deepcopy(d) for k, (d, _c, p) in SCHEMA.items() if p == page})

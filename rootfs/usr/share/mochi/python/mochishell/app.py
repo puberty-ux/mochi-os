@@ -159,6 +159,7 @@ class Shell:
         self.notes._ensure()
         services.run_bg(self._start_notifications, done=lambda *_: self.hub.on("notes", self._remember_quiet))
         self.sources.start()
+        self.write_down = services.Debounce(700, lambda: services.run_bg(mochi_prefs.to_disk))
         self.monitor = mochi_prefs.watch(self.on_prefs_file)
         self.apply_system_prefs(startup=True)
         self._extras()
@@ -484,6 +485,7 @@ class Shell:
         self.apply_prefs()
 
     def on_prefs_file(self, prefs):
+        self.write_down()
         if prefs != self.prefs:
             self.prefs = prefs
             self.apply_prefs()

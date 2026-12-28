@@ -85,6 +85,7 @@ def now(t):
     q = s["quick"]
     shell = {k: s[k] for k in ("look", "dark", "accent", "icons", "blur", "performance", "alpha", "motion", "wallpapers", "dock_at", "docks")}
     shell["bar"] = {k: s["bars"][0][k] for k in ("modules", "workspaces") if k in s["bars"][0]}
+    shell["bar"]["modules"] = sorted({*shell["bar"]["modules"], *s["bars"][0].get("gone", ())})                 # on a small screen some step aside
     shell["bar"]["clock"] = "".join("9" if c.isdigit() else c for c in s["bars"][0]["clock"])            # how it is written, not what time it is
     shell["night"] = {k: v.get("on") for k, v in q.items() if isinstance(v, dict) and "night" in k}
     return flat({**json.loads(t.guest("python3 /tmp/everything.py", 90)), "shell": shell})
@@ -285,7 +286,7 @@ def reset(t):
     odd = {k: (t.before.get(k), wanted[k], after.get(k)) for k in wanted if k.startswith("mochi/") and not under(RESTLESS, k) and after.get(k) not in (t.before.get(k), wanted[k])}
     t.check(not odd, "after the reset button: every setting is there, as it was or as it was just chosen", odd)
     lost = sorted(k for k in wanted if k.startswith("mochi/") and not under(RESTLESS, k) and after.get(k) != wanted[k])
-    seen(t, "changed two seconds before the reset button, and gone", lost or "nothing")
+    t.check(not lost, "nothing that was changed until two seconds before the reset button is gone", lost)
     compare(t, t.before, after, "after the reset button", ("Motion", "Display", "Notifications", "Bluetooth", "Sound", "Power", "Privacy", "Updates", "Time zone"))
     t.guest("cat > /tmp/many.py <<'PY'\nimport sys, time\nsys.path.insert(0, '/usr/share/mochi/python')\nimport mochi_prefs as P\nfor i in range(100000):\n    P.update(dock_size=40 + i % 30)\n    time.sleep(.01)\nPY\n"
             "systemd-run --user --collect --quiet python3 /tmp/many.py; sleep 4")

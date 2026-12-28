@@ -4,7 +4,7 @@
 the end of Phase 6.
 
 **In one sentence:** the whole list of the plan was gone through once more, this time with what nobody had tried before (restarts, sleeping, crashes, a full disk,
-real files, a disk with Windows on it), and that brought 17 bugs to light, all of them repaired; what only a real PC can say is listed below, not hidden.
+real files, a disk with Windows on it), and that brought 18 bugs to light, all of them repaired; what only a real PC can say is listed below, not hidden.
 
 ## 1. The list, point by point
 
@@ -63,6 +63,7 @@ real files, a disk with Windows on it), and that brought 17 bugs to light, all o
 | B87 | Nobody said that the disk was full. Now there is a message while something can still be done, with a button to where the room has gone |
 | B88 | **If the lock screen crashed, nobody could get in any more.** (Graphics drivers do that to it after waking up.) Now it is there again after a moment, and still wants the password |
 | B89 | "Restore defaults" wasn't offered when only the size of the text, the pointer or the clock had been changed; and its "Undo" could be about the page before |
+| B90 | A power cut took the settings of the last half minute with it (the file system waits that long before it writes). Now it is a second |
 
 ## 3. New
 
@@ -95,6 +96,5 @@ They are at the top of [the checklist](../HARDWARE-CHECKLIST.md).
 ## 7. Left as it is
 
 * **In the installer the new size of Windows can't be typed, only pulled with the mouse.** That is Fedora's installer; Mochi doesn't change it.
-* Two settings that were changed two seconds before the reset button was pressed were lost once (the disk hadn't written them yet). Everything older was there.
 * No app on the ISO opens fonts, torrents, e-books (they open as an archive), RealMedia, Photoshop files, 3D models or MIDI, and there is no mail program for "mailto:" links. Software has some for each.
 * An app that is opened from the dock while Settings is open comes up behind it; after a dialog of a floating app closes, the keyboard goes to the window below until the mouse moves. Both known since Phase 6.
