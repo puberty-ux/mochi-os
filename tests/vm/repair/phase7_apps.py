@@ -30,11 +30,11 @@ FILMS = {"h264-aac.mp4": [*H264, "-c:a", "aac"], "hevc-aac.mp4": ["-c:v", "libx2
          "vp8-vorbis.webm": ["-c:v", "libvpx", "-b:v", "300k", "-c:a", "libvorbis"], "xvid-mp3.avi": ["-c:v", "mpeg4", "-vtag", "XVID", "-c:a", "libmp3lame"],
          "mpeg2.mpg": ["-c:v", "mpeg2video", "-c:a", "mp2"], "wmv.wmv": ["-c:v", "wmv2", "-c:a", "wmav2"], "flash.flv": ["-c:v", "flv", "-c:a", "libmp3lame", "-ar", "44100"],
          "phone.3gp": [*H264, "-c:a", "aac"], "camera.mov": [*H264, "-c:a", "pcm_s16le"], "tv.ts": [*H264, "-c:a", "aac"], "theora.ogv": ["-c:v", "libtheora", "-c:a", "libvorbis"],
-         "series.rm": ["-c:v", "rv20", "-s", "352x288", "-c:a", "ac3"], "camera.mxf": ["-c:v", "mpeg2video", "-c:a", "pcm_s16le", "-ar", "48000"]}
+         "camera.mxf": ["-c:v", "mpeg2video", "-c:a", "pcm_s16le", "-ar", "48000"]}
 SOUNDS = {"song.mp3": ["-c:a", "libmp3lame"], "song.m4a": ["-c:a", "aac"], "song.flac": ["-c:a", "flac"], "song.ogg": ["-c:a", "libvorbis"], "song.opus": ["-c:a", "libopus"],
           "song.wav": [], "song.wma": ["-c:a", "wmav2"], "alac.m4a": ["-c:a", "alac"], "song.aac": ["-c:a", "aac"], "song.aiff": [], "song.wv": ["-c:a", "wavpack"], "song.tta": ["-c:a", "tta"],
           "voice.amr": ["-ar", "8000", "-ac", "1", "-c:a", "libopencore_amrnb"], "film.ac3": ["-c:a", "ac3"], "film.dts": ["-c:a", "dca", "-strict", "-2"], "radio.mp2": ["-c:a", "mp2"],
-          "old.au": [], "film.mka": ["-c:a", "aac"], "voice.spx": ["-c:a", "libspeex"]}
+          "film.mka": ["-c:a", "aac"], "voice.spx": ["-c:a", "libspeex"]}
 PICTURES = {"photo.jpg": [], "photo.png": [], "photo.webp": ["-c:v", "libwebp"], "photo.gif": [], "photo.bmp": [], "photo.tiff": [], "photo.avif": ["-c:v", "libaom-av1", "-still-picture", "1", "-pix_fmt", "yuv420p"]}
 WORDS = "Mochi reads this"
 WEB = """<!doctype html><meta charset=utf-8><title>Films in a page</title><body style="font:20px sans-serif;background:#fff"><h1>Films in a page</h1>
@@ -292,7 +292,8 @@ def office(t):
     t.type(" and writes that", .8)
     t.key("ctrl-s", 3)
     t.shot("office-save")
-    t.key("ret", 3)                                      # "Keep Word format": what is chosen already
+    t.click(797, 459, 4)                                 # "Use Word 2010-365 Document Format!", in the middle of the screen, where LibreOffice asks
+    t.shot("office-saved")
     kept = t.guest("python3 -c \"import zipfile, re; print(re.sub('<[^>]+>', ' ', zipfile.ZipFile('/home/liveuser/Real/letter.docx').read('word/document.xml').decode()))\"")
     t.check(WORDS in kept and "and writes that" in kept, "a Word file is changed and saved, and it is still a Word file", kept[-160:])
 

@@ -44,9 +44,10 @@ for m in ("x-scheme-handler/http", "x-scheme-handler/https", "text/html"):
 EXTRA_AUDIO = ["audio/ogg", "audio/wav", "audio/x-wav", "audio/vnd.wave", "audio/opus", "audio/x-opus+ogg",
                "audio/aac", "audio/x-aac", "audio/webm", "audio/x-m4a", "audio/x-ms-wma",
                "audio/x-aiff", "audio/x-aifc", "audio/x-ape", "audio/x-wavpack", "audio/x-musepack", "audio/x-tta"]
-# Voices from phones, sound of films, and old films: the codecs for them are on the ISO, but no app lists them. Showtime plays whatever GStreamer can.
-EXTRA_FILM = ["audio/AMR", "audio/AMR-WB", "audio/ac3", "audio/basic", "audio/mp2", "audio/x-speex", "audio/x-gsm", "audio/x-matroska", "audio/matroska",
-              "audio/vnd.dts", "audio/vnd.dts.hd", "audio/vnd.rn-realaudio", "application/vnd.rn-realmedia", "application/mxf"]
+# Voices from phones, the sound of films, and films from big cameras: the codecs for them are on the ISO, but no app lists them. Showtime plays them
+# (tried in tests/vm/repair/phase7_apps.py; RealMedia and .au it doesn't).
+EXTRA_FILM = ["audio/AMR", "audio/AMR-WB", "audio/ac3", "audio/mp2", "audio/x-speex", "audio/x-gsm", "audio/x-matroska", "audio/matroska",
+              "audio/vnd.dts", "audio/vnd.dts.hd", "application/mxf"]
 # Scripts are text, but they also count as programs, so nobody feels responsible for them. (Files starts one when it is allowed to run.)
 EXTRA_TEXT = ["application/x-shellscript", "text/x-awk", "text/x-gawk", "text/x-nawk", "text/x-sed", "text/x-gradle"]
 added = {}
