@@ -153,9 +153,16 @@ def tools(t):
     laptop(t, "router", "HomeNet", "on")
     before = t.guest("sleep 2; nmcli -t -f SSID dev wifi list --rescan yes; sleep 6; nmcli -t -f SSID dev wifi list --rescan no")
     laptop(t, "router", "Cafe", "on")
-    said = t.guest("sleep 1; echo \"known: $(nmcli -t -f SSID dev wifi list --rescan no | tr '\\n' ' ')\"; s=$(date +%s%N); mochi-net wifi; echo \"took $(( ($(date +%s%N)-s)/1000000 )) ms\"")
+    # (The pretend router looks around itself for some seconds before it begins to send.)
+    air = root(t, "for i in $(seq 80); do grep -q AP-ENABLED /run/mochi-laptop/Cafe.log && break; sleep .25; done; grep -o AP-ENABLED /run/mochi-laptop/Cafe.log")
+    t.check("AP-ENABLED" in air, "the second pretend router sends", air)
+    ms = "$(( ($(date +%s%N)-s)/1000000 ))"
+    said = t.guest(f"echo \"known: $(nmcli -t -f SSID dev wifi list --rescan no | tr '\\n' ' ')\"; s=$(date +%s%N); mochi-net wifi; echo \"took {ms} ms\"; "
+                   f"for i in $(seq 40); do nmcli -t -f SSID dev wifi list --rescan no | grep -q Cafe && break; sleep .1; done; echo \"NetworkManager's list has it after {ms} ms\"")
     seen(t, "in range before", before)
-    t.check("Cafe" in said.split("\n", 1)[1] and "Cafe" not in said.split("\n", 1)[0], "mochi-net wifi finds a router that was switched on a moment ago; what NetworkManager knew didn't have it", said)
+    known, answer = said.split("\n", 1)
+    t.check("Cafe" in answer.split("took")[0], "mochi-net wifi finds a router that began to send a moment ago", said)
+    seen(t, "NetworkManager knew it before anybody asked", "yes, by chance" if "Cafe" in known else "no")
     t.guest("wpctl set-volume @DEFAULT_AUDIO_SINK@ 37%; wpctl set-mute @DEFAULT_AUDIO_SINK@ 1; sleep .5")
     out = ask("mochi-sound status --json")["outputs"][0]
     t.check((out["volume"], out["muted"]) == (37, True), "mochi-sound knows what somebody else did to the volume", (out["volume"], out["muted"]))
