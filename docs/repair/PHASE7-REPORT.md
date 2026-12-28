@@ -29,7 +29,7 @@ real files, a disk with Windows on it), and that brought 18 bugs to light, all o
 | **Applications** | | |
 | Files, office | New: a double click, a new folder, copy, new name, bin; 3 archives; Word, Excel, PowerPoint, OpenDocument, RTF, CSV, PDF; a Word file is changed and saved | Works. A downloaded `.rpm` opened as an archive (B84) |
 | Browser | New: four kinds of film in a page, a page from the internet | Works |
-| Multimedia | New: 17 kinds of film, 17 of music and voices, 9 of pictures | All of them play or show. Eight had no app before (B85) |
+| Multimedia | New: 17 kinds of film, 18 of music and voices, 9 of pictures | All of them play or show. Ten had no app before (B85) |
 | Settings | Again; new: 72 settings on 16 pages by hand | Works |
 | Mochi AI, Ollama, AI Boost | Again | Works. The AI's window never rested (B86) |
 | **System** | | |
@@ -58,7 +58,7 @@ real files, a disk with Windows on it), and that brought 18 bugs to light, all o
 | B82 | Clocks could be late after waking up |
 | B83 | The lock screen's own file had a setting in the wrong place, and one that hyprlock refuses with "Reduce motion". It said so where nobody reads it. Now the real hyprlock reads the file in every check, in all looks |
 | B84 | **A downloaded app (`.rpm`) opened as an archive**, a riddle for everybody who comes from Windows. Now Software opens it, and offers to install it |
-| B85 | Voices from phones (AMR), AIFF, WavPack, TTA, AC-3, DTS, MP2, MKA, MXF, and scripts opened in no app at all, though Mochi can play and read them |
+| B85 | Voices from phones (AMR), Speex, AIFF, WavPack, TTA, AC-3, DTS, MP2, MKA, MXF, and scripts opened in no app at all, though Mochi can play and read them |
 | B86 | **Task Manager and Mochi AI flickered under a resting mouse.** Every few seconds the list was thrown away and made again: the line under the mouse flashed, the scroll bar faded in and out for ever, whoever used the arrow keys lost their place. The whole desktop was drawn for it all the time. Now lines stay and only get new numbers |
 | B87 | Nobody said that the disk was full. Now there is a message while something can still be done, with a button to where the room has gone |
 | B88 | **If the lock screen crashed, nobody could get in any more.** (Graphics drivers do that to it after waking up.) Now it is there again after a moment, and still wants the password |
@@ -81,6 +81,7 @@ real files, a disk with Windows on it), and that brought 18 bugs to light, all o
 * **Everything on the finished ISO: 36 tests in virtual PCs, 886 checks, all passed.** The tour through the whole desktop: 57 checks, all passed. ([The reports](phase7/logs))
   * Nothing failed on the finished ISO, on the first go. Before that, the new tests were wrong a dozen times themselves: a pretended lid that closed again by itself, a LibreOffice
     that was ended before it could close, a full disk on which the test couldn't write its own notes. Those were repaired in the tests, not in Mochi, and no check was made easier for it.
+  * In the exam the voice message from a phone was missing: nothing there could make such a file. It was made by hand then, and the test of the apps ran once more on the finished ISO.
 
 ## 5. Numbers
 
