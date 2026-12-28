@@ -101,12 +101,32 @@ if [ -z "$safe_reason" ]; then
     # What start-hyprland's exit code says can't be trusted: it is 0 as well when Hyprland couldn't start at all. The desktop announces itself
     # when it is up (mochi-session-ready); without that there was none.
     seen="${XDG_RUNTIME_DIR:-/tmp}/mochi"
-    rm -f "$seen/ready" "$seen/hyprland-gave-up" "$seen/hyprland-crashes"
+    rm -f "$seen/ready" "$seen/hyprland-gave-up" "$seen/hyprland-crashes" "$seen/hyprland-pid"
+    # A Hyprland that runs and shows nothing would never end, and nobody could do anything at a black screen. Who hasn't announced the desktop after a
+    # minute has to go (drawn by the processor, in a slow virtual PC, it may take longer).
+    patience=${MOCHI_PATIENCE:-$([ -n "$force_hyprland" ] && echo 240 || echo 60)}
+    (
+        trap 'kill "$nap" 2> /dev/null; exit' TERM
+        sleep "$patience" & nap=$!
+        wait "$nap"
+        if kill -0 $$ && [ ! -e "$seen/ready" ] && [ -s "$seen/hyprland-pid" ]; then
+            note "no desktop after ${patience}s: ending Hyprland"
+            echo "Hyprland started, but no desktop came" > "$seen/hyprland-gave-up"
+            kill "$(< "$seen/hyprland-pid")" 2> /dev/null
+            sleep 10 & nap=$!
+            wait "$nap"
+            kill -KILL "$(< "$seen/hyprland-pid")" 2> /dev/null
+        fi
+    ) > /dev/null 2>&1 &
+    waiting=$!
     XDG_CURRENT_DESKTOP=Hyprland start-hyprland --path "${MOCHI_LIBEXEC:-/usr/libexec/mochi}/mochi-hyprland" >> "$log" 2>&1
     rc=$?
+    kill "$waiting" 2> /dev/null
     end_session
     ran_for=$(( $(date +%s) - started ))
-    if [ -e "$seen/hyprland-gave-up" ]; then
+    if [ -s "$seen/hyprland-gave-up" ]; then
+        safe_reason=$(head -1 "$seen/hyprland-gave-up")
+    elif [ -e "$seen/hyprland-gave-up" ]; then
         safe_reason="Hyprland crashed again and again (${ran_for}s)"
     elif [ -e "$seen/ready" ]; then
         note "Hyprland ended (exit $rc after ${ran_for}s)"

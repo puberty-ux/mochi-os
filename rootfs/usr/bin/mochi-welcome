@@ -222,7 +222,12 @@ class Welcome(Adw.Application):
             page.append(tell("user-circle", f"You are {mochi_person.name()}", "Your picture, your password, and more people for this PC.",
                              ui.chip("Users", lambda: start(["mochi-settings", "--page", "users"]))))
         if self.safe_reason:
-            page.append(tell("monitor", "Safe graphics", f"{self.safe_reason[0].upper()}{self.safe_reason[1:]}. The screen stays at a fixed, readable size until drivers are set up."))
+            why = f"{self.safe_reason[0].upper()}{self.safe_reason[1:]}."
+            if "Hyprland" in why:                                # not for want of a driver: the usual desktop gave up
+                page.append(tell("monitor", "Safe graphics", f"{why} Everything else works as usual. Did it begin with an update? There you can go back to the state before it.",
+                                 ui.chip("Updates", lambda: start(["mochi-settings", "--page", "updates"]))))
+            else:
+                page.append(tell("monitor", "Safe graphics", f"{why} The screen stays at a fixed, readable size until drivers are set up."))
         self.access_card(page)
         memory = memory_line()
         if memory:

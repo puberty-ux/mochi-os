@@ -26,13 +26,19 @@ while [ -e "$XDG_RUNTIME_DIR/began" ] && [ "$rc" -ne 0 ]; do
 done
 exit 0
 EOF
-# Hyprland itself. FAKE_HYPR_RC=1: it can't start. FAKE_CRASHES=2: it comes up, and crashes twice.
+# Hyprland itself. FAKE_HYPR_RC=1: it can't start. FAKE_CRASHES=2: it comes up, and crashes twice. FAKE_HANGS=1: it runs, and no desktop comes.
+# What it says about a file: FAKE_MISTAKE and FAKE_READS for one's own, FAKE_SETUP (mistake) and FAKE_SETUP_READS for Mochi's. FAKE_DUMB=1: it can't be asked.
 cat > "$work/bin/Hyprland" << 'EOF'
 #!/bin/sh
 case " $* " in
     *" --version-json "*) echo '{"version": "0.57.2", "flags": []}'; exit ;;        # the real guard asks for it first
     *" --verify-config "*)
-        echo "tried $(basename "$4")" >> "$OUT.tried"
+        echo "tried $(basename "$3")" >> "$OUT.tried"
+        [ -z "${FAKE_DUMB:-}" ] || { echo "unknown option: --verify-config"; exit 1; }
+        if [ "$(basename "$3")" = mochi.lua ]; then
+            FAKE_MISTAKE=${FAKE_SETUP:-}
+            [ -n "$FAKE_MISTAKE" ] && FAKE_READS=${FAKE_SETUP_READS:-} || FAKE_READS=1
+        fi
         [ -z "${FAKE_READS:-}" ] || : > "$MOCHI_CHECK"
         printf 'some log\n======== Config parsing result:\n\n%s\n' "${FAKE_MISTAKE:-config ok}"
         [ -z "${FAKE_MISTAKE:-}" ]
@@ -42,6 +48,7 @@ config=$(printf '%s\n' "$*" | sed -n 's/.*--config .*\/\([^ ]*\).*/\1/p')
 echo "hyprland${config:+ config=$config}${MOCHI_RESTARTED:+ again=$MOCHI_RESTARTED}${MOCHI_OWN_MISTAKE:+ mistake=$MOCHI_OWN_MISTAKE}${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}${MOCHI_POINTER:+ pointer=$MOCHI_POINTER}${MOCHI_GLASS:+ glass=$MOCHI_GLASS}${SHOW_LANG:+ lang=$LANG all=${LC_ALL:-none}}" >> "$OUT"
 case " $* " in *" --safe-mode "*) echo "in Hyprland's emergency setup" >> "$OUT" ;; esac
 [ "${FAKE_HYPR_RC:-0}" -eq 0 ] || exit "$FAKE_HYPR_RC"
+[ -z "${FAKE_HANGS:-}" ] || { : > "$XDG_RUNTIME_DIR/began"; sleep 20 & nap=$!; trap 'kill $nap; exit' TERM; wait; exit; }
 : > "$XDG_RUNTIME_DIR/mochi/ready"                          # mochi-session-ready does this
 : > "$XDG_RUNTIME_DIR/began"
 [ "$(grep -c ^hyprland "$OUT")" -gt "${FAKE_CRASHES:-0}" ] || exit 139
@@ -116,13 +123,32 @@ FAKE_CRASHES=2 run_case "and crashes again -> without one's own file" \
 FAKE_CRASHES=9 run_case "and a third time -> safe session" \
     "quiet" dri-yes 0 "hyprland|hyprland again=1|hyprland config=mochi.lua again=2|labwc reason=Hyprland crashed again and again (0s) renderer=pixman gsk=cairo"
 
+# A later Hyprland that doesn't get along with Mochi's setup any more: never a black screen, and never silently.
+FAKE_SETUP="mochi.lua:91: attempt to call a nil value (field 'gesture')" run_case "Mochi's setup isn't read to its end -> safe session, and it says why" \
+    "quiet" dri-yes 0 "labwc reason=This version of Hyprland doesn't get along with Mochi renderer=pixman gsk=cairo"
+if grep -q "can't start the desktop with Mochi's setup: mochi.lua:91: attempt to call" "$work/state/mochi/session.log"; then
+    pass=$((pass + 1)); echo "ok   and the line is in the log"
+else
+    fail=$((fail + 1)); echo "FAIL the line isn't in the log"; tail -5 "$work/state/mochi/session.log"
+fi
+FAKE_SETUP="mochi.lua:55: unknown config key 'misc.gone'" FAKE_SETUP_READS=1 run_case "an option is gone, and the desktop starts all the same -> Hyprland" \
+    "quiet" dri-yes 0 "hyprland"
+FAKE_DUMB=1 run_case "a Hyprland that can't be asked -> it is simply started" "quiet" dri-yes 0 "hyprland"
+FAKE_HANGS=1 MOCHI_PATIENCE=1 run_case "Hyprland runs and no desktop comes -> safe session after a while" \
+    "quiet" dri-yes 0 "hyprland|labwc reason=Hyprland started, but no desktop came renderer=pixman gsk=cairo"
+MOCHI_PATIENCE=1 run_case "the desktop is there: nobody ends it later" "quiet" dri-yes 0 "hyprland"
+sleep 1.5
+if pgrep -f "sleep 20" > /dev/null || [ -e "$XDG_RUNTIME_DIR/mochi/hyprland-gave-up" ]; then fail=$((fail + 1)); echo "FAIL somebody is still waiting"; else pass=$((pass + 1)); fi
+
 # One's own Hyprland file: tried out before, and only when somebody has changed it.
 mkdir -p "$work/home/.config/hypr"
 cp rootfs/etc/skel/.config/hypr/hyprland.lua "$work/home/.config/hypr/"
 own_case() {  # name, whether Mochi's setup was read (1) or not, Hyprland's complaint, expected, how often it was tried out
     rm -f "$work/out.tried"
     FAKE_READS=$2 FAKE_MISTAKE=$3 run_case "$1" "quiet" dri-yes 0 "$4"
-    if [ "$(cat "$work/out.tried" 2> /dev/null | wc -l)" = "$5" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL $1: tried out $(cat "$work/out.tried" 2> /dev/null | wc -l) times, not $5"; fi
+    local tried
+    tried=$(grep -c 'tried hyprland.lua' "$work/out.tried" 2> /dev/null)
+    if [ "$tried" = "$5" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL $1: tried out $tried times, not $5"; fi
 }
 own_case "one's own file as it came: not even looked at" "" "" "hyprland" 0
 echo 'hl.config({ general = { gaps_out = 8 }' >> "$work/home/.config/hypr/hyprland.lua"
@@ -147,6 +173,14 @@ if [ -n "$guard" ]; then
     FAKE_CRASHES=1 run_case "the real guard: Hyprland crashes -> it starts again as it was" "quiet" dri-yes 0 "hyprland|hyprland again=1"
     FAKE_CRASHES=9 run_case "the real guard: three times -> safe session" \
         "quiet" dri-yes 0 "hyprland|hyprland again=1|hyprland config=mochi.lua again=2|labwc reason=Hyprland crashed again and again (0s) renderer=pixman gsk=cairo"
+    FAKE_SETUP="mochi.lua:91: attempt to call a nil value" run_case "the real guard: Mochi's setup doesn't fit -> safe session" \
+        "quiet" dri-yes 0 "labwc reason=This version of Hyprland doesn't get along with Mochi renderer=pixman gsk=cairo"
+    # Up, but no desktop, and it dies when it is told to go. The guard takes that for a crash, and must not bring it back.
+    # shellcheck disable=SC2016
+    sed -e 's|^\[ -z "${FAKE_HANGS:-}" \].*|[ -z "${FAKE_HANGS:-}" ] \|\| { echo vax >\&"$2"; sleep 20 \& nap=$!; trap "kill $nap; kill -KILL $$" TERM; wait; }|' -i "$work/bin/Hyprland"
+    grep -qF 'kill -KILL $$' "$work/bin/Hyprland" || { fail=$((fail + 1)); echo "FAIL the stand-in wasn't changed"; }
+    FAKE_HANGS=1 MOCHI_PATIENCE=1 run_case "the real guard: Hyprland runs and no desktop comes -> safe session" \
+        "quiet" dri-yes 0 "hyprland|labwc reason=Hyprland started, but no desktop came renderer=pixman gsk=cairo"
     mv "$work/guard" "$work/bin/start-hyprland"; mv "$work/bin/Hyprland.off" "$work/bin/Hyprland"
 fi
 run_case "NVIDIA driver on the main screen -> NVIDIA video decoding" \
