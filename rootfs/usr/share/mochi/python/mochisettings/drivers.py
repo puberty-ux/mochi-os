@@ -91,7 +91,8 @@ class DriverPart:
         if now.get("error"):
             rows.append(ui.row("It didn't work", sub=now["error"]))
         elif now.get("restart"):
-            rows.append(ui.row(DONE[now["doing"]], ui.chip("Restart…", self.restart, "arrow-clockwise"), sub="The PC has to restart for it."))
+            done = "The driver is signed now" if now["doing"] == "trust" and not now.get("mok") else DONE[now["doing"]]
+            rows.append(ui.row(done, ui.chip("Restart…", self.restart, "arrow-clockwise"), sub="The PC has to restart for it."))
             if now.get("mok"):
                 number = ui.label(now["mok"], "big", selectable=True)
                 number.set_ellipsize(0)                          # never cut off

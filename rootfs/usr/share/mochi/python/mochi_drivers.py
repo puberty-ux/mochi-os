@@ -21,7 +21,7 @@ BLUE_SCREEN = "At the next start a blue screen appears. Choose “Enroll MOK”,
 WHY = {"restart": ("NVIDIA's driver is installed", "It works after a restart."),
        "open": ("This start uses the open driver", "Somebody chose that line in the boot menu. NVIDIA's driver is there and comes back with the next normal start."),
        "kernel": ("NVIDIA's driver isn't ready for this kernel", "It is built anew after every update of the kernel, and that hasn't worked yet. Until then the open driver does the work."),
-       "key": ("Secure Boot doesn't let NVIDIA's driver start", "The blue screen at the start was missed, or said no. Until then the open driver does the work."),
+       "key": ("Secure Boot doesn't let NVIDIA's driver start", "The blue screen at the start was missed or said no, or Secure Boot was switched on later. Until then the open driver does the work."),
        "other": ("NVIDIA's driver is installed, but doesn't run", "The open driver does the work instead. Logs can tell why.")}
 
 
