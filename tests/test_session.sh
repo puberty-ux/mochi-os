@@ -298,6 +298,7 @@ cat > "$work/bin/hyprlock" << 'EOF3'
 echo "hyprlock $*" >> "$OUT"; : > "$OUT.runs"
 [ -z "${COVERS:-}" ] || { sleep "$COVERS"; echo "[LOG] onLockLocked called"; }
 sleep "${STAYS:-3}"; rm -f "$OUT.runs"
+[ "$(wc -l < "$OUT")" -gt "${CRASHES:-0}" ]                  # not yet: it has crashed
 EOF3
 chmod +x "$work/bin/hyprctl" "$work/bin/pidof" "$work/bin/hyprlock"
 wait_case() {  # name, how often Hyprland says no first, how long the lock screen lives, expected, after how long it covers the screen ("": it never says so)
@@ -319,6 +320,12 @@ wait_case() {  # name, how often Hyprland says no first, how long the lock scree
 wait_case "until it covers the screen, not only until Hyprland says yes" 0 3 "exit 0, 1 started, after a second" .9
 wait_case "a lock screen that doesn't say so: a moment after Hyprland's yes" 0 4 "exit 0, 1 started, after more than that"
 wait_case "one that ends at once is not waited for" 99 .15 "exit 1, 1 started, at once"
+rm -f "$work/out" "$work/out.runs"
+if env XDG_CONFIG_HOME="$work/fresh" PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$work/none" STAYS=.1 CRASHES=2 HYPRLAND_INSTANCE_SIGNATURE=abc sh "$lock" && [ "$(wc -l < "$work/out")" = 3 ]; then
+    pass=$((pass + 1)); echo "ok   mochi-lock: a lock screen that crashes comes back, until somebody has typed the password"
+else
+    fail=$((fail + 1)); echo "FAIL mochi-lock: a lock screen that crashes: started $(wc -l < "$work/out") times"
+fi
 
 # The language that the person chose in Settings; without a choice it stays the system's.
 export SHOW_LANG=1 LANG=de_DE.UTF-8

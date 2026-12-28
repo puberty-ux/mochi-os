@@ -71,6 +71,8 @@ hl.config({
         -- Shown only while the shell (which draws the wallpaper) isn't running.
         background_color = 0xff17181a,
         animate_manual_resizes = true,
+        -- If the lock screen crashes, the screen stays locked, and a new lock screen may take over (mochi-lock starts it).
+        allow_session_lock_restore = true,
     },
     -- Hyprland opens windows of its own after updates and twice a year (to ask for
     -- donations; Mochi's README has that link). Updates are Mochi's to announce.

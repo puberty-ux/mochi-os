@@ -1,7 +1,8 @@
 """Phase 7: "idle GPU usage". While nothing moves, nothing may be drawn, whatever is open and wherever the mouse rests.
 
-The virtual PC has no graphics card: its processor does the card's work, so whatever Hyprland uses at rest is what the card would have to do for nothing.
-Every situation is left alone for three seconds, then watched for six.
+The kernel counts how many pictures a second reach the screen: that is the work of a graphics card, whatever draws them. (The processor's time says less: it
+plays the card here, and one big picture a second with frosted glass costs it more than sixty small ones.) Every situation is left alone for a while, then
+watched for six seconds.
 
   The mouse    in the middle, at each edge, on the dock, on the bar, on a button
   Panels       each of the desktop's own
@@ -12,33 +13,49 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from phase0 import part, seen, usage  # noqa: E402
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "laptop")]
+from host import SUDO  # noqa: E402
+from phase0 import part, seen, share, usage  # noqa: E402
 
-REST = 6                        # % of a core. A clock with seconds or a blinking text mark needs about 1 to 3.
+REST = 2.6                      # pictures a second: a clock with seconds, a text mark that blinks, Task Manager's numbers
 M, LOUD = {}, {}
+COUNT = SUDO + (" sh -c 'cd /sys/kernel/tracing; e=events/drm/drm_vblank_event_delivered/enable; echo 1 > $e; echo > trace; sleep %d; "
+                "grep -c drm_vblank_event_delivered trace; echo 0 > $e' 2>/dev/null | tail -1")
 
 
-def rests(t, what, wait=3, watch=6, shot=True):
+def pictures(t, seconds=6):
+    said = t.guest(COUNT % seconds)
+    return round(int(said) / seconds, 1) if said.isdigit() else None
+
+
+def rests(t, what, wait=3):
     time.sleep(wait)
     a, began = usage(t), time.time()
-    time.sleep(watch)
+    many = pictures(t)
     b, took = usage(t), time.time() - began
-    load = {n: round((b[n][0] - a[n][0]) / took, 1) for n in b if n in a}
-    M[what] = load
-    if load.get("Hyprland", 0) > REST or load.get("mochi-shell", 0) > REST:
-        LOUD[what] = load
-        if shot:
-            t.shot("busy-" + "".join(c if c.isalnum() else "-" for c in what))
-    print(f"  {what}: {load}", flush=True)
-    return load
+    M[what] = {"pictures a second": many, **{n: f"{(b[n][0] - a[n][0]) / took:.1f}% of a core" for n in b if n in a}}
+    if many is None or many > REST:
+        LOUD[what] = M[what]
+        t.shot("busy-" + "".join(c if c.isalnum() else "-" for c in what))
+    print(f"  {what}: {M[what]}", flush=True)
 
 
 def verdict(t, what):
     loud = dict(LOUD)
     LOUD.clear()
-    t.check(not loud, f"{what}: nothing is drawn while nothing moves", loud or f"at most {max(m.get('Hyprland', 0) for m in M.values())}% of a core")
+    t.check(not loud, f"{what}: nothing is drawn while nothing moves", loud or {k: m["pictures a second"] for k, m in M.items()})
     M.clear()
+
+
+def control(t):
+    """Does the counter count? A dot that asks for a new picture all the time."""
+    t.close_all()
+    share(t, "fps_probe.py")
+    t.guest("(GSK_RENDERER=cairo python3 /tmp/fps_probe.py 9 > /tmp/fps.json 2>/dev/null &) ; sleep 1")
+    many = pictures(t)
+    t.guest("sleep 3")
+    t.check(many and many > 20, "the counter of pictures works: it sees a dot that moves all the time", many)
 
 
 def mouse(t):
@@ -73,14 +90,14 @@ def windows(t, commands, spot=(640, 300)):
             seen(t, "didn't open", name)
             continue
         t.move(*spot, .3)
-        rests(t, name, wait=8)
+        rests(t, name, wait=16)                  # GTK's text mark fades in and out for ten seconds after the last key, then it stays
     t.close_all()
 
 
 def own(t):
     windows(t, (("the welcome guide", "mochi-welcome"), ("Settings", "mochi-settings"), ("Settings, Glass", "mochi-settings --page glass"), ("Settings, Wallpaper", "mochi-settings --page wallpaper"),
                 ("Settings, Motion", "mochi-settings --page motion"), ("Settings, Network", "mochi-settings --page network"), ("Settings, Sound", "mochi-settings --page sound"),
-                ("Task Manager", "mochi-taskmanager"), ("Mochi Share", "mochi-share"), ("Mochi AI", "mochi-ai"), ("Commands", "mochi-commands"), ("Connections", "mochi-connections")))
+                ("Task Manager", "mochi-taskmanager"), ("Mochi Share", "mochi-share"), ("Mochi AI", "mochi-ai-panel"), ("Commands", "mochi-commands"), ("Connections", "mochi-connections")))
     verdict(t, "Mochi's own windows")
 
 
@@ -97,7 +114,7 @@ def modes(t):
         t.guest("systemd-run --user --collect --quiet gnome-text-editor --new-window")
         time.sleep(4)
         t.move(640, 300, .3)
-        rests(t, mode + ", a window")
+        rests(t, mode + ", a window", wait=12)
         t.guest("mochi-shell-ctl quick-settings")
         rests(t, mode + ", a panel over it")
         t.key("esc", .8)
@@ -111,5 +128,6 @@ def modes(t):
 
 
 def scene(t):
-    for name, fn in (("The mouse", mouse), ("Panels", panels), ("Mochi's own windows", own), ("Other apps", others), ("Modes", modes)):
+    t.share_port = type(t).share.rsplit(":", 1)[1]
+    for name, fn in (("The counter", control), ("The mouse", mouse), ("Panels", panels), ("Mochi's own windows", own), ("Other apps", others), ("Modes", modes)):
         part(t, name, fn)

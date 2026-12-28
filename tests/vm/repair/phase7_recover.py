@@ -3,6 +3,7 @@
   A typo         in the file for one's own Hyprland settings, which Mochi invites people to change: while the desktop runs, and at the next login
   Broken files   everything that Mochi writes for itself is rubbish
   It dies        the desktop's program; then Hyprland itself, once, and three times in two minutes
+  The lock       the lock screen crashes while the PC is locked
   A full disk    not a byte is free in the home folder: can somebody log in, and make room?
   No Hyprland    it doesn't start at all: the safe session comes, and says why
   The password   a wrong one at the login screen
@@ -134,6 +135,25 @@ def dies(t):
     t.check(reboot(t) and "Hyprland" in t.guest("pgrep -a Hyprland"), "and after a restart the full desktop is tried again")
 
 
+def lock(t):
+    """The lock screen crashes while the PC is locked."""
+    t.key("meta_l-l", 3)
+    t.check(t.guest("pidof hyprlock || echo none") != "none", "the PC is locked")
+    for n in (1, 2):
+        t.guest("pkill -KILL -x hyprlock; sleep .1")
+        t.vm.q.shot(os.path.join(t.steps, f"lock-gone-{n}.png"))
+        until(t, "pidof hyprlock || echo none", lambda s: s != "none", 8)
+        time.sleep(2.5)
+    t.shot("lock-back")
+    t.check(t.guest("pidof hyprlock || echo none") != "none", "the lock screen crashes, twice: it is there again")
+    t.type("wrong", .4)
+    t.key("ret", 3)
+    t.check(t.guest("pidof hyprlock || echo none") != "none", "still nobody gets in without the password")
+    t.type(t.word, .4)
+    t.key("ret", 3)
+    t.check(t.guest("pidof hyprlock || echo none") == "none", "and with it the desktop is back")
+
+
 def full(t):
     t.guest("n=$(df --output=avail -B1M ~ | tail -1); fallocate -l $((n - 300))M ~/film.bin; timeout 60 dd if=/dev/urandom of=$HOME/film2.bin bs=1M 2> /dev/null; sync; df -h ~ | tail -1", 100)
     said = t.guest("df -h ~ | tail -1; head -c 3000000 /dev/urandom > ~/probe && echo there was room || echo no room")
@@ -199,6 +219,7 @@ def scene(t):
     say(t, "disk", "df -h / /home; lsblk")
     part(t, "A typo", typo)
     part(t, "Rubbish", rubbish)
+    part(t, "The lock screen", lock)
     part(t, "It dies", dies)
     part(t, "A full disk", full)
     part(t, "No Hyprland", broken_hyprland)

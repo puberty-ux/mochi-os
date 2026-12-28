@@ -55,6 +55,33 @@ such a part in no time, and it only takes room for what changes afterwards.
 Not Snapper: remembering is three commands of btrfs-progs, which is on the ISO anyway, and the part that is hard, going back on a disk as Fedora's
 installer makes it, Snapper itself doesn't do.
 
+## Sleeping, and who may come back
+
+Settings > System > Power, "When nobody is at the PC". Mochi's own values are "Never" for both times, and "On" for the password.
+
+- **Before it sleeps, the screen is locked**, whatever makes it sleep: the menu, the lid of a laptop, the battery. The system (logind) waits for that: Mochi's
+  desktop holds one of its "delay" locks and gives it back when the lock screen really covers the screen, not when it has only been started
+  (`mochi_power.Guard`, `mochi-lock --wait`). logind waits five seconds at most.
+- **Switch the screen off / Sleep** after a while: hypridle waits for that. It hears from the desktop when mouse and keyboard rest, and from films and video
+  calls that somebody is there all the same. It only runs when one of the two times was chosen (`mochi_idle.py`, `mochi-idle.service`).
+- The live USB has no password, so it doesn't lock. The safe session locks too (swaylock), but it can't switch the screen off, and Settings says so.
+- What comes back by itself after a restart: every setting of Mochi's, and also Do Not Disturb (mako forgets it, the desktop remembers it), Bluetooth when it was switched
+  off (BlueZ switches every adapter on at the start; Mochi locks it below BlueZ, as airplane keys do, and systemd remembers that), and a bigger pointer.
+
+## When the desktop itself has trouble
+
+`mochi-session` starts Hyprland through its own guard (`start-hyprland`), and that starts `mochi-hyprland`, a small script in Hyprland's place:
+
+| What happens | What Mochi does |
+|---|---|
+| Hyprland can't start at all | The safe session comes by itself. What counts is whether the desktop has announced itself; the guard's exit code is 0 in this case, too |
+| Hyprland crashes | It starts again as it was, without a login, and a message says so. (The guard alone would start an emergency setup without any of Mochi's shortcuts.) What was open is closed |
+| It crashes a second time within two minutes | Once more, but without your own `hyprland.lua` |
+| And a third time | The safe session |
+| A typo in your own `~/.config/hypr/hyprland.lua` | While the desktop runs, Hyprland says it in a red line and goes on. At the next login the file is tried out first; if Mochi's setup wouldn't be read because of the mistake, Mochi starts without the file, and a message says which line it is and opens it |
+| The desktop's own program (bar, dock, panels) crashes | It is back after three seconds, the windows stay. See [GRAPHICS.md](GRAPHICS.md) |
+| One of Mochi's own files is broken | It is skipped, and written anew |
+
 ## Windows programs
 
 A double click on an `.exe`, `.msi` or `.lnk` opens a small window (`mochi-windows`):

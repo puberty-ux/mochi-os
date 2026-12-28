@@ -64,7 +64,7 @@ changed is left alone and wins.
 | Battery, power mode | UPower, power-profiles API (tuned-ppd); battery left out on desktops |
 | Brightness | `/sys/class/backlight` + logind `SetBrightness` (no root), refreshed when the kernel says that it changed; left out where the screen has no backlight control |
 | Notifications | mako stays the one notification service. While the shell runs, a mako mode hides mako's own popups and the shell draws them; if the shell stops, mako draws them again |
-| Do Not Disturb, apps that may not interrupt | mako's `do-not-disturb` mode, also when somebody else switches it; per-app switches in Settings → Notifications |
+| Do Not Disturb, apps that may not interrupt | mako's `do-not-disturb` mode, also when somebody else switches it, and again after the next login (`do_not_disturb` in `shell.json`); per-app switches in Settings → Notifications |
 | Picture of a notification | The app that sent it, the picture it brought, or what it is about (its icon name): battery, printer, network, Bluetooth, sound, a USB drive, a warning; a bell when nothing says more |
 | Night Light | `hyprsunset` as a transient user service, which tints the screen in the graphics card. Where the card or its driver can't (nouveau on older NVIDIA cards, virtual PCs), Hyprland tints the picture while it draws (`hypr/night.frag`). Greyed out in the safe session |
 | Light, dark, automatic | `shell.json` + `color-scheme`/`gtk-theme` (all apps), the generated files (mako, lock screens, fuzzel) |
@@ -76,7 +76,7 @@ changed is left alone and wins.
 | Trash in the dock and on the desktop | The Trash of the home folder; "Empty" asks first |
 | Overview | Fresh still pictures, taken with grim when it opens |
 | Mochi AI at hand | The local engine (Ollama) of the Mochi AI app; Stop ends the answer and the engine's work |
-| Lock | `mochi-lock`: hyprlock, or swaylock in the safe session; refuses on the live USB, where there is no password |
+| Lock | `mochi-lock`: hyprlock, or swaylock in the safe session; refuses on the live USB, where there is no password. Before the PC sleeps, too ([SYSTEM.md](SYSTEM.md#sleeping-and-who-may-come-back)) |
 | Sleep, restart, shut down | logind (`Suspend`/`Reboot`/`PowerOff`, polkit decides), after a confirmation |
 | Log out | Hyprland `hl.dsp.exit()` (logind `Terminate` elsewhere), after a confirmation |
 | Launcher apps | Installed desktop entries only (GLib already drops entries whose program is missing); started with `gio launch` in their own `app-mochi-<id>-….scope` |
@@ -172,7 +172,7 @@ Two limits:
   drops its request (`CWindow::onUpdateState`). That is why GTK apps show only
   Close here, and Mochi's own apps ask the desktop instead.
 
-## Five rules for whoever changes the shell
+## Seven rules for whoever changes the shell
 
 * **A panel's surface keeps its size while it is shown.** Hyprland stretches the
   old picture of a surface that gets another size, for 300 ms: letters are
@@ -191,6 +191,13 @@ Two limits:
   time. `mochi_memory.py` makes big pieces go at once, and `Shell.tidy()` gives
   back the rest four seconds after the last panel closed. Call it when something
   big goes.
+* **A word from GTK about the pointer isn't a movement.** After every layout it
+  says where the pointer is, also when it rests. Whoever answers that with another
+  layout never comes to an end: the dock was drawn sixty times a second while the
+  mouse lay on it. Compare with where it was. `tests/vm/repair/phase7_idle.py`
+  counts the pictures while nothing moves.
+* **Timers sleep when the PC sleeps.** What shows the time or waits for one is asked
+  again in `Shell.awake()`.
 * **No movement that comes from a stylesheet's `animation`.** GTK starts it anew
   when something about the widget's style changes. Use a `transition`, or a
   `Tween` with the frame clock (`Place` in `notes.py`). And a `Gtk.Revealer` cuts
@@ -203,6 +210,9 @@ Two limits:
 * GNOME and other apps hide their own minimise button on Hyprland (it has no
   minimise to offer). Use Super + M, the Window menu or the dock; Mochi's own
   apps have a working button.
+* On a small screen, with big letters or many parts, not all of the bar fits. The
+  parts in `GIVES_WAY` (`bar.py`) step aside one after the other, weather and
+  numbers first; the clock, the network, the sound and the way to switch off never do.
 * Blur strength is one value for the whole screen. Each panel can switch blur
   off and has its own opacity, tint, border and corner. A window moved under the
   top bar or the dock doesn't show through them: they show only the wallpaper.
@@ -217,6 +227,10 @@ Two limits:
   Hyprland IPC server, a fake `makoctl`, python-dbusmock UPower/power
   profiles/logind, real child processes for End task, autostart folders,
   keyboard layouts, the tips file.
+* `tests/test_sleep.py`, `tests/test_idle.py`: locked before it sleeps (a pretend
+  logind), and hypridle's file (read by the real one). `tests/test_session.sh`: which
+  desktop comes when Hyprland can't start, crashes, or somebody's own file has a
+  mistake, also with Hyprland's real guard.
 * `tests/test_shell_life.py`: the shell driven from inside: nothing stays behind,
   surfaces keep their size, screens come, go and change without the others
   noticing.
