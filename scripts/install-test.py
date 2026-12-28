@@ -33,8 +33,8 @@ rd = tour.rd
 SHARE = f"http://10.0.2.2:{rd.SHARE_PORT}"
 
 
-def install(t):
-    """Through the installer, page by page. True when it says it is done."""
+def install(t, choose=None):
+    """Through the installer, page by page. True when it says it is done. choose(t, use, text): something to do on a page before going on, e.g. the right disk."""
     shutil.copy(os.path.join(HERE, "../tests/vm/a11y.py"), t.serve)
     t.guest(f"curl -s -o /tmp/a11y.py {SHARE}/a11y.py; gsettings set org.gnome.desktop.interface toolkit-accessibility true; "
             "gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set "
@@ -64,6 +64,9 @@ def install(t):
                 t.type(value, .5)
             time.sleep(1.5)
             t.shot(f"install-{page:02d}-filled")
+        if choose:
+            text = choose(t, use, text) or text
+            low = text.casefold()
         done = [b for b in ("Exit to live desktop", "Reboot", "Restart now") if f"button | {b}".casefold() in low]
         if done:
             return True
@@ -226,11 +229,15 @@ def play(iso, out, scene, rpms):
     """Installs Mochi, starts it from its disk, logs in, and plays the scene there. It has t.word, the password of the account."""
     tour.Tour.share = SHARE
     disk = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "mochi-disk.qcow2")
+    if getattr(scene, "UEFI", False):
+        os.environ["VM_FIRMWARE"] = "uefi"
+    if getattr(scene, "NEIGHBOUR", None):
+        os.environ["VM_NEIGHBOUR"] = scene.NEIGHBOUR(os.path.dirname(disk))
     t = tour.Tour(iso, out, disk=disk)
     results, ok = t.results, False
     try:
         tour.boot(t)
-        ok = install(t)
+        ok = install(t, getattr(scene, "CHOOSE", None))
         t.check(ok, "the installer finishes")
         if ok:
             if os.environ.get("OVERLAY") != "false":
@@ -239,6 +246,8 @@ def play(iso, out, scene, rpms):
             power_off(t)
     finally:
         t.finish()
+    if getattr(scene, "AFTER_INSTALL", None):
+        scene.AFTER_INSTALL(t)
     if not ok:
         return
     t = tour.Tour(None, out, disk=disk)

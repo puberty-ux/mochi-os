@@ -340,11 +340,35 @@ class Tour:
                 fh.write(f"{int(t) // 60}:{int(t) % 60:02d}  {title}\n")
 
 
+def menu(t, seconds=90):
+    """Until the boot menu is there (1280x720, 01_mochi_gfx): one line is bright from the left to the right, the one that is chosen."""
+    file, end = os.path.join(t.work, "menu.ppm"), time.time() + seconds
+    while time.time() < end:
+        t.vm.q.cmd("screendump", filename=file, format="ppm")
+        time.sleep(.2)
+        with open(file, "rb") as f:
+            _kind, size, _most, data = f.read().split(b"\n", 3)
+        w, h = map(int, size.split())
+        if h == 720 and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
+            return True
+    return False
+
+
 def boot(t):
     folder = os.path.join(t.work, "s000")
     t.rec.start_segment(folder)
-    time.sleep(6)
-    t.key("ret", 0)                  # "Start Mochi OS": no need to wait for the countdown
+    if os.environ.get("VM_FIRMWARE") == "uefi":
+        # The files that UEFI reads are in a small disk image inside the ISO, so the word for the full desktop is typed: E, at the end of the line "linux", Ctrl + X.
+        t.check(menu(t), "UEFI: the boot menu shows itself")
+        t.shot("menu-uefi")
+        for k in ("e", "down", "down", "end"):
+            t.key(k, .5)
+        t.type(f" mochi.session={t.session}", .5)
+        t.shot("menu-uefi-typed")
+        t.key("ctrl-x", 0)
+    else:
+        time.sleep(6)
+        t.key("ret", 0)              # "Start Mochi OS": no need to wait for the countdown
     ok = t.vm.wait_for(rd.desktop_visible, 900, "desktop")
     t.vm.wait_stable(3, 40)
     took = time.time() - t.vm.started

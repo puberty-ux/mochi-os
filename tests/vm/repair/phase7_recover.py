@@ -1,0 +1,188 @@
+"""Phase 7: what if something goes wrong? On a Mochi that was installed on a disk.
+
+  A typo         in the file for one's own Hyprland settings, which Mochi invites people to change: while the desktop runs, and at the next login
+  Broken files   everything that Mochi writes for itself is rubbish
+  It dies        the desktop's program, then Hyprland itself
+  A full disk    not a byte is free in the home folder: can somebody log in, and make room?
+  No Hyprland    it doesn't start at all: the safe session comes, and says why
+  The password   a wrong one at the login screen
+  An update      everything that Fedora has newer, then a restart"""
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE]
+from phase0 import part, say, seen  # noqa: E402
+from phase1_drawing import tour  # noqa: E402
+from phase6_care import until  # noqa: E402
+from phase6_nvidia import again, root  # noqa: E402
+
+INSTALLED = True
+OWN = "~/.config/hypr/hyprland.lua"
+BINDS = "hyprctl -j binds | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))'"
+
+
+def there(t):
+    """Is there a desktop to work with?"""
+    s = t.state()
+    return bool(s["bars"] and s["docks"] and s["wallpapers"])
+
+
+def console(t, command):
+    """Another way in, for a desktop that lets nobody do anything: Ctrl + Alt + F3, and log in there."""
+    t.key("ctrl-alt-f3", 4)
+    t.type(t.login + "\n", 2)
+    t.type(t.word + "\n", 4)
+    t.type(command + "\n", 3)
+    t.shot("console")
+    t.type("exit\n", 1)
+    t.key("ctrl-alt-f1", 3)
+
+
+def relogin(t, seconds=20):
+    """Out and in again. True when a desktop comes."""
+    t.guest("(sleep 1; loginctl terminate-session $(loginctl list-sessions --no-legend | awk '$3 == \"" + t.login + "\" {print $1; exit}')) > /dev/null 2>&1 &")
+    time.sleep(seconds)
+    return t.log_in()
+
+
+def typo(t):
+    root(t, "true")
+    t.guest(f"cp {OWN} ~/kept.lua")
+    whole = int(t.guest(BINDS))
+    t.guest(f"printf '\\nhl.config({{ general = {{ gaps_out = 30 }} }})\\n' >> {OWN}; sleep 3")
+    gap = t.guest("hyprctl getoption general:gaps_out | head -2")
+    t.check("30" in gap, "a change in one's own file counts at once", gap)
+    t.guest(f"printf 'hl.config({{ general = {{ gaps_out = 8 }}\\n' >> {OWN}; sleep 3")          # two brackets are missing
+    t.shot("typo-running")
+    left = int(t.guest(BINDS))
+    t.check(left >= whole, "a typo in it while the desktop runs: every shortcut still works", f"{left} of {whole}")
+    seen(t, "what Hyprland says", t.guest("hyprctl configerrors | head -5"))
+    t.key("meta_l-spc", 1.5)
+    t.check(t.state()["popups"]["launcher"], "and Super + Space opens the launcher")
+    t.key("esc", 1)
+    ok = relogin(t)
+    t.shot("typo-login")
+    t.check(ok, "a typo in it at login: there is a desktop all the same")
+    if not ok:
+        console(t, f"cp ~/kept.lua {OWN}; sudo -S systemctl reboot <<< {t.word}")
+        time.sleep(8)
+        t.starts += 1
+        t.log_in()
+        t.helper()
+        return
+    t.helper()
+    t.check(there(t), "with bar, dock and wallpaper")
+    t.check(int(t.guest(BINDS)) >= whole, "and with all shortcuts", t.guest(BINDS))
+    said = t.guest("makoctl history -j; makoctl list -j")
+    t.check("hyprland.lua" in said, "and somebody says which file has the mistake", said[-300:])
+    t.shot("typo-told")
+    t.guest(f"cp ~/kept.lua {OWN}; sleep 2")
+
+
+def rubbish(t):
+    t.guest("cd ~/.config/mochi; mkdir -p ~/kept; cp -a . ~/kept/; for f in shell.json look.lua input.lua monitors.lua hyprlock.conf mako.conf fuzzel.ini; do head -c 700 /dev/urandom > $f; done; sync")
+    ok = relogin(t)
+    t.shot("rubbish")
+    t.check(ok, "every file of Mochi's own is rubbish: there is a desktop all the same")
+    t.helper()
+    t.check(there(t), "with bar, dock and wallpaper")
+    t.key("meta_l-l", 3)
+    t.check(t.guest("pidof hyprlock || echo none") != "none", "and it can be locked")
+    t.type(t.word, .4)
+    t.key("ret", 3)
+    t.check(t.guest("pidof hyprlock || echo none") == "none", "and opened")
+    t.guest("cp -a ~/kept/. ~/.config/mochi/; rm -rf ~/kept; sleep 2")
+
+
+def dies(t):
+    t.guest("systemd-run --user --collect --quiet gnome-text-editor; sleep 4")
+    t.guest("pkill -KILL -f bin/mochi-shell")
+    began = time.time()
+    until(t, "gdbus introspect --session --dest org.mochi.Shell --object-path /org/mochi/Shell 2>&1 | head -1", lambda s: "node" in s, 40)
+    t.check(there(t), "the desktop's program dies: it is back by itself", f"after {time.time() - began:.0f} s")
+    t.check(any("TextEditor" in c["class"] for c in t.clients()), "and the windows never went away")
+    t.guest("(sleep 1; pkill -KILL -x Hyprland) > /dev/null 2>&1 &")
+    time.sleep(12)
+    t.shot("hyprland-died")
+    ok = t.vm.wait_for(tour(t, "rd").desktop_visible, 20, "a desktop, without a login")
+    seen(t, "after Hyprland died", "it came back by itself" if ok else "the login screen")
+    if not ok:
+        ok = t.log_in()
+    t.helper()
+    t.check(ok and there(t), "Hyprland dies: the way back to a desktop is short")
+
+
+def full(t):
+    t.guest("sleep 1; n=$(df --output=avail -B1M ~ | tail -1); dd if=/dev/zero of=~/film.bin bs=1M 2> /dev/null; dd if=/dev/zero of=~/film2.bin bs=4k 2> /dev/null; sync; df -h ~ | tail -1", 400)
+    said = t.guest("df -h ~ | tail -1; echo x > ~/probe; ls -s ~/probe")
+    print("full:", said, flush=True)
+    t.check(there(t), "the disk is full: the desktop goes on", said)
+    ok = relogin(t)
+    t.shot("full-login")
+    t.check(ok, "the disk is full: somebody can log in all the same")
+    t.helper()
+    t.check(there(t), "with bar, dock and wallpaper")
+    look = t.guest("python3 -c \"import json, os; d = json.load(open(os.path.expanduser('~/.config/mochi/shell.json'))); print(len(d))\"")
+    t.check(look.isdigit() and int(look) > 30, "and no setting was lost", look)
+    seen(t, "does somebody say it?", t.guest("makoctl history | head -12; makoctl list | head -12"))
+    t.guest("rm -f ~/film.bin ~/film2.bin ~/probe; sync; sleep 2")
+    t.check(int(t.guest("df --output=avail -B1M ~ | tail -1")) > 1000, "and room can be made")
+
+
+def broken_hyprland(t):
+    root(t, "mv /usr/bin/Hyprland /usr/bin/Hyprland.off; printf '#!/bin/sh\\nexit 1\\n' > /usr/bin/Hyprland; chmod 755 /usr/bin/Hyprland")
+    ok = relogin(t)
+    t.shot("no-hyprland")
+    t.helper()
+    t.check(ok and "labwc" in t.guest("pgrep -a labwc"), "Hyprland doesn't start at all: the safe session comes by itself")
+    seen(t, "why, says the log", t.guest("tail -4 ~/.local/state/mochi/session.log"))
+    root(t, "mv -f /usr/bin/Hyprland.off /usr/bin/Hyprland; restorecon /usr/bin/Hyprland")
+    t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
+    time.sleep(15)
+    t.check(again(t) and there(t), "and with Hyprland again, the full desktop")
+
+
+def password(t):
+    t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
+    time.sleep(15)
+    t.starts += 1
+    t.log_in.__globals__["login_there"](t)               # of scripts/install-test.py
+    time.sleep(1.5)
+    t.type("wrong\n", 1)
+    inside = t.vm.wait_for(tour(t, "rd").desktop_visible, 20, "a desktop after a wrong password")
+    t.shot("wrong-password")
+    t.check(not inside, "a wrong password at the login screen: nobody gets in")
+    t.check(t.log_in(), "and the right one afterwards opens the desktop")
+    t.helper()
+
+
+def update(t):
+    before = t.guest("uname -r; rpm -q hyprland gtk4 mesa-dri-drivers systemd | tr '\\n' ' '")
+    said = root(t, "dnf -y upgrade --refresh > /tmp/upgrade.txt 2>&1; echo \"exit $?\"; grep -cE '^\\[ *[0-9]+/[0-9]+\\] (Upgrading|Installing)' /tmp/upgrade.txt; grep -iE 'error|conflict|failed|problem' /tmp/upgrade.txt | head -8", 2400)
+    print(said, flush=True)
+    t.check("exit 0" in said, "everything that Fedora has newer is installed", said)
+    seen(t, "how many packages", t.guest("grep -E '^ (Upgrading|Installing|Removing|Replacing|Reinstalling)' /tmp/upgrade.txt | tr '\\n' ' '"))
+    t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
+    time.sleep(15)
+    t.check(again(t) and there(t), "and after a restart the desktop is there")
+    t.shot("updated")
+    seen(t, "before", before)
+    seen(t, "after", t.guest("uname -r; rpm -q hyprland gtk4 mesa-dri-drivers systemd | tr '\\n' ' '"))
+    failed = t.guest("systemctl --failed --no-legend --plain; systemctl --user --failed --no-legend --plain")
+    t.check(not failed, "no service has failed", failed)
+    t.check(t.guest("hyprctl configerrors") in ("", "no errors"), "Hyprland still understands Mochi's setup", t.guest("hyprctl configerrors")[:300])
+
+
+def scene(t):
+    t.starts = 1
+    t.close_all()
+    say(t, "disk", "df -h / /home; lsblk")
+    part(t, "A typo", typo)
+    part(t, "Rubbish", rubbish)
+    part(t, "It dies", dies)
+    part(t, "A full disk", full)
+    part(t, "No Hyprland", broken_hyprland)
+    part(t, "A wrong password", password)
+    part(t, "An update", update)
