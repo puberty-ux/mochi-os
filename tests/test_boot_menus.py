@@ -10,7 +10,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIOS, UEFI = "boot/lorax/grub2-bios.cfg", "boot/lorax/grub2-efi.cfg"
-VESA = {"788": "800x600", "789": "800x600", "791": "1024x768", "792": "1024x768"}       # numbers of the VESA standard (0x314, 0x315, 0x317, 0x318)
+VESA = {"791": "1024x768, fewer colours", "792": "1024x768"}       # numbers of the VESA standard (0x317: 16 bits, 0x318: true colour)
 
 
 def read(name):
@@ -29,9 +29,9 @@ def words(entry):
 
 class Menus(unittest.TestCase):
     def safe(self, name):
-        found = [(re.search(r"\(safe graphics, (\d+x\d+)\)", title), entry) for title, entry in lines(name)]
+        found = [(re.search(r"\(safe graphics, (\d+x\d+[^)]*)\)", title), entry) for title, entry in lines(name)]
         found = [(title[1], entry) for title, entry in found if title]
-        self.assertEqual(len(found), 2, "one in the first menu, a smaller one under Troubleshooting")
+        self.assertEqual(len(found), 2, "one in the first menu, another one under Troubleshooting")
         self.assertIn("safe graphics", lines(name)[1][0], "it is the second line: mochi-session tells people so")
         self.assertIn("submenu 'Troubleshooting", read(name))
         for _size, entry in found:
@@ -65,9 +65,9 @@ class Menus(unittest.TestCase):
 
     def test_what_mochi_session_tells_people(self):
         """A person who has no picture reads which line helps: it has to exist, there."""
-        told = re.findall(r"Start Mochi OS \(safe graphics, (\d+x\d+)\)", read("rootfs/usr/bin/mochi-session"))
+        told = re.findall(r"Start Mochi OS \(safe graphics, (\d+x\d+[^)]*)\)", read("rootfs/usr/bin/mochi-session"))
         under = read(BIOS).split("submenu 'Troubleshooting")[1]
-        self.assertEqual(told, ["800x600"])
+        self.assertEqual(told, ["1024x768, fewer colours"])
         self.assertIn(f"'Start Mochi OS (safe graphics, {told[0]})'", under)
 
 

@@ -19,7 +19,7 @@ from phase0 import part, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 
 INSTALLED = True
-UNITS = "systemctl list-unit-files --no-legend | sort > ~/units.{0}; systemctl --user list-unit-files --no-legend | sort > ~/units.user.{0}"
+UNITS = "systemctl list-unit-files --no-legend | grep -v transient | sort > ~/units.{0}; systemctl --user list-unit-files --no-legend | grep -v transient | sort > ~/units.user.{0}"
 
 
 def words(t, *grubby):

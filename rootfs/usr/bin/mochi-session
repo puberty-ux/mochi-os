@@ -159,10 +159,10 @@ dead_end() {
         help='restart the PC, and choose the second line of the first menu:
 
       Start Mochi OS (safe graphics ...)'
-    elif [ -n "$stick" ] && [ -n "$bios" ] && [ "$mode" != 788 ]; then
+    elif [ -n "$stick" ] && [ -n "$bios" ] && [ "$mode" != 791 ]; then
         help='restart the PC. In the first menu choose "Troubleshooting", then
 
-      Start Mochi OS (safe graphics, 800x600)'
+      Start Mochi OS (safe graphics, 1024x768, fewer colours)'
     elif [ -z "$stick" ] && { [ -z "$safe" ] || { [ -n "$bios" ] && [ -z "$mode" ]; }; }; then
         help="restart the PC, and press the key E in the first menu.
   Go to the end of the line that begins with \"linux\", and add there:
