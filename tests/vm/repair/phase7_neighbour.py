@@ -7,13 +7,14 @@
   The files      its disks are in Files; a click opens them, for reading and writing"""
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE]
-from phase0 import part, say, seen, share  # noqa: E402
+from phase0 import part, say, seen  # noqa: E402
 from phase6_care import until  # noqa: E402
 from phase6_nvidia import again, password, root  # noqa: E402
 
@@ -104,7 +105,8 @@ def files(t):
     t.guest("systemd-run --user --collect --quiet nautilus --new-window; sleep 4")
     t.wait_window(before, 20)
     t.shot("files-disks")
-    share(t, "a11y.py")
+    shutil.copy(os.path.join(HERE, "..", "a11y.py"), t.serve)
+    t.guest(f"curl -s -o /tmp/a11y.py {t.share}/a11y.py; gsettings set org.gnome.desktop.interface toolkit-accessibility true")
     asked = []
     for name in ("Windows", "Data"):
         spot = t.guest(f"python3 /tmp/a11y.py where nautilus {name}", 40).split()

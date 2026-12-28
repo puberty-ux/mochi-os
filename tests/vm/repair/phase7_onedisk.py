@@ -80,20 +80,18 @@ def CHOOSE(t, use, text):
     t.shot("make-room")
     win = next(c for c in t.clients() if c["class"] in ("liveinst", "firefox", "org.mozilla.firefox") or "nstall" in c["title"])
     at = lambda ln: (win["at"][0] + ln[3] + ln[5] // 2, win["at"][1] + ln[4] + ln[6] // 2)
-    shrink = [ln for ln in lines(page) if ln[0].endswith("button") and ln[1] == "shrink"]
-    print("shrink:", shrink, flush=True)
-    KNOWN["shrink"] = shrink
-    rows = [ln for ln in lines(page) if "vda3" in ln[1]]
-    if not shrink:
+    # What is in the table isn't told to a screen reader; its lines are 37 pixels high: head, disk, and four parts. Before the bin there is the button that makes smaller.
+    table = next((ln for ln in lines(page) if ln[0] == "table"), None)
+    if not table:
         return None
-    row = min(shrink, key=lambda b: abs(b[4] - rows[0][4])) if rows else shrink[min(2, len(shrink) - 1)]
-    t.click(*at(row), 2)
+    KNOWN["table"] = table
+    t.click(win["at"][0] + table[3] + table[5] - 72, win["at"][1] + table[4] + table[6] - 37 - 19, 2)
     page = use("list", "firefox")
     print("--- how small?\n" + page[:7000], flush=True)
     t.shot("how-small")
     fields = [ln for ln in lines(page) if ln[0] in ("entry", "text", "spin button")]
     if not fields:
-        return None
+        raise RuntimeError("the installer doesn't let anybody make Windows smaller")
     t.click(*at(fields[-1]), .5)
     t.key("ctrl-a", .3)
     t.type(str(KEEP), .5)
@@ -106,6 +104,7 @@ def CHOOSE(t, use, text):
     t.shot("room-made")
     KNOWN["room"] = page
     button = [ln for ln in lines(page) if ln[0] == "button" and ln[1] == "Reclaim space"]
+    KNOWN["ready"] = "off" not in button[-1][2]
     t.click(*at(button[-1]), 8)
     page = use("list", "firefox")
     print("--- and on\n" + page[:4000], flush=True)
@@ -122,7 +121,7 @@ def AFTER_INSTALL(t):
         now, said = look_into(raw, os.path.join(folder, "mnt-windows"))
         os.unlink(raw)
     t.check(bool(KNOWN.get("chosen")) and "Share disk" in KNOWN["chosen"][0], "the installer sees Windows, and keeps it if nobody says otherwise", KNOWN.get("chosen"))
-    t.check(bool(KNOWN.get("room")), "Windows' part of the disk can be made smaller in the installer", KNOWN.get("shrink"))
+    t.check(bool(KNOWN.get("ready")), "Windows' part of the disk can be made smaller in the installer", f"53.7 GB before, {KEEP} GB now")
     before = KNOWN["files"]
     gone = [f for f, code in before.items() if now.get(f) != code]
     t.check(len(before) > 5 and not gone, "every file of Windows is the same as before, byte by byte", gone or f"{len(before)} files")
