@@ -77,7 +77,7 @@ def typo(t):
     t.check(there(t), "with bar, dock and wallpaper")
     t.check(int(t.guest(BINDS)) >= whole, "and with all shortcuts", t.guest(BINDS))
     said = t.guest("makoctl history -j; makoctl list -j")
-    t.check("hyprland.lua" in said, "and somebody says which file has the mistake", said[-300:])
+    t.check("Your own Hyprland file" in said and "Line " in said, "and somebody says which file has the mistake, and in which line", said[-300:])
     t.shot("typo-told")
     t.guest(f"cp ~/kept.lua {OWN}; sleep 2")
 
@@ -155,7 +155,11 @@ def lock(t):
 
 
 def full(t):
-    t.guest("n=$(df --output=avail -B1M ~ | tail -1); fallocate -l $((n - 300))M ~/film.bin; timeout 60 dd if=/dev/urandom of=$HOME/film2.bin bs=1M 2> /dev/null; sync; df -h ~ | tail -1", 100)
+    t.guest("n=$(df --output=avail -B1M ~ | tail -1); fallocate -l $((n - 900))M ~/film.bin; sync")
+    said = until(t, "makoctl list; sleep 3", lambda s: "almost full" in s, 50)
+    t.shot("almost-full")
+    t.check("The disk is almost full" in said, "less than 1 GB is left: somebody says it", said[:300])
+    t.guest("n=$(df --output=avail -B1M ~ | tail -1); fallocate -l $((n - 300))M ~/film3.bin; timeout 60 dd if=/dev/urandom of=$HOME/film2.bin bs=1M 2> /dev/null; sync; df -h ~ | tail -1", 100)
     said = t.guest("df -h ~ | tail -1; head -c 3000000 /dev/urandom > ~/probe && echo there was room || echo no room")
     print("full:", said, flush=True)
     t.check("no room" in said and there(t), "not a byte is free: the desktop goes on", said)
@@ -166,8 +170,7 @@ def full(t):
     t.check(there(t), "with bar, dock and wallpaper")
     look = t.guest("python3 -c \"import json, os; d = json.load(open(os.path.expanduser('~/.config/mochi/shell.json'))); print(len(d))\"")
     t.check(look.isdigit() and int(look) > 30, "and no setting was lost", look)
-    seen(t, "does somebody say it?", t.guest("makoctl history | head -12; makoctl list | head -12"))
-    t.guest("rm -f ~/film.bin ~/film2.bin ~/probe; sync; sleep 2")
+    t.guest("rm -f ~/film.bin ~/film2.bin ~/film3.bin ~/probe; sync; sleep 2")
     t.check(int(t.guest("df --output=avail -B1M ~ | tail -1")) > 1000, "and room can be made")
 
 

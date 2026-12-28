@@ -88,6 +88,20 @@ class Debounce:
         self.fn(then)
 
 
+LITTLE = 2_000_000_000                      # bytes. Less than this on a disk (or 8% of a small one) is little room
+
+
+def room_left(paths=("/", os.path.expanduser("~")), stat=os.statvfs):
+    """(how much of "little room" there still is, the free bytes), of the fuller disk: below 1 somebody should know."""
+    disks = []
+    for path in paths:
+        with contextlib.suppress(OSError, ZeroDivisionError):
+            st = stat(path)
+            free = st.f_bavail * st.f_frsize
+            disks.append((free / min(LITTLE, st.f_blocks * st.f_frsize * .08), free))
+    return min(disks, default=(9, 0))
+
+
 class Hub:
     def __init__(self):
         self.state = {}

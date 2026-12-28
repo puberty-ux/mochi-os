@@ -31,6 +31,7 @@ import mochi_pages
 import mochi_person
 import mochi_power
 import mochi_prefs
+import mochi_sysinfo
 import mochi_theme
 import mochi_wallpaper
 
@@ -122,6 +123,7 @@ class Shell:
         self.hub.on("windows", self.overview.on_windows)
         self.hub.on("urgent", self.wants_front)
         self.portal = None                   # the network that wanted a sign-in: said once
+        self.room = None                     # how little room the disk had when it was said
         self.hub.on("net", self.wants_sign_in)
         self.idle = ""                       # what hypridle was told last
         # Whatever makes the PC sleep (a menu, the lid of a laptop): it waits until the screen is locked.
@@ -575,6 +577,7 @@ class Shell:
     def clock_tick(self):
         if self.prefs["mode"] == "auto" and mochi_prefs.dark_now("auto") != self.dark:
             self.apply_prefs()
+        self.disk_news()
         return True
 
     def set_pinned(self, aid, pinned):
@@ -716,12 +719,27 @@ class Shell:
             place, _, what = mistake.partition(": ")
             path, _, line = place.rpartition(":")
             where = f"Line {line}: {what[:1].upper()}{what[1:]}." if line.isdigit() else ""
-            self.say("Your own Hyprland file has a mistake", f"{where} Mochi started without that file, so your own shortcuts and changes are missing until the next login.".strip(),
+            self.say("Your own Hyprland file has a mistake", f"Mochi started without it. {where or mistake}".strip(),
                      "Open the file", lambda: self.spawn(["gnome-text-editor", path or mistake]))
         elif os.environ.get("MOCHI_RESTARTED"):
             folder = os.path.join(GLib.get_user_cache_dir(), "hyprland")
             self.say("The desktop crashed and started again", "What was open is closed. Hyprland has written down what happened.", "Show it", lambda: self.open_uri(GLib.filename_to_uri(folder)))
         return False
+
+    # ---- a disk that gets full
+    def disk_news(self):
+        """Said while there is still room to do something about it: programs that can't save any more say the strangest things.
+        Once; and once more when only a quarter of that is left."""
+        part, free = services.room_left()
+        if part > 1.5:
+            self.room = None                 # there is room again: next time it counts anew
+        elif part < 1 and (self.room is None or part < self.room / 4):
+            self.room = part
+            live = mochi_power.is_live()
+            self.say("The live USB's memory is almost full" if live else "The disk is almost full",
+                     f"{mochi_sysinfo.human(free)} left. " + ("What you save here is only kept in the PC's memory. Delete something, or install Mochi." if live else
+                                                             "When it is full, apps can't save anything any more. Delete what you don't need, and empty the Trash."),
+                     "See what is there", lambda: self.open_settings("storage"))
 
     # ---- graphics
     def graphics_news(self):

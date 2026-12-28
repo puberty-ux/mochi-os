@@ -621,6 +621,28 @@ class ServiceTests(unittest.TestCase):
         self.assertTrue(self.loop(lambda: len(seen) > 1))
         self.assertEqual(seen, ["told", None])
 
+    def test_a_disk_that_gets_full(self):
+        from types import SimpleNamespace as Bag
+        from mochishell import app, services
+        gb = 1_000_000_000
+
+        def disk(total, free):
+            return Bag(f_blocks=int(total * gb) // 4096, f_bavail=int(free * gb) // 4096, f_frsize=4096)
+        for total, free, little in ((1000, 500, False), (1000, 2.2, False), (1000, 1.9, True), (16, 1.4, False), (16, 1.2, True), (.8, .1, False), (.8, .05, True)):
+            part, left = services.room_left(("/",), lambda _path, st=disk(total, free): st)
+            self.assertEqual(part < 1, little, (total, free, part))
+            self.assertAlmostEqual(left / gb, free, 4)
+        disks = {"/": disk(100, 50), "/home": disk(1000, 1)}
+        self.assertAlmostEqual(services.room_left(("/", "/home"), disks.__getitem__)[1] / gb, 1, 3, "the fuller one counts")
+        self.assertEqual(services.room_left(("/nowhere",)), (9, 0), "and one that can't be asked doesn't")
+
+        said, shell = [], Bag(room=None, open_settings=lambda _page: None)
+        shell.say = lambda title, body, _button, _run: said.append(body.split(".")[0] + body.split("left")[0][-3:])
+        for free in (90, 1.9, 1.8, 2.1, 1.9, .6, .45, .4, 90, 1.5, 1.4):
+            with mock.patch.object(services, "room_left", lambda f=free: (f / 2, f * gb)):
+                app.Shell.disk_news(shell)
+        self.assertEqual(len(said), 3, f"at 1.9, again at 0.45 GB, and anew after there was room: {said}")
+
     def test_ai_boost_is_read_from_its_file(self):
         services = shell_part(self, "services")
         folder = tempfile.mkdtemp()
