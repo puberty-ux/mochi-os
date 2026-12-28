@@ -63,8 +63,14 @@ def lines(text):
 
 def CHOOSE(t, use, text):
     low = text.casefold()
-    if "review and install" in low and "how would you" not in low and KNOWN.get("room"):
+    agree = next((ln for ln in lines(text) if ln[0] == "check box" and "partitions will be modified" in ln[1]), None)
+    if agree:                                    # the last page, before anything is written
+        t.shot("the-last-page")
         KNOWN["last page"] = text
+        KNOWN["asked"] = "button | Install | off" in text
+        win = next(c for c in t.clients() if c["class"] in ("liveinst", "firefox", "org.mozilla.firefox") or "nstall" in c["title"])
+        t.click(win["at"][0] + agree[3] + agree[5] // 2, win["at"][1] + agree[4] + agree[6] // 2, 1.5)
+        return use("list", "firefox")
     if "how would you like to install" not in low or KNOWN.get("room"):
         return None
     t.shot("the-choice")
@@ -133,6 +139,8 @@ def AFTER_INSTALL(t):
     t.check(bool(KNOWN.get("chosen")) and "Share disk" in KNOWN["chosen"][0], "the installer sees Windows, and keeps it if nobody says otherwise", KNOWN.get("chosen"))
     seen(t, "the size could be typed", KNOWN.get("typed"))
     t.check(bool(KNOWN.get("ready")), "Windows' part of the disk can be made smaller in the installer", f"53.7 GB before, {KEEP} GB now")
+    t.check(KNOWN.get("asked") and "Resizing the following partitions from Windows: vda3" in KNOWN.get("last page", ""),
+            "before anything is written it says what will become of Windows, and wants a tick for it", KNOWN.get("last page", "")[-400:])
     before = KNOWN["files"]
     gone = [f for f, code in before.items() if now.get(f) != code]
     t.check(len(before) > 5 and not gone, "every file of Windows is the same as before, byte by byte", gone or f"{len(before)} files")
@@ -152,4 +160,3 @@ def scene(t):
         t.check(again(t, keys=("down", "up", "ret")), "both are there, and Mochi starts")
     part(t, "The boot menu", menu)
     part(t, "The files", files)
-    seen(t, "the last page before it begins", " ".join(KNOWN.get("last page", "").split())[:900])
