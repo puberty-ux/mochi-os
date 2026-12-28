@@ -20,7 +20,7 @@ if [ -e "$marker" ]; then
 fi
 # When is it locked? Hyprland says so as soon as hyprlock has asked for it, but until its first picture is there the desktop is still to be seen, and a PC
 # that falls asleep in that second shows it when it wakes up. hyprlock writes a line when it covers every screen. Should a later version call that
-# differently: a second and a half after Hyprland's yes. (swaylock --daemonize waits by itself.)
+# differently: a second and a half after Hyprland's yes.
 run="${XDG_RUNTIME_DIR:-/tmp}/mochi"
 until_locked() {
     asked=0
@@ -42,10 +42,17 @@ fi
 
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v swaylock > /dev/null; then
+    set --
     for conf in "$config/swaylock/config" "$config/mochi/swaylock.conf" /etc/skel/.config/mochi/swaylock.conf; do
-        [ -r "$conf" ] && exec swaylock --daemonize --config "$conf"
+        if [ -r "$conf" ]; then
+            set -- --config "$conf"
+            break
+        fi
     done
-    exec swaylock --daemonize
+    swaylock --daemonize "$@" || exit
+    # It waits for labwc's yes, and that comes before the picture, too.
+    [ -z "$wait" ] || sleep .7
+    exit
 fi
 set --
 for conf in "$config/hypr/hyprlock.conf" "$config/mochi/hyprlock.conf" /etc/skel/.config/mochi/hyprlock.conf; do

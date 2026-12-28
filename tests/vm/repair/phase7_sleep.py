@@ -134,8 +134,32 @@ def lid(t):
         t, "the lid", lambda t: t.guest(f"({sudo(t)} python3 {t.bench}/laptop.py key closed) > /dev/null 2>&1 &")))         # its answer would come after waking up
 
 
+WATCH = """(for i in $(seq 150); do echo "$(date +%T) $(timeout 3 nmcli -t g 2>&1 | head -1) | $(timeout 3 nmcli -t -f DEVICE,STATE dev 2>&1 | tr '\\n' ' ') | $(ip -br -4 a | tr -s ' ' | tr '\\n' ' ')"; sleep 1.5; done > /tmp/net.txt 2>&1 &)"""
+
+
+def network_story(t):
+    """The helper talks to the test through the network: when it doesn't answer, what was the network doing?"""
+    try:
+        until(t, "nmcli -g NAME con show --active", lambda s: "HomeNet" in s, 40)
+    except RuntimeError as err:
+        print("!!", err, flush=True)
+        t.shot("no-answer")
+        for _ in range(4):
+            try:
+                print(t.guest("uptime", 60), flush=True)
+                break
+            except RuntimeError:
+                print("still nothing", flush=True)
+        root(t, "journalctl -b --no-pager -o short-precise -u NetworkManager -u wpa_supplicant -u systemd-logind -u systemd-suspend -k | tail -400 > /tmp/story.txt; chmod 644 /tmp/story.txt")
+        print(t.guest("uniq -f1 /tmp/net.txt | tail -60"), flush=True)
+        for n in range(6):
+            print(t.guest(f"tail -400 /tmp/story.txt | sed -n {n * 65 + 1},{n * 65 + 65}p | cut -c1-190"), flush=True)
+        raise
+
+
 def often(t):
     first = int(t.guest(MEMORY))
+    t.guest(WATCH)
     slept = 0
     for i in range(6):
         t.guest("(sleep .5; systemctl suspend) > /dev/null 2>&1 &")
@@ -149,7 +173,7 @@ def often(t):
         unlock(t)
         time.sleep(1.5)
     t.check(slept == 6, "six times in a row", slept)
-    until(t, "nmcli -g NAME con show --active", lambda s: "HomeNet" in s, 40)
+    network_story(t)
     t.pause(3)
     more = int(t.guest(MEMORY)) - first
     t.check(more < 6, "nothing piles up in the desktop's memory", f"{more} MiB more than {first}")

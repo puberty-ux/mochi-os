@@ -277,6 +277,8 @@ for n, changes in enumerate([{}, *({"look": k} for k in mochi_theme.LOOK_NAMES),
         p.update(changes)
     with open(f"{sys.argv[1]}/look-{n}.lua", "w") as fh:
         fh.write(mochi_look.hypr_lua(mochi_theme.resolve(p), p))
+    with open(f"{sys.argv[1]}/lock-{n}.conf", "w") as fh:
+        fh.write(mochi_look.hyprlock_conf(mochi_theme.resolve(p), p, "/usr/share/mochi/wallpapers"))
 PYEOF
     chmod -R a+rX "$home"
     for look in "$home"/look-*.lua; do
@@ -285,6 +287,13 @@ PYEOF
               Hyprland --verify-config -c "$home/hypr/hyprland.lua" 2>&1)
         if grep -qiE 'error|failed' <<< "$out" || ! grep -q 'config ok' <<< "$out"; then
             echo "$(basename "$look"):"; tail -15 <<< "$out"; rc=1
+        fi
+    done
+    # hyprlock reads its file, says what it doesn't know, and then ends here, because there is no desktop to lock.
+    for look in "$home"/lock-*.conf; do
+        out=$(runuser -u mochicheck -- env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR=/tmp hyprlock --config "$look" 2>&1)
+        if grep -qi 'config.*error' <<< "$out" || ! grep -qi 'wayland' <<< "$out"; then
+            echo "$(basename "$look"):"; head -8 <<< "$out"; rc=1
         fi
     done
     # mochi.lua goes on without this file when something is wrong in it, and says nothing.
@@ -415,7 +424,7 @@ dnf -y -q copr enable sdegler/hyprland >/dev/null
 # Mochi ships RPM Fusion (codecs): the kickstart checks need its packages too.
 dnf -y -q install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm \
     https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm >/dev/null
-dnf -y -q install --setopt=install_weak_deps=False hyprland >/dev/null
+dnf -y -q install --setopt=install_weak_deps=False hyprland hyprlock hypridle >/dev/null
 
 echo "==> kickstart"
 check "ksvalidator mochi-live.ks" ksvalidator kickstart/mochi-live.ks
@@ -506,7 +515,7 @@ check "launcher config (fuzzel --check-config)" fuzzel_config_valid
 check "polkit actions: what needs no password, and only one that fits each command" python3 tests/test_permissions.py
 check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave
 check "sysctl keys exist in this kernel" sysctl_keys_exist
-check "Hyprland setup passes --verify-config in every look" hyprland_config_valid
+check "Hyprland and its lock screen understand Mochi's setup in every look" hyprland_config_valid
 
 echo "==> graphics drivers"
 check "every package that mochi-drivers and mochi-features can install exists (Fedora 45 + RPM Fusion)" driver_packages_exist
