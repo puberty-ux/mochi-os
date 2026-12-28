@@ -99,6 +99,30 @@ def AFTER_INSTALL(t):
     t.check(getattr(t, "warned", False), "and it says which one has Windows")
 
 
+def files(t):
+    before = {c["address"] for c in t.clients()}
+    t.guest("systemd-run --user --collect --quiet nautilus --new-window; sleep 4")
+    t.wait_window(before, 20)
+    t.shot("files-disks")
+    share(t, "a11y.py")
+    asked = []
+    for name in ("Windows", "Data"):
+        spot = t.guest(f"python3 /tmp/a11y.py where nautilus {name}", 40).split()
+        win = next(c for c in t.clients() if "autilus" in c["class"])
+        print(name, spot, win["at"], flush=True)
+        t.click(*((win["at"][0] + int(spot[0]), win["at"][1] + int(spot[1])) if len(spot) >= 2 and spot[0].lstrip("-").isdigit() else SPOTS[name]), 3)
+        if "yes" not in t.guest(f"mountpoint -q /run/media/$USER/{name} && echo yes"):
+            asked.append(name)
+            password(t)                      # like every disk that is built in: the owner's password, once
+        until(t, f"mountpoint -q /run/media/$USER/{name} && echo yes; sleep 1", lambda s: "yes" in s, 15)
+        t.shot("files-" + name)
+    said = t.guest("cat /run/media/$USER/Windows/Users/Owner/Pictures/list.txt; echo 'from Mochi' > /run/media/$USER/Data/hello.txt; cat /run/media/$USER/Data/hello.txt /run/media/$USER/Data/work.txt", 60)
+    t.check("my photos" in said and "from Mochi" in said and "years of work" in said, "the files on it can be read and written from Mochi, with a click in Files", said)
+    seen(t, "the password was asked for", asked)
+    said = t.guest("for l in Windows Data; do udisksctl unmount -b $(lsblk -nrpo NAME,LABEL | awk -v l=$l '$2==l{print $1}') 2>&1; done", 60)
+    t.check(said.count("Unmounted") == 2, "and put away again", said)
+
+
 def scene(t):
     t.starts, t.share_port = 1, type(t).share.rsplit(":", 1)[1]
     t.close_all()
@@ -112,27 +136,5 @@ def scene(t):
         time.sleep(8)
         t.check(again(t, keys=("down", "up", "ret")), "both are there, and Mochi starts")
 
-    def files(t):
-        before = {c["address"] for c in t.clients()}
-        t.guest("systemd-run --user --collect --quiet nautilus --new-window; sleep 4")
-        t.wait_window(before, 20)
-        t.shot("files-disks")
-        share(t, "a11y.py")
-        asked = []
-        for name in ("Windows", "Data"):
-            spot = t.guest(f"python3 /tmp/a11y.py where nautilus {name}", 40).split()
-            win = next(c for c in t.clients() if "autilus" in c["class"])
-            print(name, spot, win["at"], flush=True)
-            t.click(*((win["at"][0] + int(spot[0]), win["at"][1] + int(spot[1])) if len(spot) >= 2 and spot[0].lstrip("-").isdigit() else SPOTS[name]), 3)
-            if "yes" not in t.guest(f"mountpoint -q /run/media/$USER/{name} && echo yes"):
-                asked.append(name)
-                password(t)                      # like every disk that is built in: the owner's password, once
-            until(t, f"mountpoint -q /run/media/$USER/{name} && echo yes; sleep 1", lambda s: "yes" in s, 15)
-            t.shot("files-" + name)
-        said = t.guest("cat /run/media/$USER/Windows/Users/Owner/Pictures/list.txt; echo 'from Mochi' > /run/media/$USER/Data/hello.txt; cat /run/media/$USER/Data/hello.txt /run/media/$USER/Data/work.txt", 60)
-        t.check("my photos" in said and "from Mochi" in said and "years of work" in said, "the files on it can be read and written from Mochi, with a click in Files", said)
-        seen(t, "the password was asked for", asked)
-        said = t.guest("for l in Windows Data; do udisksctl unmount -b $(lsblk -nrpo NAME,LABEL | awk -v l=$l '$2==l{print $1}') 2>&1; done", 60)
-        t.check(said.count("Unmounted") == 2, "and put away again", said)
     part(t, "The boot menu", menu)
     part(t, "The files", files)

@@ -1,9 +1,9 @@
 """Phase 7: a PC with one disk, and Windows has all of it. Somebody wants Mochi beside it, and keeps every photo.
 
-  The choice     what does the installer offer, and what has it chosen by itself?
-  Making room    Windows is made smaller
-  Untouched      every file of Windows is still there, byte by byte
-  The menu       both can be started"""
+  The choice     what has the installer chosen by itself, and what does it say?
+  Making room    Windows' part of the disk is made smaller, in the installer
+  Untouched      every file of Windows is still there, byte by byte, and its file system is in order
+  The menu       both can be started, and the photos can be opened from Mochi"""
 import os
 import subprocess
 import sys
@@ -11,45 +11,135 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE]
-from phase7_neighbour import MAKE  # noqa: E402
+from phase0 import part, say, seen  # noqa: E402
+from phase6_nvidia import again, root  # noqa: E402
+from phase7_neighbour import MAKE, files  # noqa: E402
 
 INSTALLED = UEFI = True
-EXPLORE = True
+KEEP = 24                       # GB for Windows afterwards, of 53.7
+KNOWN = {}
+SUMS = r"""set -e
+case "$1" in
+    *.qcow2) dev=/dev/nbd0; modprobe nbd max_part=16; qemu-nbd -r -c $dev "$1"; trap 'umount "$2" 2> /dev/null || true; qemu-nbd -d $dev > /dev/null' EXIT; sleep 2; partprobe $dev 2> /dev/null || true; sleep 1 ;;
+    *) dev=$(losetup -rfP --show "$1"); trap 'umount "$2" 2> /dev/null || true; losetup -d $dev' EXIT ;;
+esac
+for p in 1 3 4; do
+    if [ $p = 1 ]; then mount -o ro ${dev}p1 "$2"; else ntfsfix -n ${dev}p$p > /tmp/fix$p.txt 2>&1 && echo "in order: $p" || { echo "NOT in order: $p"; tail -3 /tmp/fix$p.txt; }; mount -t ntfs-3g -o ro ${dev}p$p "$2"; fi
+    (cd "$2"; [ $p = 1 ] && cd EFI/Microsoft; find . -type f ! -path './System Volume*' -print0 | sort -z | xargs -0 sha256sum | sed "s/^/$p /")
+    umount "$2"
+done
+sfdisk -d $dev | grep -E 'name=|type=' | sed "s#$dev##; s/^/table /"
+"""
+
+
+def look_into(raw, folder):
+    said = subprocess.run(["sudo", "bash", "-c", SUMS, "sums", raw, folder], capture_output=True, text=True, check=False)
+    print(said.stdout, said.stderr, flush=True)
+    return {tuple(ln.split(None, 1))[1].split(None, 1)[1] + " on " + ln[0]: ln.split()[1] for ln in said.stdout.splitlines() if ln[:2] in ("1 ", "3 ", "4 ")}, said.stdout
 
 
 def OWN_DISK(path):
     folder = os.path.dirname(path)
-    raw = os.path.join(folder, "one-disk.img")
+    raw, mount = os.path.join(folder, "one-disk.img"), os.path.join(folder, "mnt-windows")
     make = MAKE.replace("truncate -s 6G", "truncate -s 60G").replace("-n 3:0:+3G -t", "-n 3:0:+50G -t")
-    subprocess.run(["sudo", "bash", "-c", make, "make", raw, os.path.join(folder, "mnt-windows")], check=True)
+    subprocess.run(["sudo", "bash", "-c", make, "make", raw, mount], check=True)
     subprocess.run(["sudo", "chown", str(os.getuid()), raw], check=True)
+    KNOWN["files"], _ = look_into(raw, mount)
     subprocess.run(["qemu-img", "convert", "-O", "qcow2", raw, path], check=True)
     os.unlink(raw)
+    KNOWN["disk"] = path
+
+
+def lines(text):
+    """[(kind, name, state, x, y, w, h)]"""
+    out = []
+    for ln in text.splitlines():
+        bits = [b.strip() for b in ln.split("|")]
+        if len(bits) >= 4 and " " in bits[3] and "," in bits[3]:
+            (x, y), (w, h) = bits[3].split()[0].split(","), bits[3].split()[1].split("x")
+            out.append((bits[0], bits[1], bits[2], int(x), int(y), int(w), int(h)))
+    return out
 
 
 def CHOOSE(t, use, text):
     low = text.casefold()
-    if "how would you like to install" not in low:
+    if "review and install" in low and "how would you" not in low and KNOWN.get("room"):
+        KNOWN["last page"] = text
+    if "how would you like to install" not in low or KNOWN.get("room"):
         return None
     t.shot("the-choice")
-    print("--- the choice\n" + text, flush=True)
-    for line in text.splitlines():
-        kind, name = [x.strip() for x in line.split("|")[:2]] if "|" in line else ("", "")
-        if kind == "radio button":
-            print("->", use("press", "firefox", name), flush=True)
-            time.sleep(3)
-            print(f"--- {name}\n" + use("list", "firefox"), flush=True)
-            t.shot("choice-" + "".join(c if c.isalnum() else "-" for c in name.lower())[:40])
-    now = use("list", "firefox")
-    for name in ("Reclaim", "Reclaim space", "Reclaim additional space"):
-        if f"button | {name}".casefold() in now.casefold():
-            print("->", use("press", "firefox", name), flush=True)
-            time.sleep(4)
-            print(f"--- {name}\n" + use("list", "firefox"), flush=True)
-            t.shot("reclaim")
-            break
-    raise SystemExit("explored")
+    chosen = [n for kind, n, state, *_ in lines(text) if kind == "radio button" and "checked" in state]
+    KNOWN["chosen"] = chosen
+    print("chosen by itself:", chosen, flush=True)
+    if not chosen or "Share disk" not in chosen[0]:
+        return None
+    print("->", use("press", "firefox", "Next"), flush=True)
+    time.sleep(8)
+    page = use("list", "firefox")
+    print("--- making room\n" + page[:7000], flush=True)
+    t.shot("make-room")
+    win = next(c for c in t.clients() if c["class"] in ("liveinst", "firefox", "org.mozilla.firefox") or "nstall" in c["title"])
+    at = lambda ln: (win["at"][0] + ln[3] + ln[5] // 2, win["at"][1] + ln[4] + ln[6] // 2)
+    shrink = [ln for ln in lines(page) if ln[0].endswith("button") and ln[1] == "shrink"]
+    print("shrink:", shrink, flush=True)
+    KNOWN["shrink"] = shrink
+    rows = [ln for ln in lines(page) if "vda3" in ln[1]]
+    if not shrink:
+        return None
+    row = min(shrink, key=lambda b: abs(b[4] - rows[0][4])) if rows else shrink[min(2, len(shrink) - 1)]
+    t.click(*at(row), 2)
+    page = use("list", "firefox")
+    print("--- how small?\n" + page[:7000], flush=True)
+    t.shot("how-small")
+    fields = [ln for ln in lines(page) if ln[0] in ("entry", "text", "spin button")]
+    if not fields:
+        return None
+    t.click(*at(fields[-1]), .5)
+    t.key("ctrl-a", .3)
+    t.type(str(KEEP), .5)
+    t.key("tab", 1)
+    t.shot("how-small-typed")
+    print("->", use("press", "firefox", "Resize"), flush=True)
+    time.sleep(2)
+    page = use("list", "firefox")
+    print("--- afterwards\n" + page[:7000], flush=True)
+    t.shot("room-made")
+    KNOWN["room"] = page
+    button = [ln for ln in lines(page) if ln[0] == "button" and ln[1] == "Reclaim space"]
+    t.click(*at(button[-1]), 8)
+    page = use("list", "firefox")
+    print("--- and on\n" + page[:4000], flush=True)
+    t.shot("after-making-room")
+    return page
+
+
+def AFTER_INSTALL(t):
+    folder = os.path.dirname(KNOWN["disk"])
+    now, said = look_into(KNOWN["disk"], os.path.join(folder, "mnt-windows"))
+    if not now:                                  # no nbd in this kernel: a copy that such a file can be read from
+        raw = os.path.join(folder, "after.img")
+        subprocess.run(["qemu-img", "convert", "-O", "raw", KNOWN["disk"], raw], check=True)
+        now, said = look_into(raw, os.path.join(folder, "mnt-windows"))
+        os.unlink(raw)
+    t.check(bool(KNOWN.get("chosen")) and "Share disk" in KNOWN["chosen"][0], "the installer sees Windows, and keeps it if nobody says otherwise", KNOWN.get("chosen"))
+    t.check(bool(KNOWN.get("room")), "Windows' part of the disk can be made smaller in the installer", KNOWN.get("shrink"))
+    before = KNOWN["files"]
+    gone = [f for f, code in before.items() if now.get(f) != code]
+    t.check(len(before) > 5 and not gone, "every file of Windows is the same as before, byte by byte", gone or f"{len(before)} files")
+    t.check(said.count("in order: ") == 2 and "NOT" not in said, "and its file systems are in order")
 
 
 def scene(t):
-    pass
+    t.starts, t.share_port = 1, type(t).share.rsplit(":", 1)[1]
+    t.close_all()
+    say(t, "disks", "lsblk -f; lsblk -o NAME,SIZE,FSUSE%,PARTLABEL; efibootmgr 2>/dev/null")
+
+    def menu(t):
+        found = root(t, "grep -iE '^ *menuentry' /boot/grub2/grub.cfg")
+        t.check("windows" in found.lower(), "Windows is in the boot menu", found)
+        t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
+        time.sleep(8)
+        t.check(again(t, keys=("down", "up", "ret")), "both are there, and Mochi starts")
+    part(t, "The boot menu", menu)
+    part(t, "The files", files)
+    seen(t, "the last page before it begins", " ".join(KNOWN.get("last page", "").split())[:900])
