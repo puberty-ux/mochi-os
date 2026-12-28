@@ -6,12 +6,15 @@
   brightness   read from /sys/class/backlight, set through logind's
                Session.SetBrightness (no root, no helper)
   session      logind: power off, restart, suspend (polkit decides), log out
+  sleeping     logind waits until the screen is locked (Guard)
 
 Everything reports "not available" rather than guessing.
 """
 
 import glob
 import os
+import subprocess
+import threading
 
 import gi
 
@@ -223,6 +226,66 @@ def do(action):
         _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", method + "WithFlags", GLib.Variant("(t)", (INTERACTIVE | SKIP_INHIBITORS,)), timeout=120000)
     else:
         _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", method, GLib.Variant("(b)", (True,)))
+
+
+class Guard:
+    """Before the PC sleeps, whatever makes it sleep (the menu, the lid, the battery), something has to be done first: the screen is locked. logind waits
+    for that, five seconds at most, as long as somebody holds one of its "delay" locks. before() runs on a thread of its own; back() on the main
+    loop, when the PC is awake again."""
+
+    def __init__(self, before, back=lambda: None):
+        self.before, self.back, self.lock = before, back, None
+        try:
+            self.bus = _bus()
+        except PowerError:
+            self.bus = None
+            return
+        self.ear = self.bus.signal_subscribe(LOGIN, LOGIN + ".Manager", "PrepareForSleep", LOGIN_PATH, None, Gio.DBusSignalFlags.NONE,
+                                             lambda *a: self.told(a[5].unpack()[0]))
+        self.hold()
+
+    def hold(self):
+        """Again after every sleep: a lock is good for one."""
+        if self.lock is not None:
+            return
+        try:
+            said, files = self.bus.call_with_unix_fd_list_sync(
+                LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", "Inhibit", GLib.Variant("(ssss)", ("sleep", "Mochi", "The screen is locked first", "delay")),
+                GLib.VariantType("(h)"), Gio.DBusCallFlags.NONE, 5000, None, None)
+            self.lock = files.get(said.unpack()[0])
+        except GLib.Error:
+            self.lock = None                     # then it sleeps without waiting
+
+    def told(self, going):
+        if not going:
+            self.hold()
+            self.back()
+            return
+        lock, self.lock = self.lock, None
+
+        def work():
+            try:
+                self.before()
+            finally:
+                if lock is not None:
+                    os.close(lock)
+        threading.Thread(target=work, daemon=True).start()
+
+    def end(self):
+        if self.bus is not None:
+            self.bus.signal_unsubscribe(self.ear)
+        if self.lock is not None:
+            os.close(self.lock)
+            self.lock = None
+
+
+def lock_screen(seconds=4.5):
+    """Locks it, and comes back when it is locked. (In a scope of its own: the lock screen must not end with the desktop's program.)"""
+    try:
+        return subprocess.run(["systemd-run", "--user", "--scope", "--quiet", "--collect", "mochi-lock", "--wait"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=seconds, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def log_out():

@@ -8,6 +8,7 @@ the panels. Keyboard shortcuts reach the shell as GTK application actions over
 D-Bus (mochi-shell-ctl), so a key press costs no Python start-up.
 """
 
+import contextlib
 import json
 import os
 import shutil
@@ -21,12 +22,14 @@ import mochi_graphics
 import mochi_hover
 import mochi_hypr
 import mochi_icons
+import mochi_idle
 import mochi_look
 import mochi_net
 import mochi_memory
 import mochi_notify
 import mochi_pages
 import mochi_person
+import mochi_power
 import mochi_prefs
 import mochi_theme
 import mochi_wallpaper
@@ -120,6 +123,9 @@ class Shell:
         self.hub.on("urgent", self.wants_front)
         self.portal = None                   # the network that wanted a sign-in: said once
         self.hub.on("net", self.wants_sign_in)
+        self.idle = ""                       # what hypridle was told last
+        # Whatever makes the PC sleep (a menu, the lid of a laptop): it waits until the screen is locked.
+        self.guard = mochi_power.Guard(self.before_sleep, self.awake)
 
         for name, fn in (("launcher", lambda: self.launcher.toggle()), ("quick-settings", lambda: self.quick.toggle()),
                          ("notifications", lambda: self.notes.toggle()), ("today", lambda: self.notes.toggle()),
@@ -149,7 +155,7 @@ class Shell:
         # tiles are ready on first open.
         self.quick._ensure()
         self.notes._ensure()
-        services.run_bg(self._own_notifications, True)
+        services.run_bg(self._start_notifications, done=lambda *_: self.hub.on("notes", self._remember_quiet))
         self.sources.start()
         self.monitor = mochi_prefs.watch(self.on_prefs_file)
         self.apply_system_prefs(startup=True)
@@ -190,6 +196,7 @@ class Shell:
             print(f"mochi-shell: {what}: {err}", file=sys.stderr)
 
     def on_shutdown(self, _app):
+        self.guard.end()
         self._own_notifications(False)       # mako shows its own popups again
 
     @staticmethod
@@ -202,6 +209,34 @@ class Shell:
                     return
                 import time
                 time.sleep(.5)
+
+    def _start_notifications(self):
+        """(In the background) mako forgets Do Not Disturb with every start. Mochi doesn't."""
+        self._own_notifications(True)
+        if self.prefs["do_not_disturb"]:
+            with contextlib.suppress(mochi_notify.NotifyError):
+                mochi_notify.set_dnd(True)
+
+    def _remember_quiet(self, st):
+        """Whoever switched it: Quick Settings, Mochi Settings, or makoctl. Nothing that is drawn hangs on it, so it is only written down."""
+        if st.get("available") and st["dnd"] != self.prefs["do_not_disturb"]:
+            self.prefs = mochi_prefs.update(do_not_disturb=st["dnd"])
+
+    # ---- sleeping
+    def before_sleep(self):
+        """(On a thread; the PC waits for it.)"""
+        if self.prefs["ask_again"] and not mochi_power.is_live():
+            mochi_power.lock_screen()
+
+    def awake(self):
+        """Timers stand still while the PC sleeps. What they were waiting for may be long past."""
+        for m in self.per_monitor:
+            m["bar"].look_at_the_clock()
+        self.clock_tick()
+        if self.wall_timer:                  # wallpapers that change with the time of day
+            GLib.source_remove(self.wall_timer)
+            self._next_wallpaper()
+        self.sources.weather_again()
 
     # ---- the look
     def new_theme(self):
@@ -502,6 +537,10 @@ class Shell:
         self.apply_look()
         if startup:
             mochi_prefs.apply_buttons("safe" if self.safe else "hyprland")
+        idle = mochi_idle.text(self.prefs, self.full, mochi_power.is_live())
+        if idle != self.idle:
+            self.idle = idle
+            services.run_bg(mochi_idle.apply, idle, done=lambda _r, err: err and print(f"mochi-shell: idle: {err}", file=sys.stderr))
         if startup and self.prefs["night_light"]:
             def night():
                 if services.night_light_available():

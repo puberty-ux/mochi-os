@@ -1,5 +1,6 @@
 #!/bin/sh
 # mochi-lock: lock the screen (Super + L).
+# mochi-lock --wait: and come back when it is locked. (Before the PC sleeps: mochi_power.Guard.)
 #
 # hyprlock on the full desktop; swaylock in the safe session, because hyprlock
 # needs a graphics driver. Both use the picture and colours from Mochi Settings
@@ -9,14 +10,28 @@
 # password check that never succeeds and lock you out of your own session, so
 # there we explain instead of locking. livesys-mochi creates the marker file at
 # boot; installed systems never have it.
+wait=""
+[ "${1:-}" != --wait ] || wait=1
 marker="${MOCHI_LIVE_MARKER:-/run/mochi/live-no-password}"
 if [ -e "$marker" ]; then
     notify-send --app-name=Mochi --icon=system-lock-screen "Lock screen is off on the live USB" \
         "The live user has no password, so locking would lock you out. Install Mochi OS to use it."
     exit 0
 fi
+# Hyprland knows when the screen is locked. (swaylock --daemonize waits for that by itself.)
+until_locked() {
+    for _ in $(seq 40); do
+        case "$(hyprctl -j locked 2> /dev/null)" in *true*) return 0 ;; esac
+        pidof hyprlock > /dev/null 2>&1 || return 1
+        sleep .1
+    done
+    return 1
+}
 # Already locked: do nothing (a second one would fight the first).
-pidof hyprlock swaylock > /dev/null 2>&1 && exit 0
+if pidof hyprlock swaylock > /dev/null 2>&1; then
+    [ -z "$wait" ] || [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || until_locked
+    exit
+fi
 
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v swaylock > /dev/null; then
@@ -25,7 +40,15 @@ if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v swaylock > /dev/null;
     done
     exec swaylock --daemonize
 fi
+set --
 for conf in "$config/hypr/hyprlock.conf" "$config/mochi/hyprlock.conf" /etc/skel/.config/mochi/hyprlock.conf; do
-    [ -r "$conf" ] && exec hyprlock --config "$conf"
+    if [ -r "$conf" ]; then
+        set -- --config "$conf"
+        break
+    fi
 done
-exec hyprlock
+[ -n "$wait" ] || exec hyprlock "$@"
+# hyprlock stays until somebody has typed the password.
+setsid hyprlock "$@" > /dev/null 2>&1 &
+sleep .1
+until_locked

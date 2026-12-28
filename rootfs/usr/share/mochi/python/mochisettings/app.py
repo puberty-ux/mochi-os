@@ -25,7 +25,8 @@ from . import care, desk, drawing, language, look, system  # noqa: E402
 PAGES = mochi_pages.PAGES
 # Pages whose settings can go back to Mochi's own, and the settings they hold.
 RESTORES = {"appearance": ("appearance",), "glass": ("glass",), "wallpaper": ("wallpaper", "desktop"),
-            "icons": ("icons",), "topbar": ("topbar",), "dock": ("dock",), "motion": ("motion",), "access": ("access",), "graphics": ("graphics",)}
+            "icons": ("icons",), "topbar": ("topbar",), "dock": ("dock",), "motion": ("motion",), "access": ("access",), "graphics": ("graphics",),
+            "power": ("power",)}
 ALSO = {"appearance": ("icons",)}            # settings of another page that this one shows too
 OPACITY = {"dock": "dock", "topbar": "bar"}  # pages that show how see-through one part is
 

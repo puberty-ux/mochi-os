@@ -183,17 +183,36 @@ def locks():
     return found
 
 
-def unlock():
-    """Take the soft lock away. The person at the PC may write to this file; it takes one small order
-    (struct rfkill_event: all of a kind, kind 2 is Bluetooth, order 3 is "change all", then soft, hard)."""
+def _order(which, order, soft):
+    """The person at the PC may write to this file; it takes one small order (struct rfkill_event: which switch, kind 2 is Bluetooth,
+    order 2 is "change this one", 3 "change all of the kind", then soft, hard)."""
+    fd = os.open(os.environ.get("MOCHI_RFKILL", "/dev/rfkill"), os.O_WRONLY)
     try:
-        fd = os.open(os.environ.get("MOCHI_RFKILL", "/dev/rfkill"), os.O_WRONLY)
-        try:
-            os.write(fd, struct.pack("=IBBBB", 0, 2, 3, 0, 0))
-        finally:
-            os.close(fd)
+        os.write(fd, struct.pack("=IBBBB", which, 2, order, soft, 0))
+    finally:
+        os.close(fd)
+
+
+def unlock():
+    """Take the soft lock away."""
+    try:
+        _order(0, 3, 0)
     except OSError as err:
         raise BtError("Bluetooth is blocked (airplane mode or a hardware switch).") from err
+
+
+def stay_off(path):
+    """BlueZ switches every adapter on when the PC starts, whatever was chosen. What the kernel holds off stays off: systemd remembers its soft locks
+    over a restart. Only the adapter's own lock ("hci0"), not the one that some laptops have for the whole part: with that one the adapter is gone."""
+    for lock in glob.glob(os.path.join(os.environ.get("MOCHI_SYSFS", "/sys"), "class/rfkill/*")):
+        try:
+            with open(os.path.join(lock, "name"), encoding="ascii") as f:
+                mine = f.read().strip() == path.rsplit("/", 1)[-1]
+            if mine:
+                with open(os.path.join(lock, "index"), encoding="ascii") as f:
+                    _order(int(f.read()), 2, 1)
+        except (OSError, ValueError):
+            continue                         # it is off now all the same, only not after the next start
 
 
 def set_powered(on, patience=3.0):
@@ -207,6 +226,8 @@ def set_powered(on, patience=3.0):
     while True:
         try:
             _set(adapter["path"], ADAPTER, "Powered", GLib.Variant("b", on))
+            if not on:
+                stay_off(adapter["path"])
             return on
         except BtError:                      # BlueZ hears of the lock a moment later, or is already at it
             if time.monotonic() > until:

@@ -425,6 +425,12 @@ class Sources:
             GLib.source_remove(self.weather_source)
             self.weather_source = 0
 
+    def weather_again(self):
+        """The PC has slept: what is shown may be hours old."""
+        if self.weather_source:
+            self.watch_weather(False)
+            self.watch_weather(True)
+
     def _slow_poll(self):
         self.power()
         self.brightness()

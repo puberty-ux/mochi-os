@@ -377,6 +377,10 @@ class Bar:
         self.clock_label.set_label(f"{day} {when}" if day else when)
         label_for(self.parts["clock"], " ".join(now.format("%A %e %B %Y").split()) + ": calendar")
 
+    def look_at_the_clock(self):
+        """The PC has slept, and its timers with it."""
+        self._tick()
+
     def _tick(self):
         if self.ticking:
             GLib.source_remove(self.ticking)
