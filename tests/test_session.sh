@@ -48,6 +48,7 @@ config=$(printf '%s\n' "$*" | sed -n 's/.*--config .*\/\([^ ]*\).*/\1/p')
 echo "hyprland${config:+ config=$config}${MOCHI_RESTARTED:+ again=$MOCHI_RESTARTED}${MOCHI_OWN_MISTAKE:+ mistake=$MOCHI_OWN_MISTAKE}${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}${MOCHI_POINTER:+ pointer=$MOCHI_POINTER}${MOCHI_GLASS:+ glass=$MOCHI_GLASS}${SHOW_LANG:+ lang=$LANG all=${LC_ALL:-none}}" >> "$OUT"
 case " $* " in *" --safe-mode "*) echo "in Hyprland's emergency setup" >> "$OUT" ;; esac
 [ "${FAKE_HYPR_RC:-0}" -eq 0 ] || exit "$FAKE_HYPR_RC"
+[ -z "${FAKE_OWN_WAY:-}" ] || { sleep "$FAKE_OWN_WAY"; exit; }
 [ -z "${FAKE_HANGS:-}" ] || { : > "$XDG_RUNTIME_DIR/began"; sleep 20 & nap=$!; trap 'kill $nap; exit' TERM; wait; exit; }
 : > "$XDG_RUNTIME_DIR/mochi/ready"                          # mochi-session-ready does this
 : > "$XDG_RUNTIME_DIR/began"
@@ -157,6 +158,8 @@ own_case "a bracket is missing in it -> Mochi's setup alone, and it is said wher
 own_case "a wrong word in it, further down -> the file counts, Hyprland says it itself" 1 "/h/hyprland.lua:12: unknown config key" "hyprland" 1
 own_case "changed, and all is well" 1 "" "hyprland" 1
 own_case "somebody's setup without Mochi's: that is a choice" "" "" "hyprland" 1
+FAKE_OWN_WAY=2.2 MOCHI_PATIENCE=1 own_case "it never announces a desktop: nobody ends it, and logging out isn't \"could not start\"" "" "" "hyprland" 1
+FAKE_OWN_WAY=0 own_case "it ends at once: that one really could not start" "" "" "hyprland|labwc reason=Hyprland could not start (exit 0 after 0s) renderer=pixman gsk=cairo" 1
 rm -rf "$work/home/.config/hypr"
 
 # The same with Hyprland's real guard, where it is installed: does it still behave like the one above?

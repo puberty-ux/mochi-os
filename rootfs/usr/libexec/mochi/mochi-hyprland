@@ -52,12 +52,17 @@ if fails "$mochi"; then
     echo "This version of Hyprland doesn't get along with Mochi" > "$run/hyprland-gave-up"
     exit 1
 fi
-# Whoever doesn't load Mochi's setup in the own file on purpose has no mistake in it, and is left alone.
-if [ -z "$alone" ] && [ -r "$own" ] && ! cmp -s "$own" "${MOCHI_SKELETON:-/etc/skel/.config/hypr/hyprland.lua}" && fails "$own"; then
-    export MOCHI_OWN_MISTAKE="${complaint:-$own}"
-    echo "mochi-hyprland: $MOCHI_OWN_MISTAKE"
-    alone=1
+own_way=""
+if [ -z "$alone" ] && [ -r "$own" ] && ! cmp -s "$own" "${MOCHI_SKELETON:-/etc/skel/.config/hypr/hyprland.lua}"; then
+    if fails "$own"; then
+        export MOCHI_OWN_MISTAKE="${complaint:-$own}"
+        echo "mochi-hyprland: $MOCHI_OWN_MISTAKE"
+        alone=1
+    elif [ ! -e "$run/setup-read" ]; then
+        own_way=1                                                   # it doesn't load Mochi's setup, on purpose: that is no mistake, and is left alone
+    fi
 fi
 [ -z "$alone" ] || set -- "$@" --config "$mochi"
-echo $$ > "$run/hyprland-pid"                                       # mochi-session ends it when no desktop comes
+# mochi-session ends a Hyprland that shows no desktop. One that goes its own way never announces one.
+if [ -n "$own_way" ]; then : > "$run/own-way"; else echo $$ > "$run/hyprland-pid"; fi
 exec Hyprland "$@"

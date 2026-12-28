@@ -78,6 +78,9 @@ livemedia-creator \
     --compress-arg="-Xbcj x86" --compress-arg="-b 1M" --compress-arg="-Xdict-size 100%" \
     "${proxy_args[@]}"
 
+log "Looking into the finished ISO"
+bash "$SRC/scripts/check-iso.sh" "$WORK/result/$ISO_NAME" /mochi-overlay
+
 mv "$WORK/result/$ISO_NAME" "$OUT/$ISO_NAME"
 cp -a "$WORK/result"/*.log "$OUT/logs/" 2>/dev/null || :
 ( cd "$OUT" && sha256sum "$ISO_NAME" > "$ISO_NAME.sha256" )

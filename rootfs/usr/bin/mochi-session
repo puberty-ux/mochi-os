@@ -101,7 +101,7 @@ if [ -z "$safe_reason" ]; then
     # What start-hyprland's exit code says can't be trusted: it is 0 as well when Hyprland couldn't start at all. The desktop announces itself
     # when it is up (mochi-session-ready); without that there was none.
     seen="${XDG_RUNTIME_DIR:-/tmp}/mochi"
-    rm -f "$seen/ready" "$seen/hyprland-gave-up" "$seen/hyprland-crashes" "$seen/hyprland-pid"
+    rm -f "$seen/ready" "$seen/hyprland-gave-up" "$seen/hyprland-crashes" "$seen/hyprland-pid" "$seen/own-way"
     # A Hyprland that runs and shows nothing would never end, and nobody could do anything at a black screen. Who hasn't announced the desktop after a
     # minute has to go (drawn by the processor, in a slow virtual PC, it may take longer).
     patience=${MOCHI_PATIENCE:-$([ -n "$force_hyprland" ] && echo 240 || echo 60)}
@@ -128,7 +128,7 @@ if [ -z "$safe_reason" ]; then
         safe_reason=$(head -1 "$seen/hyprland-gave-up")
     elif [ -e "$seen/hyprland-gave-up" ]; then
         safe_reason="Hyprland crashed again and again (${ran_for}s)"
-    elif [ -e "$seen/ready" ]; then
+    elif [ -e "$seen/ready" ] || { [ -e "$seen/own-way" ] && [ "$ran_for" -ge "$(( patience < 10 ? patience : 10 ))" ]; }; then
         note "Hyprland ended (exit $rc after ${ran_for}s)"
         exit "$rc"
     else

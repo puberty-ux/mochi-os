@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Boot a Mochi OS ISO in QEMU (no GPU) and save screenshots of what a user sees.
 #
-#   scripts/boot-test.sh out/mochi-os-0.1-x86_64.iso [bios|uefi] [out-dir]
+#   scripts/boot-test.sh out/mochi-os-0.1-x86_64.iso [bios|uefi|secure] [out-dir]      secure: UEFI with Secure Boot on, and Microsoft's keys
 #
 # QEMU's plain virtual screen has no 3D GPU driver, so this exercises the
 # safe-graphics path (the labwc session). Exits non-zero if the screen is
@@ -24,7 +24,15 @@ if [ -w /dev/kvm ]; then
 fi
 
 firmware=()
-if [ "$FIRMWARE" = uefi ]; then
+if [ "$FIRMWARE" = secure ]; then
+    # As in a PC from the shop: the boot loader and the kernel have to be signed by somebody whom Microsoft knows, or the firmware refuses them. Only the
+    # firmware itself may write to its memory (SMM).
+    code=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd
+    [ -f "$code" ] || { echo "OVMF firmware with Secure Boot not found" >&2; exit 1; }
+    cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$OUT/OVMF_VARS.fd"
+    firmware=(-machine "q35,smm=on" -global "driver=cfi.pflash01,property=secure,value=on" -global ICH9-LPC.disable_s3=1
+        -drive "if=pflash,format=raw,readonly=on,file=$code" -drive "if=pflash,format=raw,file=$OUT/OVMF_VARS.fd")
+elif [ "$FIRMWARE" = uefi ]; then
     code=""
     for f in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE.fd; do
         [ -f "$f" ] && code="$f" && break

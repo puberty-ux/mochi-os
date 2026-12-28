@@ -37,21 +37,55 @@ kickstart_repo_names_unique() {
 }
 
 system_files_belong_to_root() {
-    # The kickstart's own copy command, on a checkout that belongs to somebody else: in
-    # the image everything is root's, and folders from packages keep their rights.
+    # The kickstart's own copy command, on a checkout that belongs to somebody else, once made with a strict umask (077) and once with a careless one
+    # (000): in the image everything is root's, 0755 or 0644, and folders from packages keep their rights.
     # (Until 0.4, user 1001 of the build PC owned / and /etc of the finished system.)
-    local t cmd bad
-    t=$(mktemp -d) || return 1
-    cp -a rootfs "$t/from" && chown -R 1001:1001 "$t/from"
-    mkdir -p "$t/to/etc/polkit-1/rules.d" "$t/to/usr/bin"
-    chmod 0750 "$t/to/etc/polkit-1/rules.d"
+    local t cmd bad umask
     cmd=$(sed -n '/^tar -C \/mochi-overlay /p' kickstart/mochi-live.ks)
-    ANA_INSTALL_PATH="$t/to" bash -euc "${cmd//\/mochi-overlay/$t/from}"
-    bad=$(find "$t/to" \( ! -uid 0 -o ! -gid 0 \) -print; diff -r "$t/from" "$t/to" 2>&1
-          [ "$(stat -c %a "$t/to/etc/polkit-1/rules.d")" = 750 ] || echo "a package's folder lost its rights"
-          [ -x "$t/to/usr/bin/mochi-shell" ] || echo "mochi-shell can't be started")
-    rm -rf "$t"
-    [ -n "$cmd" ] && [ -z "$bad" ] || { printf '%s\n' "no command, or: $bad" | head -10; return 1; }
+    [ -n "$cmd" ] || { echo "no copy command in the kickstart"; return 1; }
+    for umask in go= a+w; do
+        t=$(mktemp -d) || return 1
+        cp -a rootfs "$t/from" && chown -R 1001:1001 "$t/from" && chmod -R "$umask" "$t/from"
+        (umask 022; mkdir -p "$t/to/etc/polkit-1/rules.d" "$t/to/usr/bin")
+        chmod 0750 "$t/to/etc/polkit-1/rules.d"
+        ANA_INSTALL_PATH="$t/to" bash -euc "umask 077; ${cmd//\/mochi-overlay/$t/from}"
+        bad=$(find "$t/to" \( ! -uid 0 -o ! -gid 0 \) -print; diff -r "$t/from" "$t/to" 2>&1
+              find "$t/to" -mindepth 1 \( -type d ! -perm 755 ! -path '*/polkit-1/rules.d' -o -type f ! -perm 644 ! -perm 755 \) -printf '%m %P\n'
+              [ "$(stat -c %a "$t/to/etc/polkit-1/rules.d")" = 750 ] || echo "a package's folder lost its rights"
+              [ "$(stat -c %a "$t/to/usr/bin/mochi-shell")" = 755 ] || echo "mochi-shell can't be started")
+        rm -rf "$t"
+        [ -z "$bad" ] || { printf '%s\n' "$umask: $bad" | head -10; return 1; }
+    done
+}
+
+files_are_clean() {
+    # Every program can be started; nothing is everybody's to change, and nothing runs with more rights than whoever starts it; no home folder of
+    # somebody in the system's settings; the AI engine is nowhere told to listen to the whole network.
+    local bad
+    bad=$(find rootfs/usr/bin rootfs/usr/libexec/mochi -name __pycache__ -prune -o -type f ! -executable -printf "can't be started: %p\n"
+          find rootfs -name __pycache__ -prune -o ! -type l -perm /6002 -printf '%m: %p\n'
+          grep -rnE '/home/[a-z_][a-z0-9_-]*' rootfs/etc --exclude-dir=skel
+          grep -rnE '^[^#]*OLLAMA_HOST *= *"?(0\.0\.0\.0|\[?::|:)' rootfs scripts kickstart --exclude-dir=__pycache__)
+    [ -z "$bad" ] || { echo "$bad" | head -20; return 1; }
+}
+
+labels_need_no_selinux() {
+    # Where the building PC's kernel has no SELinux (GitHub's), restorecon does nothing and says that all is well. The kickstart mustn't count on it.
+    ! grep -nE '^[^#]*\brestorecon\b' kickstart/mochi-live.ks || return 1
+    grep -qE '^labels$' kickstart/mochi-live.ks && grep -q 'setfiles "\$@" -F ' kickstart/mochi-live.ks
+}
+
+copr_on_a_leash() {
+    # The community repository may bring Hyprland and what belongs to it, nothing else; the ISO's build and the finished system say the same.
+    # hyprland was just installed here through the system's own file, with its key: so the signature was checked, too.
+    local here there other
+    here=$(sed -n 's/^includepkgs=//p' rootfs/etc/yum.repos.d/_copr_sdegler-hyprland.repo)
+    there=$(sed -n 's/^repo --name=copr-hyprland .*--includepkgs=\([^ ]*\).*/\1/p' kickstart/mochi-live.ks)
+    [ -n "$here" ] && [ "$here" = "$there" ] || { echo "the system says '$here', the build '$there'"; return 1; }
+    grep -qx 'gpgcheck=1' rootfs/etc/yum.repos.d/_copr_sdegler-hyprland.repo || { echo "signatures aren't checked"; return 1; }
+    rpm -q --qf '%{RSAHEADER:pgpsig}\n' hyprland | grep -q c043104207862204 || { echo "hyprland isn't signed with the key in rootfs/etc/pki/rpm-gpg"; return 1; }
+    other=$(dnf -q repoquery --qf '%{name} %{reponame}\n' --latest-limit 1 'kitty' 'waybar' 'mesa*' 'wayland*' 'libinput*' 2> /dev/null | grep -i copr)
+    [ -z "$other" ] || { echo "would come from the community repository: $other"; return 1; }
 }
 
 kickstart_packages_exist() {
@@ -360,6 +394,10 @@ ollama_dropin_valid() {
     out=$(systemd-analyze verify ollama.service 2>&1) || { echo "$out"; return 1; }
     if grep -iE "unknown|invalid|ignoring|fail" <<< "$out"; then return 1; fi
     systemd-analyze cat-config systemd/system/ollama.service.d/10-mochi.conf >/dev/null 2>&1 || :
+    # It listens on this PC only: Mochi's word comes after the package's, and the settings file (which comes last) doesn't say anything else.
+    out=$(cat /usr/lib/systemd/system/ollama.service "$d/10-mochi.conf" | sed -nE 's/^Environment="?OLLAMA_HOST=([^"]*)"?$/\1/p' | tail -1)
+    [ "$out" = 127.0.0.1:11434 ] || { echo "the engine would listen on '$out'"; return 1; }
+    ! grep -q '^OLLAMA_HOST' /etc/mochi/ollama.env || return 1
     # the settings file must only contain comments or VAR=value lines
     ! grep -vE '^(#.*|[A-Z_][A-Z0-9_]*=.*|)$' /etc/mochi/ollama.env
 }
@@ -420,7 +458,10 @@ dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-g
     labwc grim wl-clipboard cliphist dconf gtk4-layer-shell python3-psutil mako libnotify wtype xkeyboard-config \
     util-linux dbus-tools foot wlr-randr swaylock python3-pywayland python3-cairo vercel-geist-vf-fonts \
     adwaita-icon-theme procps-ng qrencode-libs >/dev/null
-dnf -y -q copr enable sdegler/hyprland >/dev/null
+# Hyprland through the same file, with the same key, as on the finished system.
+rm -f /etc/yum.repos.d/_copr*sdegler*hyprland*.repo
+install -m 0644 rootfs/etc/yum.repos.d/_copr_sdegler-hyprland.repo /etc/yum.repos.d/
+rpmkeys --import rootfs/etc/pki/rpm-gpg/RPM-GPG-KEY-copr-sdegler-hyprland
 # Mochi ships RPM Fusion (codecs): the kickstart checks need its packages too.
 dnf -y -q install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm \
     https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm >/dev/null
@@ -430,6 +471,9 @@ echo "==> kickstart"
 check "ksvalidator mochi-live.ks" ksvalidator kickstart/mochi-live.ks
 check "kickstart repo names don't clash with the build machine's repos" kickstart_repo_names_unique
 check "the finished system's files belong to root, whoever built it" system_files_belong_to_root
+check "files in rootfs/: programs can be started, nothing is everybody's, nobody's home folder, no open AI engine" files_are_clean
+check "SELinux labels are written where the building PC has no SELinux, too" labels_need_no_selinux
+check "the community repository brings Hyprland, signed, and nothing else" copr_on_a_leash
 check "every package/group in the kickstart exists (Fedora 45 + Hyprland COPR)" kickstart_packages_exist
 check "the whole package list installs together (no dependency clashes)" kickstart_packages_resolve
 
@@ -517,6 +561,7 @@ check "polkit actions: what needs no password, and only one that fits each comma
 check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave
 check "sysctl keys exist in this kernel" sysctl_keys_exist
 check "Hyprland and its lock screen understand Mochi's setup in every look" hyprland_config_valid
+check "the way into the desktop: this Hyprland gets along with Mochi's setup, a later one that doesn't leads to the safe session (real Hyprland)" bash tests/test_hypr_setup.sh
 
 echo "==> graphics drivers"
 check "every package that mochi-drivers and mochi-features can install exists (Fedora 45 + RPM Fusion)" driver_packages_exist

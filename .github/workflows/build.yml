@@ -6,6 +6,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Nothing here writes to the repository.
+permissions:
+  contents: read
+
 jobs:
   checks:
     name: Static checks
@@ -58,7 +62,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        firmware: [bios, uefi]
+        firmware: [bios, uefi, secure]   # secure: UEFI with Secure Boot on
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

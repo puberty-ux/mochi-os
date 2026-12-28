@@ -23,6 +23,16 @@ jobs:
       contents: read
       actions: read
     steps:
+      # The ISO is there as soon as it is built, before the boot tests: a build that failed one of them must not get to everybody.
+      - name: Every check, the build and every boot test of it succeeded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" --jq '.jobs[] | "\(.conclusion)  \(.name)"' | tee jobs.txt
+          for job in 'Static checks' 'Build live ISO' 'Boot test (bios)' 'Boot test (uefi)'; do
+            grep -qxF "success  $job" jobs.txt || { echo "::error::'$job' didn't succeed"; exit 1; }
+          done
+          ! grep -vE '^(success|skipped)  ' jobs.txt
       - uses: actions/download-artifact@v4
         with:
           name: mochi-os-iso
