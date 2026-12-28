@@ -272,14 +272,14 @@ def switch(turn_on, auto=False):
         return rc
     stopped_file = _user_stopped_file()
     if turn_on:
-        stopped = []
+        stopped = _read(stopped_file).split()                    # by an earlier "on": they don't run any more, and "off" has to know them all the same
         for unit in _user_units(conf):
             if _systemctl_user("is-active", "--quiet", unit).returncode == 0:
                 _systemctl_user("stop", unit)
                 stopped.append(unit)
         try:
             with open(stopped_file, "w", encoding="utf-8") as handle:
-                handle.write("\n".join(stopped))
+                handle.write("\n".join(dict.fromkeys(stopped)))
         except OSError:
             pass
     else:
