@@ -189,11 +189,14 @@ def asks(wm_class):
     return (wm_class or "").startswith(QUESTIONS)
 
 
+SAME = {"soffice": "libreoffice-startcenter"}          # LibreOffice's window before it has a document, e.g. when it brings back what a power cut took
+
+
 def match_window(apps, wm_class):
     """Which installed app a window belongs to (by its class / app id)."""
     if not wm_class:
         return None
-    wc = wm_class.lower()
+    wc = SAME.get(wm_class.lower(), wm_class.lower())
     for a in apps:
         if a["wmclass"] and a["wmclass"].lower() == wc:
             return a

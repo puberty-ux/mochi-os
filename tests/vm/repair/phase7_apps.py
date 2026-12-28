@@ -168,6 +168,12 @@ def opened(t, name, seconds=50):
     return w, round(time.time() - began, 1)
 
 
+def why(t, name):
+    """What GStreamer itself says about a file that doesn't play."""
+    print("---", name, t.guest(f"timeout 12 gst-launch-1.0 -q filesrc location=$HOME/Real/{name} ! decodebin ! fakesink 2>&1 | tail -6; gio info -a standard::content-type ~/Real/{name} | tail -1; "
+                               "for e in rmdemux avdec_rv20 avdec_rv40 avdec_cook auparse; do gst-inspect-1.0 --exists $e && echo $e; done", 40), flush=True)
+
+
 def prepare(t):
     folder = os.path.join(t.serve, "real")
     missing = make(folder)
@@ -208,6 +214,8 @@ def films(t):
         else:
             bad[name] = {"app": w["class"], "position": (one["players"], two["players"]), "sound": two["sounds"], "colours": many,
                          "says": [ln for ln in words(t, "showtime").splitlines() if any(x in ln.lower() for x in ("error", "missing", "can't", "unable", "codec", "plugin"))][:3]}
+    for name in bad:
+        why(t, name)
     t.check(not bad, f"{len(good) + len(bad)} kinds of film play, with picture and sound", bad or good)
 
 
@@ -228,6 +236,8 @@ def music(t):
             t.shot("music-" + name)
             bad[name] = {"app": w and w["class"], "players": (one["players"], two["players"]), "sound": two["sounds"]}
     t.guest("pkill -x rhythmbox")
+    for name in bad:
+        why(t, name)
     t.check(not bad, f"{len(good) + len(bad)} kinds of music play", bad or good)
 
 
@@ -253,6 +263,16 @@ def office(t):
         time.sleep(4)
         w = w and next((c for c in t.clients() if name.split(".")[0] in c["title"] or name in c["title"]), w)
         t.shot("office-" + name)
+        if name == "letter.docx":                        # "You are running LibreOffice for the first time" comes a while after the first window, and has to be answered
+            for _ in range(8):
+                time.sleep(1.5)
+                if len(t.clients()) > 1:
+                    break
+            for _ in range(5):
+                if len(t.clients()) < 2:
+                    break
+                t.key("esc", 1.5)
+            t.shot("office-first-time")
         if name.endswith(".csv"):                        # it asks how the columns are divided
             t.key("ret", 4)
             w = next((c for c in t.clients() if "table" in c["title"]), w)
@@ -338,7 +358,12 @@ def everyday(t):
     for box in ("box.zip", "box.7z", "box.tar.xz"):
         w, _took = opened(t, "../Desk/" + box, 30)
         time.sleep(2.5)
-        if not w or "FileRoller" not in w["class"] or box not in w["title"]:
+        for _ in range(10):
+            w = next((c for c in t.clients() if "FileRoller" in c["class"]), None)
+            if w and box in w["title"]:
+                break
+            time.sleep(1)
+        else:
             bad[box] = w and (w["class"], w["title"])
             t.shot("archive-" + box)
     t.check(not bad, "archives open: zip, 7z, tar.xz", bad)
