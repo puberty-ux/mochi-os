@@ -15,6 +15,7 @@ import mochi_net
 import mochi_person
 import mochi_power
 
+from . import services
 from .common import (Edge, Layer, LayerShell, button, children, clear, forget, icon, label_for, layer_window, row,
                      set_icon, text)
 from .desktop import Frost
@@ -22,6 +23,10 @@ from .symbol import Symbol
 
 CLOCK_SCHEMA = "org.gnome.desktop.interface"
 NARROW = 1180        # below this the Window, Go and Help menus live in the app menu
+# On a small screen, with big letters or many parts, not all of it fits. These step aside, one after the other, until the rest does: otherwise the clock,
+# the network and the way to switch the PC off would be beyond the edge. Everything here can be reached another way, too: in the app menu, in Quick
+# Settings, in the launcher, or with its keys.
+GIVES_WAY = ("help", "go", "window", "weather", "monitor", "profile", "ai", "search", "layout", "app", "workspaces")
 
 
 def wifi_icon(strength):
@@ -167,7 +172,7 @@ class Bar:
         glass.add_overlay(self.root)
         glass.set_measure_overlay(self.root, True)
         self.win.set_child(glass)
-        self.clock = Clock(self._render_clock)
+        self.clock = Clock(lambda: self.apply_prefs())        # seconds and 24 hours need another place, and another beat
         self.ticking = 0
         self.parts = {}
         self.menu_buttons = {}
@@ -177,31 +182,52 @@ class Bar:
                      ("sound", self.on_sound), ("power", self.on_power), ("notes", self.on_notes),
                      ("usage", self.on_usage), ("weather", self.on_weather), ("keymap", self.on_keymap),
                      ("recording", self.on_recording)]
+        self.gone = []                   # what has stepped aside
+        self.fit = services.Debounce(60, self._fit)
         self.apply_prefs()
         for key, cb in self.subs:
             shell.hub.on(key, cb)
+            shell.hub.on(key, self.fit)  # what it says now may be longer
         self.win.present()
 
     # ---- building
     def apply_prefs(self):
         p = self.shell.prefs
-        layout = (p["bar_left"], p["bar_middle"], p["bar_right"], p["bar_workspaces"], p["bar_height"],
-                  p["workspace_names"], self.narrow)
+        layout = (p["bar_left"], p["bar_middle"], p["bar_right"], p["bar_workspaces"], p["bar_height"], p["bar_date"], self.clock.seconds,
+                  p["workspace_names"], self.monitor.get_geometry().width, self.win.get_settings().get_property("gtk-xft-dpi"))
         self.win.set_default_size(-1, p["bar_height"])
         LayerShell.set_exclusive_zone(self.win, p["bar_height"])
         self.frost.set_visible(self.shell.theme.parts["bar"]["own"])
         if layout == self.layout:
             self._render_clock()
+            self.fit()
             return
         self.layout = layout
         self.build()
+
+    def _fit(self, *_):
+        """Leave out what doesn't fit (see GIVES_WAY). build() starts with everything again."""
+        room = self.monitor.get_geometry().width
+        for name in GIVES_WAY:
+            if self.win.measure(Gtk.Orientation.HORIZONTAL, -1)[0] <= room:
+                break
+            widget = self.parts.get(name)
+            if widget is not None and name not in self.gone and widget.get_parent() is not None:
+                widget.get_parent().remove(widget)
+                self.gone.append(name)
+        return False
 
     @property
     def narrow(self):
         return self.monitor.get_geometry().width < NARROW
 
+    @property
+    def in_app_menu(self):
+        """The menus that belong into the bar and aren't there for lack of room: the app menu has them."""
+        return self.narrow or any(name in self.gone for name in ("window", "go", "help"))
+
     def build(self):
-        self.parts, self.menu_buttons = {}, {}
+        self.parts, self.menu_buttons, self.gone = {}, {}, []
         p = self.shell.prefs
         areas = []
         for names in (p["bar_left"], p["bar_middle"], p["bar_right"]):
@@ -231,6 +257,7 @@ class Bar:
             if key in self.shell.hub.state:
                 cb(self.shell.hub.state[key])
         self._tick()
+        self._fit()                      # at once: nothing jumps on a screen where all of it fits, and that is nearly every one
 
     def _button(self, child, name, callback, css=("bb",)):
         return self._with_hint(button(child, name, callback, css))
@@ -564,6 +591,7 @@ class Bar:
             self.ticking = 0
         for key, cb in self.subs:
             self.shell.hub.off(key, cb)
+            self.shell.hub.off(key, self.fit)
         self.win.destroy()
         forget(self)
 

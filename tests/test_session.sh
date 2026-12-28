@@ -9,10 +9,42 @@ trap 'rm -rf "$work"' EXIT
 
 mkdir -p "$work/bin" "$work/dri-yes" "$work/dri-no"
 : > "$work/dri-yes/renderD128"
+# Hyprland's guard as it really behaves (0.57.2): whoever never got going has "ended cleanly", exit code 0; whoever crashed is started again, with --safe-mode,
+# without end.
 cat > "$work/bin/start-hyprland" << 'EOF'
 #!/bin/sh
-echo "hyprland${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}${MOCHI_POINTER:+ pointer=$MOCHI_POINTER}${MOCHI_GLASS:+ glass=$MOCHI_GLASS}${SHOW_LANG:+ lang=$LANG all=${LC_ALL:-none}}" >> "$OUT"
-exit "${FAKE_HYPR_RC:-0}"
+[ "$1" = --path ] || exit 9
+program=$2
+shift 2
+rm -f "$XDG_RUNTIME_DIR/began"
+"$program" --watchdog-fd 4 "$@"
+rc=$?
+while [ -e "$XDG_RUNTIME_DIR/began" ] && [ "$rc" -ne 0 ]; do
+    rm -f "$XDG_RUNTIME_DIR/began"
+    "$program" --watchdog-fd 4 --safe-mode "$@"
+    rc=$?
+done
+exit 0
+EOF
+# Hyprland itself. FAKE_HYPR_RC=1: it can't start. FAKE_CRASHES=2: it comes up, and crashes twice.
+cat > "$work/bin/Hyprland" << 'EOF'
+#!/bin/sh
+case " $* " in
+    *" --version-json "*) echo '{"version": "0.57.2", "flags": []}'; exit ;;        # the real guard asks for it first
+    *" --verify-config "*)
+        echo "tried $(basename "$4")" >> "$OUT.tried"
+        [ -z "${FAKE_READS:-}" ] || : > "$MOCHI_CHECK"
+        printf 'some log\n======== Config parsing result:\n\n%s\n' "${FAKE_MISTAKE:-config ok}"
+        [ -z "${FAKE_MISTAKE:-}" ]
+        exit ;;
+esac
+config=$(printf '%s\n' "$*" | sed -n 's/.*--config .*\/\([^ ]*\).*/\1/p')
+echo "hyprland${config:+ config=$config}${MOCHI_RESTARTED:+ again=$MOCHI_RESTARTED}${MOCHI_OWN_MISTAKE:+ mistake=$MOCHI_OWN_MISTAKE}${LIBVA_DRIVER_NAME:+ libva=$LIBVA_DRIVER_NAME}${GSK_RENDERER:+ gsk=$GSK_RENDERER}${MOCHI_POINTER:+ pointer=$MOCHI_POINTER}${MOCHI_GLASS:+ glass=$MOCHI_GLASS}${SHOW_LANG:+ lang=$LANG all=${LC_ALL:-none}}" >> "$OUT"
+case " $* " in *" --safe-mode "*) echo "in Hyprland's emergency setup" >> "$OUT" ;; esac
+[ "${FAKE_HYPR_RC:-0}" -eq 0 ] || exit "$FAKE_HYPR_RC"
+: > "$XDG_RUNTIME_DIR/mochi/ready"                          # mochi-session-ready does this
+: > "$XDG_RUNTIME_DIR/began"
+[ "$(grep -c ^hyprland "$OUT")" -gt "${FAKE_CRASHES:-0}" ] || exit 139
 EOF
 cat > "$work/bin/labwc" << 'EOF'
 #!/bin/sh
@@ -22,7 +54,10 @@ cat > "$work/bin/xdg-user-dirs-update" << 'EOF'
 #!/bin/sh
 mkdir -p "$HOME/Documents"
 EOF
-chmod +x "$work/bin/start-hyprland" "$work/bin/labwc" "$work/bin/xdg-user-dirs-update"
+chmod +x "$work/bin/start-hyprland" "$work/bin/Hyprland" "$work/bin/labwc" "$work/bin/xdg-user-dirs-update"
+export MOCHI_LIBEXEC="$PWD/rootfs/usr/libexec/mochi" MOCHI_SETUP=/usr/share/mochi/hypr/mochi.lua MOCHI_SKELETON="$PWD/rootfs/etc/skel/.config/hypr/hyprland.lua"
+export XDG_RUNTIME_DIR="$work/run"
+mkdir -p "$XDG_RUNTIME_DIR"
 
 # Fake /sys: a desktop with an NVIDIA card on the nvidia driver, and a laptop
 # where Intel drives the screen and the NVIDIA card only helps out.
@@ -48,7 +83,7 @@ run_case() {  # name, cmdline, dri dir, hyprland exit code, expected output (lin
     env -u GSK_RENDERER HOME="$work/home" XDG_STATE_HOME="$work/state" PATH="$work/bin:$PATH" OUT="$work/out" \
         MOCHI_CMDLINE="$work/cmdline" MOCHI_DRI_DIR="$work/$dri" FAKE_HYPR_RC="$rc" \
         MOCHI_SYSFS="$work/$sysfs" bash "$session" > /dev/null 2>&1
-    got=$(paste -sd'|' "$work/out" | sed 's/after 1s/after 0s/')
+    got=$(paste -sd'|' "$work/out" | sed -E 's/after 1s/after 0s/; s/again \([0-9]s\)/again (0s)/')
     if [ "$got" = "$expect" ]; then
         pass=$((pass + 1))
         echo "ok   $name"
@@ -72,8 +107,48 @@ run_case "mochi.session=safe with a GPU -> safe session" \
     "quiet mochi.session=safe" dri-yes 0 "labwc reason=safe graphics was picked at boot renderer=pixman gsk=cairo"
 run_case "safe-graphics boot entry -> safe session" \
     "rd.live.image nomodeset mochi.safegfx=1" dri-yes 0 "labwc reason=nomodeset was set at boot renderer=pixman gsk=cairo"
-run_case "Hyprland crashes at once -> falls back to safe session" \
-    "quiet" dri-yes 1 "hyprland|labwc reason=Hyprland could not start (exit 1 after 0s) renderer=pixman gsk=cairo"
+run_case "Hyprland can't start, and its guard says that all is well -> safe session" \
+    "quiet" dri-yes 1 "hyprland|labwc reason=Hyprland could not start (exit 0 after 0s) renderer=pixman gsk=cairo"
+FAKE_CRASHES=1 run_case "Hyprland crashes -> it starts again as it was, not in its emergency setup" \
+    "quiet" dri-yes 0 "hyprland|hyprland again=1"
+FAKE_CRASHES=2 run_case "and crashes again -> without one's own file" \
+    "quiet" dri-yes 0 "hyprland|hyprland again=1|hyprland config=mochi.lua again=2"
+FAKE_CRASHES=9 run_case "and a third time -> safe session" \
+    "quiet" dri-yes 0 "hyprland|hyprland again=1|hyprland config=mochi.lua again=2|labwc reason=Hyprland crashed again and again (0s) renderer=pixman gsk=cairo"
+
+# One's own Hyprland file: tried out before, and only when somebody has changed it.
+mkdir -p "$work/home/.config/hypr"
+cp rootfs/etc/skel/.config/hypr/hyprland.lua "$work/home/.config/hypr/"
+own_case() {  # name, whether Mochi's setup was read (1) or not, Hyprland's complaint, expected, how often it was tried out
+    rm -f "$work/out.tried"
+    FAKE_READS=$2 FAKE_MISTAKE=$3 run_case "$1" "quiet" dri-yes 0 "$4"
+    if [ "$(cat "$work/out.tried" 2> /dev/null | wc -l)" = "$5" ]; then pass=$((pass + 1)); else fail=$((fail + 1)); echo "FAIL $1: tried out $(cat "$work/out.tried" 2> /dev/null | wc -l) times, not $5"; fi
+}
+own_case "one's own file as it came: not even looked at" "" "" "hyprland" 0
+echo 'hl.config({ general = { gaps_out = 8 }' >> "$work/home/.config/hypr/hyprland.lua"
+own_case "a bracket is missing in it -> Mochi's setup alone, and it is said where" "" "/h/hyprland.lua:13: '}' expected" \
+    "hyprland config=mochi.lua mistake=/h/hyprland.lua:13: '}' expected" 1
+own_case "a wrong word in it, further down -> the file counts, Hyprland says it itself" 1 "/h/hyprland.lua:12: unknown config key" "hyprland" 1
+own_case "changed, and all is well" 1 "" "hyprland" 1
+own_case "somebody's setup without Mochi's: that is a choice" "" "" "hyprland" 1
+rm -rf "$work/home/.config/hypr"
+
+# The same with Hyprland's real guard, where it is installed: does it still behave like the one above?
+guard=$(PATH=/usr/bin:/usr/local/bin command -v start-hyprland || true)
+if [ -n "$guard" ]; then
+    mv "$work/bin/start-hyprland" "$work/guard"
+    mv "$work/bin/Hyprland" "$work/bin/Hyprland.off"
+    # Hyprland tells it "vax" when it is up, and "end" when it goes on purpose.
+    # shellcheck disable=SC2016
+    { echo '#!/bin/bash'; sed -e 1d -e 's|^: > "$XDG_RUNTIME_DIR/began"$|echo vax >\&"$2"; sleep .3|' -e 's/exit 139/kill -SEGV $$/' "$work/bin/Hyprland.off"; echo 'echo end >&"$2"'; } > "$work/bin/Hyprland"
+    chmod +x "$work/bin/Hyprland"
+    run_case "the real guard: Hyprland can't start -> safe session" \
+        "quiet" dri-yes 1 "hyprland|labwc reason=Hyprland could not start (exit 0 after 0s) renderer=pixman gsk=cairo"
+    FAKE_CRASHES=1 run_case "the real guard: Hyprland crashes -> it starts again as it was" "quiet" dri-yes 0 "hyprland|hyprland again=1"
+    FAKE_CRASHES=9 run_case "the real guard: three times -> safe session" \
+        "quiet" dri-yes 0 "hyprland|hyprland again=1|hyprland config=mochi.lua again=2|labwc reason=Hyprland crashed again and again (0s) renderer=pixman gsk=cairo"
+    mv "$work/guard" "$work/bin/start-hyprland"; mv "$work/bin/Hyprland.off" "$work/bin/Hyprland"
+fi
 run_case "NVIDIA driver on the main screen -> NVIDIA video decoding" \
     "quiet" dri-yes 0 "hyprland libva=nvidia" sys-nvidia
 run_case "laptop: Intel screen + NVIDIA helper -> no NVIDIA settings" \
@@ -125,7 +200,7 @@ with_tool "no 3D driver, Hyprland anyway -> the processor draws" \
 prefs='{"version": 2, "drawing": "cairo", "pointer": "card"}' with_tool "a person's own choice wins; what the card needs is still known" \
     "quiet" dri-yes 0 "hyprland gsk=cairo pointer=desktop glass=light" sys-1050ti
 with_tool "Hyprland crashes at once -> the safe session draws with the processor" \
-    "quiet" dri-yes 1 "hyprland gsk=gl pointer=desktop glass=light|labwc reason=Hyprland could not start (exit 1 after 0s) renderer=pixman gsk=cairo" sys-1050ti
+    "quiet" dri-yes 1 "hyprland gsk=gl pointer=desktop glass=light|labwc reason=Hyprland could not start (exit 0 after 0s) renderer=pixman gsk=cairo" sys-1050ti
 with_tool "safe graphics -> nothing is asked" \
     "nomodeset" dri-yes 0 "labwc reason=nomodeset was set at boot renderer=pixman gsk=cairo" sys-1050ti
 cat > "$work/bin/mochi-graphics" << 'EOF2'
@@ -157,13 +232,14 @@ echo "systemctl $*" >> "$OUT"
 EOF2
 chmod +x "$work/bin/dbus-update-activation-environment" "$work/bin/systemctl"
 : > "$work/out"
-env -u DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u MOCHI_SAFE_GRAPHICS -u MOCHI_SAFE_REASON \
+env -u DISPLAY -u GSK_RENDERER -u LANG -u HYPRLAND_INSTANCE_SIGNATURE -u MOCHI_SAFE_GRAPHICS -u MOCHI_SAFE_REASON \
     PATH="$work/bin:$PATH" OUT="$work/out" WAYLAND_DISPLAY=wayland-1 XDG_CURRENT_DESKTOP=Hyprland \
     XDG_SESSION_TYPE=wayland sh "$ready" > /dev/null 2>&1
 got=$(paste -sd'|' "$work/out" | sed 's/after 1s/after 0s/')
-expect="dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE|systemctl --user start mochi-session.target"
+old="HYPRLAND_INSTANCE_SIGNATURE MOCHI_SAFE_GRAPHICS MOCHI_SAFE_REASON GSK_RENDERER MOCHI_POINTER MOCHI_GLASS MOCHI_RESTARTED MOCHI_OWN_MISTAKE"
+expect="systemctl --user unset-environment $old|dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE|systemctl --user start mochi-session.target"
 if [ "$got" = "$expect" ]; then
-    pass=$((pass + 1)); echo "ok   session-ready shares the display and announces the session"
+    pass=$((pass + 1)); echo "ok   session-ready forgets the session before, shares the display and announces the session"
 else
     fail=$((fail + 1)); echo "FAIL session-ready"; echo "     expected: $expect"; echo "     got:      $got"
 fi

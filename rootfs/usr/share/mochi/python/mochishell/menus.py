@@ -212,7 +212,7 @@ class Menus(Popup):
         shell, win = self.shell, self._active()
         app = shell.app_for(win) if win else None
         extra = []
-        if self.bar.narrow:
+        if self.bar.in_app_menu:
             extra = [SEPARATOR] + [Item(label, symbol, more=lambda k=k: self.items(k)) for k, label, symbol in
                                    (("window", "Window", "app-window"), ("go", "Go", "folder"),
                                     ("help", "Help", "question"))]

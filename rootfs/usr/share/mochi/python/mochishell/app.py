@@ -161,6 +161,7 @@ class Shell:
         self.apply_system_prefs(startup=True)
         self._extras()
         self.check_recording()               # it may be running since before the desktop restarted
+        GLib.timeout_add_seconds(3, self.session_news)
         GLib.timeout_add_seconds(6, self.graphics_news)
         GLib.timeout_add_seconds(30, self.clock_tick)
 
@@ -707,6 +708,21 @@ class Shell:
     def sign_in(self):
         self.open_uri(mochi_net.portal_page())
 
+    # ---- the session
+    def session_news(self):
+        """What mochi-hyprland had to do so that there is a desktop."""
+        mistake = os.environ.get("MOCHI_OWN_MISTAKE", "")
+        if mistake:
+            place, _, what = mistake.partition(": ")
+            path, _, line = place.rpartition(":")
+            where = f"Line {line}: {what[:1].upper()}{what[1:]}." if line.isdigit() else ""
+            self.say("Your own Hyprland file has a mistake", f"{where} Mochi started without that file, so your own shortcuts and changes are missing until the next login.".strip(),
+                     "Open the file", lambda: self.spawn(["gnome-text-editor", path or mistake]))
+        elif os.environ.get("MOCHI_RESTARTED"):
+            folder = os.path.join(GLib.get_user_cache_dir(), "hyprland")
+            self.say("The desktop crashed and started again", "What was open is closed. Hyprland has written down what happened.", "Show it", lambda: self.open_uri(GLib.filename_to_uri(folder)))
+        return False
+
     # ---- graphics
     def graphics_news(self):
         """Say it when the way of drawing had to change. Where Mochi knows of a fault and
@@ -923,7 +939,7 @@ class Shell:
             b, d = m["bar"], m["dock"]
             bars.append({"app_name": b.app_name.get_label() if "app" in b.parts else "",
                          "clock": b.clock_label.get_label() if "clock" in b.parts else "",
-                         "modules": list(b.parts),
+                         "modules": list(b.parts), "wants": b.win.measure(Gtk.Orientation.HORIZONTAL, -1)[0], "gone": b.gone,
                          "workspaces": [w.get_tooltip_text() for w in children(b.ws_box)] if "workspaces" in b.parts else [],
                          "network": tip(b, "network"), "bluetooth": tip(b, "bluetooth"), "sound": tip(b, "sound"),
                          "battery": tip(b, "battery"), "bell": tip(b, "notifications"),
