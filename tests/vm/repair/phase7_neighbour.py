@@ -137,7 +137,7 @@ def scene(t):
         found = root(t, "grep -iE '^ *menuentry' /boot/grub2/grub.cfg; ls /boot/loader/entries")
         t.check("windows" in found.lower(), "Windows is in the boot menu", found)
         t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
-        time.sleep(8)
+        time.sleep(3)
         t.check(again(t, keys=("down", "up", "ret")), "both are there, and Mochi starts")
 
     part(t, "The boot menu", menu)

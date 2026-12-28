@@ -252,7 +252,8 @@ def play(iso, out, scene, rpms):
         scene.AFTER_INSTALL(t)
     if not ok:
         return
-    t = tour.Tour(None, out, disk=disk)
+    first, t = t, tour.Tour(None, out, disk=disk)
+    t.clips, t.chapters, t.seconds = first.clips, first.chapters, first.seconds              # what was filmed during the installation
     t.results, t.stage, t.word, t.login = results, "first", WORD, LOGIN
     t.share_port = rd.SHARE_PORT
     t.log_in, t.helper = (lambda: log_in(t)), (lambda: helper(t))

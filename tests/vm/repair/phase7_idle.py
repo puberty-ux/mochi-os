@@ -90,6 +90,9 @@ def windows(t, commands, spot=(640, 300)):
             seen(t, "didn't open", name)
             continue
         t.move(*spot, .3)
+        if name == "Task Manager":
+            time.sleep(3)
+            t.step("Task Manager, and a mouse that lies still", "Look at the line under the mouse, and at the scroll bar", lambda: time.sleep(9))
         rests(t, name, wait=16)                  # GTK's text mark fades in and out for ten seconds after the last key, then it stays
     t.close_all()
 

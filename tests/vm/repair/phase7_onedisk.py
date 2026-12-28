@@ -79,6 +79,12 @@ def CHOOSE(t, use, text):
     print("chosen by itself:", chosen, flush=True)
     if not chosen or "Share disk" not in chosen[0]:
         return None
+    pages = []
+    t.step("One disk, and Windows has all of it", "The installer keeps it, and asks how much smaller it may become", lambda: pages.append(make_room(t, use)), fast=2)
+    return pages[0] if pages else None
+
+
+def make_room(t, use):
     print("->", use("press", "firefox", "Next"), flush=True)
     time.sleep(8)
     page = use("list", "firefox")
@@ -155,8 +161,11 @@ def scene(t):
     def menu(t):
         found = root(t, "grep -iE '^ *menuentry' /boot/grub2/grub.cfg")
         t.check("windows" in found.lower(), "Windows is in the boot menu", found)
-        t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
-        time.sleep(8)
-        t.check(again(t, keys=("down", "up", "ret")), "both are there, and Mochi starts")
+
+        def go():
+            t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
+            time.sleep(3)
+            t.check(again(t, keys=("down", "down", "up", "up", "ret")), "both are there, and Mochi starts")
+        t.step("Both can be started", "The boot menu of the installed PC", go, fast=4)
     part(t, "The boot menu", menu)
-    part(t, "The files", files)
+    t.step("The files of Windows", "A click in Files; the owner's password, once", lambda: part(t, "The files", files), fast=3)

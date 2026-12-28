@@ -63,7 +63,13 @@ def typo(t):
     t.key("meta_l-spc", 1.5)
     t.check(t.state()["popups"]["launcher"], "and Super + Space opens the launcher")
     t.key("esc", 1)
-    ok = relogin(t)
+    came = []
+
+    def go():
+        came.append(relogin(t))
+        time.sleep(8)
+    t.step("A typo in your own hyprland.lua", "Log out, and in again", go, fast=5)
+    ok = bool(came and came[0])
     t.shot("typo-login")
     t.check(ok, "a typo in it at login: there is a desktop all the same")
     if not ok:
@@ -115,8 +121,16 @@ def dies(t):
     until(t, "gdbus introspect --session --dest org.mochi.Shell --object-path /org/mochi/Shell 2>&1 | head -1", lambda s: "node" in s, 40)
     t.check(there(t), "the desktop's program dies: it is back by itself", f"after {time.time() - began:.0f} s")
     t.check(any("TextEditor" in c["class"] for c in t.clients()), "and the windows never went away")
-    t.guest("(sleep 1; pkill -KILL -x Hyprland) > /dev/null 2>&1 &")
-    ok = back(t)
+    came = []
+
+    def go():
+        t.guest("(sleep 1; pkill -KILL -x Hyprland) > /dev/null 2>&1 &")
+        came.append(back(t))
+        time.sleep(3)
+        t.key("meta_l-spc", 2)
+        t.key("esc", 1)
+    t.step("Hyprland crashes", "Killed on purpose. Then Super + Space, to see whose desktop it is", go, fast=2)
+    ok = bool(came and came[0])
     t.shot("hyprland-died")
     t.check(ok and there(t), "Hyprland crashes: the desktop is back without a login")
     if not ok:
@@ -168,8 +182,14 @@ def full(t):
 
 
 def no_room(t):
-    t.guest("n=$(df --output=avail -B1M ~ | tail -1); fallocate -l $((n - 900))M ~/film.bin; sync")
-    said = until(t, "makoctl list; sleep 3", lambda s: "almost full" in s, 50)
+    said = []
+
+    def fill():
+        t.guest("n=$(df --output=avail -B1M ~ | tail -1); fallocate -l $((n - 900))M ~/film.bin; sync")
+        said.append(until(t, "makoctl list; sleep 3", lambda s: "almost full" in s, 50))
+        time.sleep(4)
+    t.step("The disk gets full", "Less than 1 GB is left", fill, fast=6)
+    said = said[0] if said else ""
     t.shot("almost-full")
     t.check("The disk is almost full" in said, "less than 1 GB is left: somebody says it", said[:300])
     t.guest("n=$(df --output=avail -B1M ~ | tail -1); fallocate -l $((n - 300))M ~/film3.bin; timeout 60 dd if=/dev/urandom of=$HOME/film2.bin bs=1M 2> /dev/null; sync; df -h ~ | tail -1", 100)
@@ -235,7 +255,7 @@ def scene(t):
     say(t, "disk", "df -h / /home; lsblk")
     part(t, "A typo", typo)
     part(t, "Rubbish", rubbish)
-    part(t, "The lock screen", lock)
+    t.step("The lock screen crashes", "Killed twice while the PC is locked", lambda: part(t, "The lock screen", lock), fast=2)
     part(t, "It dies", dies)
     part(t, "A full disk", full)
     part(t, "No Hyprland", broken_hyprland)

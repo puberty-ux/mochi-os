@@ -225,10 +225,14 @@ def prepare(t):
 def set_all(t):
     failed = {}
     tour(t, "open_settings")(t, "appearance")
-    for name, page, commands in CHOICES:
-        bad = choose(t, name, page, commands)
-        if bad:
-            failed[name] = bad
+
+    def some(choices):
+        for name, page, commands in choices:
+            bad = choose(t, name, page, commands)
+            if bad:
+                failed[name] = bad
+    t.step("72 settings on 16 pages", "The first five pages", lambda: some(CHOICES[:5]), fast=5)
+    some(CHOICES[5:])
     t.check(not failed, f"{sum(len(c) for _n, _p, c in CHOICES)} settings on {len(CHOICES)} pages can be changed", failed)
     m = json.loads(t.guest("hyprctl -j monitors"))[0]
     t.size = (m["width"] / m["scale"], m["height"] / m["scale"])
@@ -244,12 +248,15 @@ def set_all(t):
 
 def restart(t):
     """With the session menu, like a person."""
-    t.key("meta_l-shift-e", 2)
-    t.shot("session-menu")
-    t.press("Restart", 1.5)
-    t.press("Restart", .5)
-    time.sleep(12)
-    t.check(again(t), "Restart in the session menu: the PC starts again, and logs in")
+    def go():
+        t.key("meta_l-shift-e", 2)
+        t.shot("session-menu")
+        t.press("Restart", 1.5)
+        t.press("Restart", .5)
+        time.sleep(12)
+        t.check(again(t), "Restart in the session menu: the PC starts again, and logs in")
+        time.sleep(4)
+    t.step("Restart", "The same desktop comes back: its look, the bar, the dock on the left, bigger letters", go, fast=10)
     share(t, "everything.py")
     t.guest("for i in $(seq 30); do nmcli -g GENERAL.STATE dev show 2>/dev/null | grep -q '^100' && break; sleep 1; done; sleep 4", 60)
     after = now(t)
