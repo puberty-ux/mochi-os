@@ -1,4 +1,4 @@
-"""Two things that GTK does with the pointer, corrected: tooltips that it goes through, sliders that follow it.
+"""Three things that GTK does with the pointer, corrected: tooltips that it goes through, sliders that follow it, and rest.
 
 A tooltip is a little window of its own. On Hyprland the pointer enters it when
 it appears under the pointer, the keyboard goes with it, and when the tooltip
@@ -8,7 +8,7 @@ part appears it knows its window, and tells it to ignore the pointer.
 """
 
 import cairo
-from gi.repository import GObject, Gtk
+from gi.repository import Gdk, GObject, Gtk
 
 _part = None
 
@@ -32,6 +32,25 @@ def tooltips_ignore_pointer():
         _part = Gtk.Box()
         _part.connect("map", _appeared)
         GObject.add_emission_hook(Gtk.Widget, "query-tooltip", _asked)
+
+
+def rest(win):
+    """After every layout GTK tells what is under the pointer where it is, also when nobody moves it. A scrolled list takes that for a movement and
+    shows its bar for a second. In a window that refreshes its numbers the bar came and went for ever, and the desktop never stopped drawing."""
+    last = [None]
+
+    def heard(controller, _event):                                         # PyGObject can't hand it over here
+        event = controller.get_current_event()
+        kind = event.get_event_type()
+        if kind == Gdk.EventType.MOTION_NOTIFY:
+            before, last[0] = last[0], event.get_position()[1:]
+            return last[0] == before                                       # True: it goes no further
+        if kind in (Gdk.EventType.ENTER_NOTIFY, Gdk.EventType.LEAVE_NOTIFY):
+            last[0] = None
+        return False
+    listener = Gtk.EventControllerLegacy(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+    listener.connect("event", heard)
+    win.add_controller(listener)
 
 
 def follow(scale):

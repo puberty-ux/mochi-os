@@ -48,7 +48,7 @@ and time and Apps pages open these pages for what only they can do.
 ## Default apps
 
 `/etc/xdg/mimeapps.list`, made by `scripts/gen-mimeapps.py` from each app's own
-list of file types (282 types). A user's choice (Files → Open With, or "Default
+list of file types (342 types). A user's choice (Files → Open With, or "Default
 Apps & Permissions") is saved in `~/.config/mimeapps.list` and wins.
 
 | Files | Open in |
@@ -68,7 +68,7 @@ Apps & Permissions") is saved in `~/.config/mimeapps.list` and wins.
 
 WAV, Opus and AAC aren't listed by Rhythmbox itself, so Mochi adds them
 ("Added Associations") and Rhythmbox plays them; scripts (.sh) the same way with
-Text Editor. `tests/vm/repair/phase7_apps.py` opens real files of 45 kinds in a
+Text Editor. `tests/vm/repair/phase7_apps.py` opens real files of 55 kinds in a
 virtual PC, and asks for every kind that the system knows whether somebody opens it.
 No app on the ISO opens fonts, torrents, e-books (.epub opens as an archive),
 Photoshop files, 3D models or MIDI; Software has some for each.

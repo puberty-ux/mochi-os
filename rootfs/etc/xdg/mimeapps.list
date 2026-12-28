@@ -2,6 +2,14 @@
 # Generated from the apps' own MIME lists; users change it in Files
 # (Open With) or in "Default Apps & Permissions". ~/.config/mimeapps.list wins.
 [Default Applications]
+# org.mochi.Windows
+application/vnd.microsoft.portable-executable=org.mochi.Windows.desktop
+application/vnd.ms-msi=org.mochi.Windows.desktop
+application/x-dosexec=org.mochi.Windows.desktop
+application/x-ms-dos-executable=org.mochi.Windows.desktop
+application/x-ms-shortcut=org.mochi.Windows.desktop
+application/x-msdownload=org.mochi.Windows.desktop
+application/x-msi=org.mochi.Windows.desktop
 # org.gnome.Papers
 application/illustrator=org.gnome.Papers.desktop
 application/pdf=org.gnome.Papers.desktop
@@ -54,8 +62,22 @@ image/x-win-bitmap=org.gnome.Loupe.desktop
 image/x-xbitmap=org.gnome.Loupe.desktop
 image/x-xpixmap=org.gnome.Loupe.desktop
 # org.gnome.Showtime
+application/mxf=org.gnome.Showtime.desktop
 application/vnd.ms-asf=org.gnome.Showtime.desktop
+application/vnd.rn-realmedia=org.gnome.Showtime.desktop
+audio/AMR=org.gnome.Showtime.desktop
+audio/AMR-WB=org.gnome.Showtime.desktop
+audio/ac3=org.gnome.Showtime.desktop
+audio/basic=org.gnome.Showtime.desktop
+audio/matroska=org.gnome.Showtime.desktop
+audio/mp2=org.gnome.Showtime.desktop
+audio/vnd.dts=org.gnome.Showtime.desktop
+audio/vnd.dts.hd=org.gnome.Showtime.desktop
+audio/vnd.rn-realaudio=org.gnome.Showtime.desktop
+audio/x-gsm=org.gnome.Showtime.desktop
+audio/x-matroska=org.gnome.Showtime.desktop
 audio/x-ms-asx=org.gnome.Showtime.desktop
+audio/x-speex=org.gnome.Showtime.desktop
 video/3gp=org.gnome.Showtime.desktop
 video/3gpp=org.gnome.Showtime.desktop
 video/3gpp2=org.gnome.Showtime.desktop
@@ -115,6 +137,9 @@ audio/vorbis=org.gnome.Rhythmbox3.desktop
 audio/wav=org.gnome.Rhythmbox3.desktop
 audio/webm=org.gnome.Rhythmbox3.desktop
 audio/x-aac=org.gnome.Rhythmbox3.desktop
+audio/x-aifc=org.gnome.Rhythmbox3.desktop
+audio/x-aiff=org.gnome.Rhythmbox3.desktop
+audio/x-ape=org.gnome.Rhythmbox3.desktop
 audio/x-flac=org.gnome.Rhythmbox3.desktop
 audio/x-it=org.gnome.Rhythmbox3.desktop
 audio/x-m4a=org.gnome.Rhythmbox3.desktop
@@ -123,13 +148,16 @@ audio/x-mp3=org.gnome.Rhythmbox3.desktop
 audio/x-mpeg=org.gnome.Rhythmbox3.desktop
 audio/x-mpegurl=org.gnome.Rhythmbox3.desktop
 audio/x-ms-wma=org.gnome.Rhythmbox3.desktop
+audio/x-musepack=org.gnome.Rhythmbox3.desktop
 audio/x-opus+ogg=org.gnome.Rhythmbox3.desktop
 audio/x-s3m=org.gnome.Rhythmbox3.desktop
 audio/x-scpls=org.gnome.Rhythmbox3.desktop
 audio/x-stm=org.gnome.Rhythmbox3.desktop
+audio/x-tta=org.gnome.Rhythmbox3.desktop
 audio/x-vorbis=org.gnome.Rhythmbox3.desktop
 audio/x-vorbis+ogg=org.gnome.Rhythmbox3.desktop
 audio/x-wav=org.gnome.Rhythmbox3.desktop
+audio/x-wavpack=org.gnome.Rhythmbox3.desktop
 audio/x-xm=org.gnome.Rhythmbox3.desktop
 # libreoffice-writer
 application/clarisworks=libreoffice-writer.desktop
@@ -244,6 +272,12 @@ x-scheme-handler/https=org.mozilla.firefox.desktop
 application/x-shellscript=org.gnome.TextEditor.desktop
 application/x-zerosize=org.gnome.TextEditor.desktop
 text/plain=org.gnome.TextEditor.desktop
+text/x-awk=org.gnome.TextEditor.desktop
+text/x-gawk=org.gnome.TextEditor.desktop
+text/x-gradle=org.gnome.TextEditor.desktop
+text/x-nawk=org.gnome.TextEditor.desktop
+text/x-sed=org.gnome.TextEditor.desktop
+text/x-shellscript=org.gnome.TextEditor.desktop
 # gnome-disk-image-mounter
 application/vnd.efi.img=gnome-disk-image-mounter.desktop
 application/vnd.efi.iso=gnome-disk-image-mounter.desktop
@@ -301,14 +335,7 @@ application/x-lzip-compressed-tar=org.gnome.FileRoller.desktop
 application/x-lzma=org.gnome.FileRoller.desktop
 application/x-lzma-compressed-tar=org.gnome.FileRoller.desktop
 application/x-lzop=org.gnome.FileRoller.desktop
-application/x-ms-dos-executable=org.mochi.Windows.desktop
 application/x-ms-wim=org.gnome.FileRoller.desktop
-application/x-msdownload=org.mochi.Windows.desktop
-application/x-dosexec=org.mochi.Windows.desktop
-application/x-ms-shortcut=org.mochi.Windows.desktop
-application/x-msi=org.mochi.Windows.desktop
-application/vnd.ms-msi=org.mochi.Windows.desktop
-application/vnd.microsoft.portable-executable=org.mochi.Windows.desktop
 application/x-rar=org.gnome.FileRoller.desktop
 application/x-rar-compressed=org.gnome.FileRoller.desktop
 application/x-rzip=org.gnome.FileRoller.desktop
@@ -334,16 +361,43 @@ inode/directory=org.gnome.Nautilus.desktop
 text/calendar=org.gnome.Calendar.desktop
 
 [Added Associations]
-# Rhythmbox and Text Editor open these too, though they don't list them.
+# These apps open them, too, though they don't list them.
 audio/aac=org.gnome.Rhythmbox3.desktop;
+audio/mp4=org.gnome.Rhythmbox3.desktop;
 audio/ogg=org.gnome.Rhythmbox3.desktop;
 audio/opus=org.gnome.Rhythmbox3.desktop;
 audio/vnd.wave=org.gnome.Rhythmbox3.desktop;
 audio/wav=org.gnome.Rhythmbox3.desktop;
 audio/webm=org.gnome.Rhythmbox3.desktop;
 audio/x-aac=org.gnome.Rhythmbox3.desktop;
+audio/x-aifc=org.gnome.Rhythmbox3.desktop;
+audio/x-aiff=org.gnome.Rhythmbox3.desktop;
+audio/x-ape=org.gnome.Rhythmbox3.desktop;
 audio/x-m4a=org.gnome.Rhythmbox3.desktop;
 audio/x-ms-wma=org.gnome.Rhythmbox3.desktop;
+audio/x-musepack=org.gnome.Rhythmbox3.desktop;
 audio/x-opus+ogg=org.gnome.Rhythmbox3.desktop;
+audio/x-tta=org.gnome.Rhythmbox3.desktop;
 audio/x-wav=org.gnome.Rhythmbox3.desktop;
+audio/x-wavpack=org.gnome.Rhythmbox3.desktop;
+application/mxf=org.gnome.Showtime.desktop;
+application/vnd.rn-realmedia=org.gnome.Showtime.desktop;
+audio/AMR=org.gnome.Showtime.desktop;
+audio/AMR-WB=org.gnome.Showtime.desktop;
+audio/ac3=org.gnome.Showtime.desktop;
+audio/basic=org.gnome.Showtime.desktop;
+audio/matroska=org.gnome.Showtime.desktop;
+audio/mp2=org.gnome.Showtime.desktop;
+audio/vnd.dts=org.gnome.Showtime.desktop;
+audio/vnd.dts.hd=org.gnome.Showtime.desktop;
+audio/vnd.rn-realaudio=org.gnome.Showtime.desktop;
+audio/x-gsm=org.gnome.Showtime.desktop;
+audio/x-matroska=org.gnome.Showtime.desktop;
+audio/x-speex=org.gnome.Showtime.desktop;
 application/x-shellscript=org.gnome.TextEditor.desktop;
+text/x-awk=org.gnome.TextEditor.desktop;
+text/x-gawk=org.gnome.TextEditor.desktop;
+text/x-gradle=org.gnome.TextEditor.desktop;
+text/x-nawk=org.gnome.TextEditor.desktop;
+text/x-sed=org.gnome.TextEditor.desktop;
+text/x-shellscript=org.gnome.TextEditor.desktop;

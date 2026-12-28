@@ -13,6 +13,7 @@ def mimes(app):
     c.read(os.path.join(D, app + ".desktop"))
     return [m for m in c["Desktop Entry"].get("MimeType", "").split(";") if m]
 plan = [  # (app, filter) in priority order
+    ("org.mochi.Windows", None),               # programs for Windows: Mochi asks first, and doesn't unpack them
     ("org.gnome.Papers", None),
     ("org.gnome.Loupe", lambda m: m.startswith("image/")),
     ("org.gnome.Showtime", lambda m: m.startswith("video/") or m in ("application/ogg", "application/x-matroska")),
@@ -41,14 +42,18 @@ for m in ("x-scheme-handler/http", "x-scheme-handler/https", "text/html"):
 # Sound files neither music app lists (WAV, Opus, AAC…) but Rhythmbox plays
 # through GStreamer: add the association, then make it the default.
 EXTRA_AUDIO = ["audio/ogg", "audio/wav", "audio/x-wav", "audio/vnd.wave", "audio/opus", "audio/x-opus+ogg",
-               "audio/aac", "audio/x-aac", "audio/webm", "audio/x-m4a", "audio/x-ms-wma"]
-added = [m for m in EXTRA_AUDIO if m not in chosen]
-for m in added:
-    chosen[m] = "org.gnome.Rhythmbox3"
+               "audio/aac", "audio/x-aac", "audio/webm", "audio/x-m4a", "audio/x-ms-wma",
+               "audio/x-aiff", "audio/x-aifc", "audio/x-ape", "audio/x-wavpack", "audio/x-musepack", "audio/x-tta"]
+# Voices from phones, sound of films, and old films: the codecs for them are on the ISO, but no app lists them. Showtime plays whatever GStreamer can.
+EXTRA_FILM = ["audio/AMR", "audio/AMR-WB", "audio/ac3", "audio/basic", "audio/mp2", "audio/x-speex", "audio/x-gsm", "audio/x-matroska", "audio/matroska",
+              "audio/vnd.dts", "audio/vnd.dts.hd", "audio/vnd.rn-realaudio", "application/vnd.rn-realmedia", "application/mxf"]
 # Scripts are text, but they also count as programs, so nobody feels responsible for them. (Files starts one when it is allowed to run.)
-EXTRA_TEXT = ["application/x-shellscript"]
-for m in EXTRA_TEXT:
-    chosen.setdefault(m, "org.gnome.TextEditor")
+EXTRA_TEXT = ["application/x-shellscript", "text/x-awk", "text/x-gawk", "text/x-nawk", "text/x-sed", "text/x-gradle"]
+added = {}
+for app, kinds in (("org.gnome.Rhythmbox3", EXTRA_AUDIO), ("org.gnome.Showtime", EXTRA_FILM), ("org.gnome.TextEditor", EXTRA_TEXT)):
+    for m in kinds:
+        if m not in chosen:
+            chosen[m] = added[m] = app
 # Apps list old alias names (audio/x-flac); tools such as xdg-mime look up the
 # current name (audio/flac): write both.
 aliases = {}
@@ -62,6 +67,8 @@ except OSError:
 for m, a in list(chosen.items()):
     if m in aliases:
         chosen.setdefault(aliases[m], a)
+        if m in added:
+            added.setdefault(aliases[m], a)
 groups = {}
 for m, a in chosen.items():
     groups.setdefault(a, []).append(m)
@@ -73,8 +80,7 @@ for app in dict.fromkeys(a for a, _ in plan):
     if app in groups:
         out.append(f"# {app}")
         out += [f"{m}={app}.desktop" for m in sorted(groups[app])]
-out += ["", "[Added Associations]", "# Rhythmbox and Text Editor open these too, though they don't list them."]
-out += [f"{m}=org.gnome.Rhythmbox3.desktop;" for m in sorted(added)]
-out += [f"{m}=org.gnome.TextEditor.desktop;" for m in sorted(EXTRA_TEXT)]
+out += ["", "[Added Associations]", "# These apps open them, too, though they don't list them."]
+out += [f"{m}={a}.desktop;" for m, a in sorted(added.items(), key=lambda x: (x[1], x[0]))]
 print("\n".join(out))
 print(f"{len(chosen)} types, " + ", ".join(f"{a.split('.')[-1]} {len(v)}" for a, v in groups.items()), file=sys.stderr)

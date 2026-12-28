@@ -122,7 +122,7 @@ for mime, app in d.items():
 must = {"application/pdf": "org.gnome.Papers", "image/png": "org.gnome.Loupe", "image/jpeg": "org.gnome.Loupe",
         "video/mp4": "org.gnome.Showtime", "video/webm": "org.gnome.Showtime", "audio/mpeg": "org.gnome.Rhythmbox3",
         "audio/x-flac": "org.gnome.Rhythmbox3", "audio/flac": "org.gnome.Rhythmbox3",
-        "audio/ogg": "org.gnome.Rhythmbox3", "audio/x-wav": "org.gnome.Rhythmbox3", "text/plain": "org.gnome.TextEditor", "text/html": "org.mozilla.firefox",
+        "audio/ogg": "org.gnome.Rhythmbox3", "audio/x-wav": "org.gnome.Rhythmbox3", "audio/AMR": "org.gnome.Showtime", "text/plain": "org.gnome.TextEditor", "text/html": "org.mozilla.firefox",
         "x-scheme-handler/https": "org.mozilla.firefox", "inode/directory": "org.gnome.Nautilus",
         "application/zip": "org.gnome.FileRoller", "application/x-rpm": "gnome-software-local-file-packagekit", "application/x-shellscript": "org.gnome.TextEditor",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "libreoffice-writer",

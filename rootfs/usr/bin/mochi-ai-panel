@@ -115,6 +115,7 @@ class Panel(Adw.ApplicationWindow):
         super().__init__(application=app, title="Mochi AI", default_width=760, default_height=860)
         self.dress = ui.Dress(self, extra=ui.cards_css)
         self.pool = None
+        self.shown = {}              # what is_new() was told last
         self.engine_on = False
         self.busy_switch = False
         self.downloads = {}          # model name -> progress bar
@@ -187,52 +188,73 @@ class Panel(Adw.ApplicationWindow):
         box.append(self.loaded_box)
         return box
 
-    def pool_row(self, name, free, total, note):
+    def pool_row(self, name):
         row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         line = Gtk.Box(spacing=8)
         line.append(label(name, "mochi-card-title", hexpand=True))
-        line.append(label(note, "mochi-small", xalign=1))
+        note = label("", "mochi-small", xalign=1)
+        line.append(note)
         row.append(line)
-        bar = Gtk.LevelBar(min_value=0, max_value=max(total, 1), value=max(total - free, 0))
+        bar = Gtk.LevelBar(min_value=0)
         bar.add_css_class("mochi-bar")
         bar.remove_offset_value("low")
         bar.remove_offset_value("high")
         bar.remove_offset_value("full")
         row.append(bar)
-        return row
+        return row, note, bar
+
+    def is_new(self, what, value):
+        """Everything is asked again every few seconds. Only what has changed is drawn anew: a list that is thrown away and made again takes the
+        keyboard from the button that has it, and closes a menu that is open."""
+        if self.shown.get(what) == value:
+            return False
+        self.shown[what] = value
+        return True
 
     def show_pool(self, data):
         p, loaded = data
         self.pool = p
-        clear(self.pool_rows)
+        rows = []                                             # (name, free, total, note), or only words
         for g in p["gpus"]:
             if g["usable"]:
-                self.pool_rows.append(self.pool_row(f"Graphics card ({g['vendor']})", g["free"], g["total"],
-                                                    f"{ai.mem(g['free'])} free of {ai.mem(g['total'])}"))
+                rows.append((f"Graphics card ({g['vendor']})", g["free"], g["total"], f"{ai.mem(g['free'])} free of {ai.mem(g['total'])}"))
             else:
                 why = {"Intel": "shares the RAM below",
                        "Virtual": "virtual machine graphics, models run on the processor"}.get(
                            g["vendor"], "needs its driver (see below)")
-                self.pool_rows.append(label(f"Graphics card ({g['vendor']}): {why}", "mochi-small"))
+                rows.append(f"Graphics card ({g['vendor']}): {why}")
         if not p["gpus"]:
-            self.pool_rows.append(label("No graphics card found: models run on the processor.", "mochi-small"))
-        self.pool_rows.append(self.pool_row("RAM", p["ram_available"], p["ram_total"],
-                                            f"{ai.mem(p['ram_available'])} free of {ai.mem(p['ram_total'])}"))
+            rows.append("No graphics card found: models run on the processor.")
+        rows.append(("RAM", p["ram_available"], p["ram_total"], f"{ai.mem(p['ram_available'])} free of {ai.mem(p['ram_total'])}"))
         if p["zram_size"]:
-            self.pool_rows.append(self.pool_row(
-                "Compressed RAM", p["zram_size"] - p["zram_stored"], p["zram_size"],
-                f"{ai.mem(p['zram_stored'])} squeezed in, room for {ai.mem(p['zram_size'] - p['zram_stored'])}"))
+            rows.append(("Compressed RAM", p["zram_size"] - p["zram_stored"], p["zram_size"],
+                         f"{ai.mem(p['zram_stored'])} squeezed in, room for {ai.mem(p['zram_size'] - p['zram_stored'])}"))
         if p["disk_free"] is not None:
-            self.pool_rows.append(label(f"Disk: {ai.human(p['disk_free'])} free for downloaded models", "mochi-small"))
+            rows.append(f"Disk: {ai.human(p['disk_free'])} free for downloaded models")
+        if self.is_new("pool", [r if isinstance(r, str) else r[0] for r in rows]):
+            clear(self.pool_rows)
+            self.pool_bars = []
+            for r in rows:
+                whole, note, bar = (label(r, "mochi-small"), None, None) if isinstance(r, str) else self.pool_row(r[0])
+                self.pool_rows.append(whole)
+                self.pool_bars.append((note, bar))
+        for r, (note, bar) in zip(rows, self.pool_bars):
+            if bar is not None:
+                _name, free, total, words = r
+                if note.get_label() != words:
+                    note.set_label(words)
+                bar.set_max_value(max(total, 1))
+                bar.set_value(max(total - free, 0))
 
-        clear(self.loaded_box)
-        for m in loaded:
-            where = ("all on the graphics card" if m["gpu_share"] == 100 else
-                     "on the processor" if m["gpu_share"] == 0 else f"{m['gpu_share']}% on the graphics card")
-            row = Gtk.Box(spacing=8, margin_top=6)
-            row.append(label(f"In memory now: {m['name']}, {ai.mem(m['size'])}, {where}", hexpand=True))
-            row.append(button("Free it", on_click=lambda n=m["name"]: self.unload(n)))
-            self.loaded_box.append(row)
+        if self.is_new("loaded", loaded):
+            clear(self.loaded_box)
+            for m in loaded:
+                where = ("all on the graphics card" if m["gpu_share"] == 100 else
+                         "on the processor" if m["gpu_share"] == 0 else f"{m['gpu_share']}% on the graphics card")
+                row = Gtk.Box(spacing=8, margin_top=6)
+                row.append(label(f"In memory now: {m['name']}, {ai.mem(m['size'])}, {where}", hexpand=True))
+                row.append(button("Free it", on_click=lambda n=m["name"]: self.unload(n)))
+                self.loaded_box.append(row)
         self.boost_switch_sync(p)
         return False
 
@@ -431,11 +453,18 @@ class Panel(Adw.ApplicationWindow):
         return box
 
     def show_models(self, models):
+        if self.is_new("models", (self.engine_on, models)):
+            self.list_models(models)
+        if self.engine_on and not self.suggestions_loaded:
+            self.suggestions_loaded = True
+            self.load_suggestions()
+
+    def list_models(self, models):
         clear(self.models_box)
         if not self.engine_on:
             self.models_box.append(label("Turn on the AI engine (top right) to see and download models.",
                                          "mochi-small"))
-            return False
+            return
         if not models:
             self.models_box.append(label("No models yet. Pick one below: smaller ones answer faster.",
                                          "mochi-small"))
@@ -449,10 +478,6 @@ class Panel(Adw.ApplicationWindow):
             row.append(button("Delete", on_click=lambda n=m["name"]: self.confirm_delete(n)))
             self.models_box.append(row)
         self.update_chat_models([m["name"] for m in models])
-        if not self.suggestions_loaded:
-            self.suggestions_loaded = True
-            self.load_suggestions()
-        return False
 
     def load_suggestions(self):
         clear(self.suggest_box)

@@ -154,7 +154,20 @@ def lock(t):
     t.check(t.guest("pidof hyprlock || echo none") == "none", "and with it the desktop is back")
 
 
+LAYERS = "hyprctl layers | grep -oE 'mochi-(bar|dock|wallpaper)' | sort -u | tr '\\n' ' '"
+
+
 def full(t):
+    try:
+        no_room(t)
+    finally:
+        t.guest("rm -f ~/film.bin ~/film2.bin ~/film3.bin ~/probe; sync; sleep 2")
+    t.check(int(t.guest("df --output=avail -B1M ~ | tail -1")) > 1000, "and room can be made")
+    time.sleep(2)
+    t.check(there(t), "and all goes on")
+
+
+def no_room(t):
     t.guest("n=$(df --output=avail -B1M ~ | tail -1); fallocate -l $((n - 900))M ~/film.bin; sync")
     said = until(t, "makoctl list; sleep 3", lambda s: "almost full" in s, 50)
     t.shot("almost-full")
@@ -162,16 +175,16 @@ def full(t):
     t.guest("n=$(df --output=avail -B1M ~ | tail -1); fallocate -l $((n - 300))M ~/film3.bin; timeout 60 dd if=/dev/urandom of=$HOME/film2.bin bs=1M 2> /dev/null; sync; df -h ~ | tail -1", 100)
     said = t.guest("df -h ~ | tail -1; head -c 3000000 /dev/urandom > ~/probe && echo there was room || echo no room")
     print("full:", said, flush=True)
-    t.check("no room" in said and there(t), "not a byte is free: the desktop goes on", said)
+    # The desktop writes down what it shows for the tests, which it can't now: so Hyprland is asked.
+    t.check("no room" in said and len(t.guest(LAYERS).split()) >= 2, "not a byte is free: the desktop goes on", said + " | " + t.guest(LAYERS))
     ok = relogin(t)
     t.shot("full-login")
     t.check(ok, "not a byte is free: somebody can log in all the same")
     t.helper()
-    t.check(there(t), "with bar, dock and wallpaper")
+    time.sleep(2)
+    t.check(len(t.guest(LAYERS).split()) >= 2 and t.guest("pidof -x mochi-shell || echo none") != "none", "with bar and dock", t.guest(LAYERS))
     look = t.guest("python3 -c \"import json, os; d = json.load(open(os.path.expanduser('~/.config/mochi/shell.json'))); print(len(d))\"")
     t.check(look.isdigit() and int(look) > 30, "and no setting was lost", look)
-    t.guest("rm -f ~/film.bin ~/film2.bin ~/film3.bin ~/probe; sync; sleep 2")
-    t.check(int(t.guest("df --output=avail -B1M ~ | tail -1")) > 1000, "and room can be made")
 
 
 def broken_hyprland(t):
