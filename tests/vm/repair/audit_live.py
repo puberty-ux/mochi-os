@@ -147,8 +147,15 @@ def tools(t):
         t.guest(f"bluetoothctl power {state} >/dev/null; sleep 1.5")
         st = ask("mochi-bt status --json")
         t.check([a["powered"] for a in st["adapters"]] == [state == "on"], f"mochi-bt knows that somebody else switched Bluetooth {state}", t.guest("mochi-bt status | head -2"))
-    said = t.guest("s=$(date +%s%N); mochi-net wifi; echo \"took $(( ($(date +%s%N)-s)/1000000 )) ms\"; nmcli -t -f SSID,SIGNAL dev wifi list --rescan yes")
-    seen(t, "mochi-net wifi, right after Wi-Fi was switched on; then nmcli's own search", said)
+    # A router that got its power just now: whoever asks has to hear of it. (Wi-Fi off held the pretend routers' radios off, too: they start anew.)
+    for name in ("HomeNet", "Cafe", "Neighbours"):
+        laptop(t, "router", name, "off")
+    laptop(t, "router", "HomeNet", "on")
+    before = t.guest("sleep 2; nmcli -t -f SSID dev wifi list --rescan yes; sleep 6; nmcli -t -f SSID dev wifi list --rescan no")
+    laptop(t, "router", "Cafe", "on")
+    said = t.guest("sleep 1; echo \"known: $(nmcli -t -f SSID dev wifi list --rescan no | tr '\\n' ' ')\"; s=$(date +%s%N); mochi-net wifi; echo \"took $(( ($(date +%s%N)-s)/1000000 )) ms\"")
+    seen(t, "in range before", before)
+    t.check("Cafe" in said.split("\n", 1)[1] and "Cafe" not in said.split("\n", 1)[0], "mochi-net wifi finds a router that was switched on a moment ago; what NetworkManager knew didn't have it", said)
     t.guest("wpctl set-volume @DEFAULT_AUDIO_SINK@ 37%; wpctl set-mute @DEFAULT_AUDIO_SINK@ 1; sleep .5")
     out = ask("mochi-sound status --json")["outputs"][0]
     t.check((out["volume"], out["muted"]) == (37, True), "mochi-sound knows what somebody else did to the volume", (out["volume"], out["muted"]))
