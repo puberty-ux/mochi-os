@@ -1,6 +1,6 @@
 # Phase 7: everything tested again
 
-28 December 2026. Test version `0.5-test8`, built from commit `@@COMMIT@@`; branch `repair`, from commit `6f94c19` on. `main` is untouched. The way back: `6f94c19`,
+28 December 2026. Test version `0.5-test8`, built from commit `85a7856`; branch `repair`, from commit `6f94c19` on. `main` is untouched. The way back: `6f94c19`,
 the end of Phase 6.
 
 **In one sentence:** the whole list of the plan was gone through once more, this time with what nobody had tried before (restarts, sleeping, crashes, a full disk,
