@@ -1,0 +1,14 @@
+8 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [75 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the counter of pictures works: it sees a dot that moves all the time  [75.0]
+PASS  the mouse, wherever it rests: nothing is drawn while nothing moves  [{'the middle': 0.0, 'the bottom edge, below the dock': 0.0, 'the bottom edge, beside the dock': 0.0, 'the last line above the edge': 0.0, 'a dock icon': 0.0, 'b]
+PASS  every panel: nothing is drawn while nothing moves  [{'launcher': 0.0, 'quick-settings': 0.0, 'notifications': 0.2, 'calendar': 0.5, 'assistant': 0.0, 'overview': 0.0, 'session': 0.0, 'shortcuts': 0.0}]
+PASS  Mochi's own windows: nothing is drawn while nothing moves  [{'the welcome guide': 0.0, 'Settings': 0.0, 'Settings, Glass': 0.0, 'Settings, Wallpaper': 0.0, 'Settings, Motion': 0.2, 'Settings, Network': 0.0, 'Settings, So]
+PASS  the everyday apps: nothing is drawn while nothing moves  [{'Files': 0.0, 'Text Editor': 0.0, 'Terminal': 0.0, 'Firefox': 0.0, 'Calculator': 0.0, 'Calendar': 0.0, 'Weather': 0.0, 'Clocks': 0.0, 'Writer': 0.0, 'Software']
+PASS  every mode of the glass, and the widgets: nothing is drawn while nothing moves  [{'premium, a window': 0.0, 'premium, a panel over it': 0.0, 'balanced, a window': 0.0, 'balanced, a panel over it': 0.2, 'low, a window': 0.0, 'low, a panel ove]
+
+CHAPTERS
+0:00  Power on
+0:13  Task Manager, and a mouse that lies still

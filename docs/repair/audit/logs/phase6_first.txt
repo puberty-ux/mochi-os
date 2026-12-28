@@ -1,0 +1,27 @@
+18 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [55 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  the guide opens at the first login
+PASS  there is no internet now
+PASS  the guide went through all its pages without a network
+PASS  after the last stop it is over
+PASS  the guide made room
+PASS  it can be had again: mochi-shell-ctl tour  [{'stop': 1, 'of': 7, 'title': 'The hand', 'light': [4, -3, 53, 44]}]
+PASS  logged in again
+PASS  the session speaks Persian  [LANG=fa_IR.UTF-8 # Chosen in Mochi: Settings > Keyboard & Language > Language LANG=fa_IR.UTF-8 > Warning: Virtual modifier Hyper multiply defined > Using 0, ign]
+SEEN  the clock  [دوشنبه 28 دسامبر 12:07]
+PASS  Files speaks Persian  [خانه]
+PASS  LibreOffice speaks Persian, without the internet  [['بی\u200cعنوان 1 — LibreOffice Writer', 'Welcome to LibreOffice!']]
+PASS  Mochi's own window stays the way round that its English words want  [(182, [70, 59], [1140, 640])]
+PASS  the desktop has no trouble with it
+PASS  and back to English  [# Chosen in Mochi: Settings > Keyboard & Language > Language LANG=en_US.UTF-8]
+
+CHAPTERS
+0:00  Power on
+0:10  The first start
+0:41  A short tour
+1:00  Another language

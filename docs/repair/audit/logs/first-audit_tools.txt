@@ -1,0 +1,14 @@
+7 passed, 1 failed
+
+PASS  boots from the boot menu to the desktop  [76 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  mochi-net knows that somebody else switched Wi-Fi off  [Connected: Wired connection 1 (Ethernet (cable)). Wi-Fi: off · internet: full]
+PASS  mochi-bt knows that somebody else switched Bluetooth off  [Bluetooth is off. Adapter localhost-live (C0:98:E5:00:00:01): off]
+PASS  mochi-net knows that somebody else switched Wi-Fi on  [Connected: Wired connection 1 (Ethernet (cable)). Wi-Fi: on · internet: full]
+PASS  mochi-bt knows that somebody else switched Bluetooth on  [Bluetooth is on. No device connected. Adapter localhost-live (C0:98:E5:00:00:01): on]
+SEEN  in range before
+FAIL  mochi-net wifi finds a router that was switched on a moment ago; what NetworkManager knew didn't have it  [known: HomeNet ▂▄▆█ HomeNet WPA2 2.4 GHz took 195 ms]
+PASS  mochi-sound knows what somebody else did to the volume  [(37, True)]
+
+CHAPTERS
+0:00  Power on

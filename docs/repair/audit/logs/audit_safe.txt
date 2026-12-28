@@ -1,0 +1,96 @@
+94 passed, 0 failed
+
+PASS  an old PC (BIOS), safe graphics: the boot menu shows itself
+PASS  an old PC (BIOS), safe graphics: boots without any graphics driver  [48 s in the virtual PC]
+PASS  an old PC (BIOS), safe graphics: and the picture is whole  [1024x768, 2219 colours, 37% of it one colour, neighbours differ by 4.2: a desktop]
+PASS  an old PC (BIOS), safe graphics: started with the words of that line  [BOOT_IMAGE=/images/pxeboot/vmlinuz root=live:CDLABEL=MOCHI-OS-0-5-TEST9 rd.live.image nomodeset vga=792 mochi.safegfx=1 quiet rhgb]
+PASS  an old PC (BIOS), safe graphics: the picture has the size that the line promises  [(1024, 768)]
+PASS  an old PC (BIOS), safe graphics: Mochi knows why  [2026-12-28 17:57:01 mochi-session: safe graphics session: safe graphics was picked at boot]
+PASS  an old PC (BIOS), safe graphics: who draws  [DRIVER=simple-framebuffer MODALIAS=platform:simple-framebuffer by-path card0 Mem: 5908 934 4686 39 734 4974 cairo]
+PASS  an old PC (BIOS), safe graphics: without a graphics card Mochi picks the safe session (labwc)
+PASS  an old PC (BIOS), safe graphics: safe session: the same bar and dock, as solid panels  [{'bar': 1.0, 'dock': 1.0, 'launcher': 1.0, 'quick': 1.0, 'notifications': 1.0, 'widgets': 1.0, 'menu': 1.0, 'window': 1.0}]
+PASS  an old PC (BIOS), safe graphics: safe session: launcher
+PASS  an old PC (BIOS), safe graphics: safe session: Do Not Disturb really switches on, and the bell is crossed out at once  [{'icon': 'bell-slash', 'moves': False, 'busy': False}]
+PASS  an old PC (BIOS), safe graphics: safe session: the dock lists real windows  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal', 'Mochi AI', 'Mochi Settings', 'Calendar', 'Weather', 'Rhythmbox Music Player', 'Video ]
+PASS  an old PC (BIOS), safe graphics: safe session: minimise
+PASS  an old PC (BIOS), safe graphics: safe session: workspace 2
+PASS  an old PC (BIOS), safe graphics: Settings on this small screen  [1024x768, 2948 colours, 24% of it one colour, neighbours differ by 4.6: a desktop]
+PASS  an old PC (BIOS), safe graphics: the installer on this small screen  [1024x768, 1479 colours, 69% of it one colour, neighbours differ by 2.7: a desktop]
+PASS  an old PC (BIOS), fewer colours: the boot menu shows itself
+PASS  an old PC (BIOS), fewer colours: boots without any graphics driver  [49 s in the virtual PC]
+PASS  an old PC (BIOS), fewer colours: and the picture is whole  [1024x768, 174 colours, 37% of it one colour, neighbours differ by 4.3: a desktop]
+PASS  an old PC (BIOS), fewer colours: started with the words of that line  [BOOT_IMAGE=/images/pxeboot/vmlinuz root=live:CDLABEL=MOCHI-OS-0-5-TEST9 rd.live.image nomodeset vga=791 mochi.safegfx=1 quiet rhgb]
+PASS  an old PC (BIOS), fewer colours: the picture has the size that the line promises  [(1024, 768)]
+PASS  an old PC (BIOS), fewer colours: Mochi knows why  [2026-12-28 18:00:07 mochi-session: safe graphics session: safe graphics was picked at boot]
+PASS  an old PC (BIOS), fewer colours: who draws  [DRIVER=simple-framebuffer MODALIAS=platform:simple-framebuffer by-path card0 Mem: 5908 941 4683 38 730 4967 cairo]
+PASS  an old PC (BIOS), fewer colours: without a graphics card Mochi picks the safe session (labwc)
+PASS  an old PC (BIOS), fewer colours: safe session: the same bar and dock, as solid panels  [{'bar': 1.0, 'dock': 1.0, 'launcher': 1.0, 'quick': 1.0, 'notifications': 1.0, 'widgets': 1.0, 'menu': 1.0, 'window': 1.0}]
+PASS  an old PC (BIOS), fewer colours: safe session: launcher
+PASS  an old PC (BIOS), fewer colours: safe session: Do Not Disturb really switches on, and the bell is crossed out at once  [{'icon': 'bell-slash', 'moves': False, 'busy': False}]
+PASS  an old PC (BIOS), fewer colours: safe session: the dock lists real windows  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal', 'Mochi AI', 'Mochi Settings', 'Calendar', 'Weather', 'Rhythmbox Music Player', 'Video ]
+PASS  an old PC (BIOS), fewer colours: safe session: minimise
+PASS  an old PC (BIOS), fewer colours: safe session: workspace 2
+PASS  an old PC (BIOS), fewer colours: Settings on this small screen  [1024x768, 435 colours, 24% of it one colour, neighbours differ by 4.7: a desktop]
+PASS  an old PC (BIOS), fewer colours: the installer on this small screen  [1024x768, 154 colours, 70% of it one colour, neighbours differ by 2.7: a desktop]
+PASS  a new PC (Secure Boot on), safe graphics: the boot menu shows itself
+PASS  a new PC (Secure Boot on), safe graphics: boots without any graphics driver  [38 s in the virtual PC]
+PASS  a new PC (Secure Boot on), safe graphics: and the picture is whole  [1280x720, 2405 colours, 31% of it one colour, neighbours differ by 4.3: a desktop]
+PASS  a new PC (Secure Boot on), safe graphics: started with the words of that line  [BOOT_IMAGE=/images/pxeboot/vmlinuz root=live:CDLABEL=MOCHI-OS-0-5-TEST9 rd.live.image nomodeset bochs.modeset=1 mochi.safegfx=1 quiet rhgb]
+PASS  a new PC (Secure Boot on), safe graphics: the picture has the size that the line promises  [(1280, 720)]
+PASS  a new PC (Secure Boot on), safe graphics: Mochi knows why  [2026-12-28 18:02:58 mochi-session: safe graphics session: safe graphics was picked at boot]
+PASS  a new PC (Secure Boot on), safe graphics: who draws  [DRIVER=simple-framebuffer MODALIAS=platform:simple-framebuffer by-path card0 Mem: 5841 974 4583 42 736 4867 cairo]
+PASS  a new PC (Secure Boot on), safe graphics: without a graphics card Mochi picks the safe session (labwc)
+PASS  a new PC (Secure Boot on), safe graphics: safe session: the same bar and dock, as solid panels  [{'bar': 1.0, 'dock': 1.0, 'launcher': 1.0, 'quick': 1.0, 'notifications': 1.0, 'widgets': 1.0, 'menu': 1.0, 'window': 1.0}]
+PASS  a new PC (Secure Boot on), safe graphics: safe session: launcher
+PASS  a new PC (Secure Boot on), safe graphics: safe session: Do Not Disturb really switches on, and the bell is crossed out at once  [{'icon': 'bell-slash', 'moves': False, 'busy': False}]
+PASS  a new PC (Secure Boot on), safe graphics: safe session: the dock lists real windows  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal', 'Mochi AI', 'Mochi Settings', 'Calendar', 'Weather', 'Rhythmbox Music Player', 'Video ]
+PASS  a new PC (Secure Boot on), safe graphics: safe session: minimise
+PASS  a new PC (Secure Boot on), safe graphics: safe session: workspace 2
+PASS  a new PC (Secure Boot on), 1024x768: the boot menu shows itself
+PASS  a new PC (Secure Boot on), 1024x768: boots without any graphics driver  [41 s in the virtual PC]
+PASS  a new PC (Secure Boot on), 1024x768: and the picture is whole  [1024x768, 2221 colours, 37% of it one colour, neighbours differ by 4.2: a desktop]
+PASS  a new PC (Secure Boot on), 1024x768: started with the words of that line  [BOOT_IMAGE=/images/pxeboot/vmlinuz root=live:CDLABEL=MOCHI-OS-0-5-TEST9 rd.live.image nomodeset bochs.modeset=1 mochi.safegfx=1 quiet rhgb]
+PASS  a new PC (Secure Boot on), 1024x768: the picture has the size that the line promises  [(1024, 768)]
+PASS  a new PC (Secure Boot on), 1024x768: Mochi knows why  [2026-12-28 18:04:33 mochi-session: safe graphics session: safe graphics was picked at boot]
+PASS  a new PC (Secure Boot on), 1024x768: who draws  [DRIVER=simple-framebuffer MODALIAS=platform:simple-framebuffer by-path card0 Mem: 5841 951 4607 39 732 4890 cairo]
+PASS  a new PC (Secure Boot on), 1024x768: without a graphics card Mochi picks the safe session (labwc)
+PASS  a new PC (Secure Boot on), 1024x768: safe session: the same bar and dock, as solid panels  [{'bar': 1.0, 'dock': 1.0, 'launcher': 1.0, 'quick': 1.0, 'notifications': 1.0, 'widgets': 1.0, 'menu': 1.0, 'window': 1.0}]
+PASS  a new PC (Secure Boot on), 1024x768: safe session: launcher
+PASS  a new PC (Secure Boot on), 1024x768: safe session: Do Not Disturb really switches on, and the bell is crossed out at once  [{'icon': 'bell-slash', 'moves': False, 'busy': False}]
+PASS  a new PC (Secure Boot on), 1024x768: safe session: the dock lists real windows  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal', 'Mochi AI', 'Mochi Settings', 'Calendar', 'Weather', 'Rhythmbox Music Player', 'Video ]
+PASS  a new PC (Secure Boot on), 1024x768: safe session: minimise
+PASS  a new PC (Secure Boot on), 1024x768: safe session: workspace 2
+PASS  a new PC (Secure Boot on), 1024x768: Settings on this small screen  [1024x768, 2950 colours, 24% of it one colour, neighbours differ by 4.6: a desktop]
+PASS  a new PC (Secure Boot on), 1024x768: the installer on this small screen  [1024x768, 1481 colours, 69% of it one colour, neighbours differ by 2.7: a desktop]
+PASS  QEMU's plain screen with UEFI, safe graphics: the boot menu shows itself
+PASS  QEMU's plain screen with UEFI, safe graphics: boots without any graphics driver  [37 s in the virtual PC]
+PASS  QEMU's plain screen with UEFI, safe graphics: and the picture is whole  [1280x800, 2682 colours, 29% of it one colour, neighbours differ by 3.9: a desktop]
+PASS  QEMU's plain screen with UEFI, safe graphics: started with the words of that line  [BOOT_IMAGE=/images/pxeboot/vmlinuz root=live:CDLABEL=MOCHI-OS-0-5-TEST9 rd.live.image nomodeset bochs.modeset=1 mochi.safegfx=1 quiet rhgb]
+PASS  QEMU's plain screen with UEFI, safe graphics: the picture has a usual size  [(1280, 800)]
+PASS  QEMU's plain screen with UEFI, safe graphics: Mochi knows why  [2026-12-28 18:07:24 mochi-session: safe graphics session: safe graphics was picked at boot]
+PASS  QEMU's plain screen with UEFI, safe graphics: who draws  [DRIVER=bochs-drm MODALIAS=pci:v00001234d00001111sv00001AF4sd00001100bc03sc00i00 by-path card1 Mem: 5841 970 4585 44 740 4870 cairo]
+PASS  QEMU's plain screen with UEFI, safe graphics: without a graphics card Mochi picks the safe session (labwc)
+PASS  QEMU's plain screen with UEFI, safe graphics: safe session: the same bar and dock, as solid panels  [{'bar': 1.0, 'dock': 1.0, 'launcher': 1.0, 'quick': 1.0, 'notifications': 1.0, 'widgets': 1.0, 'menu': 1.0, 'window': 1.0}]
+PASS  QEMU's plain screen with UEFI, safe graphics: safe session: launcher
+PASS  QEMU's plain screen with UEFI, safe graphics: safe session: Do Not Disturb really switches on, and the bell is crossed out at once  [{'icon': 'bell-slash', 'moves': False, 'busy': False}]
+PASS  QEMU's plain screen with UEFI, safe graphics: safe session: the dock lists real windows  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal', 'Mochi AI', 'Mochi Settings', 'Calendar', 'Weather', 'Rhythmbox Music Player', 'Video ]
+PASS  QEMU's plain screen with UEFI, safe graphics: safe session: minimise
+PASS  QEMU's plain screen with UEFI, safe graphics: safe session: workspace 2
+PASS  a new PC (Secure Boot on), mochi.session=safe: the boot menu shows itself
+PASS  a new PC (Secure Boot on), mochi.session=safe: boots without any graphics driver  [40 s in the virtual PC]
+PASS  a new PC (Secure Boot on), mochi.session=safe: and the picture is whole  [1280x800, 2676 colours, 29% of it one colour, neighbours differ by 3.9: a desktop]
+PASS  a new PC (Secure Boot on), mochi.session=safe: started with the words of that line  [BOOT_IMAGE=/images/pxeboot/vmlinuz root=live:CDLABEL=MOCHI-OS-0-5-TEST9 rd.live.image quiet rhgb mochi.session=safe]
+PASS  a new PC (Secure Boot on), mochi.session=safe: the picture has a usual size  [(1280, 800)]
+PASS  a new PC (Secure Boot on), mochi.session=safe: Mochi knows why  [2026-12-28 18:08:57 mochi-session: safe graphics session: safe graphics was picked at boot]
+PASS  a new PC (Secure Boot on), mochi.session=safe: who draws  [DRIVER=virtio-pci MODALIAS=pci:v00001AF4d00001050sv00001AF4sd00001100bc03sc00i00 by-path card1 renderD128 Mem: 5841 965 4592 44 737 4875 cairo]
+PASS  a new PC (Secure Boot on), mochi.session=safe: without a graphics card Mochi picks the safe session (labwc)
+PASS  a new PC (Secure Boot on), mochi.session=safe: safe session: the same bar and dock, as solid panels  [{'bar': 1.0, 'dock': 1.0, 'launcher': 1.0, 'quick': 1.0, 'notifications': 1.0, 'widgets': 1.0, 'menu': 1.0, 'window': 1.0}]
+PASS  a new PC (Secure Boot on), mochi.session=safe: safe session: launcher
+PASS  a new PC (Secure Boot on), mochi.session=safe: safe session: Do Not Disturb really switches on, and the bell is crossed out at once  [{'icon': 'bell-slash', 'moves': False, 'busy': False}]
+PASS  a new PC (Secure Boot on), mochi.session=safe: safe session: the dock lists real windows  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal', 'Mochi AI', 'Mochi Settings', 'Calendar', 'Weather', 'Rhythmbox Music Player', 'Video ]
+PASS  a new PC (Secure Boot on), mochi.session=safe: safe session: minimise
+PASS  a new PC (Secure Boot on), mochi.session=safe: safe session: workspace 2
+PASS  an old PC where nobody can draw: the boot menu shows itself
+PASS  an old PC where nobody can draw: a text says what helps  [Mochi cannot show its desktop on this PC yet. There is nothing to draw on: no driver for this graphics card is running, and the PC offers no simple picture of i]
+PASS  an old PC where nobody can draw: because there is really nothing to draw on
+PASS  an old PC where nobody can draw: after Enter the login screen comes  [Mon, 28 Dec 2026 - 18:11 � Authenticate into localhost-live ��������������������������������������������� � � � Username: � � � ��������������������������������]

@@ -1,0 +1,16 @@
+9 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [76 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  mochi-net knows that somebody else switched Wi-Fi off  [Connected: Wired connection 1 (Ethernet (cable)). Wi-Fi: off · internet: full]
+PASS  mochi-bt knows that somebody else switched Bluetooth off  [Bluetooth is off. Adapter localhost-live (C0:98:E5:00:00:01): off]
+PASS  mochi-net knows that somebody else switched Wi-Fi on  [Connected: Wired connection 1 (Ethernet (cable)). Wi-Fi: on · internet: full]
+PASS  mochi-bt knows that somebody else switched Bluetooth on  [Bluetooth is on. No device connected. Adapter localhost-live (C0:98:E5:00:00:01): on]
+PASS  the second pretend router sends  [AP-ENABLED]
+SEEN  in range before
+PASS  mochi-net wifi finds a router that began to send five seconds ago  [known: HomeNet ▂▄▆█ Cafe Open (no password) 2.4 GHz ▂▄▆█ HomeNet WPA2 2.4 GHz took 3960 ms NetworkManager's list has it after 3978 ms]
+SEEN  NetworkManager knew it before anybody asked  [no]
+PASS  mochi-sound knows what somebody else did to the volume  [(37, True)]
+
+CHAPTERS
+0:00  Power on

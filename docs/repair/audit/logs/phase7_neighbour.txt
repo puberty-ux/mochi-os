@@ -1,0 +1,21 @@
+15 passed, 0 failed
+
+PASS  UEFI: the boot menu shows itself
+PASS  boots from the boot menu to the desktop  [77 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the disk of Windows is the same as before, byte by byte  [e0c0f71f440257d5 e0c0f71f440257d5]
+PASS  the installer takes no disk by itself: it asks  [APP Firefox frame | Anaconda Web UI — Mozilla Firefox | | 0,0 1204x640 document web | Anaconda Web UI | | 0,1 1204x639 heading | Mochi OS 0.5-test9 installation]
+PASS  and it says which one has Windows
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  it was started by UEFI
+PASS  Windows is in the boot menu  [menuentry_id_option="--id" menuentry_id_option="" menuentry 'Windows Boot Manager (on /dev/vda1)' --class windows --class os $menuentry_id_option 'osprober-efi-]
+PASS  the boot menu shows itself
+PASS  both are there, and Mochi starts
+PASS  the files on it can be read and written from Mochi, with a click in Files  [my photos from Mochi years of work]
+SEEN  the password was asked for  [['Windows']]
+PASS  and put away again  [Unmounted /dev/vda3. Unmounted /dev/vda4.]
+
+CHAPTERS
+0:00  Power on

@@ -1,0 +1,34 @@
+24 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [71 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  the installer's disk can do it  [['System', 'Power', 'Updates', 'Mochi AI', 'AI Boost', 'About', 'Apps and system', 'Software', 'Shows what is new, and installs it when you say so', 'Open', 'In]
+PASS  remembered by hand  [{'possible': True, 'why': '', 'on': True, 'restart': False, 'states': [{'name': '1798481308-hand', 'when': 1798481308, 'kind': 'hand', 'kernels': ['7.3.11-300.f]
+PASS  dnf installs something: the state before it is remembered by itself  [({'possible': True, 'why': '', 'on': True, 'restart': False, 'states': [{'name': '1798481328-update', 'when': 1798481328, 'kind': 'update', 'kernels': ['7.3.11-]
+PASS  so does the service that Software uses  [({'possible': True, 'why': '', 'on': True, 'restart': False, 'states': [{'name': '1798481337-update', 'when': 1798481337, 'kind': 'update', 'kernels': ['7.3.11-]
+SEEN  how much room they take  [/dev/vda3 28G 3.2G 25G 12% / Total Exclusive Set shared Filename]
+SEEN  what can be pressed  [['Go back to Today, 10:08: Before an installation or update', 'Go back to Today, 10:08: Remembered by hand']]
+PASS  the running system isn't touched  [cowsay-3.8.4-6.fc45.noarch changed]
+PASS  the PC starts with the earlier state
+PASS  what was installed and set since then is gone  [package cowsay is not installed package sl is not installed cat: /etc/mochi-test: No such file or directory mine /dev/vda3[/root]]
+PASS  the person's own file is there  [package cowsay is not installed package sl is not installed cat: /etc/mochi-test: No such file or directory mine /dev/vda3[/root]]
+PASS  the state before going back is remembered, too  [{'possible': True, 'why': '', 'on': True, 'restart': False, 'states': [{'name': '1798481363-back', 'when': 1798481363, 'kind': 'back', 'kernels': ['7.3.11-300.f]
+PASS  Settings says that it waits for a restart  [('Restart the PC: then everything is as it was. The present state is kept, too.', ['System', 'Power', 'Updates', 'Mochi AI', 'AI Boost', 'About', 'Apps and syst]
+PASS  it starts again
+PASS  forward again: everything is back  [cowsay-3.8.4-6.fc45.noarch changed mine]
+PASS  it starts with the other kernel
+PASS  it runs with the kernel that Fedora 45 came with  [7.2.11-300.fc45.x86_64]
+PASS  the kernel from before is gone from /boot  [[8/8] Removing kernel-tools-libs-0:7.3. 100% | 1.0 B/s | 2.0 B | 00m02s Complete! /boot: config-7.2.11-300.fc45.x86_64 efi grub2 initramfs-0-rescue-64867492f5c6]
+PASS  going back made its files and its line in the menu anew, and took the other one out  [Restart the PC: then everything is as it was. The present state is kept, too. real 0m53.526s user 1m4.297s sys 0m19.344s /boot: config-7.2.11-300.fc45.x86_64 co]
+PASS  it starts with the state from the very beginning
+PASS  with its own kernel, without the programs, and with the person's file  [7.3.11-300.fc45.x86_64 package cowsay is not installed mine]
+SEEN  what is remembered in the end  [[('back', ['7.2.11-300.fc45.x86_64']), ('back', ['7.3.11-300.fc45.x86_64']), ('back', ['7.3.11-300.fc45.x86_64']), ('update', ['7.3.11-300.fc45.x86_64']), ('hand', ['7.3.11-300.fc45.x86_64'])]]
+PASS  all forgotten: nothing is left of the kernel that nobody has any more  [vmlinuz-0-rescue-64867492f5c645b88802fbec26f1bad9 vmlinuz-7.3.11-300.fc45.x86_64]
+
+CHAPTERS
+0:00  Power on
+0:13  Earlier states
+0:19  Going back
