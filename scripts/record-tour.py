@@ -350,7 +350,7 @@ def menu(t, seconds=90):
         with open(file, "rb") as f:
             _kind, size, _most, data = f.read().split(b"\n", 3)
         w, h = map(int, size.split())
-        if h == 720 and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
+        if (h == 720 or os.environ.get("VM_FIRMWARE") == "secure") and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
             return True
     return False
 
@@ -358,7 +358,7 @@ def menu(t, seconds=90):
 def boot(t):
     folder = os.path.join(t.work, "s000")
     t.rec.start_segment(folder)
-    if os.environ.get("VM_FIRMWARE") == "uefi":
+    if os.environ.get("VM_FIRMWARE") in ("uefi", "secure"):
         # The files that UEFI reads are in a small disk image inside the ISO, so the word for the full desktop is typed: E, at the end of the line "linux", F10.
         t.check(menu(t), "UEFI: the boot menu shows itself")
         t.shot("menu-uefi")

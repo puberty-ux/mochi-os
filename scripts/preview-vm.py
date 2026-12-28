@@ -89,6 +89,8 @@ def main():
         load("install_test", os.path.join(HERE, "install-test.py")).play(iso, out, mod, rpms)
         return
     os.environ["VM_GRAPHICS"] = getattr(mod, "GRAPHICS", "std")
+    if getattr(mod, "FIRMWARE", None):           # "uefi" or "secure" (Secure Boot is on) instead of a BIOS
+        os.environ["VM_FIRMWARE"] = mod.FIRMWARE
     disk = None
     if getattr(mod, "ROOM", False):              # an empty disk of 30 GB, for what doesn't fit into the live system's memory
         disk = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "mochi-room.qcow2")

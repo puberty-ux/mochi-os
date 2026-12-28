@@ -229,8 +229,8 @@ def play(iso, out, scene, rpms):
     """Installs Mochi, starts it from its disk, logs in, and plays the scene there. It has t.word, the password of the account."""
     tour.Tour.share = SHARE
     disk = os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "mochi-disk.qcow2")
-    if getattr(scene, "UEFI", False):
-        os.environ["VM_FIRMWARE"] = "uefi"
+    if getattr(scene, "UEFI", False) or getattr(scene, "FIRMWARE", None):
+        os.environ["VM_FIRMWARE"] = getattr(scene, "FIRMWARE", "uefi")
     if getattr(scene, "NEIGHBOUR", None):
         os.environ["VM_NEIGHBOUR"] = scene.NEIGHBOUR(os.path.dirname(disk))
     if getattr(scene, "OWN_DISK", None):                      # the PC's disk isn't empty
