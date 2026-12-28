@@ -152,6 +152,13 @@ def under(paths, key):
     return any(key == p or key.startswith(p) for p in paths)
 
 
+def shown(a, b):
+    """The difference, not the whole of a long list."""
+    if isinstance(a, list) and isinstance(b, list):
+        return {"no more": [x for x in a if x not in b], "new": [x for x in b if x not in a]}
+    return a, b
+
+
 def compare(t, before, after, when, only=None, but=()):
     """One check for each thing in the plan; whatever differs is written down."""
     keys = {k for k in {*before, *after} if before.get(k) != after.get(k) and not under((*RESTLESS, *but), k)}
@@ -161,10 +168,10 @@ def compare(t, before, after, when, only=None, but=()):
         mine = {k for k in keys if under(paths, k)} - done
         done |= {k for k in {*before, *after} if under(paths, k)}
         if only is None or name in only:
-            t.check(not mine, f"{when}: {name}", {k: (before.get(k), after.get(k)) for k in sorted(mine)[:4]})
+            t.check(not mine, f"{when}: {name}", {k: shown(before.get(k), after.get(k)) for k in sorted(mine)[:4]})
     rest = sorted(keys - done)
     if rest:
-        seen(t, f"{when}: also different", {k: (before.get(k), after.get(k)) for k in rest[:12]})
+        seen(t, f"{when}: also different", {k: shown(before.get(k), after.get(k)) for k in rest[:12]})
 
 
 def picture(t, name):
@@ -241,7 +248,8 @@ def restart(t):
     t.guest("for i in $(seq 30); do nmcli -g GENERAL.STATE dev show 2>/dev/null | grep -q '^100' && break; sleep 1; done; sleep 4", 60)
     after = now(t)
     # Who draws the apps and the pointer is chosen for the next start: now it has to be so.
-    t.check({"GSK_RENDERER=gl", "MOCHI_POINTER=desktop"} <= set(after["drawing"]), "what was chosen for the next start counts now: OpenGL, and the desktop draws the pointer", after["drawing"])
+    own_pointer = after.get("desktop/options/cursor:no_hardware_cursors/int")
+    t.check("GSK_RENDERER=gl" in after["drawing"] and own_pointer == 1, "what was chosen for the next start counts now: OpenGL, and the desktop draws the pointer", (after["drawing"], own_pointer))
     compare(t, t.before, after, "after a restart", but=("drawing", "desktop/options/cursor:no_hardware_cursors"))
     t.before = after
     pic = picture(t, "after-restart")

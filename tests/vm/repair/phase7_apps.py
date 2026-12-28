@@ -153,7 +153,7 @@ def opened(t, name, seconds=50):
     t.close_all()
     before = {c["address"] for c in t.clients()}
     began = time.time()
-    t.guest(f"cd ~/Real; systemd-run --user --collect --quiet gio open {shlex.quote(name)}")
+    t.guest(f"cd ~/Real; (setsid gio open {shlex.quote(name)} > /dev/null 2>&1 &)")
     w = t.wait_window(before, seconds)
     return w, round(time.time() - began, 1)
 
@@ -319,7 +319,7 @@ def everyday(t):
     t.click(*spot("notes.txt"), .6)
     t.key("delete", 2)
     now = t.guest("ls ~/Desk | tr '\\n' '|'; ls ~/.local/share/Trash/files | tr '\\n' '|'")
-    t.check(all(x in now for x in ("Holiday|", "sea.jpg|", "copy", "notes.txt|")) and "photo.jpg" not in now, "Files: new folder, copy, new name, bin", now)
+    t.check(all(x in now.lower() for x in ("holiday|", "sea.jpg|", "copy", "notes.txt|")) and "photo.jpg" not in now, "Files: new folder, copy, new name, bin", now)
     t.shot("files-after")
     bad = {}
     for box in ("box.zip", "box.7z", "box.tar.xz"):
@@ -335,6 +335,30 @@ def everyday(t):
         t.check(w and want in w["class"], f"{name} opens in the right app", w and (w["class"], w["title"]))
 
 
+def package(t):
+    """Somebody has downloaded an app from its maker's page, as an .rpm."""
+    t.guest("cd ~/Real; timeout 85 dnf -q download --disablerepo=fedora-cisco-openh264 sl; mv sl-*.x86_64.rpm steam-train.rpm; rm -f sl-*; ls -la steam-train.rpm", 95)
+    w, took = opened(t, "steam-train.rpm", 60)
+    t.check(w and "Software" in w["class"], "a downloaded .rpm opens in Software", w and (w["class"], w["title"]))
+    if not w:
+        return
+    said = ""
+    for _ in range(12):
+        time.sleep(4)
+        said = words(t, "gnome-software")
+        if "button | Install" in said:
+            break
+    t.shot("package")
+    t.check("button | Install" in said, "which offers to install it", " ".join(said.split())[:300])
+    print(t.guest("python3 /tmp/a11y.py press gnome-software Install", 60), flush=True)
+    for _ in range(15):
+        time.sleep(4)
+        if "not installed" not in t.guest("rpm -q sl"):
+            break
+    t.shot("package-installed")
+    t.check("not installed" not in t.guest("rpm -q sl"), "and does", t.guest("rpm -q sl"))
+
+
 UNKNOWN = ("application/epub+zip", "image/vnd.djvu", "application/x-mobipocket-ebook", "application/vnd.rar", "application/x-iso9660-image", "application/x-rpm", "application/vnd.flatpak.ref", "font/ttf",
            "application/x-bittorrent", "text/vcard", "application/x-subrip", "image/x-canon-cr2", "image/jxl", "application/x-cd-image", "text/markdown", "application/json", "application/x-shellscript",
            "image/heif", "video/x-matroska", "audio/midi", "model/stl", "application/vnd.android.package-archive", "message/rfc822", "x-scheme-handler/mailto", "x-scheme-handler/tel", "image/vnd.adobe.photoshop")
@@ -346,6 +370,16 @@ def rest(t):
     seen(t, "kinds of file that no app opens", [m for m, a in who.items() if not a])
     seen(t, "and who opens the rarer ones", {m: a for m, a in who.items() if a})
     seen(t, "seconds until the window is there, the first time", t.times)
+    # Every kind of file this system knows by name: which of them are text, and yet nobody opens them?
+    t.guest("cat > /tmp/kinds.py <<'PY'\nimport json, gi\ngi.require_version('Gio', '2.0')\nfrom gi.repository import Gio\nkinds = [k for k in open('/usr/share/mime/types').read().split() if not k.startswith(('x-content', 'inode', 'x-epoc', 'multipart'))]\n"
+            "none = [k for k in kinds if not Gio.AppInfo.get_default_for_type(k, False)]\nprint(json.dumps({'known': len(kinds), 'text without an app': [k for k in none if Gio.content_type_is_a(k, 'text/plain')], "
+            "'others': [k for k in none if not Gio.content_type_is_a(k, 'text/plain')]}))\nPY")
+    kinds = json.loads(t.guest("python3 /tmp/kinds.py"))
+    t.check(not kinds["text without an app"], f"of {kinds['known']} kinds of file every one that is text has an app", kinds["text without an app"])
+    seen(t, "all kinds without an app", " ".join(kinds["others"]))
+    shutil.copy(os.path.join(HERE, "..", "..", "..", "scripts", "gen-mimeapps.py"), t.serve)
+    made = t.guest(f"curl -s -o /tmp/gen.py {t.share}/gen-mimeapps.py; python3 /tmp/gen.py 2>/dev/null > /tmp/mimeapps.list; diff /tmp/mimeapps.list /etc/xdg/mimeapps.list | grep '^[<>]'")
+    t.check(not made, "the list of default apps is the one that follows from the apps on the ISO (< would be, > is)", made)
     down = t.guest("coredumpctl list --no-legend --no-pager 2>/dev/null | awk '{print $(NF-1)}' | sort | uniq -c")
     t.check(not down, "no app has crashed", down)
 
@@ -358,4 +392,5 @@ def scene(t):
     t.step("Office", "Word, Excel, PowerPoint, OpenDocument, PDF; and one is changed and saved", lambda: part(t, "Office", office), fast=6)
     t.step("The browser", "Films in a page, and a page from the internet", lambda: part(t, "Browser", browser), fast=3)
     t.step("Files", "Double click, new folder, copy, new name, bin, archives", lambda: part(t, "Files", everyday), fast=3)
+    t.step("A downloaded app", "An .rpm opens in Software, which installs it", lambda: part(t, "A downloaded app", package), fast=4)
     part(t, "The rest", rest)

@@ -241,6 +241,7 @@ text/html=org.mozilla.firefox.desktop
 x-scheme-handler/http=org.mozilla.firefox.desktop
 x-scheme-handler/https=org.mozilla.firefox.desktop
 # org.gnome.TextEditor
+application/x-shellscript=org.gnome.TextEditor.desktop
 application/x-zerosize=org.gnome.TextEditor.desktop
 text/plain=org.gnome.TextEditor.desktop
 # gnome-disk-image-mounter
@@ -248,6 +249,9 @@ application/vnd.efi.img=gnome-disk-image-mounter.desktop
 application/vnd.efi.iso=gnome-disk-image-mounter.desktop
 application/x-cd-image=gnome-disk-image-mounter.desktop
 application/x-raw-disk-image=gnome-disk-image-mounter.desktop
+# gnome-software-local-file-packagekit
+application/x-redhat-package-manager=gnome-software-local-file-packagekit.desktop
+application/x-rpm=gnome-software-local-file-packagekit.desktop
 # org.gnome.FileRoller
 application/bzip2=org.gnome.FileRoller.desktop
 application/gzip=org.gnome.FileRoller.desktop
@@ -307,7 +311,6 @@ application/vnd.ms-msi=org.mochi.Windows.desktop
 application/vnd.microsoft.portable-executable=org.mochi.Windows.desktop
 application/x-rar=org.gnome.FileRoller.desktop
 application/x-rar-compressed=org.gnome.FileRoller.desktop
-application/x-rpm=org.gnome.FileRoller.desktop
 application/x-rzip=org.gnome.FileRoller.desktop
 application/x-rzip-compressed-tar=org.gnome.FileRoller.desktop
 application/x-source-rpm=org.gnome.FileRoller.desktop
@@ -331,7 +334,7 @@ inode/directory=org.gnome.Nautilus.desktop
 text/calendar=org.gnome.Calendar.desktop
 
 [Added Associations]
-# Rhythmbox plays these too, though it doesn't list them.
+# Rhythmbox and Text Editor open these too, though they don't list them.
 audio/aac=org.gnome.Rhythmbox3.desktop;
 audio/ogg=org.gnome.Rhythmbox3.desktop;
 audio/opus=org.gnome.Rhythmbox3.desktop;
@@ -343,3 +346,4 @@ audio/x-m4a=org.gnome.Rhythmbox3.desktop;
 audio/x-ms-wma=org.gnome.Rhythmbox3.desktop;
 audio/x-opus+ogg=org.gnome.Rhythmbox3.desktop;
 audio/x-wav=org.gnome.Rhythmbox3.desktop;
+application/x-shellscript=org.gnome.TextEditor.desktop;

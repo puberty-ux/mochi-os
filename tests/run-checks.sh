@@ -101,7 +101,7 @@ owners = {"org.gnome.Papers": "papers", "org.gnome.Loupe": "loupe", "org.gnome.S
           "org.gnome.Rhythmbox3": "rhythmbox", "libreoffice-writer": "libreoffice-writer",
           "libreoffice-calc": "libreoffice-calc", "libreoffice-impress": "libreoffice-impress",
           "org.mozilla.firefox": "firefox", "org.gnome.TextEditor": "gnome-text-editor",
-          "gnome-disk-image-mounter": "gnome-disk-utility", "org.gnome.FileRoller": "file-roller",
+          "gnome-disk-image-mounter": "gnome-disk-utility", "org.gnome.FileRoller": "file-roller", "gnome-software-local-file-packagekit": "gnome-software",
           "org.gnome.Nautilus": "nautilus", "org.gnome.Calendar": "gnome-calendar"}
 pkgs = set()
 with open(sys.argv[2]) as fh:
@@ -124,7 +124,7 @@ must = {"application/pdf": "org.gnome.Papers", "image/png": "org.gnome.Loupe", "
         "audio/x-flac": "org.gnome.Rhythmbox3", "audio/flac": "org.gnome.Rhythmbox3",
         "audio/ogg": "org.gnome.Rhythmbox3", "audio/x-wav": "org.gnome.Rhythmbox3", "text/plain": "org.gnome.TextEditor", "text/html": "org.mozilla.firefox",
         "x-scheme-handler/https": "org.mozilla.firefox", "inode/directory": "org.gnome.Nautilus",
-        "application/zip": "org.gnome.FileRoller",
+        "application/zip": "org.gnome.FileRoller", "application/x-rpm": "gnome-software-local-file-packagekit", "application/x-shellscript": "org.gnome.TextEditor",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "libreoffice-writer",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "libreoffice-calc",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation": "libreoffice-impress",

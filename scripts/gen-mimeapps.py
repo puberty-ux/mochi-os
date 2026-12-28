@@ -25,6 +25,8 @@ plan = [  # (app, filter) in priority order
                                              "x-scheme-handler/https", "application/x-xpinstall")),
     ("org.gnome.TextEditor", None),
     ("gnome-disk-image-mounter", None),
+    # A downloaded app is installed, not unpacked.
+    ("gnome-software-local-file-packagekit", lambda m: m in ("application/x-rpm", "application/x-redhat-package-manager")),
     ("org.gnome.FileRoller", None),
     ("org.gnome.Nautilus", lambda m: m == "inode/directory"),
     ("org.gnome.Calendar", None), ("org.gnome.Contacts", None),
@@ -43,6 +45,10 @@ EXTRA_AUDIO = ["audio/ogg", "audio/wav", "audio/x-wav", "audio/vnd.wave", "audio
 added = [m for m in EXTRA_AUDIO if m not in chosen]
 for m in added:
     chosen[m] = "org.gnome.Rhythmbox3"
+# Scripts are text, but they also count as programs, so nobody feels responsible for them. (Files starts one when it is allowed to run.)
+EXTRA_TEXT = ["application/x-shellscript"]
+for m in EXTRA_TEXT:
+    chosen.setdefault(m, "org.gnome.TextEditor")
 # Apps list old alias names (audio/x-flac); tools such as xdg-mime look up the
 # current name (audio/flac): write both.
 aliases = {}
@@ -67,7 +73,8 @@ for app in dict.fromkeys(a for a, _ in plan):
     if app in groups:
         out.append(f"# {app}")
         out += [f"{m}={app}.desktop" for m in sorted(groups[app])]
-out += ["", "[Added Associations]", "# Rhythmbox plays these too, though it doesn't list them."]
+out += ["", "[Added Associations]", "# Rhythmbox and Text Editor open these too, though they don't list them."]
 out += [f"{m}=org.gnome.Rhythmbox3.desktop;" for m in sorted(added)]
+out += [f"{m}=org.gnome.TextEditor.desktop;" for m in sorted(EXTRA_TEXT)]
 print("\n".join(out))
 print(f"{len(chosen)} types, " + ", ".join(f"{a.split('.')[-1]} {len(v)}" for a, v in groups.items()), file=sys.stderr)
