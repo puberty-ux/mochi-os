@@ -77,7 +77,27 @@ the worst one was in the boot menu since the first ISO: on an old PC the line "s
 
 ## Which files
 
-@FILES_TABLE@
+| | File | For |
+|---|---|---|
+| Build | `kickstart/mochi-live.ks` | B91, B92, B93, B94 |
+| | `scripts/build-iso.sh`, `scripts/check-iso.sh` (new) | B91, B92, the look into the finished ISO |
+| | `boot/lorax/grub2-bios.cfg` | B108, B111 |
+| | `boot/lorax/grub2-efi.cfg` | B109, B110 |
+| Repositories | `rootfs/etc/yum.repos.d/_copr_sdegler-hyprland.repo`, `rootfs/etc/pki/rpm-gpg/RPM-GPG-KEY-copr-sdegler-hyprland` (new) | B93, B94 |
+| Start of the desktop | `rootfs/usr/bin/mochi-session` | B95, B96, B112 |
+| | `rootfs/usr/libexec/mochi/mochi-hyprland`, `rootfs/usr/share/mochi/hypr/mochi.lua`, `rootfs/usr/bin/mochi-welcome` | B95, B98 |
+| | `rootfs/etc/grub.d/01_mochi_gfx` | B108: says what the kernel really gets |
+| Drivers | `rootfs/usr/bin/mochi-drivers`, `rootfs/usr/share/mochi/python/mochi_drivers.py`, `rootfs/usr/share/mochi/python/mochisettings/drivers.py`, `rootfs/usr/bin/mochi-ai-panel` | B99 to B103 |
+| Memory | `rootfs/usr/bin/mochi-lowram`, `rootfs/usr/libexec/mochi/mochi-lowram-helper` | B97 |
+| Networks | `rootfs/usr/bin/mochi-net`, `rootfs/usr/share/mochi/python/mochi_net.py` | B104 |
+| | `rootfs/usr/share/mochi/python/mochi_bt.py` | B105 |
+| AI | `rootfs/etc/systemd/system/ollama.service.d/10-mochi.conf` | the address, said once more |
+| Look | `rootfs/usr/share/mochi/fuzzel.ini` (moved), `rootfs/usr/lib/tmpfiles.d/mochi.conf`, `scripts/update-skel.py` | B106 |
+| Automatic checks | `.github/workflows/build.yml`, `.github/workflows/publish.yml` | B107, B113, Secure Boot, the weekly look |
+| | `scripts/boot-test.sh`, `scripts/ppm2png.py` | B113 |
+| | `tests/run-checks.sh`, `tests/test_boot_menus.py` (new), `tests/test_hypr_setup.sh` (new), `tests/test_session.sh`, `tests/test_drivers.py`, `tests/test_lowram.py`, `tests/test_net.py`, `tests/test_bt.py` | the new tests fail on the old files |
+| | `tests/vm/repair/audit_*.py` (7 new scenes), `scripts/record-*.py`, `scripts/preview-vm.py`, `scripts/install-test.py` | the same on a finished ISO |
+| Documents | `docs/SYSTEM.md`, `docs/HARDWARE-CHECKLIST.md`, `README.md` | |
 
 ## What is left, and what it means
 
