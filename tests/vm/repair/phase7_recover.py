@@ -202,7 +202,7 @@ def no_room(t):
     t.check(ok, "not a byte is free: somebody can log in all the same")
     t.helper()
     time.sleep(2)
-    t.check(len(t.guest(LAYERS).split()) >= 2 and t.guest("pidof -x mochi-shell || echo none") != "none", "with bar and dock", t.guest(LAYERS))
+    t.check(len(t.guest(LAYERS).split()) >= 2 and t.guest("pgrep -f bin/mochi-shell || echo none") != "none", "with bar and dock", t.guest(LAYERS))
     look = t.guest("python3 -c \"import json, os; d = json.load(open(os.path.expanduser('~/.config/mochi/shell.json'))); print(len(d))\"")
     t.check(look.isdigit() and int(look) > 30, "and no setting was lost", look)
 
