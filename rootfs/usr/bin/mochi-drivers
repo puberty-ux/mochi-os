@@ -358,7 +358,7 @@ def explain(info):
     steps = ["The driver is built on this PC for its kernel, the heart of the system. That takes a few minutes, now and after every update of the kernel. Keep the PC on meanwhile."]
     if info["secure_boot"]:
         steps.append("Secure Boot is on: this PC starts only what is signed. Mochi makes a key and signs the driver with it. At the next start a blue screen (“MOK management”) asks whether to "
-                     "trust that key. Choose “Enroll MOK”, “Continue”, “Yes”, and type the number that Mochi shows you afterwards.")
+                     "trust that key. Press any key within ten seconds, choose “Enroll MOK”, “Continue”, “Yes”, and type the number that Mochi shows you afterwards.")
     steps.append("Then the PC has to restart. The driver works from then on.")
     return {"card": cards[0]["device_id"], "driver": "NVIDIA 580xx" if old else "NVIDIA", "family": family, "secure_boot": info["secure_boot"],
             "good": ["Games, films and Mochi AI run on the card itself: much faster than with the open driver."] + (
@@ -514,7 +514,7 @@ def trust(info):
     number = mok["number"] if good and mok["asked"] else None
     if good:
         write_state(ok=True, needs_restart=True, **({"mok_password": number} if number else {}))
-        log(f"Restart. On the blue screen choose 'Enroll MOK' -> 'Continue' -> 'Yes', and type this: {number}" if number else "Restart: this PC trusts the key already, so the driver works from then on.")
+        log(f"Restart. On the blue screen press a key within ten seconds, choose 'Enroll MOK' -> 'Continue' -> 'Yes', and type this (nothing is shown while you type): {number}" if number else "Restart: this PC trusts the key already, so the driver works from then on.")
     progress("Done" if good else "It didn't work", 1, True, None if good else f"“{desc}” didn't work. Details: {LOG_FILE}", doing="trust", restart=good, mok=number)
     return 0 if good else 5
 
@@ -712,7 +712,7 @@ def install(info, with_rocm, assume_yes):
         return 5
     if number:
         log("\nSecure Boot is on. At the next restart a blue screen (MOK manager) appears:\n"
-            "  choose 'Enroll MOK' -> 'Continue' -> 'Yes', type this password, then 'Reboot':\n"
+            "  press a key within ten seconds, choose 'Enroll MOK' -> 'Continue' -> 'Yes', type this password (nothing is shown while you type), then 'Reboot':\n"
             f"      {number}\n")
     if p["needs_restart"]:
         log("Done. Restart the PC to start using the new driver.")

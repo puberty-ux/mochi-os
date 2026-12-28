@@ -32,6 +32,7 @@ def safe(t, words, picture):
     """The safe session came, and its first window says why."""
     said = t.guest(f"pgrep -a labwc; grep 'safe graphics session' {LOG}")
     t.check("labwc" in said and words in said, "the safe session comes instead of a black screen, and knows why", said)
+    t.guest("pkill foot")                                # the test's own terminal stands in front of it
     time.sleep(3)
     t.shot(picture)
     t.check(t.guest("pgrep -f bin/mochi-shell || echo none") != "none" and t.guest("pgrep -f bin/mochi-welcome || echo none") != "none", "with bar and dock, and a window that says it")

@@ -17,7 +17,8 @@ import mochi_ui as ui  # noqa: E402
 
 TOOL = os.environ.get("MOCHI_DRIVERS", "/usr/bin/mochi-drivers")
 PROGRESS = os.environ.get("MOCHI_DRIVERS_PROGRESS", "/run/mochi/drivers.json")
-BLUE_SCREEN = "At the next start a blue screen appears. Choose “Enroll MOK”, “Continue”, “Yes”, type this number, and then “Reboot”. Write it down now."
+BLUE_SCREEN = ("At the next start a blue screen appears. Press any key within ten seconds, choose “Enroll MOK”, “Continue”, “Yes”, and type this number (nothing is shown "
+               "while you type). Then “Reboot”. Write it down now.")
 WHY = {"restart": ("NVIDIA's driver is installed", "It works after a restart."),
        "open": ("This start uses the open driver", "Somebody chose that line in the boot menu. NVIDIA's driver is there and comes back with the next normal start."),
        "kernel": ("NVIDIA's driver isn't ready for this kernel", "It is built anew after every update of the kernel, and that hasn't worked yet. Until then the open driver does the work."),

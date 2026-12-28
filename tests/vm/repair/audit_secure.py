@@ -40,7 +40,8 @@ def driver(t, *words, seconds=1800):
 
 def switched_off(t):
     pretend(t)
-    t.check("disabled" in t.guest("mokutil --sb-state"), "Secure Boot is off", t.guest("mokutil --sb-state"))
+    said = t.guest("mokutil --sb-state")
+    t.check("disabled" in said or "doesn't support" in said, "Secure Boot is off", said)
     say(t, "plan", "mochi-drivers detect; mochi-drivers plan")
     now = driver(t, "install")
     t.check(now.get("done") and not now.get("error") and now.get("restart") and not now.get("mok"), "NVIDIA's driver is installed; nobody speaks of a blue screen", now)
@@ -80,7 +81,7 @@ def asked_twice(t):
     second = driver(t, "trust")
     t.check(first.get("mok") and second.get("mok") and first["mok"] != second["mok"], "asked twice before the restart: two numbers", (first.get("mok"), second.get("mok")))
     log = t.guest("tail -60 /var/log/mochi-drivers.log")
-    t.check("akmods" not in log.split("trust the driver's key")[-1], "nothing had to be built for it", "")
+    t.check("akmods --force" not in log.split("(takes a few minutes)")[-1] and "Build the driver once more" not in log, "nothing had to be built for it", log[-300:])
     seen(t, "what waits for the restart", root(t, "mokutil --list-new 2>&1 | grep -E 'Subject:|SHA1' | head -3"))
     t.number = second["mok"]
 
