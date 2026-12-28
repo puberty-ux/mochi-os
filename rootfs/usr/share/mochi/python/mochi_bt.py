@@ -146,6 +146,7 @@ def state():
                             "trusted": bool(d.get("Trusted")), "blocked": bool(d.get("Blocked")),
                             "rssi": d.get("RSSI"), "battery": int(battery) if battery is not None else None,
                             "adapter": d.get("Adapter", "")})
+    adapters.sort(key=lambda a: not a["powered"])                # everybody goes by the first one: "off" means that none of them is on
     devices.sort(key=lambda d: (not d["connected"], not d["paired"], d["name"].lower()))
     return {"available": True, "adapters": adapters, "devices": devices}
 
@@ -216,7 +217,9 @@ def stay_off(path):
 
 
 def set_powered(on, patience=3.0):
-    adapter = _adapter()
+    """On: the adapter that Mochi uses. Off: all of them (a stick beside the one that is built in would go on sending, also in airplane mode)."""
+    st = state()
+    adapter, others = _adapter(st), [a for a in st["adapters"][1:] if a["powered"]]
     lock = locks() if on else {}
     if lock.get("hard"):
         raise BtError("Bluetooth is switched off by a hardware switch or key.")
@@ -228,6 +231,9 @@ def set_powered(on, patience=3.0):
             _set(adapter["path"], ADAPTER, "Powered", GLib.Variant("b", on))
             if not on:
                 stay_off(adapter["path"])
+                for other in others:
+                    _set(other["path"], ADAPTER, "Powered", GLib.Variant("b", False))
+                    stay_off(other["path"])
             return on
         except BtError:                      # BlueZ hears of the lock a moment later, or is already at it
             if time.monotonic() > until:

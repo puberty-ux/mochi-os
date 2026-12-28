@@ -123,6 +123,19 @@ class BtTests(dbusmock.DBusTestCase):
         self.assertIn("in use with a phone", self.bt._friendly(GLib.Error("GDBus.Error:org.bluez.Error.Failed: le-connection-refused")))
         self.assertEqual(self.bt._friendly(GLib.Error("GDBus.Error:org.bluez.Error.Failed: br-connection-canceled")), "Stopped.")
 
+    def test_two_adapters(self):
+        # One is built in, one is a stick. "Off", and airplane mode with it, means both; what is on is the one that counts.
+        self.two_devices()
+        self.mock.AddAdapter("hci1", "stick")
+        self.bt.set_powered(False)
+        self.assertEqual([a["powered"] for a in self.bt.state()["adapters"]], [False, False])
+        self.bt.set_powered(True)
+        first, second = self.bt.state()["adapters"]
+        self.assertEqual((first["powered"], second["powered"], first["path"][-4:]), (True, False, "hci0"))
+        self.bt._set("/org/bluez/hci0", self.bt.ADAPTER, "Powered", self.bt.GLib.Variant("b", False))
+        self.bt._set("/org/bluez/hci1", self.bt.ADAPTER, "Powered", self.bt.GLib.Variant("b", True))
+        self.assertEqual((self.bt.state()["adapters"][0]["path"][-4:], self.bt.hint(self.bt.state())), ("hci1", "Bluetooth is on. No device connected."))
+
     def test_off_stays_off_after_a_restart(self):
         """BlueZ switches every adapter on when the PC starts. systemd remembers what the kernel holds off."""
         self.two_devices()
