@@ -42,6 +42,8 @@ log "Staging Mochi files and boot menus"
 rm -rf /mochi-overlay "$WORK"
 mkdir -p "$WORK" "$OUT/logs"
 cp -a "$SRC/rootfs" /mochi-overlay
+# Root's from here on, whoever cloned the repository. (The kickstart packs them as root's once more, and scripts/check-iso.sh looks at the finished ISO.)
+chown -R 0:0 /mochi-overlay
 # Python caches left over from running the tests don't belong in the OS.
 find /mochi-overlay -name __pycache__ -prune -exec rm -rf {} +
 cp -a /usr/share/lorax/templates.d/99-generic "$WORK/templates"

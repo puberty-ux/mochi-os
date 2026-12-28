@@ -28,8 +28,8 @@ seen="${XDG_RUNTIME_DIR:-/tmp}/mochi"
 cmdline=" $(cat "${MOCHI_CMDLINE:-/proc/cmdline}" 2>/dev/null) "
 safe_reason=""
 case "$cmdline" in
-    *" nomodeset "*) safe_reason="nomodeset was set at boot" ;;
     *" mochi.safegfx=1 "*|*" mochi.session=safe "*) safe_reason="safe graphics was picked at boot" ;;
+    *" nomodeset "*) safe_reason="nomodeset was set at boot" ;;
 esac
 force_hyprland=""
 case "$cmdline" in

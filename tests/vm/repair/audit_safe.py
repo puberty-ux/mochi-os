@@ -45,7 +45,7 @@ def look(tour, t, how, size, words):
     now = t.size = t.vm.stats()[2]                  # the mouse has to know it, too
     t.check(now == size if size else now[0] >= 1024, "the picture has the size that the line promises" if size else "the picture has a usual size", now)
     why = t.guest("grep 'safe graphics session' ~/.local/state/mochi/session.log")
-    t.check(("safe graphics was picked" if isinstance(how, str) else "nomodeset was set") in why, "Mochi knows why", why)
+    t.check("safe graphics was picked at boot" in why, "Mochi knows why", why)
     seen(t, "who draws", t.guest("cat /sys/class/drm/card*/device/uevent | grep -E 'DRIVER|MODALIAS' | tr '\\n' ' '; ls /dev/dri | tr '\\n' ' '; echo; free -m | sed -n 2p; "
                                  "echo $WLR_RENDERER $GSK_RENDERER; systemctl --failed --no-legend"))
     tour.safe_session(t)

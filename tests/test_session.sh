@@ -116,7 +116,7 @@ run_case "nomodeset beats mochi.session=hyprland" \
 run_case "mochi.session=safe with a GPU -> safe session" \
     "quiet mochi.session=safe" dri-yes 0 "labwc reason=safe graphics was picked at boot renderer=pixman gsk=cairo"
 run_case "safe-graphics boot entry -> safe session" \
-    "rd.live.image nomodeset mochi.safegfx=1" dri-yes 0 "labwc reason=nomodeset was set at boot renderer=pixman gsk=cairo"
+    "rd.live.image nomodeset mochi.safegfx=1" dri-yes 0 "labwc reason=safe graphics was picked at boot renderer=pixman gsk=cairo"
 run_case "Hyprland can't start, and its guard says that all is well -> safe session" \
     "quiet" dri-yes 1 "hyprland|labwc reason=Hyprland could not start (exit 0 after 0s) renderer=pixman gsk=cairo"
 FAKE_CRASHES=1 run_case "Hyprland crashes -> it starts again as it was, not in its emergency setup" \
