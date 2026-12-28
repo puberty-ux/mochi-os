@@ -1,0 +1,100 @@
+# Phase 7: everything tested again
+
+28 December 2026. Test version `0.5-test8`, built from commit `@@COMMIT@@`; branch `repair`, from commit `6f94c19` on. `main` is untouched. The way back: `6f94c19`,
+the end of Phase 6.
+
+**In one sentence:** the whole list of the plan was gone through once more, this time with what nobody had tried before (restarts, sleeping, crashes, a full disk,
+real files, a disk with Windows on it), and that brought 17 bugs to light, all of them repaired; what only a real PC can say is listed below, not hidden.
+
+## 1. The list, point by point
+
+"Again" means: the tests of the earlier phases, run once more on the finished ISO. "New" means: nobody had looked there before.
+
+| | Tested how | Result |
+|---|---|---|
+| **Desktop** | | |
+| Hyprland's start | Again; new: with a typo in one's own file, with every file of Mochi's filled with rubbish, on a disk without a free byte, after a crash | Works. It didn't after a typo (B78) and after a crash (B79) |
+| labwc's start (safe session) | Again; new: when Hyprland can't start, when it crashes three times, with the same person's settings | Works. It didn't come any more when Hyprland couldn't start (B80) |
+| Top bar | Again; new: 28 combinations of screen size, letters and parts | Fits everywhere now (B81) |
+| Dock, launcher, notifications, Quick Settings, workspaces, window management | Again; new: one, four and nine windows; the mouse resting on each of them | Works. The dock never rested (B76) |
+| **Graphics** | | |
+| Pointer, GTK's drawing, round corners, shadows, blur, see-through | Again | Works. The bigger pointer was gone after a restart (B77) |
+| NVIDIA | Again: a pretended GTX 1050 Ti, the real driver built and removed | Everything around the driver works. **The driver's own picture: only a real card can show it** |
+| nouveau | Again: what Mochi chooses for such a card | Chosen right. **How it looks and how fast it is: only a real card can show it** |
+| **Performance** | | |
+| The graphics card at rest | New: the kernel counts the pictures while nothing moves, in 48 situations | 0.0 to 0.2 a second. Task Manager 1.3: it has new numbers every two seconds |
+| Pictures while something moves, panels, workspaces, minimising | Again | As before, see the numbers below |
+| Many windows | New: 1, 4 and 9 | Works |
+| Low-resource mode | Again | Works |
+| **Applications** | | |
+| Files, office | New: a double click, a new folder, copy, new name, bin; 3 archives; Word, Excel, PowerPoint, OpenDocument, RTF, CSV, PDF; a Word file is changed and saved | Works. A downloaded `.rpm` opened as an archive (B84) |
+| Browser | New: four kinds of film in a page, a page from the internet | Works |
+| Multimedia | New: 17 kinds of film, 17 of music and voices, 9 of pictures | All of them play or show. Eight had no app before (B85) |
+| Settings | Again; new: 72 settings on 16 pages by hand | Works |
+| Mochi AI, Ollama, AI Boost | Again | Works. The AI's window never rested (B86) |
+| **System** | | |
+| Boot, login | Again, with BIOS and with UEFI; new: a wrong password | Works |
+| Wi-Fi, Bluetooth, sound, screen | Again, with pretended radios | Works. Bluetooth came back on by itself (B75) |
+| Sleep, waking up | New: from the menu, by closing the lid, by itself, six times in a row, in the safe session | Works. **Nobody was asked for a password** (B73) |
+| Shutting down, restarting | Again; new: the reset button two seconds after a change, and in the middle of a hundred changes a second | Works, and the settings are whole |
+| Installer | Again; new: next to a disk with Windows, and on the one disk that Windows has all to itself | Works. Windows' files are the same afterwards, byte by byte |
+| Recovery | New: the desktop's program, Hyprland and the lock screen crash; the disk is full; every update of Fedora is installed | Works, after B79, B80, B87, B88 |
+| **Everything survives a restart** | | |
+| Theme, wallpaper, glass, dock, bar, graphics, and all the rest | New: 72 settings, asked back from the system itself (Hyprland, NetworkManager, BlueZ, PipeWire, firewalld …), after a restart, after the reset button, in the safe session, and after "Restore defaults" | Works. Do Not Disturb (B74), Bluetooth (B75) and the bigger pointer (B77) didn't |
+
+## 2. Found and repaired
+
+| | |
+|---|---|
+| B73 | **After sleeping, the desktop lay open.** Whoever opened the laptop was in, without a password. Now the PC only falls asleep when the lock screen covers everything, whatever makes it sleep. In the first try it still showed the desktop for a moment after waking up; that is gone, too |
+| B74 | **Do Not Disturb was off again after a restart** |
+| B75 | **Bluetooth was on again after a restart**, though it had been switched off. BlueZ does that with every adapter. Now it stays as it was left, and nothing else on the PC is touched for it |
+| B76 | **The dock never rested while the mouse lay on it**: 60% of a processor core in the virtual PC, for a picture that didn't change. Now nothing |
+| B77 | The bigger pointer was small again after a restart |
+| B78 | **A typo in one's own `hyprland.lua`, and there was no desktop after the next login.** Now the file is tried out first; if it can't be read, Mochi starts without it and says which line it is |
+| B79 | **After a crash of Hyprland came its emergency setup**, without a single one of Mochi's shortcuts. Now it is Mochi again |
+| B80 | **The safe session didn't come when Hyprland couldn't start at all.** The new Hyprland's own guard says "all is well" in that case. Mochi now looks whether a desktop has been there |
+| B81 | **On a small screen or with big letters the end of the top bar was missing**, and with it the clock and the power button. Now the least important parts step aside |
+| B82 | Clocks could be late after waking up |
+| B83 | The lock screen's own file had a setting in the wrong place, and one that hyprlock refuses with "Reduce motion". It said so where nobody reads it. Now the real hyprlock reads the file in every check, in all looks |
+| B84 | **A downloaded app (`.rpm`) opened as an archive**, a riddle for everybody who comes from Windows. Now Software opens it, and offers to install it |
+| B85 | Voices from phones (AMR), AIFF, WavPack, TTA, AC-3, DTS, MP2, MKA, MXF, and scripts opened in no app at all, though Mochi can play and read them |
+| B86 | **Task Manager and Mochi AI flickered under a resting mouse.** Every few seconds the list was thrown away and made again: the line under the mouse flashed, the scroll bar faded in and out for ever, whoever used the arrow keys lost their place. The desktop drew up to 30 pictures a second for it. Now lines stay and only get new numbers |
+| B87 | Nobody said that the disk was full. Now there is a message while something can still be done, with a button to where the room has gone |
+| B88 | **If the lock screen crashed, nobody could get in any more.** (Graphics drivers do that to it after waking up.) Now it is there again after a moment, and still wants the password |
+| B89 | "Restore defaults" wasn't offered when only the size of the text, the pointer or the clock had been changed; and its "Undo" could be about the page before |
+
+## 3. New
+
+* **Settings > System > Power, "When nobody is at the PC":** switch the screen off, sleep, ask for the password afterwards. The first two are **Never**, as it was before; the password is on. Films and video calls
+  keep the screen on. The program that waits only runs when somebody has chosen a time.
+* Three messages: the disk is almost full; the desktop has crashed and started again; your own Hyprland file has a mistake.
+
+## 4. How it was tested
+
+* **@@CHECKS@@** automatic checks on every change, here and at GitHub, all passed. Three test files are new.
+* **Nine new tests in virtual PCs**, with a real mouse: [settings](../../tests/vm/repair/phase7_persist.py), [sleeping](../../tests/vm/repair/phase7_sleep.py), [nobody at the PC](../../tests/vm/repair/phase7_nobody.py),
+  [crashes](../../tests/vm/repair/phase7_recover.py), [apps](../../tests/vm/repair/phase7_apps.py), [rest](../../tests/vm/repair/phase7_idle.py), [many windows](../../tests/vm/repair/phase7_many.py),
+  [a second disk with Windows](../../tests/vm/repair/phase7_neighbour.py), [one disk with Windows](../../tests/vm/repair/phase7_onedisk.py). Six of them install Mochi first.
+* Windows itself isn't there: its partitions, its boot loader's files, somebody's photos and documents are. Every file is compared before and after.
+* **Everything on the finished ISO: @@SCENES@@ tests in virtual PCs, @@TOTAL@@ checks, @@FAILED@@.** The tour through the whole desktop: @@TOUR@@ checks, all passed. ([The reports](phase7/logs))
+@@FIRSTGO@@
+## 5. Numbers
+
+@@NUMBERS@@
+
+## 6. What only the owner's PC can say
+
+* Sleeping and waking up with a real graphics card. That is where Linux stumbles most often, and with nouveau more than with others.
+* The picture and the speed of nouveau and of NVIDIA's driver on the GTX 1050 Ti.
+* Whether the screen's light really goes off, not only its picture.
+* A real lid, a real Windows beside it, real Wi-Fi and Bluetooth hardware.
+
+They are at the top of [the checklist](../HARDWARE-CHECKLIST.md).
+
+## 7. Left as it is
+
+* **In the installer the new size of Windows can't be typed, only pulled with the mouse.** That is Fedora's installer; Mochi doesn't change it.
+* Two settings that were changed two seconds before the reset button was pressed were lost once (the disk hadn't written them yet). Everything older was there.
+* No app on the ISO opens fonts, torrents, e-books (they open as an archive), RealMedia, Photoshop files, 3D models or MIDI, and there is no mail program for "mailto:" links. Software has some for each.
+* An app that is opened from the dock while Settings is open comes up behind it; after a dialog of a floating app closes, the keyboard goes to the window below until the mouse moves. Both known since Phase 6.
