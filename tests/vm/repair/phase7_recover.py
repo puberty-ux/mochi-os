@@ -16,7 +16,7 @@ sys.path[:0] = [HERE]
 from phase0 import part, say, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 from phase6_care import until  # noqa: E402
-from phase6_nvidia import again, root  # noqa: E402
+from phase6_nvidia import reboot, root  # noqa: E402
 
 INSTALLED = True
 OWN = "~/.config/hypr/hyprland.lua"
@@ -139,9 +139,7 @@ def broken_hyprland(t):
     t.check(ok and "labwc" in t.guest("pgrep -a labwc"), "Hyprland doesn't start at all: the safe session comes by itself")
     seen(t, "why, says the log", t.guest("tail -4 ~/.local/state/mochi/session.log"))
     root(t, "mv -f /usr/bin/Hyprland.off /usr/bin/Hyprland; restorecon /usr/bin/Hyprland")
-    t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
-    time.sleep(15)
-    t.check(again(t) and there(t), "and with Hyprland again, the full desktop")
+    t.check(reboot(t) and there(t), "and with Hyprland again, the full desktop")
 
 
 def password(t):
@@ -164,9 +162,7 @@ def update(t):
     print(said, flush=True)
     t.check("exit 0" in said, "everything that Fedora has newer is installed", said)
     seen(t, "how many packages", t.guest("grep -E '^ (Upgrading|Installing|Removing|Replacing|Reinstalling)' /tmp/upgrade.txt | tr '\\n' ' '"))
-    t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
-    time.sleep(15)
-    t.check(again(t) and there(t), "and after a restart the desktop is there")
+    t.check(reboot(t) and there(t), "and after a restart the desktop is there")
     t.shot("updated")
     seen(t, "before", before)
     seen(t, "after", t.guest("uname -r; rpm -q hyprland gtk4 mesa-dri-drivers systemd | tr '\\n' ' '"))

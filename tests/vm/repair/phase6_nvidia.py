@@ -97,6 +97,13 @@ def again(t, hard=False, keys=()):
     return ok
 
 
+def reboot(t, seconds=15):
+    """The PC is told to start again, and somebody logs in."""
+    t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
+    time.sleep(seconds)
+    return again(t)
+
+
 def nothing_left(t, when):
     said = root(t, "rpm -qa '*nvidia*' | grep -v firmware; grep -l nouveau /boot/loader/entries/*.conf /etc/kernel/cmdline 2>/dev/null; cat /boot/grub2/custom.cfg 2>/dev/null; ls /lib/modules/*/extra 2>/dev/null; echo end")
     t.check(said == "end", f"{when}: nothing of the driver is left", said)

@@ -16,7 +16,7 @@ from host import build_in  # noqa: E402
 from phase0 import part, seen  # noqa: E402
 from phase1_drawing import tour  # noqa: E402
 from phase5_truth import share  # noqa: E402
-from phase6_nvidia import again, root  # noqa: E402
+from phase6_nvidia import again, reboot, root  # noqa: E402
 
 INSTALLED = LAPTOP = True
 ASK = "@"                       # a password belongs to it
@@ -201,7 +201,7 @@ def prepare(t):
     root(t, "timedatectl set-timezone Asia/Kabul")                       # as Settings > Date and time does it
     t.guest("mkdir -p ~/Pictures")
     t.starts = 1
-    t.check(again(t), "the PC starts again, now with Wi-Fi and Bluetooth built in")
+    t.check(reboot(t), "the PC starts again, now with Wi-Fi and Bluetooth built in")
     share(t, "everything.py")
     print(t.guest("systemctl status pretend-radio pretend-buds --no-pager -n 6; nmcli dev; bluetoothctl list; ls /sys/class/power_supply"), flush=True)
     t.guest("for i in $(seq 15); do nmcli dev wifi list --rescan yes 2>/dev/null | grep -q HomeNet && break; sleep 2; done", 80)
@@ -292,10 +292,9 @@ def safe(t):
     t.check(not same, "and it has the same look, wallpaper and dock", same)
     t.check(s["prefs"] == wanted["prefs"], "and the same settings", {k: (v, s["prefs"].get(k)) for k, v in wanted["prefs"].items() if v != s["prefs"].get(k)})
     root(t, "sed -i 's/mochi.session=safe/mochi.session=hyprland/' /boot/loader/entries/*.conf; sync")
-    t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
-    time.sleep(15)
+    ok = reboot(t)
     t.size = size
-    t.check(again(t), "and back in the full desktop")
+    t.check(ok, "and back in the full desktop")
     share(t, "everything.py")
 
 
@@ -311,9 +310,7 @@ def defaults(t):
             t.check(False, f"Restore defaults on {page}", said["error"])
         time.sleep(1)
     t.close_all()
-    t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
-    time.sleep(15)
-    t.check(again(t), "Restore defaults on every page, and a restart")
+    t.check(reboot(t), "Restore defaults on every page, and a restart")
     share(t, "everything.py")
     after = now(t)
     # The apps in the dock have a button of their own ("Mochi's apps").

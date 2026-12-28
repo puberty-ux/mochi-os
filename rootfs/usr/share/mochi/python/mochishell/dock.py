@@ -110,6 +110,7 @@ class Dock:
         self.hidden = Tween(0.0)          # 1 = slid away
         self.smooth = None
         self.ticking = 0
+        self.ticks = 0                    # how often it has moved something so far: at rest this number stands still
         self.last = 0
         self.hide_source = 0
         self.hovered = None
@@ -496,6 +497,7 @@ class Dock:
         now = GLib.get_monotonic_time()
         step = min(.05, (now - self.last) / 1e6) if self.last else .016
         self.last = now
+        self.ticks += 1
         busy = self.level.busy(now) or self.hidden.busy(now) or self.dragged is not None
         if self.pointer is not None and self.smooth is not None:
             # Follow the pointer in about 90 ms: smooth even with a coarse mouse.
@@ -524,16 +526,19 @@ class Dock:
                 GLib.source_remove(self.hide_source)
                 self.hide_source = 0
             self._slide(0)
-        self.pointer = at
+        moved, self.pointer = at != self.pointer, at
         hovered = min(self.items, key=lambda i: abs(getattr(i, "now", 1e9) - at), default=None)
         if hovered is not None and abs(hovered.now - at) > (self.size * hovered.scale + self.gap()) / 2 + 1:
             hovered = None
         if hovered is not self.hovered:
-            self.hovered = hovered
+            self.hovered, moved = hovered, True
             if hovered is not None:
                 self.tip.set_label(hovered.title)
         self.tip.set_opacity(1 if self.hovered is not None and self.dragged is None and not self.menu_open else 0)
-        self._wake()
+        # GTK says where the pointer is after every layout, also when it rests. Each of these messages used to be a reason for another layout:
+        # the dock was drawn all the time while the mouse lay on it.
+        if moved:
+            self._wake()
 
     def _beside(self, click, _n, x, y):
         """A click on the glass, not on an icon. Between two big icons it means the one whose name is shown."""

@@ -417,6 +417,24 @@ try:
     click(300, 500)
     check(not when(lambda s: not s["popups"]["notifications"], 4)["popups"]["notifications"], "and a click on the desktop closes them")
 
+    # The mouse lies on the dock: the icons grow under it, and then the dock rests as well. (GTK says after every layout where the pointer is. The dock took
+    # that for a movement, laid itself out again, and so on: it was drawn all the time.)
+    s = state()
+    middle = next(k["at"] for k in s["dock_spots"][0] if k["key"] == "org.gnome.Nautilus")
+    hand.move(middle, s["dock_at"][0][1] + 30)
+    grown = when(lambda s: max(k["scale"] for k in s["dock_spots"][0]) > 1.2)
+    check(max(k["scale"] for k in grown["dock_spots"][0]) > 1.2, "the icons grow under the pointer")
+    time.sleep(1.5)
+    before = state()["dock_ticks"][0]
+    time.sleep(1.5)
+    after = state()["dock_ticks"][0]
+    check(after - before <= 1, f"and then the dock rests, although the pointer is still there ({after - before} layouts in 1.5 s)")
+    hand.move(700, 420)
+    time.sleep(1)
+    before = state()["dock_ticks"][0]
+    time.sleep(1)
+    check(state()["dock_ticks"][0] == before, "it rests as well when the pointer has gone")
+
     def bell(s):
         return s["bars"][0]["icons"]["notifications"]
     action("test", "click:dnd")

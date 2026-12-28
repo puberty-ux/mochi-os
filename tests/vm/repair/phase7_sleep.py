@@ -12,11 +12,11 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "laptop")]
-from host import build_in, laptop  # noqa: E402
+from host import build_in, sudo  # noqa: E402
 from phase0 import part, seen  # noqa: E402
 from phase5_truth import share  # noqa: E402
 from phase6_care import until  # noqa: E402
-from phase6_nvidia import again, root  # noqa: E402
+from phase6_nvidia import reboot, root  # noqa: E402
 
 INSTALLED = LAPTOP = True
 LOCKER = "pidof hyprlock swaylock || echo none"
@@ -108,7 +108,8 @@ def once(t, title, go, needs_lock=True):
 def prepare(t):
     build_in(t)
     t.starts = 1
-    t.check(again(t), "the PC starts again, now with Wi-Fi and Bluetooth built in")
+    t.check(reboot(t), "the PC starts again, now with Wi-Fi and Bluetooth built in")
+    print(t.guest("systemctl status pretend-radio pretend-buds --no-pager -n 6; nmcli dev; bluetoothctl list"), flush=True)
     print(t.guest("cat /sys/power/state /sys/power/mem_sleep; cat /proc/acpi/button/lid/*/state; systemd-inhibit --list --no-pager; loginctl show-session $XDG_SESSION_ID 2>/dev/null | head -30"), flush=True)
     t.guest("for i in $(seq 15); do nmcli dev wifi list --rescan yes 2>/dev/null | grep -q HomeNet && break; sleep 2; done; nmcli dev wifi connect HomeNet password 'correct horse' 2>&1 | tail -1; "
             "bluetoothctl power off; wpctl set-volume @DEFAULT_AUDIO_SINK@ 35%", 120)
@@ -128,7 +129,8 @@ def menu(t):
 
 def lid(t):
     time.sleep(35)                               # systemd looks away from the lid for half a minute after a start
-    t.step("The lid is closed, and opened", "A laptop sleeps while it is closed", lambda: once(t, "the lid", lambda t: laptop(t, "key", "closed")))
+    t.step("The lid is closed, and opened", "A laptop sleeps while it is closed", lambda: once(
+        t, "the lid", lambda t: t.guest(f"({sudo(t)} python3 {t.bench}/laptop.py key closed) > /dev/null 2>&1 &")))         # its answer would come after waking up
 
 
 def often(t):

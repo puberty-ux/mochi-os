@@ -36,10 +36,11 @@ AGENT = f"""#!/bin/sh
 cd /tmp || exit 1
 n=1
 while :; do
-    if curl -sf -o /tmp/c.sh http://10.0.2.2:{rd.SHARE_PORT}/c$n.sh; then
+    # (Not for ever: when the PC sleeps in the middle of a question, its answer never comes.)
+    if curl -sf --max-time 10 -o /tmp/c.sh http://10.0.2.2:{rd.SHARE_PORT}/c$n.sh; then
         timeout 90 sh /tmp/c.sh > /tmp/o.txt 2>&1
         echo "__END__" >> /tmp/o.txt
-        curl -s -T /tmp/o.txt http://10.0.2.2:{rd.SHARE_PORT}/o$n.txt > /dev/null
+        until curl -s --max-time 60 -T /tmp/o.txt http://10.0.2.2:{rd.SHARE_PORT}/o$n.txt > /dev/null; do sleep 0.5; done
         n=$((n + 1))
     else
         sleep 0.2

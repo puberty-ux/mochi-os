@@ -9,6 +9,7 @@ import json
 import os
 import shlex
 import shutil
+import site
 import subprocess
 import sys
 import time
@@ -50,6 +51,7 @@ WEB = """<!doctype html><meta charset=utf-8><title>Films in a page</title><body 
 def make(folder):
     """All these files. Made here, because the virtual PC has nothing to make them with."""
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", "--break-system-packages", "python-docx", "openpyxl", "python-pptx", "pillow", "pillow-heif", "py7zr", "odfpy"], check=False)
+    site.addsitedir(site.getusersitepackages())              # it wasn't there when this program began
     os.makedirs(folder, exist_ok=True)
     jobs = [(n, [*FILM, *SHORT, *a]) for n, a in FILMS.items()] + [(n, [*TONE, *SHORT, *a]) for n, a in SOUNDS.items()] + [(n, [*STILL, *a]) for n, a in PICTURES.items()]
     jobs.append(("av1-opus.webm", [*FILM, *SHORT, "-c:v", "libsvtav1", "-preset", "10", "-c:a", "libopus"]))

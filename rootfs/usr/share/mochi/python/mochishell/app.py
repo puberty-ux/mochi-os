@@ -946,7 +946,7 @@ class Shell:
                 "session_buttons": {k: b.get_sensitive() for k, b in getattr(self.session, "buttons", {}).items()},
                 "dock_bounds": [[round(v) for v in m["dock"].bounds] for m in self.per_monitor],
                 "dock_at": [[round(v) for v in m["dock"].spot() or ()] for m in self.per_monitor],
-                "dock_hidden": [m["dock"].hidden.end for m in self.per_monitor],
+                "dock_hidden": [m["dock"].hidden.end for m in self.per_monitor], "dock_ticks": [m["dock"].ticks for m in self.per_monitor],
                 "dark": self.dark, "look": t.look, "icons": t.icons, "accent": t["acc"], "blur": t.blur_on, "performance": t.performance,
                 "alpha": {k: p["alpha"] for k, p in t.parts.items()}, "motion": t.motion, "prefs": self.prefs,
                 "wallpapers": [m["desktop"].shown[0] if m["desktop"].shown else "" for m in self.per_monitor],

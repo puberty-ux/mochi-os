@@ -13,7 +13,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE]
-from phase0 import part, say, seen  # noqa: E402
+from phase0 import part, say  # noqa: E402
 from phase6_nvidia import again, root  # noqa: E402
 
 INSTALLED = UEFI = True
@@ -56,10 +56,11 @@ def CHOOSE(t, use, text):
     low = text.casefold()
     if "destination" not in low and "disk" not in low:
         return None
+    if "no disks selected" not in low:
+        return None
     if "page" not in DISK:
         DISK["page"] = text
         t.shot("which-disk")
-        t.offered = text
     for words in ("Change destination", "Change", "Select disk", "Destination"):
         if f"button | {words}".casefold() in low:
             print("->", use("press", "firefox", words), flush=True)
@@ -67,12 +68,15 @@ def CHOOSE(t, use, text):
             inside = use("list", "firefox")
             print("--- the disks\n" + inside[:3500], flush=True)
             t.shot("the-disks")
-            for line in inside.splitlines():
-                kind = line.split("|")[0].strip()
-                if kind in ("check box", "radio button", "menu item", "list item") and ("30" in line or "32" in line):
-                    print("->", use("press", "firefox", line.split("|")[1].strip()), flush=True)
-                    break
-            time.sleep(2)
+            # The small box in front of the empty disk (the line around it has the same name): with the mouse, as a person does it.
+            box = next((ln for ln in inside.splitlines() if ln.startswith("check box") and "32.2 GB" in ln and "Windows" not in ln), "")
+            t.warned = "Currently installed: Windows" in inside
+            if box:
+                at, size = box.split("|")[3].split()
+                (x, y), (w, h) = (at.split(",")), (size.split("x"))
+                win = next(c for c in t.clients() if c["class"] in ("liveinst", "firefox", "org.mozilla.firefox") or "nstall" in c["title"])
+                t.click(win["at"][0] + int(x) + int(w) // 2, win["at"][1] + int(y) + int(h) // 2, 1)
+            time.sleep(1)
             t.shot("the-disks-chosen")
             after = use("list", "firefox")
             for button in ("Select", "Done", "Apply", "OK", "Save"):
@@ -89,7 +93,8 @@ def CHOOSE(t, use, text):
 def AFTER_INSTALL(t):
     now = summed(DISK["path"])
     t.check(now == DISK["sum"], "the disk of Windows is the same as before, byte by byte", now[:16] + " " + DISK["sum"][:16])
-    seen(t, "what the installer said about the disks", DISK.get("page", "nothing")[:600])
+    t.check("no disks selected" in DISK.get("page", "").casefold(), "the installer takes no disk by itself: it asks", DISK.get("page", "nothing")[:200])
+    t.check(getattr(t, "warned", False), "and it says which one has Windows")
 
 
 def scene(t):
