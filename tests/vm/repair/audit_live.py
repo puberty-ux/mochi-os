@@ -156,12 +156,15 @@ def tools(t):
     # (The pretend router looks around itself for some seconds before it begins to send.)
     air = root(t, "for i in $(seq 80); do grep -q AP-ENABLED /run/mochi-laptop/Cafe.log && break; sleep .25; done; grep -o AP-ENABLED /run/mochi-laptop/Cafe.log")
     t.check("AP-ENABLED" in air, "the second pretend router sends", air)
+    # A look around takes four seconds here. NetworkManager may be in the middle of one that has passed the router's channel already, and that one counts, too:
+    # what mochi-net shows ended after the question, but may have begun shortly before. (A real router needs half a minute to start.)
+    time.sleep(5)
     ms = "$(( ($(date +%s%N)-s)/1000000 ))"
     said = t.guest(f"echo \"known: $(nmcli -t -f SSID dev wifi list --rescan no | tr '\\n' ' ')\"; s=$(date +%s%N); mochi-net wifi; echo \"took {ms} ms\"; "
                    f"for i in $(seq 40); do nmcli -t -f SSID dev wifi list --rescan no | grep -q Cafe && break; sleep .1; done; echo \"NetworkManager's list has it after {ms} ms\"")
     seen(t, "in range before", before)
     known, answer = said.split("\n", 1)
-    t.check("Cafe" in answer.split("took")[0], "mochi-net wifi finds a router that began to send a moment ago", said)
+    t.check("Cafe" in answer.split("took")[0], "mochi-net wifi finds a router that began to send five seconds ago", said)
     seen(t, "NetworkManager knew it before anybody asked", "yes, by chance" if "Cafe" in known else "no")
     t.guest("wpctl set-volume @DEFAULT_AUDIO_SINK@ 37%; wpctl set-mute @DEFAULT_AUDIO_SINK@ 1; sleep .5")
     out = ask("mochi-sound status --json")["outputs"][0]
