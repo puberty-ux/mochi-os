@@ -92,10 +92,20 @@ def CHOOSE(t, use, text):
     fields = [ln for ln in lines(page) if ln[0] in ("entry", "text", "spin button")]
     if not fields:
         raise RuntimeError("the installer doesn't let anybody make Windows smaller")
-    t.click(*at(fields[-1]), .5)
-    t.key("ctrl-a", .3)
-    t.type(str(KEEP), .5)
-    t.key("tab", 1)
+    t.click(*at(fields[-1]), 1)
+    inside = [ln for ln in lines(use("list", "firefox")) if "focus" in ln[2]]
+    print("the keyboard is in", inside, flush=True)
+    KNOWN["typed"] = any(ln[0] == fields[-1][0] for ln in inside)
+    if KNOWN["typed"]:
+        t.key("ctrl-a", .3)
+        t.type(str(KEEP), .5)
+        t.key("tab", 1)
+    else:                                        # the page doesn't let the keyboard into the field: with the mouse, then. The line begins at the window's edge.
+        knob, box = next(ln for ln in lines(page) if ln[0] == "slider"), next(ln for ln in lines(page) if ln[0] == "dialog")
+        x, y = at(knob)
+        left = win["at"][0] + box[3] + 24
+        t.move(x, y)
+        t.drag(left + (x - left) * KEEP / 53.7, y, 1.2, 1)
     t.shot("how-small-typed")
     print("->", use("press", "firefox", "Resize"), flush=True)
     time.sleep(2)
@@ -121,6 +131,7 @@ def AFTER_INSTALL(t):
         now, said = look_into(raw, os.path.join(folder, "mnt-windows"))
         os.unlink(raw)
     t.check(bool(KNOWN.get("chosen")) and "Share disk" in KNOWN["chosen"][0], "the installer sees Windows, and keeps it if nobody says otherwise", KNOWN.get("chosen"))
+    seen(t, "the size could be typed", KNOWN.get("typed"))
     t.check(bool(KNOWN.get("ready")), "Windows' part of the disk can be made smaller in the installer", f"53.7 GB before, {KEEP} GB now")
     before = KNOWN["files"]
     gone = [f for f, code in before.items() if now.get(f) != code]
