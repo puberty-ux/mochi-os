@@ -56,7 +56,7 @@ def wake(t, desktop):
         same = like(pixels(t), desktop)
         if same > open_to_all:
             open_to_all = same
-            t.shot("just-awake")
+            t.shot(f"just-awake-{same}")
         time.sleep(.12)
     return open_to_all
 
@@ -73,7 +73,7 @@ def facts(t):
     """What has to be the same afterwards."""
     s = t.state()
     windows = sorted([c["class"], c["at"], c["size"], c["workspace"]["id"]] for c in t.clients()) if s["monitors"] and t.guest("pidof Hyprland || echo none") != "none" else []
-    return {"windows": windows, "network": t.guest("nmcli -g NAME con show --active | grep -v '^lo$' | sort | tr '\\n' ' '"), "Bluetooth": t.guest("bluetoothctl show | grep Powered"),
+    return {"windows": windows, "network": t.guest("nmcli -g NAME con show --active | grep -v '^lo$' | sort | tr '\\n' ' '"), "Bluetooth": t.guest("timeout 5 bluetoothctl show | grep Powered"),
             "volume": t.guest("wpctl get-volume @DEFAULT_AUDIO_SINK@"), "the bar": s["bars"][0]["network"]["text"], "bluetooth's sign": s["quick"]["bt"]["on"],
             "wallpaper": s["wallpapers"], "dock": s["docks"]}
 
@@ -95,6 +95,7 @@ def once(t, title, go, needs_lock=True):
     if needs_lock:
         t.check(locked != "none", f"{title}: woken up, it asks for the password", locked)
         t.check(shown < 60, f"{title}: and nobody saw the desktop before", f"{shown}% of the picture was the desktop's")
+        print(t.guest("cat $XDG_RUNTIME_DIR/mochi/hyprlock.log | cut -c1-150 | head -40"), flush=True)
         if locked != "none":
             t.check(unlock(t), f"{title}: the password opens it")
     network = until(t, "nmcli -g NAME con show --active | grep -v '^lo$' | sort | tr '\\n' ' '", lambda s: s == before["network"], 40)
@@ -109,10 +110,10 @@ def prepare(t):
     build_in(t)
     t.starts = 1
     t.check(reboot(t), "the PC starts again, now with Wi-Fi and Bluetooth built in")
-    print(t.guest("systemctl status pretend-radio pretend-buds --no-pager -n 6; nmcli dev; bluetoothctl list"), flush=True)
+    print(t.guest("systemctl status pretend-radio pretend-buds --no-pager -n 6; nmcli dev; timeout 5 bluetoothctl list"), flush=True)
     print(t.guest("cat /sys/power/state /sys/power/mem_sleep; cat /proc/acpi/button/lid/*/state; systemd-inhibit --list --no-pager; loginctl show-session $XDG_SESSION_ID 2>/dev/null | head -30"), flush=True)
     t.guest("for i in $(seq 15); do nmcli dev wifi list --rescan yes 2>/dev/null | grep -q HomeNet && break; sleep 2; done; nmcli dev wifi connect HomeNet password 'correct horse' 2>&1 | tail -1; "
-            "bluetoothctl power off; wpctl set-volume @DEFAULT_AUDIO_SINK@ 35%", 120)
+            "timeout 5 bluetoothctl power off; wpctl set-volume @DEFAULT_AUDIO_SINK@ 35%", 120)
     for app in ("org.gnome.TextEditor", "org.gnome.Calculator"):
         before = {c["address"] for c in t.clients()}
         t.guest(f"systemd-run --user --collect --quiet gtk-launch {app}")

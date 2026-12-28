@@ -91,7 +91,7 @@ def main():
         "radio": {"wifi": run("nmcli", "radio", "wifi"), "wwan": run("nmcli", "radio", "wwan"),
                   "saved": sorted(run("nmcli", "-g", "NAME,TYPE,AUTOCONNECT", "con", "show").splitlines()),
                   "in use": sorted(run("nmcli", "-g", "NAME,TYPE", "con", "show", "--active").splitlines())},
-        "bluetooth": {"powered": "Powered: yes" in run("bluetoothctl", "show"), "paired": sorted(run("bluetoothctl", "devices", "Paired").splitlines())},
+        "bluetooth": {"powered": "Powered: yes" in run("timeout", "5", "bluetoothctl", "show"), "paired": sorted(run("timeout", "5", "bluetoothctl", "devices", "Paired").splitlines())},
         "quiet": sorted(run("makoctl", "mode").split()),
         "power": run("busctl", "--json=short", "get-property", "org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles", "ActiveProfile"),
         "time": run("timedatectl", "show", "-p", "Timezone", "-p", "NTP", "-p", "LocalRTC").splitlines(),

@@ -27,9 +27,10 @@ ExecStart=/usr/bin/python3 /opt/laptop/laptop.py wifi
 WantedBy=multi-user.target
 """, "pretend-buds": """[Unit]
 Before=bluetooth.service
+Wants=modprobe@hci_vhci.service
+After=modprobe@hci_vhci.service
 [Service]
 SELinuxContext=unconfined_u:unconfined_r:unconfined_t:s0
-ExecStartPre=/usr/sbin/modprobe hci_vhci
 ExecStart=/usr/bin/python3 /opt/laptop/buds.py /opt/laptop/bumble
 [Install]
 WantedBy=multi-user.target

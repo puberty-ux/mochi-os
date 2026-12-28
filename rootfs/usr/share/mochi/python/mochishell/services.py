@@ -74,6 +74,12 @@ class Debounce:
         self.fn()
         return False
 
+    def stop(self):
+        """Whoever asked for it is gone."""
+        if self.source:
+            GLib.source_remove(self.source)
+            self.source = 0
+
     def now(self, then=None):
         """Without waiting: whoever just changed something wants to see it. then() runs when it has been read."""
         if self.source:

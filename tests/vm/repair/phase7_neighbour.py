@@ -108,7 +108,7 @@ def scene(t):
         t.check("windows" in found.lower(), "Windows is in the boot menu", found)
         t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
         time.sleep(8)
-        t.check(again(t, keys=("down", "up")), "both are there, and Mochi starts")
+        t.check(again(t, keys=("down", "up", "ret")), "both are there, and Mochi starts")
 
     def files(t):
         before = {c["address"] for c in t.clients()}

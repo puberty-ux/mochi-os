@@ -592,6 +592,7 @@ class Bar:
         for key, cb in self.subs:
             self.shell.hub.off(key, cb)
             self.shell.hub.off(key, self.fit)
+        self.fit.stop()
         self.win.destroy()
         forget(self)
 

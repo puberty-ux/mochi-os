@@ -295,24 +295,30 @@ cat > "$work/bin/pidof" << 'EOF3'
 EOF3
 cat > "$work/bin/hyprlock" << 'EOF3'
 #!/bin/sh
-echo "hyprlock $*" >> "$OUT"; : > "$OUT.runs"; sleep "${STAYS:-3}"; rm -f "$OUT.runs"
+echo "hyprlock $*" >> "$OUT"; : > "$OUT.runs"
+[ -z "${COVERS:-}" ] || { sleep "$COVERS"; echo "[LOG] onLockLocked called"; }
+sleep "${STAYS:-3}"; rm -f "$OUT.runs"
 EOF3
 chmod +x "$work/bin/hyprctl" "$work/bin/pidof" "$work/bin/hyprlock"
-wait_case() {  # name, how often Hyprland says no first, how long the lock screen lives, expected
-    local got rc
+wait_case() {  # name, how often Hyprland says no first, how long the lock screen lives, expected, after how long it covers the screen ("": it never says so)
+    local got rc began took
     rm -f "$work/out" "$work/out.asked" "$work/out.runs"
-    env XDG_CONFIG_HOME="$work/fresh" PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$work/none" AFTER="$2" STAYS="$3" \
+    began=$(date +%s%N)
+    env XDG_CONFIG_HOME="$work/fresh" PATH="$work/bin:$PATH" OUT="$work/out" MOCHI_LIVE_MARKER="$work/none" AFTER="$2" STAYS="$3" COVERS="${5:-}" \
         HYPRLAND_INSTANCE_SIGNATURE=abc sh "$lock" --wait > /dev/null 2>&1
     rc=$?
-    got="exit $rc, asked $(cat "$work/out.asked"), $(wc -l < "$work/out") started"
+    began=$(( ($(date +%s%N) - began) / 1000000 ))
+    if [ "$began" -lt 700 ]; then took="at once"; elif [ "$began" -lt 1500 ]; then took="after a second"; else took="after more than that"; fi
+    got="exit $rc, $(wc -l < "$work/out") started, $took"
     if [ "$got" = "$4" ]; then
         pass=$((pass + 1)); echo "ok   mochi-lock --wait: $1"
     else
         fail=$((fail + 1)); echo "FAIL mochi-lock --wait: $1"; echo "     expected: $4"; echo "     got:      $got"
     fi
 }
-wait_case "until it is locked" 3 3 "exit 0, asked 4, 1 started"
-wait_case "a lock screen that ends at once is not waited for" 99 .15 "exit 1, asked 2, 1 started"
+wait_case "until it covers the screen, not only until Hyprland says yes" 0 3 "exit 0, 1 started, after a second" .9
+wait_case "a lock screen that doesn't say so: a moment after Hyprland's yes" 0 4 "exit 0, 1 started, after more than that"
+wait_case "one that ends at once is not waited for" 99 .15 "exit 1, 1 started, at once"
 
 # The language that the person chose in Settings; without a choice it stays the system's.
 export SHOW_LANG=1 LANG=de_DE.UTF-8

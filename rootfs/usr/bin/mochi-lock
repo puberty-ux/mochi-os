@@ -18,11 +18,18 @@ if [ -e "$marker" ]; then
         "The live user has no password, so locking would lock you out. Install Mochi OS to use it."
     exit 0
 fi
-# Hyprland knows when the screen is locked. (swaylock --daemonize waits for that by itself.)
+# When is it locked? Hyprland says so as soon as hyprlock has asked for it, but until its first picture is there the desktop is still to be seen, and a PC
+# that falls asleep in that second shows it when it wakes up. hyprlock writes a line when it covers every screen. Should a later version call that
+# differently: a second and a half after Hyprland's yes. (swaylock --daemonize waits by itself.)
+run="${XDG_RUNTIME_DIR:-/tmp}/mochi"
 until_locked() {
-    for _ in $(seq 40); do
-        case "$(hyprctl -j locked 2> /dev/null)" in *true*) return 0 ;; esac
+    asked=0
+    for _ in $(seq 42); do
+        grep -q "onLockLocked" "$run/hyprlock.log" 2> /dev/null && return 0
         pidof hyprlock > /dev/null 2>&1 || return 1
+        [ "$asked" -gt 0 ] || case "$(hyprctl -j locked 2> /dev/null)" in *true*) asked=1 ;; esac
+        [ "$asked" -eq 0 ] || asked=$((asked + 1))
+        [ "$asked" -lt 17 ] || return 0
         sleep .1
     done
     return 1
@@ -47,8 +54,10 @@ for conf in "$config/hypr/hyprlock.conf" "$config/mochi/hyprlock.conf" /etc/skel
         break
     fi
 done
-[ -n "$wait" ] || exec hyprlock "$@"
-# hyprlock stays until somebody has typed the password.
-setsid hyprlock "$@" > /dev/null 2>&1 &
+mkdir -p "$run"
+[ -n "$wait" ] || exec hyprlock "$@" > "$run/hyprlock.log" 2>&1
+# hyprlock stays until somebody has typed the password. Here every moment counts: it covers the screen at once, and loads its picture afterwards.
+rm -f "$run/hyprlock.log"
+setsid hyprlock --immediate-render --no-fade-in "$@" > "$run/hyprlock.log" 2>&1 &
 sleep .1
 until_locked
