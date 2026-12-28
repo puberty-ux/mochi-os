@@ -152,6 +152,9 @@ def under(paths, key):
     return any(key == p or key.startswith(p) for p in paths)
 
 
+LOOK = "files/.config/mochi/look.lua"
+
+
 def shown(a, b):
     """The difference, not the whole of a long list."""
     if isinstance(a, list) and isinstance(b, list):
@@ -167,6 +170,9 @@ def compare(t, before, after, when, only=None, but=()):
     for name, paths in WHERE.items():
         mine = {k for k in keys if under(paths, k)} - done
         done |= {k for k in {*before, *after} if under(paths, k)}
+        if when.startswith("Restore defaults"):                      # Night Light is on a page without that button, and still on
+            before, after = ({**d, LOOK: [ln for ln in d.get(LOOK, []) if "night.frag" not in ln]} for d in (before, after))
+            mine = {k for k in mine if before.get(k) != after.get(k)}
         if only is None or name in only:
             t.check(not mine, f"{when}: {name}", {k: shown(before.get(k), after.get(k)) for k in sorted(mine)[:4]})
     rest = sorted(keys - done)

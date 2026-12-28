@@ -747,6 +747,12 @@ try:
     works("press:Restore defaults", lambda s: s["alpha"]["quick"] < .9 and s["prefs"]["performance"] == "auto", "Accessibility: Restore defaults")
     check(wait_for(lambda: "1.0" in run("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor", env=env).stdout),
           "Settings: Accessibility: normal text again")
+    text_size = lambda: run("gsettings", "get", "org.gnome.desktop.interface", "text-scaling-factor", env=env).stdout
+    do("press:Text size: 125%")
+    check(wait_for(lambda: "1.25" in text_size()) and do("press:Restore defaults")["ok"] and wait_for(lambda: "1.0" in text_size()), "it is offered, too, when nothing but the size of the text was changed")
+    check(do("press:Undo")["ok"] and wait_for(lambda: "1.25" in text_size()), "and Undo makes it big again")
+    do("press:Restore defaults")
+    check(wait_for(lambda: "1.0" in text_size()), "and back")
     found = do("find:wifi")
     check(found["pages"] == ["network"] and not found["groups"], f"Settings: typing 'wifi' leaves the Network page ({found['pages']})")
     found = do("find:")
