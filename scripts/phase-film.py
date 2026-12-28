@@ -18,6 +18,8 @@ PLAN.json:
         {"clip": "recording.mp4", "from": 3.5, "to": 12, "beside": {"clip": "phone.webm", "from": 2}, …},      the PC and, next to it, a phone at the same time
         {"picture": "screenshot.png", "seconds": 4, "title": "…", "note": "…"}]}
 
+                                                          "filmed": 5 says that the recording itself runs five times as fast already
+
 Recordings of record-tour.py are 1280x880: the screen and 80 rows of caption. The old
 caption is replaced, so that the speed written on the film is always the true one.
 Prints the chapters as a Markdown table.
@@ -87,7 +89,8 @@ def build(plan, out):
         for i, part in enumerate(plan["parts"]):
             piece = os.path.join(tmp, f"{i:03d}.mp4")
             speed = part.get("speed", 1)
-            tag = (f"{speed:g}x speed" if speed != 1 else "real speed") + (f", {part['zoom']:g}x bigger" if part.get("zoom", 1) != 1 else "")
+            quick = speed * part.get("filmed", 1)
+            tag = (f"{quick:g}x speed" if quick != 1 else "real speed") + (f", {part['zoom']:g}x bigger" if part.get("zoom", 1) != 1 else "")
             if "pair" in part:
                 source = [arg for clip in part["pair"] for arg in ("-ss", str(clip["from"]), "-t", str(part["seconds"] * speed), "-i", clip["clip"])]
                 seconds, vf, name = part["seconds"], halves(part, plan["stamp"], tag), part["title"]

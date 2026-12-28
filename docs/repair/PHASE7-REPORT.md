@@ -79,7 +79,9 @@ real files, a disk with Windows on it), and that brought 18 bugs to light, all o
   [a second disk with Windows](../../tests/vm/repair/phase7_neighbour.py), [one disk with Windows](../../tests/vm/repair/phase7_onedisk.py). Six of them install Mochi first.
 * Windows itself isn't there: its partitions, its boot loader's files, somebody's photos and documents are. Every file is compared before and after.
 * **Everything on the finished ISO: @@SCENES@@ tests in virtual PCs, @@TOTAL@@ checks, @@FAILED@@.** The tour through the whole desktop: @@TOUR@@ checks, all passed. ([The reports](phase7/logs))
-@@FIRSTGO@@
+  * Nothing failed on the finished ISO, on the first go. Before that, the new tests were wrong a dozen times themselves: a pretended lid that closed again by itself, a LibreOffice
+    that was ended before it could close, a full disk on which the test couldn't write its own notes. Those were repaired in the tests, not in Mochi, and no check was made easier for it.
+
 ## 5. Numbers
 
 @@NUMBERS@@
