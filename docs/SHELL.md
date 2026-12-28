@@ -234,6 +234,8 @@ Two limits:
 * `tests/test_shell_life.py`: the shell driven from inside: nothing stays behind,
   surfaces keep their size, screens come, go and change without the others
   noticing.
+* `tests/test_rest.py`: Task Manager and Mochi AI with the mouse resting on them: how
+  many pictures a second, and whether the lines stay the same widgets.
 * `tests/test_windows.py`: `windows.lua` in a pretend Hyprland with the same tiles
   (`windows_sim.lua`): thousands of random layouts, minimised and brought back.
 * `tests/test_flight.py`: the flight in the real shell: changes of mind, no

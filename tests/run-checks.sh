@@ -476,6 +476,7 @@ check "Mochi shell and apps on headless labwc: every panel and menu, Settings ch
     dbus-run-session -- python3 tests/test_shell_ui.py
 check "Mochi shell over time: nothing stays behind, surfaces keep their size, screens come and go" \
     dbus-run-session -- python3 tests/test_shell_life.py
+check "windows that refresh themselves rest under a resting mouse: Task Manager, Mochi AI" dbus-run-session -- python3 tests/test_rest.py
 check "minimised windows come back where they were: thousands of layouts in a pretend Hyprland" python3 tests/test_windows.py
 check "windows fly into the dock and back, whatever happens on the way" dbus-run-session -- python3 tests/test_flight.py
 for renderer in cairo gl; do
