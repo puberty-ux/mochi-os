@@ -22,7 +22,7 @@ real files, a disk with Windows on it), and that brought 18 bugs to light, all o
 | NVIDIA | Again: a pretended GTX 1050 Ti, the real driver built and removed | Everything around the driver works. **The driver's own picture: only a real card can show it** |
 | nouveau | Again: what Mochi chooses for such a card | Chosen right. **How it looks and how fast it is: only a real card can show it** |
 | **Performance** | | |
-| The graphics card at rest | New: the kernel counts the pictures while nothing moves, in 48 situations | 0.0 to 0.2 a second. Task Manager 1.3: it has new numbers every two seconds |
+| The graphics card at rest | New: the kernel counts the pictures while nothing moves, in 54 situations | 0.0 to 0.2 a second. Only Task Manager (1.2) and the system monitor on the desktop (0.5) draw more: they have new numbers |
 | Pictures while something moves, panels, workspaces, minimising | Again | As before, see the numbers below |
 | Many windows | New: 1, 4 and 9 | Works |
 | Low-resource mode | Again | Works |
@@ -59,7 +59,7 @@ real files, a disk with Windows on it), and that brought 18 bugs to light, all o
 | B83 | The lock screen's own file had a setting in the wrong place, and one that hyprlock refuses with "Reduce motion". It said so where nobody reads it. Now the real hyprlock reads the file in every check, in all looks |
 | B84 | **A downloaded app (`.rpm`) opened as an archive**, a riddle for everybody who comes from Windows. Now Software opens it, and offers to install it |
 | B85 | Voices from phones (AMR), AIFF, WavPack, TTA, AC-3, DTS, MP2, MKA, MXF, and scripts opened in no app at all, though Mochi can play and read them |
-| B86 | **Task Manager and Mochi AI flickered under a resting mouse.** Every few seconds the list was thrown away and made again: the line under the mouse flashed, the scroll bar faded in and out for ever, whoever used the arrow keys lost their place. The desktop drew up to 30 pictures a second for it. Now lines stay and only get new numbers |
+| B86 | **Task Manager and Mochi AI flickered under a resting mouse.** Every few seconds the list was thrown away and made again: the line under the mouse flashed, the scroll bar faded in and out for ever, whoever used the arrow keys lost their place. The whole desktop was drawn for it all the time. Now lines stay and only get new numbers |
 | B87 | Nobody said that the disk was full. Now there is a message while something can still be done, with a button to where the room has gone |
 | B88 | **If the lock screen crashed, nobody could get in any more.** (Graphics drivers do that to it after waking up.) Now it is there again after a moment, and still wants the password |
 | B89 | "Restore defaults" wasn't offered when only the size of the text, the pointer or the clock had been changed; and its "Undo" could be about the page before |
@@ -73,18 +73,34 @@ real files, a disk with Windows on it), and that brought 18 bugs to light, all o
 
 ## 4. How it was tested
 
-* **@@CHECKS@@** automatic checks on every change, here and at GitHub, all passed. Three test files are new.
+* **116** automatic checks on every change, here and at GitHub, all passed. Three test files are new.
 * **Nine new tests in virtual PCs**, with a real mouse: [settings](../../tests/vm/repair/phase7_persist.py), [sleeping](../../tests/vm/repair/phase7_sleep.py), [nobody at the PC](../../tests/vm/repair/phase7_nobody.py),
   [crashes](../../tests/vm/repair/phase7_recover.py), [apps](../../tests/vm/repair/phase7_apps.py), [rest](../../tests/vm/repair/phase7_idle.py), [many windows](../../tests/vm/repair/phase7_many.py),
   [a second disk with Windows](../../tests/vm/repair/phase7_neighbour.py), [one disk with Windows](../../tests/vm/repair/phase7_onedisk.py). Six of them install Mochi first.
 * Windows itself isn't there: its partitions, its boot loader's files, somebody's photos and documents are. Every file is compared before and after.
-* **Everything on the finished ISO: @@SCENES@@ tests in virtual PCs, @@TOTAL@@ checks, @@FAILED@@.** The tour through the whole desktop: @@TOUR@@ checks, all passed. ([The reports](phase7/logs))
+* **Everything on the finished ISO: 36 tests in virtual PCs, 886 checks, all passed.** The tour through the whole desktop: 57 checks, all passed. ([The reports](phase7/logs))
   * Nothing failed on the finished ISO, on the first go. Before that, the new tests were wrong a dozen times themselves: a pretended lid that closed again by itself, a LibreOffice
     that was ended before it could close, a full disk on which the test couldn't write its own notes. Those were repaired in the tests, not in Mochi, and no check was made easier for it.
 
 ## 5. Numbers
 
-@@NUMBERS@@
+| | 0.5-test7 | 0.5-test8 |
+|---|---|---|
+| ISO | 2,483.5 MB | 2,483.5 MB |
+| Memory, desktop at rest | 978 to 1001 MB for everything, 65 MB for the desktop's own program | 989 MB for everything, 66 MB for the desktop's own program |
+| **Pictures a second while nothing moves:** the mouse at the dock's lower edge | 75 | 0.0 |
+| ... Task Manager open, the mouse on it | 7 to 10 | 1.2 |
+| ... Mochi AI open, the mouse on it | 11 | 0.2 |
+| **Pictures a second while something moves**, the middle of four measurements (slowest to fastest); what the slowest 5% took: the launcher comes and goes | 54 (52 to 56); 54 ms | 55 (47 to 57); 47 ms |
+| ... along the dock | 75 (74 to 75); 14 ms | 75 (73 to 75); 14 ms |
+| ... from workspace to workspace | 74 (72 to 75); 15 ms | 75 (64 to 75); 14 ms |
+| ... the overview | 63 (62 to 64); 27 ms | 63 (60 to 66); 28 ms |
+| ... from workspace to workspace with nine windows (measured once) | 71 (26 ms) | 67 (27 ms) |
+| From the key until the panel is there: launcher, Quick Settings, notifications, calendar | 104, 51, 40, 44 ms | 105, 52, 45, 44 ms |
+
+A virtual PC without a graphics card: its processor draws everything. The numbers are there to be compared with each other, not with a real PC.
+
+In the exam the new ISO looked a tenth slower (workspaces: 64 pictures a second instead of 72). So both were measured three times more, side by side: it was the machine, not Mochi. That slow measurement is one of the four.
 
 ## 6. What only the owner's PC can say
 
