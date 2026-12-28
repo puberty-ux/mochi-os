@@ -59,7 +59,7 @@ def measure(t, number, mode):
 
 
 def rest(t, number):
-    t.move(640, 795, .3)
+    t.move(640, 300, .3)
     time.sleep(10)
     a, began = usage(t), time.time()
     time.sleep(20)
@@ -73,6 +73,7 @@ def rest(t, number):
 def scene(t):
     t.share_port = type(t).share.rsplit(":", 1)[1]
     share(t, "fps_probe.py")
+    t.close_all()                        # the welcome guide
     sizes = {}
 
     def all_of_it(t):
