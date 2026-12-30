@@ -24,7 +24,7 @@ hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" 
 settings_file("monitors.lua")
 
 ---------------------------------------------------------------- start
-hl.on("hyprland.start", function ()
+local starts = hl.on("hyprland.start", function ()
     -- Announce the desktop to background services first (portals need it).
     -- (This also starts mochi-shell: wallpaper, bar, dock, launcher.)
     hl.exec_cmd("/usr/libexec/mochi/mochi-session-ready")
@@ -38,6 +38,17 @@ end)
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
+
+---------------------------------------------------------------- pointer
+-- Some graphics drivers still take changes of the screen one by one (the open NVIDIA
+-- driver, old AMD cards). With them, Hyprland's display library erases a pointer that the
+-- card draws whenever something else on the screen changes. mochi-session finds that out
+-- before the start (mochi-graphics); then Hyprland draws the pointer into the picture.
+-- It has to be set from the start: later it only counts when the pointer changes its shape.
+hl.config({ cursor = { no_hardware_cursors = os.getenv("MOCHI_POINTER") == "desktop" and 1 or 2 } })
+-- Its size belongs to the person (Settings > Accessibility). Left alone, Hyprland writes its own 24 px into GNOME's settings at every start, and a
+-- bigger pointer is gone after each login. Mochi tells it the right size once the desktop is there.
+hl.config({ cursor = { sync_gsettings_theme = false } })
 
 ---------------------------------------------------------------- look
 -- Until Mochi has written look.lua once: the same values as its default look.
@@ -60,12 +71,26 @@ hl.config({
         -- Shown only while the shell (which draws the wallpaper) isn't running.
         background_color = 0xff17181a,
         animate_manual_resizes = true,
+        -- If the lock screen crashes, the screen stays locked, and a new lock screen may take over (mochi-lock starts it).
+        allow_session_lock_restore = true,
     },
     -- Hyprland opens windows of its own after updates and twice a year (to ask for
     -- donations; Mochi's README has that link). Updates are Mochi's to announce.
     ecosystem = { no_update_news = true, no_donation_nag = true },
 })
 settings_file("look.lua")
+
+-- AI Boost (Low-RAM mode) is on: nothing moves and nothing is blurred, unless /etc/mochi/lowram.conf says otherwise. Settings has all of this read again
+-- after every change, and that must not bring the effects back.
+local function says(path, what)
+    local file = io.open(path, "r")
+    local text = file and "\n" .. (file:read("a") or "") or ""
+    if file then file:close() end
+    return text:find(what) ~= nil
+end
+if says(os.getenv("MOCHI_LOWRAM_STATE") or "/run/mochi/lowram.state", "^\non") and not says("/etc/mochi/lowram.conf", '\nREDUCE_EFFECTS="?no') then
+    hl.config({ animations = { enabled = false }, decoration = { blur = { enabled = false }, shadow = { enabled = false } } })
+end
 
 ---------------------------------------------------------------- keyboard, mouse, touchpad
 hl.config({
@@ -76,6 +101,11 @@ hl.config({
 })
 settings_file("input.lua")
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+
+---------------------------------------------------------------- minimised windows
+-- Hyprland has no minimise. windows.lua puts windows away and brings them back to where they were.
+local ok, why = pcall(dofile, "/usr/share/mochi/hypr/windows.lua")
+if not ok then print("mochi: windows.lua: " .. tostring(why)) end
 
 ---------------------------------------------------------------- keys
 local super = "SUPER"
@@ -110,7 +140,9 @@ hl.bind(super .. " + Q", hl.dsp.window.close())
 hl.bind(super .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(super .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
 hl.bind(super .. " + J", hl.dsp.layout("togglesplit"))
-hl.bind("ALT + Tab", hl.dsp.focus({ last = true }))
+hl.bind("ALT + Tab", function ()                 -- to the window before this one (not to one that is minimised)
+    if mochi and mochi.last then mochi.last() else hl.dispatch(hl.dsp.focus({ last = true })) end
+end)
 for _, d in ipairs({ "left", "right", "up", "down" }) do
     hl.bind(super .. " + " .. d, hl.dsp.focus({ direction = d }))
     hl.bind(super .. " + SHIFT + " .. d, hl.dsp.window.move({ direction = d }))
@@ -146,8 +178,8 @@ run("XF86AudioRaiseVolume", "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+", he
 run("XF86AudioLowerVolume", "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-", held)
 run("XF86AudioMute", "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle", held)
 run("XF86AudioMicMute", "wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle", held)
-run("XF86MonBrightnessUp", "brightnessctl -e4 -n2 set 5%+", held)
-run("XF86MonBrightnessDown", "brightnessctl -e4 -n2 set 5%-", held)
+run("XF86MonBrightnessUp", "brightnessctl -c backlight -e4 -n2 set 5%+", held)
+run("XF86MonBrightnessDown", "brightnessctl -c backlight -e4 -n2 set 5%-", held)
 run("XF86AudioNext", "playerctl next", locked)
 run("XF86AudioPause", "playerctl play-pause", locked)
 run("XF86AudioPlay", "playerctl play-pause", locked)
@@ -163,7 +195,7 @@ hl.window_rule({
 -- The welcome guide and password prompts float in the middle.
 hl.window_rule({
     name = "mochi-float",
-    match = { class = "^(org.mochi.Welcome|polkit-mate-authentication-agent-1)$" },
+    match = { class = "^(org.mochi.Welcome|org.mochi.Windows|polkit-mate-authentication-agent-1)$" },
     float = true, center = true,
 })
 -- The installer: as big as fits between bar and dock (it would open tiny otherwise).
@@ -177,7 +209,7 @@ hl.window_rule({
     float = true, center = true, size = "min(1140,monitor_w*0.9) min(712,monitor_h*0.8)",
 })
 hl.window_rule({
-    name = "mochi-apps", match = { class = "^(org.mochi.TaskManager|org.mochi.Commands)$" },
+    name = "mochi-apps", match = { class = "^(org.mochi.TaskManager|org.mochi.Commands|org.mochi.Share)$" },
     float = true, center = true, size = "min(1040,monitor_w*0.8) monitor_h*0.8",
 })
 -- Tall Mochi windows: 80% of the height fits between bar and dock on 1366x768 too.
@@ -191,12 +223,27 @@ hl.window_rule({
     name = "mochi-settings-pages", match = { class = "^(org.gnome.Settings)$" },
     float = true, center = true, size = "520 monitor_h*0.8",
 })
+-- Windows for choosing a file (and the other questions that apps ask through the portal): never higher than the room between bar
+-- and dock. Their buttons are at the top, and would be behind the bar.
+hl.window_rule({
+    name = "mochi-portal", match = { class = "^(xdg-desktop-portal-gtk)$" },
+    float = true, center = true, max_size = "monitor_w*0.9 monitor_h*0.8",
+})
 hl.window_rule({ name = "mochi-calculator", match = { class = "^(org.gnome.Calculator)$" }, float = true })
 
--- An app that asks to be minimised (its own title bar button) goes the same way
--- as Super + M: the shell puts it away and brings it back.
+-- A window list that asks for a window to be minimised: it goes the same way as Super + M. (An app that asks for
+-- itself isn't heard: Hyprland 0.57 drops that request, which is why apps show no minimise button here.)
 pcall(hl.on, "window.minimize", function (window, away)
     if window then
         hl.exec_cmd("mochi-shell-ctl " .. (away and "minimise" or "restore") .. " " .. tostring(window.address or ""))
     end
 end)
+
+---------------------------------------------------------------- read to the end
+-- For mochi-hyprland, which tries this out before the desktop starts with it. Without the start event (a later Hyprland may call it something else) there
+-- would be no desktop, however far this was read.
+local mark = os.getenv("MOCHI_CHECK")
+if mark and starts then
+    local file = io.open(mark, "w")
+    if file then file:close() end
+end

@@ -1,0 +1,116 @@
+The ISO of 0.5 that is published (commit 04542b3, run 52728416761), examined in run 52736133631
+
+at_rest                 3 passed   0 failed
+audit_disk             25 passed   0 failed
+audit_disk_safe        17 passed   0 failed
+audit_live             24 passed   0 failed
+audit_safe             94 passed   0 failed
+audit_secure           26 passed   0 failed
+audit_tools             9 passed   0 failed
+audit_update           17 passed   0 failed
+phase1_drawing         17 passed   0 failed
+phase1_pointer         36 passed   0 failed
+phase2_glass           31 passed   0 failed
+phase2_menus           24 passed   0 failed
+phase2_sliders         12 passed   0 failed
+phase3_memory           3 passed   0 failed
+phase3_modes           24 passed   0 failed
+phase3_motion          13 passed   0 failed
+phase3_speed            6 passed   0 failed
+phase4_windows         61 passed   0 failed
+phase5_boost            6 passed   0 failed
+phase5_icons           39 passed   0 failed
+phase5_night            3 passed   0 failed
+phase5_truth          136 passed   0 failed
+phase6_boost            7 passed   0 failed
+phase6_care            30 passed   0 failed
+phase6_click            3 passed   0 failed
+phase6_earlier         24 passed   0 failed
+phase6_features        24 passed   0 failed
+phase6_first           18 passed   0 failed
+phase6_nvidia          29 passed   0 failed
+phase6_panel           18 passed   0 failed
+phase6_phone           11 passed   0 failed
+phase6_share           30 passed   4 failed
+      FAIL  both are on the list  [['Holiday film.mp4']]
+      FAIL  a camera reads the code from the screen, small and slanted  [['']]
+      FAIL  A phone scans the code: step stopped  [Error('Page.goto: Protocol error (Page.navigate): Cannot navigate to invalid URL\nCall log:\n - navigating to "", waiting until "load"\n')]
+      FAIL  The browser: the test itself stopped  [FileNotFoundError(2, 'No such file or directory')]
+phase6_windows         29 passed   0 failed
+phase7_apps            21 passed   0 failed
+phase7_idle             8 passed   0 failed
+phase7_many            11 passed   0 failed
+phase7_neighbour       15 passed   0 failed
+phase7_nobody          22 passed   0 failed
+phase7_onedisk         16 passed   0 failed
+phase7_persist         64 passed   0 failed
+phase7_recover         42 passed   0 failed
+phase7_sleep           30 passed   0 failed
+phase8_recovery        19 passed   0 failed
+phase8_update          35 passed   0 failed
+press_often             3 passed   0 failed
+
+45 tests, 1135 checks passed, 4 failed
+
+The test of Mochi Share repaired (its robot typed faster than GTK's window for files could open its line), and the other test that types there; the same ISO, run 52744275858
+
+phase6_care            30 passed   0 failed
+phase6_share           47 passed   0 failed
+
+2 tests, 77 checks passed, 0 failed
+
+====================================================================================================
+
+The first ISO of 0.5 (commit ccf2735, run 52709367227), examined in run 52718391518
+
+at_rest                 3 passed   0 failed
+audit_disk             24 passed   1 failed
+      FAIL  an update of Fedora's overwrites none of them  [mochi-desktop /usr/bin/mochi-ai; mochi-desktop /usr/bin/mochi-ai-panel; mochi-desktop /usr/bin/mochi-bt; mochi-desktop /usr/bin/mochi-clipboard; mochi-desktop /]
+audit_disk_safe        17 passed   0 failed
+audit_live             22 passed   1 failed
+      FAIL  an update of Fedora's overwrites none of them  [mochi-desktop /usr/bin/mochi-ai; mochi-desktop /usr/bin/mochi-ai-panel; mochi-desktop /usr/bin/mochi-bt; mochi-desktop /usr/bin/mochi-clipboard; mochi-desktop /]
+audit_safe             94 passed   0 failed
+audit_secure           26 passed   0 failed
+audit_tools             9 passed   0 failed
+audit_update           17 passed   0 failed
+phase1_drawing         17 passed   0 failed
+phase1_pointer         36 passed   0 failed
+phase2_glass           31 passed   0 failed
+phase2_menus           24 passed   0 failed
+phase2_sliders         12 passed   0 failed
+phase3_memory           3 passed   0 failed
+phase3_modes           24 passed   0 failed
+phase3_motion          13 passed   0 failed
+phase3_speed            6 passed   0 failed
+phase4_windows         61 passed   0 failed
+phase5_boost            6 passed   0 failed
+phase5_icons           39 passed   0 failed
+phase5_night            3 passed   0 failed
+phase5_truth          136 passed   0 failed
+phase6_boost            7 passed   0 failed
+phase6_care            30 passed   0 failed
+phase6_click            3 passed   0 failed
+phase6_earlier         24 passed   0 failed
+phase6_features        24 passed   0 failed
+phase6_first           18 passed   0 failed
+phase6_nvidia          29 passed   0 failed
+phase6_panel           18 passed   0 failed
+phase6_phone           11 passed   0 failed
+phase6_share           47 passed   0 failed
+phase6_windows         29 passed   0 failed
+phase7_apps            21 passed   0 failed
+phase7_idle             7 passed   1 failed
+      FAIL  every mode of the glass, and the widgets: nothing is drawn while nothing moves  [{'premium, a panel over it': {'pictures a second': 3.5, 'mochi-shell': '1.3% of a core', 'Hyprland': '35.2% of a core'}}]
+phase7_many            11 passed   0 failed
+phase7_neighbour       15 passed   0 failed
+phase7_nobody          22 passed   0 failed
+phase7_onedisk         16 passed   0 failed
+phase7_persist         64 passed   0 failed
+phase7_recover         42 passed   0 failed
+phase7_sleep           30 passed   0 failed
+phase8_recovery        19 passed   0 failed
+phase8_update          34 passed   1 failed
+      FAIL  a click on it opens Settings
+press_often             3 passed   0 failed
+
+45 tests, 1147 checks passed, 4 failed

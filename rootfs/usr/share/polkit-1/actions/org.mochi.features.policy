@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- mochi-features takes only the names in its own list. Asking for a size changes nothing (it fetches Fedora's lists of
+     packages, as Software does by itself), so it asks for no password; everything else does. -->
+<policyconfig>
+  <vendor>Mochi OS</vendor>
+  <action id="org.mochi.features.size">
+    <description>Ask how big a feature is</description>
+    <message>Asking how big a feature is needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-features</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">size</annotate>
+  </action>
+  <action id="org.mochi.features.install">
+    <description>Install a feature</description>
+    <message>Installing something for everybody on this PC needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-features</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install</annotate>
+  </action>
+  <action id="org.mochi.features.remove">
+    <description>Remove a feature</description>
+    <message>Removing something for everybody on this PC needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-features</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">remove</annotate>
+  </action>
+  <action id="org.mochi.features.switch">
+    <description>Switch the firewall or automatic updates</description>
+    <message>Switching a part of the system on or off needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-features</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">switch</annotate>
+  </action>
+</policyconfig>

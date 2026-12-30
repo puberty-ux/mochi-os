@@ -1,0 +1,12 @@
+7 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [55 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  old: memory only the desktop holds, after so many times there and back, MiB  [[[0, {'all': 127, 'own': 109, 'programs': 18, 'pictures': 0}], [12, {'all': 161, 'own': 143, 'programs': 18, 'pictures': 0}], [24, {'all': 160, 'own': 141, 'programs': 18, 'pictures': 0}], [48, {'all': 166, 'own': 147, 'programs': 18, 'pictures': 0}], [96, {'all': 167, 'own': 148, 'programs': 18, 'pictures': 0}], [144, {'all': 166, 'own': 148, 'programs': 18, 'pictures': 0}], [192, {'all': 166, 'o]
+SEEN  new: memory only the desktop holds, after so many times there and back, MiB  [[[0, {'all': 126, 'own': 108, 'programs': 17, 'pictures': 0}], [12, {'all': 147, 'own': 128, 'programs': 18, 'pictures': 0}], [24, {'all': 162, 'own': 144, 'programs': 18, 'pictures': 0}], [48, {'all': 163, 'own': 144, 'programs': 18, 'pictures': 0}], [96, {'all': 136, 'own': 118, 'programs': 18, 'pictures': 0}], [144, {'all': 146, 'own': 127, 'programs': 18, 'pictures': 0}], [192, {'all': 148, 'o]
+PASS  144 more times there and back leave nothing behind  [[(0, 126), (12, 147), (24, 162), (48, 163), (96, 136), (144, 146), (192, 148)]]
+SEEN  programs of the desktop that crashed  [0]
+PASS  every picture was taken without grim  [201]: default Dec 24 22:13:14 localhost-live systemd[1497]: mochi-shell.service: Consumed 2.564s CPU time over 12.921s wall clock time, 167.6M memory peak. Dec ]
+
+CHAPTERS
+0:00  Power on

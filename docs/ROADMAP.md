@@ -5,6 +5,20 @@ Base: **Fedora 45** (Linux 7.x kernel, well past the 6.12 minimum) +
 safe-graphics fallback. Mochi's own UI uses **GTK4 + libadwaita** (Python); the
 desktop shell will use GTK4 + gtk4-layer-shell (decided 2026-12-20).
 
+## Where it stands: 0.5 (30 December 2026)
+
+After 0.4 the owner tried Mochi on a real PC. What was wrong there became the [repair plan](repair/README.md): phases 0 to 8, each one tested, filmed and
+approved, and an audit before the last. 0.5 is its result ([release notes](RELEASE-NOTES.md)).
+
+Next, when the owner wants it:
+
+1. **Real PCs.** [The list](HARDWARE-CHECKLIST.md): graphics cards, sleep, a real Windows beside it. What they find is repaired with small updates (0.5.1 …).
+2. **Hyprland 0.58**, as soon as it is out: try it, then let it through ([why it waits](UPDATES.md#what-the-package-may-do-and-what-not)).
+3. **Fedora 46** in spring 2027.
+4. Wishes that are open: Mochi's own menus in more languages, a login screen with pictures instead of text.
+
+What follows is the history up to 0.4.
+
 ## The plan: Phases 0–6
 
 Adopted 2026-12-20 after the audit report. It replaces the old Steps 4–6:

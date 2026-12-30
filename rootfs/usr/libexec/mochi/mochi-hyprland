@@ -1,0 +1,69 @@
+#!/bin/sh
+# mochi-hyprland: what start-hyprland (Hyprland's own guard) starts in Hyprland's place. mochi-session calls it that way.
+#
+# The guard comes back here after every crash, with --safe-mode. That is an emergency setup of Hyprland's own: none of Mochi's shortcuts, no terminal to
+# open, no look. Here the desktop simply starts again as it was. Only if it crashes a second time within two minutes, one's own file is left out,
+# and after the third time the safe session is the better place (mochi-session sees hyprland-gave-up, and says what is written in it).
+#
+# One's own file, ~/.config/hypr/hyprland.lua, loads Mochi's setup in its first line. With a bracket missing anywhere in it, nothing of it is read, Mochi's
+# setup neither: a black screen after the next login. So a file that somebody has changed is tried out before.
+#
+# Mochi's setup itself is tried out, too, at every start (0.03 s). Hyprland comes from a community repository, and a later version may have dropped
+# something that the setup needs. An unknown option is only skipped. But if the setup isn't read to its end, or the event that starts the desktop isn't
+# known any more, the screen would stay black for ever, without a word. Then the safe session is the better place, too.
+case " $* " in *" --version"*) exec Hyprland "$@" ;; esac          # the guard wants to know with whom it deals
+run="${XDG_RUNTIME_DIR:-/tmp}/mochi"
+mochi="${MOCHI_SETUP:-/usr/share/mochi/hypr/mochi.lua}"
+own="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprland.lua"
+mkdir -p "$run"
+[ ! -e "$run/hyprland-gave-up" ] || exit 1
+
+crashed=""
+for word; do
+    shift
+    if [ "$word" = --safe-mode ]; then crashed=1; else set -- "$@" "$word"; fi
+done
+alone=""
+if [ -n "$crashed" ]; then
+    now=$(date +%s)
+    echo "$now" >> "$run/hyprland-crashes"
+    times=$(awk -v since="$((now - 120))" '$1 > since' "$run/hyprland-crashes" | wc -l)
+    echo "mochi-hyprland: Hyprland crashed, time $times in two minutes"
+    if [ "$times" -ge 3 ]; then
+        : > "$run/hyprland-gave-up"
+        exit 1
+    fi
+    export MOCHI_RESTARTED="$times"
+    [ "$times" -lt 2 ] || alone=1
+fi
+
+# fails FILE: Hyprland doesn't get along with it. $complaint says why. Mochi's setup leaves a mark when it has been read to its end and will start the desktop:
+# with it, whatever Hyprland complains about is a trifle. (A Hyprland that can't be asked at all has said nothing against the file.)
+fails() {
+    mark="$run/setup-read"
+    rm -f "$mark"
+    if said=$(MOCHI_CHECK="$mark" timeout 10 Hyprland --verify-config --config "$1" 2> /dev/null) || [ -e "$mark" ]; then return 1; fi
+    case $said in *"Config parsing result"*) ;; *) return 1 ;; esac
+    complaint=$(printf '%s\n' "$said" | sed '1,/Config parsing result/d' | grep -m 1 .)
+    return 0                                                        # also when it doesn't say what is wrong
+}
+
+if fails "$mochi"; then
+    echo "mochi-hyprland: this Hyprland can't start the desktop with Mochi's setup: $complaint"
+    echo "This version of Hyprland doesn't get along with Mochi" > "$run/hyprland-gave-up"
+    exit 1
+fi
+own_way=""
+if [ -z "$alone" ] && [ -r "$own" ] && ! cmp -s "$own" "${MOCHI_SKELETON:-/etc/skel/.config/hypr/hyprland.lua}"; then
+    if fails "$own"; then
+        export MOCHI_OWN_MISTAKE="${complaint:-$own}"
+        echo "mochi-hyprland: $MOCHI_OWN_MISTAKE"
+        alone=1
+    elif [ ! -e "$run/setup-read" ]; then
+        own_way=1                                                   # it doesn't load Mochi's setup, on purpose: that is no mistake, and is left alone
+    fi
+fi
+[ -z "$alone" ] || set -- "$@" --config "$mochi"
+# mochi-session ends a Hyprland that shows no desktop. One that goes its own way never announces one.
+if [ -n "$own_way" ]; then : > "$run/own-way"; else echo $$ > "$run/hyprland-pid"; fi
+exec Hyprland "$@"

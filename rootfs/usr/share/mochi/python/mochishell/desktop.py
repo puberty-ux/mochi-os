@@ -9,11 +9,12 @@ import os
 
 from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk
 
+import mochi_look
 import mochi_wallpaper
 from mochi_tiles import tile
 
 from . import services
-from .common import Edge, Layer, clear, column, context_menu, icon, label_for, layer_window, row, text
+from .common import Edge, Layer, children, clear, column, context_menu, forget, icon, label_for, layer_window, row, text
 from .ease import GLIDE, Tween
 
 ICON = 54
@@ -21,52 +22,112 @@ CELL = 96
 
 
 class Backdrop(Gtk.Widget):
-    """One picture at screen size; a new one fades in over the old one."""
+    """One picture at screen size; a new one fades in over the old one. With it comes a soft copy:
+    what the glass in front of it shows (Frost)."""
 
     __gtype_name__ = "MochiBackdrop"
 
     def __init__(self):
         super().__init__(hexpand=True, vexpand=True)
-        self.now, self.before = None, None
+        self.now, self.before = None, None          # (picture, its soft copy)
         self.dim = 0.0
         self.fade = Tween(1.0)
         self.ticking = 0
+        self.glass = []                             # every Frost on the screen that shows a piece of it
 
-    def show(self, texture, dim, millis):
+    def show(self, texture, soft, dim, millis):
         if self.now is not None and millis:
             self.before = self.now
             self.fade.set(0.0)
             self.fade.go(1.0, millis, GLib.get_monotonic_time(), GLIDE)
             if not self.ticking:
                 self.ticking = self.add_tick_callback(self._tick)
-        self.now, self.dim = texture, dim
-        self.queue_draw()
+        self.now, self.dim = (texture, soft), dim
+        self._redraw()
+
+    def _redraw(self):
+        for w in (self, *self.glass):
+            w.queue_draw()
+
+    def do_size_allocate(self, *_size):
+        self._redraw()          # the glass measures itself against this picture, which may get its size after it
 
     def _tick(self, *_):
-        self.queue_draw()
+        self._redraw()
         if self.fade.busy(GLib.get_monotonic_time()):
             return GLib.SOURCE_CONTINUE
         self.before = None
         self.ticking = 0
         return GLib.SOURCE_REMOVE
 
+    def finish(self):
+        """Its screen is gone, perhaps while it fades: what still waits for the next picture would wait forever, and hold it."""
+        if self.ticking:
+            self.remove_tick_callback(self.ticking)
+            self.ticking = 0
+
     def do_snapshot(self, snapshot):
-        w, h = self.get_width(), self.get_height()
-        area = Graphene.Rect().init(0, 0, w, h)
+        self.paint(snapshot, Graphene.Rect().init(0, 0, self.get_width(), self.get_height()), 0)
+
+    def paint(self, snapshot, area, which):
+        """Fill `area` with the picture (which: 0) or its soft copy (1)."""
         progress = self.fade.at(GLib.get_monotonic_time())
         if self.now is None:
             snapshot.append_color(_rgba(0.06, 0.06, 0.07, 1), area)
             return
         if self.before is not None and progress < 1:
             snapshot.push_cross_fade(progress)
-            snapshot.append_scaled_texture(self.before, Gsk.ScalingFilter.LINEAR, area)
+            snapshot.append_scaled_texture(self.before[which], Gsk.ScalingFilter.LINEAR, area)
             snapshot.pop()
-            snapshot.append_scaled_texture(self.now, Gsk.ScalingFilter.LINEAR, area)
+            snapshot.append_scaled_texture(self.now[which], Gsk.ScalingFilter.LINEAR, area)
             snapshot.pop()
         else:
-            snapshot.append_scaled_texture(self.now, Gsk.ScalingFilter.LINEAR, area)
+            snapshot.append_scaled_texture(self.now[which], Gsk.ScalingFilter.LINEAR, area)
         if self.dim:
             snapshot.append_color(_rgba(0, 0, 0, self.dim), area)
+
+
+class Frost(Gtk.Widget):
+    """What the glass of the top bar or the dock has behind it: its piece of the wallpaper, softened.
+
+    Hyprland softens the finished screen, and takes in what is next to the glass: the light of a
+    bright window under the bar stood in it as a strip. Behind these two there is only the
+    wallpaper, so they show it themselves. No window can shine in, and the graphics card
+    doesn't soften the same piece again with every change near it."""
+
+    __gtype_name__ = "MochiFrost"
+
+    def __init__(self, picture, *css):
+        super().__init__(can_target=False, overflow=Gtk.Overflow.HIDDEN)
+        for c in ("frost", *css):
+            self.add_css_class(c)
+        self.picture = None
+        self.at = (0, 0)
+        self.connect("map", lambda w: w._follow(True))
+        self.connect("unmap", lambda w: w._follow(False))
+        self.show(picture)
+
+    def show(self, picture):
+        """Whose wallpaper it shows a piece of (None: it isn't there)."""
+        self._follow(False)
+        self.picture = picture
+        self._follow(self.get_mapped())
+        self.set_visible(picture is not None)
+
+    def _follow(self, on):
+        """While it is on the screen, it is drawn anew whenever the wallpaper changes."""
+        if self.picture is not None and on != (self in self.picture.glass):
+            (self.picture.glass.append if on else self.picture.glass.remove)(self)
+
+    def put(self, x, y):
+        """Where on the screen this piece of glass is."""
+        if (x, y) != self.at:
+            self.at = (x, y)
+            self.queue_draw()
+
+    def do_snapshot(self, snapshot):
+        x, y = self.at
+        self.picture.paint(snapshot, Graphene.Rect().init(-x, -y, self.picture.get_width(), self.picture.get_height()), 1)
 
 
 def _rgba(r, g, b, a):
@@ -114,17 +175,19 @@ class Graph(Gtk.Widget):
 
 
 class Desktop:
-    def __init__(self, shell, monitor):
+    win = None                       # none any more when its screen is gone: what was still on its way asks
+
+    def __init__(self, shell, monitor, picture):
         self.shell, self.monitor = shell, monitor
         self.win = layer_window(shell.app, "mochi-desktop", Layer.BACKGROUND,
                                 [Edge.TOP, Edge.BOTTOM, Edge.LEFT, Edge.RIGHT], monitor=monitor, exclusive=-1)
-        self.picture = Backdrop()
+        self.picture = picture
         self.picture.update_property([Gtk.AccessibleProperty.LABEL], ["Desktop wallpaper"])
         self.icons = Gtk.FlowBox(orientation=Gtk.Orientation.VERTICAL, selection_mode=Gtk.SelectionMode.NONE,
                                  homogeneous=True, column_spacing=4, row_spacing=7, halign=Gtk.Align.START,
                                  valign=Gtk.Align.START)
         self.mark = self._mark()
-        self.widgets = column(spacing=12, halign=Gtk.Align.END, valign=Gtk.Align.END)
+        self.widgets = column(spacing=12, halign=Gtk.Align.END, valign=Gtk.Align.END, margin_bottom=16)
         layers = Gtk.Overlay(child=self.picture)
         layers.add_overlay(self.mark)
         layers.add_overlay(self.icons)
@@ -140,8 +203,13 @@ class Desktop:
         self.shown = None            # (file, settings, size) on screen now
         self.wanted = None
         self.grid = None             # its light and dark, for readable panels
-        self.workspace = None
+        self.small = None            # a small copy, for the glass
+        self.softness = None         # how much that is softened now
+        self.workspace = self.busy = None      # which one is shown here, and whether it has windows
+        self.fading = 0
         self.folder_monitor = None
+        self.refill = services.Debounce(150, self.fill_icons)
+        self.icons_for = self.widgets_for = None         # the settings they were built for
         self.folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP)
         if self.folder == GLib.get_home_dir():
             self.folder = None
@@ -163,42 +231,59 @@ class Desktop:
         want = (mochi_wallpaper.file_for(choice), look, size)
         dim = prefs["wallpaper_dim"] / 100
         if want == self.wanted:
-            if self.picture.now is not None and dim != self.picture.dim:
-                self.picture.show(self.picture.now, dim, 0)
+            if self.picture.now is not None and (dim != self.picture.dim or self.softness != mochi_look.frost(self.shell.theme)):
+                self.picture.show(self.picture.now[0], self._soft(), dim, 0)
             return
         self.wanted = want
 
         def work():
             fit, x, y, zoom, blur = look
             pix = mochi_wallpaper.render(want[0], *size, fit, x, y, zoom, round(blur * scale))
-            return pix, mochi_wallpaper.cells(pix)
+            return pix, mochi_wallpaper.cells(pix), mochi_wallpaper.small(pix)
 
         def done(result, error):
-            if want != self.wanted:
+            if self.win is None or want != self.wanted:
                 return                # another choice came in meanwhile
             if error or result is None:
                 print(f"mochi-shell: wallpaper {want[0]}: {error}")
                 return
-            pix, self.grid = result
+            pix, self.grid, self.small = result
             first = self.picture.now is None
-            self.picture.show(Gdk.Texture.new_for_pixbuf(pix), self.shell.prefs["wallpaper_dim"] / 100,
+            self.picture.show(Gdk.Texture.new_for_pixbuf(pix), self._soft(), self.shell.prefs["wallpaper_dim"] / 100,
                               0 if first else self.shell.time(600))
             self.shown = want
             self.shell.wallpaper_changed()
         services.run_bg(work, done=done)
 
+    def _soft(self):
+        """The soft copy of the picture on screen, for the blur and the colours the look asks for."""
+        self.softness = mochi_look.frost(self.shell.theme)
+        soft = mochi_wallpaper.soft(self.small, *self.softness)
+        # Without transparency (the X): then GTK tells Hyprland that nothing under the bar, the dock or the overview can
+        # be seen, and Hyprland needn't draw it.
+        return Gdk.MemoryTexture.new(soft.get_width(), soft.get_height(), Gdk.MemoryFormat.R8G8B8X8, soft.read_pixel_bytes(), soft.get_rowstride())
+
     # ---- the rest
     def apply_prefs(self):
         self.show_wallpaper()
-        prefs = self.shell.prefs
-        dock_left = prefs["dock_position"] == "left" and self.shell.dock_on(self.monitor) is not None
-        self.icons.set_margin_start(20 + (92 if dock_left else 0))
+        prefs, high = self.shell.prefs, self.monitor.get_geometry().height
+        dock_side = prefs["dock_position"] if self.shell.dock_on(self.monitor) is not None else ""
+        self.icons.set_margin_start(20 + (92 if dock_side == "left" else 0))
         self.icons.set_margin_top(prefs["bar_height"] + 20)
         self.icons.set_margin_bottom(110)
         self.icons.set_visible(prefs["desktop_icons"])
         self.mark.set_visible(prefs["desktop_mark"])
-        self.fill_icons()
-        self.fill_widgets()
+        self.mark.set_margin_top(round(high * .245))
+        self.widgets.set_margin_end(14 + (92 if dock_side == "right" else 0))
+        # Colours come from the stylesheet. New icons and widgets only where a setting asks for others: this runs
+        # with every step of a slider, too.
+        icons = prefs["desktop_icons"], prefs["icon_custom"], self.shell.theme.icons == "theme", prefs["bar_height"], high
+        if icons != self.icons_for:
+            self.icons_for = icons
+            self.fill_icons()
+        if prefs["widgets"] != self.widgets_for:
+            self.widgets_for = prefs["widgets"]
+            self.fill_widgets()
 
     def _mark(self):
         word = Gtk.Label(label="Mochi OS")
@@ -207,7 +292,6 @@ class Desktop:
         line.add_css_class("line-two")
         box = column(icon("hand-large", 84), word, line, spacing=6, halign=Gtk.Align.CENTER, valign=Gtk.Align.START,
                      css=("desk-mark",), can_target=False)
-        box.set_margin_top(round(self.monitor.get_geometry().height * .245))
         return box
 
     def on_windows(self, st):
@@ -215,23 +299,48 @@ class Desktop:
         screen = next((m for m in st.get("monitors") or [] if m["name"] == name), None)
         workspace = screen["workspace"] if screen else st.get("active_ws", 1)
         busy = any(c["workspace"] == workspace and not c["minimised"] for c in st.get("clients", []))
-        (self.mark.add_css_class if busy else self.mark.remove_css_class)("away")
+        if busy != self.busy:
+            # The mark waits until the windows are where they go. With every picture in which the wallpaper changes,
+            # Hyprland softens all of it again for the glass over it: too much to do while windows move.
+            wait = 0 if self.busy is None else self.shell.time(300, "workspaces")
+            self.busy = busy
+            if self.fading:
+                GLib.source_remove(self.fading)
+            self.fading = GLib.timeout_add(wait, self._show_mark)
         if workspace != self.workspace:
             self.workspace = workspace
             if self.shell.prefs["wallpaper_spaces"]:
                 self.show_wallpaper()
 
+    def _show_mark(self):
+        self.fading = 0
+        (self.mark.add_css_class if self.busy else self.mark.remove_css_class)("away")
+        return False
+
     # ---- icons
+    def holds(self, rect):
+        """Is there an icon, a widget or a piece of Mochi's mark in this place on the screen?"""
+        x, y, w, h = rect
+        for box in (self.icons, self.widgets, self.mark):
+            for item in children(box) if box.get_visible() and not box.has_css_class("away") else ():
+                ok, at = item.compute_bounds(self.win)
+                if ok and at.get_x() < x + w and x < at.get_x() + at.get_width() and \
+                        at.get_y() < y + h and y < at.get_y() + at.get_height():
+                    return True
+        return False
+
     def _watch_folder(self):
         if self.folder and os.path.isdir(self.folder):
             try:
                 self.folder_monitor = Gio.File.new_for_path(self.folder).monitor_directory(
                     Gio.FileMonitorFlags.WATCH_MOVES, None)
-                self.folder_monitor.connect("changed", lambda *_: GLib.timeout_add(150, self.fill_icons))
+                self.folder_monitor.connect("changed", self.refill)
             except GLib.Error:
                 self.folder_monitor = None
 
     def fill_icons(self):
+        if self.win is None:
+            return False
         clear(self.icons)
         if not self.shell.prefs["desktop_icons"]:
             return False
@@ -284,7 +393,7 @@ class Desktop:
 
         def pressed(gesture, _n, x, y):
             gesture.set_state(Gtk.EventSequenceState.CLAIMED)
-            context_menu(box, [[("Open", run)], *([menu] if menu else [])], x, y, Gtk.PositionType.BOTTOM)
+            context_menu(gesture.get_widget(), [[("Open", run)], *([menu] if menu else [])], x, y, Gtk.PositionType.BOTTOM)
         right.connect("pressed", pressed)
         box.add_controller(right)
         self.icons.append(box)
@@ -314,9 +423,6 @@ class Desktop:
         clear(self.widgets)
         self.graph = None
         on = {"monitor": False, "clock": False, "weather": False, **self.shell.prefs["widgets"]}
-        dock_right = self.shell.prefs["dock_position"] == "right" and self.shell.dock_on(self.monitor) is not None
-        self.widgets.set_margin_end(14 + (92 if dock_right else 0))
-        self.widgets.set_margin_bottom(16)
         if on["clock"]:
             self.widgets.append(self._clock_widget())
         if on["weather"]:
@@ -358,7 +464,7 @@ class Desktop:
         box.set_spacing(0)
 
         def tick():
-            if box.get_parent() is None and box.get_root() is None and tick.started:
+            if self.win is None or box.get_parent() is None and box.get_root() is None and tick.started:
                 return False
             tick.started = True
             now = GLib.DateTime.new_now_local()
@@ -408,4 +514,8 @@ class Desktop:
             self.shell.hub.off(key, cb)
         if self.folder_monitor:
             self.folder_monitor.cancel()
+        if self.fading:
+            GLib.source_remove(self.fading)
+        self.picture.finish()
         self.win.destroy()
+        forget(self)

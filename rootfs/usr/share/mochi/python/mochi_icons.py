@@ -45,6 +45,8 @@ _TABLE = [
     ("file-zip", "s", "#ffd08a", "#c4842a", "org.gnome.FileRoller"),
     ("cube", "d", "#7fd0ff", "#1f6fc0", "org.gnome.Boxes"),
     ("plugs-connected", "s", "#6fdcff", "#1d86b4", "org.mochi.Connections"),
+    ("paper-plane-tilt", "d", "#64dcb0", "#16906c", "org.mochi.Share"),
+    ("app-window", "l", "#7fc4ff", "#2a6fd0", "org.mochi.Windows wine"),
     ("lightbulb", "l", "#ffe07a", "#dc9a16", "org.mochi.Commands"),
     ("hand", "d", "#b8a7ff", "#6a4be0", "org.mochi.Welcome"),
     ("users", "s", "#8fb8ff", "#4a63d8", "org.mochi.Settings.Users"),
@@ -57,6 +59,12 @@ _TABLE = [
     ("keyboard", "d", "#a9b1c2", "#4b5468", "org.gnome.Characters"),
     ("text-aa", "l", "#ffb36b", "#c2571b", "org.gnome.font-viewer"),
     ("envelope", "l", "#7db4ff", "#2a62d4", "org.gnome.Geary org.mozilla.thunderbird thunderbird"),
+    ("list", "l", "#a9b1c2", "#4b5468", "org.gnome.Logs"),
+    ("pencil-simple", "d", "#ffb36b", "#d86a1b", "swappy"),
+    # More Features (mochi_features.py)
+    ("scan", "d", "#7fd0ff", "#1f6fc0", "org.gnome.SimpleScan simple-scan"),
+    ("clock-counter-clockwise", "l", "#5fd68f", "#1d8f52", "org.gnome.DejaDup"),
+    ("broadcast", "d", "#64dcb0", "#16906c", "org.localsend.localsend_app"),
 ]
 APPS = {}
 for _symbol, _tone, _c1, _c2, _ids in _TABLE:
@@ -71,6 +79,13 @@ EXTRA = {
     "bell": ("bell", "d", "#ff9b8f", "#d8463a"), "screenshot": ("image", "d", "#8be07a", "#2f9b48"),
     "updates": ("arrow-clockwise", "d", "#7fd0ff", "#2c7fd0"), "more": ("list", "s", "#a9b1c2", "#5a6276"),
     "hand": ("hand", "d", "#b8a7ff", "#6a4be0"),
+    # What a message can be about (mochishell/notes.py)
+    "warning": ("warning", "l", "#ffd75e", "#e09a14"), "info": ("info", "s", "#b0b8c8", "#5d677c"),
+    "battery": ("battery-low", "d", "#ff9b8f", "#d8463a"), "network": ("wifi-high", "s", "#6fdcff", "#1d86b4"),
+    "sound": ("speaker-high", "s", "#ff86c8", "#c22c9a"), "bluetooth": ("bluetooth", "d", "#8db8ff", "#2f66d0"),
+    "printer": ("printer", "s", "#a9b1c2", "#4b5468"), "lock": ("lock", "d", "#a9b1c2", "#5a6276"),
+    "usb": ("usb", "s", "#a9b1c2", "#5a6276"), "clipboard": ("clipboard-text", "l", "#ffd75e", "#e09a14"),
+    "recording": ("video-camera", "d", "#ff9b8f", "#d8463a"), "boost": ("rocket-launch", "d", "#b8a7ff", "#6a4be0"),
 }
 
 MONO = {"d": ("#3d3f44", "#131416", "#ffffff", .34), "l": ("#fdfdfe", "#c6c9ce", "#1a1b1d", .90),

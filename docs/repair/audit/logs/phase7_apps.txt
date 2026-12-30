@@ -1,0 +1,37 @@
+21 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [76 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  17 kinds of film play, with picture and sound  [['h264-aac.mp4', 'hevc-aac.mp4', 'hevc-10bit.mkv', 'h264-eac3.mkv', 'h264-dts.mkv', 'av1-opus.mkv', 'vp9-opus.webm', 'vp8-vorbis.webm', 'xvid-mp3.avi', 'mpeg2.m]
+PASS  18 kinds of music play  [['song.mp3 in org.gnome.Rhythmbox3', 'song.m4a in org.gnome.Rhythmbox3', 'song.flac in org.gnome.Rhythmbox3', 'song.ogg in org.gnome.Rhythmbox3', 'song.opus in ]
+PASS  9 kinds of picture are shown, also those of phones (HEIC, AVIF)  [['photo.jpg', 'photo.png', 'photo.webp', 'photo.gif', 'photo.bmp', 'photo.tiff', 'photo.avif', 'photo.heic', 'drawing.svg']]
+PASS  documents open in the right app: Word, Excel, PowerPoint, OpenDocument, RTF, CSV, PDF  [['letter.docx', 'letter.odt', 'letter.rtf', 'table.xlsx', 'table.csv', 'talk.pptx', 'book.pdf', 'scan.pdf']]
+PASS  a Word file is changed and saved, and it is still a Word file  [A letter Mochi reads this and writes that]
+PASS  Firefox plays films in a page: H.264, VP9, AV1, HEVC  [{'h264-aac.mp4': [2.4, 60, 640], 'vp9-opus.webm': [2.4, 60, 640], 'av1-opus.webm': [2.4, 59, 640], 'hevc-aac.mp4': [2.4, 60, 640]}]
+PASS  and shows a page from the internet  [Fedora Linux | The Fedora Project — Mozilla Firefox]
+SEEN  Firefox  [Mozilla/5.0 (X11; Linux x86_64; rv:162.0) Gecko/20100101 Firefox/162.0]
+PASS  Files: a real double click opens a photo  [org.gnome.Loupe]
+PASS  Files: new folder, copy, new name, bin  [box.7z|box.tar.xz|box.zip|Holiday|notes (Copy).txt|sea.jpg|notes.txt|]
+PASS  archives open: zip, 7z, tar.xz
+PASS  notes.txt opens in the right app  [('org.gnome.TextEditor', 'notes.txt (~/Real) - Text Editor')]
+PASS  code.py opens in the right app  [('org.gnome.TextEditor', 'code.py (~/Real) - Text Editor')]
+PASS  party.ics opens in the right app  [('org.gnome.Calendar', 'Calendar')]
+PASS  a downloaded .rpm opens in Software  [('org.gnome.Software', 'Software')]
+PASS  which offers to install it  [APP gnome-software frame | Software | | 0,0 1250x648 grouping | This software will appear in US English | | 0,46 1250x0 label | sl | | 349,117 592x33 button | I]
+PASS  and does  [sl-5.02-26.fc45.x86_64]
+SEEN  kinds of file that no app opens  [['font/ttf', 'application/x-bittorrent', 'audio/midi', 'model/stl', 'x-scheme-handler/mailto', 'x-scheme-handler/tel', 'image/vnd.adobe.photoshop']]
+SEEN  and who opens the rarer ones  [{'application/epub+zip': 'org.gnome.FileRoller.desktop', 'image/vnd.djvu': 'org.gnome.Papers.desktop', 'application/x-mobipocket-ebook': 'libreoffice-writer.desktop', 'application/vnd.rar': 'org.gnome.FileRoller.desktop', 'application/x-iso9660-image': 'gnome-disk-image-mounter.desktop', 'application/x-rpm': 'gnome-software-local-file-packagekit.desktop', 'application/vnd.flatpak.ref': 'gnome-soft]
+SEEN  seconds until the window is there, the first time  [{'Video Player': 19.5, 'Music': 2.8, 'Image Viewer': 1.6, 'Writer': 12.8, 'Calc': 2.7, 'Impress': 1.8, 'Papers': 1.3, 'Firefox': 9.4}]
+PASS  of 1012 kinds of file every one that is text has an app
+SEEN  all kinds without an app  [application/andrew-inset application/annodex application/cbor application/dicom application/fits application/font-tdpfr application/gnunet-directory application/microsoftpatch application/octet-stream application/oda application/pgp-encrypted application/pgp-keys application/pgp-signature application/pkcs10 application/pkcs12 application/pkcs7-mime application/pkcs7-signature application/pkcs8 app]
+PASS  the list of default apps is the one that follows from the apps on the ISO (< would be, > is)
+PASS  no app has crashed
+
+CHAPTERS
+0:00  Power on
+0:14  Films
+0:37  Pictures
+0:52  Office
+1:11  The browser
+1:24  Files
+1:47  A downloaded app

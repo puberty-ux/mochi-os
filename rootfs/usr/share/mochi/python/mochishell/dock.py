@@ -14,20 +14,23 @@ import math
 
 from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk
 
+import mochi_apps
 from mochi_theme import ms
 from mochi_tiles import tile
 
-from .common import Edge, Keyboard, Layer, LayerShell, context_menu, input_area, label_for, layer_window
+from .common import Edge, Keyboard, Layer, LayerShell, context_menu, forget, input_area, label_for, layer_window
+from .desktop import Frost
 from .ease import GLIDE, LEAVE, SETTLE, Tween
 
 TRASH = "trash:///"
 REACH = 2.4                    # how many icons the magnifying reaches
 OUTSIDE = 12                   # from the screen's edge
 PAD_END, PAD_TOP, PAD_FOOT = 19, 11, 9
-MARK = 4                       # height of the running dot
+MARK, ACTIVE = 4, 16           # the dot under an app that runs, and how long it gets under the one in use
 LINE = 25                      # room the separator takes
 SMALLEST = 36
 SMALL_SCREEN = 800             # px high: icons are a size smaller than chosen
+AGAIN = 400                    # ms: the second half of a double click
 
 
 class Item:
@@ -39,6 +42,7 @@ class Item:
         self.mark = None
         self.shift = Tween(0.0)       # on its way to a new place
         self.grown = Tween(1.0)       # 0 while it appears
+        self.long = Tween(0.0)        # its dot: 1 when it is long
         self.lift = 0                 # when it was started (microseconds)
         self.centre = 0.0
         self.scale = 1.0
@@ -52,10 +56,12 @@ class Row(Gtk.Widget):
     def __init__(self, dock):
         super().__init__()
         self.dock = dock
+        self.frost = Frost(dock.picture, "dock")
         self.glass = Gtk.Box()
         self.glass.add_css_class("dock-glass")
-        self.glass.set_parent(self)
-        self.parts = [self.glass]
+        self.parts = []
+        self.add(self.frost)
+        self.add(self.glass)
 
     def add(self, widget):
         widget.set_parent(self)
@@ -90,10 +96,12 @@ class Row(Gtk.Widget):
 
 
 class Dock:
-    def __init__(self, shell, monitor):
+    win = None                            # none yet, and none any more when its screen is gone
+
+    def __init__(self, shell, monitor, picture):
         self.shell = shell
         self.monitor = monitor
-        self.win = None
+        self.picture = picture            # the wallpaper behind the glass
         self.items = []
         self.size = 52
         self.upright = False
@@ -102,6 +110,7 @@ class Dock:
         self.hidden = Tween(0.0)          # 1 = slid away
         self.smooth = None
         self.ticking = 0
+        self.ticks = 0                    # how often it has moved something so far: at rest this number stands still
         self.last = 0
         self.hide_source = 0
         self.hovered = None
@@ -110,6 +119,10 @@ class Dock:
         self.menu_open = False
         self.bounds = (0, 0, 1, 1)
         self.trash_monitor = None
+        self.trash = None                 # how many things are in it (None: not known)
+        self.drawn = None                 # what render() showed the last time
+        self.clicked = None, 0, None                     # which icon last, when, and the window that this minimised
+        self.tapped = 0                                  # when the button went down, says the mouse (ms)
         self.subs = [("windows", lambda _st: self.render())]
         self._watch_trash()
         self.apply_prefs()
@@ -132,6 +145,7 @@ class Dock:
             self.upright = position != "bottom"
             self._make_window()
         self.win.set_visible(self.shown_here)
+        self.row.frost.set_visible(self.shell.theme.parts["dock"]["own"])
         self.render()
         self._reserve()
         if self.prefs["dock_autohide"]:
@@ -165,9 +179,9 @@ class Dock:
         motion.connect("motion", lambda _c, x, y: self._move(x, y))
         motion.connect("leave", lambda *_: self._leave())
         self.row.add_controller(motion)
-        away = Gtk.GestureClick()
-        away.connect("released", lambda *_: self.shell.close_popups())
-        self.row.add_controller(away)
+        beside = Gtk.GestureClick(button=0)
+        beside.connect("released", self._beside)
+        self.row.add_controller(beside)
         drag = Gtk.GestureDrag()
         drag.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
         drag.connect("drag-begin", self._drag_begin)
@@ -212,7 +226,9 @@ class Dock:
         groups = {}
         active = (st.get("active") or {}).get("address")
         for c in st.get("clients", []) if st.get("available") else []:
-            app = self.shell.app_for_class(c["class"])
+            if mochi_apps.asks(c["class"]) and not c["minimised"]:
+                continue                     # no app, no icon. (But whoever put it away needs a way back.)
+            app = self.shell.app_for(c)
             key = app["id"] if app else "class:" + c["class"]
             group = groups.setdefault(key, {"app": app, "windows": [], "focused": False})
             group["windows"].append(c)
@@ -248,6 +264,15 @@ class Dock:
         if self.win is None:
             return
         wanted, size = self.wanted()
+        # Windows report every new title: nothing to do unless an icon or a mark changes.
+        shows = size, self.trash, self.shell.theme.icons, self.prefs["icon_custom"], self.prefs["dock_dots"], len(self.over), [
+            (key, pinned, app and app["name"], self.state(group)) for key, app, group, pinned in wanted]
+        if shows == self.drawn and self.items:
+            now = {key: (app, group) for key, app, group, _pinned in wanted}
+            for item in self.items:                    # their menus name the windows as they are called now
+                item.app, item.group = now[item.key]
+            return
+        self.drawn = shows
         now = GLib.get_monotonic_time()
         old = {i.key: i for i in self.items}
         places = {i.key: i.centre for i in self.items}
@@ -304,8 +329,6 @@ class Dock:
         item.button = btn
         item.mark = Gtk.Box()
         item.mark.add_css_class("dock-dot")
-        if self.upright:
-            item.mark.add_css_class("side")
         self.row.add(btn)
         self.row.add(item.mark)
 
@@ -316,12 +339,13 @@ class Dock:
         item.button = item.mark = None
 
     def _mark(self, item):
-        group = item.group
-        dots = self.prefs["dock_dots"]
-        for css, on in (("run", bool(group) and dots), ("act", bool(group) and dots and group["focused"])):
-            (item.mark.add_css_class if on else item.mark.remove_css_class)(css)
+        runs = bool(item.group) and self.prefs["dock_dots"]
+        (item.mark.add_css_class if runs else item.mark.remove_css_class)("run")
+        long = 1.0 if runs and item.group["focused"] else 0.0
+        if long != item.long.end:
+            item.long.go(long, ms(self.shell.theme, 260, "dock"), GLib.get_monotonic_time(), SETTLE)
         item.title = self.title(item)
-        label_for(item.button, item.title + self.state(item), tip=False)
+        label_for(item.button, item.title + self.state(item.group), tip=False)
 
     def title(self, item):
         if item.key == "launcher":
@@ -329,19 +353,19 @@ class Dock:
         if item.key == "more":
             return f"{len(self.over)} more"
         if item.key == "trash":
-            count = self.trash_count()
+            count = self.trash
             return "Trash" if count is None else ("Trash, empty" if not count else
                                                   f"Trash, {count} item{'s' if count != 1 else ''}")
         return item.app["name"] if item.app else item.group["windows"][0]["class"]
 
     @staticmethod
-    def state(item):
-        if not item.group:
+    def state(group):
+        if not group:
             return ""
-        n = len(item.group["windows"])
-        away = sum(w["minimised"] for w in item.group["windows"])
+        n = len(group["windows"])
+        away = sum(w["minimised"] for w in group["windows"])
         return (f" — running, {n} window{'s' if n != 1 else ''}" + (f", {away} minimised" if away else "")
-                + (", focused" if item.group["focused"] else ""))
+                + (", focused" if group["focused"] else ""))
 
     # ---- geometry
     def _centres(self):
@@ -401,26 +425,27 @@ class Dock:
             box = (base - depth, origin, depth, total)
         self.bounds = box
         self.row.place(self.row.glass, *box)
+        self.row.place(self.row.frost, *box)
+        ox, oy = self.origin(width, height)
+        self.row.frost.put(ox + box[0], oy + box[1])
         self.line_shift = 0
         for item, spot, size in places:
             along_at = origin + spot + item.shift.at(now)
             if item is self.dragged:
                 along_at = self.drag_at - size / 2
             rise = self._lift(item, now)
+            long = MARK + (ACTIVE - MARK) * item.long.at(now)
             if not self.upright:
                 y = base - PAD_FOOT - MARK - 4 - size - rise
                 self.row.place(item.button, along_at, y, self.size, self.size, max(.01, item.scale))
-                w = 16 if item.mark.has_css_class("act") else MARK
-                w = max(w, item.mark.measure(Gtk.Orientation.HORIZONTAL, -1)[1])
-                self.row.place(item.mark, along_at + size / 2 - w / 2, base - PAD_FOOT - MARK + 2, w, MARK)
+                self.row.place(item.mark, along_at + size / 2 - long / 2, base - PAD_FOOT - MARK + 2, long, MARK)
                 item.top = y
             else:
                 inside = base + (PAD_FOOT + MARK + 4 if self.position == "left" else -(PAD_FOOT + MARK + 4) - self.size)
                 self.row.place(item.button, inside + (rise if self.position == "left" else -rise), along_at,
                                self.size, self.size, max(.01, item.scale))
-                h = max(MARK, item.mark.measure(Gtk.Orientation.VERTICAL, -1)[1])
                 x = base + PAD_FOOT - 2 if self.position == "left" else base - PAD_FOOT - 2
-                self.row.place(item.mark, x, along_at + size / 2 - h / 2, MARK, h)
+                self.row.place(item.mark, x, along_at + size / 2 - long / 2, MARK, long)
                 item.top = inside
             item.now = along_at + size / 2
         trash = places[-1] if places else None
@@ -443,6 +468,11 @@ class Dock:
         else:
             self.row.place(self.tip, base + depth + 10 if self.position == "left" else base - depth - w - 10,
                            item.now - h / 2, w, h)
+
+    def origin(self, width, height):
+        """Where this surface starts on its screen: it reaches the lower edge, and the right one unless it is on the left."""
+        area = self.monitor.get_geometry()
+        return (area.width - width if self.position == "right" else 0), area.height - height
 
     def _lift(self, item, now):
         """An app that starts: its icon hops 13 px, once."""
@@ -467,13 +497,14 @@ class Dock:
         now = GLib.get_monotonic_time()
         step = min(.05, (now - self.last) / 1e6) if self.last else .016
         self.last = now
+        self.ticks += 1
         busy = self.level.busy(now) or self.hidden.busy(now) or self.dragged is not None
         if self.pointer is not None and self.smooth is not None:
             # Follow the pointer in about 90 ms: smooth even with a coarse mouse.
             gap = self.pointer - self.smooth
             self.smooth += gap * (1 - math.exp(-step / .028))
             busy = busy or abs(gap) > .3
-        busy = busy or any(i.shift.busy(now) or i.grown.busy(now) or i.lift for i in self.items)
+        busy = busy or any(i.shift.busy(now) or i.grown.busy(now) or i.long.busy(now) or i.lift for i in self.items)
         self.row.queue_allocate()
         if self.pointer is not None or self.hidden.busy(now):
             self._input()
@@ -495,16 +526,31 @@ class Dock:
                 GLib.source_remove(self.hide_source)
                 self.hide_source = 0
             self._slide(0)
-        self.pointer = at
+        moved, self.pointer = at != self.pointer, at
         hovered = min(self.items, key=lambda i: abs(getattr(i, "now", 1e9) - at), default=None)
         if hovered is not None and abs(hovered.now - at) > (self.size * hovered.scale + self.gap()) / 2 + 1:
             hovered = None
         if hovered is not self.hovered:
-            self.hovered = hovered
+            self.hovered, moved = hovered, True
             if hovered is not None:
                 self.tip.set_label(hovered.title)
         self.tip.set_opacity(1 if self.hovered is not None and self.dragged is None and not self.menu_open else 0)
-        self._wake()
+        # GTK says where the pointer is after every layout, also when it rests. Each of these messages used to be a reason for another layout:
+        # the dock was drawn all the time while the mouse lay on it.
+        if moved:
+            self._wake()
+
+    def _beside(self, click, _n, x, y):
+        """A click on the glass, not on an icon. Between two big icons it means the one whose name is shown."""
+        item, (left, top, wide, high) = self.hovered, self.bounds
+        inside = left <= x <= left + wide and top <= y <= top + high
+        button = click.get_current_button()
+        if item is None or not inside or self.dragged is not None or button not in (1, 3):
+            self.shell.close_popups()
+        elif button == 1:
+            self.activate(item)
+        else:
+            self.menu(item)
 
     def _leave(self):
         self.pointer = None
@@ -553,25 +599,27 @@ class Dock:
         if self.win is None or not self.shown_here or self.hidden.end:
             return None
         x, y, w, h = self.bounds
-        area = self.monitor.get_geometry()
-        if self.position == "bottom":
-            y += area.height - self.row.get_height()
-        elif self.position == "right":
-            x += area.width - self.row.get_width()
-        return x, y, w, h
+        ox, oy = self.origin(self.row.get_width(), self.row.get_height())
+        return x + ox, y + oy, w, h
 
-    def icon_spot(self, key):
-        """The middle of one icon on its screen (a window shrinks towards it)."""
-        base = self.spot()
-        item = next((i for i in self.items if i.key == key and hasattr(i, "now")), None)
-        if base is None or item is None:
-            return None
+    def landing(self, key):
+        """Where a minimised window flies to: the middle of its icon on this screen, how big that is, and the dock's
+        side. While the dock is hidden: to the edge of the screen, where the icon would be."""
+        known = [i for i in self.items if hasattr(i, "now")]
+        item = next((i for i in known if i.key == key), None) or next((i for i in known if i.key == "more"), None)
+        ox, oy = self.origin(self.row.get_width(), self.row.get_height())
+        x, y, w, h = self.bounds
+        size = self.size * (item.scale if item else 1)
+        along = item.now if item else (y + h / 2 if self.upright else x + w / 2)
+        across = item.top + size / 2 if item else (x + w / 2 if self.upright else y + h / 2)
+        area = self.monitor.get_geometry()
         if self.upright:
-            return base[0] + base[2] / 2, item.now
-        return item.now, base[1] + base[3] / 2
+            return max(0, min(area.width, across + ox)), along + oy, size, self.position
+        return along + ox, min(area.height, across + oy), size, self.position
 
     # ---- dragging: another order, or off the dock
     def _drag_begin(self, gesture, x, y):
+        self.tapped = gesture.get_current_event_time()
         at = y if self.upright else x
         item = next((i for i in self.items if abs(getattr(i, "now", 1e9) - at) < self.size * i.scale / 2), None)
         self.grabbed = item if item is not None and item.app and (item.pinned or item.group) else None
@@ -619,6 +667,7 @@ class Dock:
         if self.off:
             self.shell.set_pinned(item.app["id"], False)
         else:
+            self.drawn = None                          # in whatever order they are now
             item.shift.set(self.drag_at - getattr(item, "now", self.drag_at))
             item.shift.go(0.0, ms(self.shell.theme, 220, "dock"), now, SETTLE)
             order = [i.app["id"] for i in self.items if i.app and (i.pinned or i is item)]
@@ -667,6 +716,16 @@ class Dock:
             return
         if LayerShell.get_keyboard_mode(self.win) != Keyboard.NONE:
             self.release()       # came here with Super + D: give the keyboard back
+        now = GLib.get_monotonic_time() // 1000
+        if 0 <= now - self.tapped < 3000:
+            now = self.tapped    # by the mouse's own clock: this program may have been busy
+        (key, at, gone), self.clicked = self.clicked, (item.key, now, None)
+        if key == item.key and 0 <= now - at < AGAIN:
+            # The second half of a double click. It starts nothing twice, and afterwards the app is there.
+            window = gone and self.shell.client(gone)
+            if window:
+                self.shell.ghost.back(window)
+            return
         if item.key == "launcher":
             self.shell.launcher.toggle(self.monitor)
             return
@@ -685,6 +744,7 @@ class Dock:
                 elif ready:
                     self.shell.show_window(ready[-1])
                 else:
+                    self.clicked = item.key, now, wins[0]["address"]
                     self.shell.minimise(wins[0]["address"])
             else:
                 self.shell.show_window(next((w for w in wins if not w["minimised"]), wins[0]))
@@ -703,7 +763,7 @@ class Dock:
             sections = [[("All apps", lambda: shell.launcher.open(self.monitor))],
                         [("Dock settings…", lambda: shell.open_settings("dock"))]]
         elif item.key == "trash":
-            count = self.trash_count()
+            count = self.trash
             sections = [[("Open Trash", lambda: shell.open_uri(TRASH)),
                          ("Empty Trash…", lambda: shell.confirm_empty_trash(count), bool(count))]]
         elif item.key == "more":
@@ -717,6 +777,8 @@ class Dock:
         pop = context_menu(item.button, sections, side=side[self.position])
 
         def closed(*_):
+            if self.win is None:
+                return
             self.menu_open = False
             if LayerShell.get_keyboard_mode(self.win) == Keyboard.NONE:
                 self.win.set_focus(None)
@@ -752,17 +814,22 @@ class Dock:
     def _watch_trash(self):
         try:
             self.trash_monitor = Gio.File.new_for_uri(TRASH).monitor_directory(Gio.FileMonitorFlags.NONE, None)
-            self.trash_monitor.connect("changed", lambda *_: self.render())
+            self.trash_monitor.connect("changed", lambda *_: self._count_trash())
         except GLib.Error:
             self.trash_monitor = None
+        self._count_trash()
 
-    @staticmethod
-    def trash_count():
-        try:
-            info = Gio.File.new_for_uri(TRASH).query_info("trash::item-count", Gio.FileQueryInfoFlags.NONE, None)
-            return info.get_attribute_uint32("trash::item-count")
-        except GLib.Error:
-            return None
+    def _count_trash(self):
+        """Asked in the background when the Trash says that it changed: it is another program that knows."""
+        def told(trash, result):
+            try:
+                count = trash.query_info_finish(result).get_attribute_uint32("trash::item-count")
+            except GLib.Error:
+                count = None
+            if self.win is not None and count != self.trash:
+                self.trash = count
+                self.render()
+        Gio.File.new_for_uri(TRASH).query_info_async("trash::item-count", Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, None, told)
 
     def destroy(self):
         for key, cb in self.subs:
@@ -771,8 +838,11 @@ class Dock:
             self.trash_monitor.cancel()
         if self.hide_source:
             GLib.source_remove(self.hide_source)
+        for item in self.items:
+            self._discard(item)               # an icon's gestures know the icon, and the icon its button
         self.row.finish()
         self.win.destroy()
+        forget(self)
 
 
 def empty_trash():

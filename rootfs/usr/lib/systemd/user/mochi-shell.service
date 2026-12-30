@@ -3,6 +3,9 @@ Description=Mochi desktop shell (wallpaper, top bar, dock, launcher, panels)
 Documentation=file:///usr/bin/mochi-shell
 PartOf=mochi-session.target
 After=mochi-session.target
+# Room for two crashes with each way of drawing before systemd gives up.
+StartLimitIntervalSec=60
+StartLimitBurst=8
 
 [Service]
 Type=dbus
@@ -13,6 +16,9 @@ ExecStart=/usr/bin/mochi-shell
 # While the shell runs it draws the notifications itself; if it stops for any
 # reason, mako shows its own again.
 ExecStopPost=-/usr/bin/makoctl mode -r mochi-shell
+# Crashed twice in a row while drawing? Then the next start draws another way
+# (first OpenGL instead of Vulkan, then the processor), and says so.
+ExecStopPost=-/usr/bin/mochi-graphics stopped
 Restart=on-failure
 RestartSec=2
 # Apps start in their own scopes (systemd-run --scope); only the shell

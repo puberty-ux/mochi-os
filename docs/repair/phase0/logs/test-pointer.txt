@@ -1,0 +1,24 @@
+13 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [99 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  newer display path: pointer chip  [mouse at rest not used; menu opened without moving not used; moved 4 px not used; menu closed without moving not used]
+SEEN  newer display path: slow movement for 14 s while something on the screen changes  [pointer removed 0 times (0.0 a second), gone 0% of the time]
+SEEN  old display path (what nouveau gets): pointer chip  [mouse at rest VISIBLE; menu opened without moving ERASED; moved 4 px VISIBLE; menu closed without moving ERASED]
+PASS  B01 reproduced: the pointer is erased when something opens or closes and the mouse doesn't move
+SEEN  old display path (what nouveau gets): slow movement for 14 s while something on the screen changes  [pointer removed 45 times (3.3 a second), gone 94% of the time]
+SEEN  software pointer, typed into the running desktop: NOT in effect  [changed pixels at the pointer: at rest 0, launcher opened 0, closed 0; orders to the pointer chip 70]
+PASS  software pointer, typed, then the pointer refreshed with setcursor: drawn into the picture, it stays  [changed pixels at the pointer: at rest 132, launcher opened 121, closed 132; orders to the pointer chip 0]
+PASS  software pointer, in the configuration at start-up: drawn into the picture, it stays  [changed pixels at the pointer: at rest 132, launcher opened 121, closed 132; orders to the pointer chip 0]
+PASS  candidate fix works: the setting at start-up
+SEEN  software pointer from start-up on: pointer chip  [mouse at rest ERASED; menu opened without moving ERASED; moved 4 px ERASED; menu closed without moving ERASED]
+SEEN  software pointer from start-up on: slow movement for 13 s while something on the screen changes  [pointer removed 0 times (0.0 a second), gone 0% of the time]
+
+CHAPTERS
+0:00  Power on
+0:14  Pointer, newer display path
+0:30  Pointer, slow movement, newer display path
+0:47  B01  The pointer disappears
+1:03  B01  The pointer flickers
+1:20  Pointer, software pointer from start-up on
+1:37  Pointer, slow movement, software pointer from start-up on

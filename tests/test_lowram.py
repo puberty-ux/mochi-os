@@ -208,8 +208,13 @@ class HelperTests(unittest.TestCase):
             #!/bin/sh
             echo "$@" >> "{self.calls}"
             if [ "$1" = is-active ]; then grep -qx "$3" "{self.active}"; exit $?; fi
-            if [ "$1" = stop ]; then grep -vx "$2" "{self.active}" > "{self.active}.new"; mv "{self.active}.new" "{self.active}"; printf 'MemTotal: 4000000 kB\\nMemAvailable: 1126400 kB\\n' > "{base}/meminfo"; fi
-            if [ "$1" = start ]; then echo "$2" >> "{self.active}"; fi
+            did=$1; shift
+            for unit; do case $did in
+                # a service that needs its socket (Requires=, as avahi and cups do) ends with it
+                stop) grep -vx -e "$unit" -e "$(echo "$unit" | sed 's/[.]socket$/.service/')" "{self.active}" > "{self.active}.new"; mv "{self.active}.new" "{self.active}"
+                    printf 'MemTotal: 4000000 kB\\nMemAvailable: 1126400 kB\\n' > "{base}/meminfo" ;;
+                start) echo "$unit" >> "{self.active}" ;;
+            esac; done
             exit 0
             """))
         os.chmod(self.systemctl, os.stat(self.systemctl).st_mode | stat.S_IEXEC)
@@ -277,30 +282,58 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(self.helper("on").returncode, 0)
         self.assertEqual(self.read(os.path.join(self.run_dir, "lowram.state")), "on")
         stopped = self.read(os.path.join(self.run_dir, "lowram.stopped")).split()
-        # the socket goes first, or it would start its service right back up
-        self.assertEqual(stopped, ["avahi-daemon.socket", "avahi-daemon.service", "cups.service"])
+        self.assertEqual(sorted(stopped), ["avahi-daemon.service", "avahi-daemon.socket", "cups.service"])
         calls = self.read(self.calls)
+        # In one go: a socket that is left alone would start its service again, and so would a program that asks for it.
+        self.assertEqual([c.split()[0] for c in calls.splitlines()].count("stop"), 1)
         self.assertNotIn("stop ModemManager.service", calls)  # it wasn't running
         self.assertNotIn("evil", calls)                        # bad unit names are ignored
         self.assertNotIn("user.slice", calls)                  # slices can't be paused
         self.assertEqual(self.read(os.path.join(self.vm_dir, "drop_caches")), "0")  # off by default
         self.assertEqual(self.read(os.path.join(self.vm_dir, "compact_memory")), "1")
 
+    def test_off_starts_everything_that_ran_before(self):
+        """B64: the socket went first and took its service along, so the service counted as "wasn't running" and stayed off."""
+        before = sorted(self.read(self.active).split())
+        self.helper("on")
+        self.assertEqual(self.read(self.active).split(), [])
+        self.helper("off")
+        self.assertEqual(sorted(self.read(self.active).split()), before)
+
     def test_squeeze_spares_the_ai_engine(self):
         self.helper("on")
         mb = 1024 * 1024
-        self.assertEqual(self.reclaimed("system.slice", "cups.service"), str(20 * mb))    # 50%
-        self.assertEqual(self.reclaimed("system.slice", "init.scope"), str(4 * mb))
+        self.assertEqual(self.reclaimed("system.slice", "cups.service"), f"{20 * mb} swappiness=max")    # 50%
+        self.assertEqual(self.reclaimed("system.slice", "init.scope"), f"{4 * mb} swappiness=max")
         self.assertEqual(self.reclaimed("system.slice", "ollama.service"), "")            # never
         self.assertEqual(self.reclaimed("system.slice", "systemd-journald.service"), "")  # PROTECT_UNITS
         self.assertEqual(self.reclaimed("system.slice", "tiny.service"), "")              # nothing to gain
-        self.assertEqual(self.reclaimed("user.slice", "user-1000.slice"), str(200 * mb))  # 25%
+        self.assertEqual(self.reclaimed("user.slice", "user-1000.slice"), f"{200 * mb} swappiness=max")  # 25%
+
+    def test_squeeze_leaves_the_programs_themselves_alone(self):
+        """Their files would have to be read from the USB stick again. An older kernel doesn't know the word for it, and is asked without."""
+        import errno
+        helper = load(HELPER, "lowram_helper")
+
+        def asked(refuses):
+            heard = []
+
+            def kernel(_knob, words):
+                heard.append(words)
+                if refuses in words:
+                    raise OSError(errno.EINVAL, "Invalid argument")
+                raise OSError(errno.EAGAIN, "Resource temporarily unavailable")
+            helper.write = kernel
+            helper.reclaim("knob", 1000)
+            return heard
+        self.assertEqual(asked("nothing"), ["1000 swappiness=max"])
+        self.assertEqual(asked("swappiness"), ["1000 swappiness=max", "1000"])
 
     def test_squeeze_percentages_and_switch(self):
         with open(self.conf, "a", encoding="utf-8") as handle:
             handle.write('SQUEEZE_SERVICES_PERCENT="10"\nSQUEEZE_SESSION_PERCENT="0"\nDROP_CACHES="yes"\n')
         self.helper("on")
-        self.assertEqual(self.reclaimed("system.slice", "cups.service"), str(4 * 1024 * 1024))
+        self.assertEqual(self.reclaimed("system.slice", "cups.service"), f"{4 * 1024 * 1024} swappiness=max")
         self.assertEqual(self.reclaimed("user.slice", "user-1000.slice"), "")
         self.assertEqual(self.read(os.path.join(self.vm_dir, "drop_caches")), "1")
         with open(self.conf, "a", encoding="utf-8") as handle:
@@ -313,7 +346,7 @@ class HelperTests(unittest.TestCase):
         self.helper("on")
         result = json.loads(self.read(os.path.join(self.run_dir, "lowram.result")))
         self.assertEqual(result["freed"], 100 * 1024 * 1024)
-        self.assertEqual(result["paused"], ["avahi-daemon.socket", "avahi-daemon.service", "cups.service"])
+        self.assertEqual(sorted(result["paused"]), ["avahi-daemon.service", "avahi-daemon.socket", "cups.service"])
         self.assertGreater(result["squeeze_asked"], 0)
 
     def test_without_cgroup_v2(self):
@@ -336,6 +369,42 @@ class HelperTests(unittest.TestCase):
         active = self.read(self.active).split()
         self.assertIn("avahi-daemon.service", active)
         self.assertIn("cups.service", active)
+
+    def test_a_list_that_was_shortened_meanwhile(self):
+        # What "on" has stopped comes back, also when somebody took it off the list in between.
+        self.assertEqual(self.helper("on").returncode, 0)
+        self.assertEqual(self.read(self.active).split(), [])
+        write(self.conf, 'SYSTEM_UNITS="ModemManager.service"\n')
+        self.assertEqual(self.helper("off").returncode, 0)
+        self.assertEqual(sorted(self.read(self.active).split()), ["avahi-daemon.service", "avahi-daemon.socket", "cups.service"])
+
+    def test_the_services_of_the_person(self):
+        """mochi-lowram itself, with a pretend `systemctl --user`: on, on again, off."""
+        tools, running = os.path.join(self.tmp.name, "bin"), os.path.join(self.tmp.name, "mine")
+        write(running, "obex.service\n")
+        for name, text in (("systemctl", f"""\
+                #!/bin/sh
+                [ "$1" = --user ] || exit 9
+                case $2 in
+                    is-active) grep -qx "$4" "{running}" ;;
+                    stop) grep -vx "$3" "{running}" > "{running}.new"; mv "{running}.new" "{running}" ;;
+                    start) echo "$3" >> "{running}" ;;
+                esac
+                """), ("pkexec", '#!/bin/sh\nexec "$@"\n'), ("notify-send", "#!/bin/sh\n")):
+            write(os.path.join(tools, name), textwrap.dedent(text))
+            os.chmod(os.path.join(tools, name), 0o755)
+        write(self.conf, 'SYSTEM_UNITS="cups.service"\nUSER_UNITS="obex.service other.service"\n')
+        env = dict(self.env, PATH=tools + os.pathsep + os.environ["PATH"], XDG_RUNTIME_DIR=self.tmp.name, MOCHI_LOWRAM_HELPER=HELPER,
+                   MOCHI_LOWRAM_STATE=os.path.join(self.run_dir, "lowram.state"))
+        env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
+        told = lambda what: subprocess.run([sys.executable, LOWRAM, what], capture_output=True, text=True, env=env, check=True).stdout
+        self.assertIn("now on", told("on"))
+        self.assertEqual(self.read(running).split(), [])
+        told("on")                               # the watcher, or a second click
+        self.assertIn("now off", told("off"))
+        self.assertEqual(self.read(running).split(), ["obex.service"], "nothing is forgotten, and nothing starts that didn't run before")
+        told("off")
+        self.assertEqual(self.read(running).split(), ["obex.service"])
 
     def test_rejects_anything_but_on_off(self):
         for args in ((), ("status",), ("on", "extra"), ("--unit=sshd.service",)):

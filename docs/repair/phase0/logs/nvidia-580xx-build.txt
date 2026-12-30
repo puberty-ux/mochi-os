@@ -1,0 +1,28 @@
+Building NVIDIA's 580xx driver for the ISO's kernel, in a container, with a pretended GTX 1050 Ti (PCI 10de:1c82). Not installed on a PC, not run.
+
+01:00.0 VGA compatible controller [0300]: NVIDIA Corporation GP107 [GeForce GTX 1050 Ti] [10de:1c82] (rev a1)
+>>> 
+Checking kmods exist for 7.3.10-300.fc45.x86_64 [  OK  ]
+version:        580.196.07
+license:        NVIDIA
+vermagic:       7.3.10-300.fc45.x86_64 SMP preempt mod_unload 
+alias:          char-major-195-*
+alias:          pci:v000010DEd*sv*sd*bc06sc80i00*
+alias:          pci:v000010DEd*sv*sd*bc03sc02i00*
+alias:          pci:v000010DEd*sv*sd*bc03sc00i00*
+alias:          of:N*T*Cnvidia,tegra264-displayC*
+alias:          of:N*T*Cnvidia,tegra264-display
+alias:          of:N*T*Cnvidia,tegra234-displayC*
+alias:          of:N*T*Cnvidia,tegra234-display
+      1 2026/12/23 14:45:25 akmodsbuild: + echo 'Runtime detection of kmod_nvidia_open'
+      1 2026/12/23 14:45:25 akmodsbuild: Graphics card found with PCI ID: 10de:1c82
+      1 2026/12/23 14:45:25 akmodsbuild: Not using nvidia-open
+      1 2026/12/23 14:45:25 akmodsbuild: Runtime detection of kmod_nvidia_open
+total 86348
+drwxr-xr-x 2 root root     4096 Dec 23 14:45 .
+drwxr-xr-x 3 root root     4096 Dec 23 14:45 ..
+-rw-r--r-- 1 root root    57740 Oct 22 00:00 nvidia-drm.ko.xz
+-rw-r--r-- 1 root root   736440 Oct 22 00:00 nvidia-modeset.ko.xz
+-rw-r--r-- 1 root root     1536 Oct 22 00:00 nvidia-peermem.ko.xz
+-rw-r--r-- 1 root root   793820 Oct 22 00:00 nvidia-uvm.ko.xz
+-rw-r--r-- 1 root root 86810944 Oct 22 00:00 nvidia.ko.xz

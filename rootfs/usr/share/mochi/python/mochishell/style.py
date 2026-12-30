@@ -8,6 +8,7 @@ number here only has to be at least 10 px for GTK to pass the request on.
 
 import re
 
+from mochi_look import live_overview
 from mochi_theme import css as rgba
 from mochi_theme import ms
 from mochi_tiles import tiles
@@ -48,7 +49,7 @@ def material(p, alpha, stop=38, radius=None):
     return (f"color: {p['fg']}; background-color: {rgba(p['tint'], alpha)}; "
             f"background-image: linear-gradient(180deg, {white(p['rf'])}, {white(0)} {stop}%); "
             f"border: 1px solid {edge(p)}; border-radius: {r}px; box-shadow: {', '.join(shadows)}; "
-            + (BACKDROP if p["blur"] else ""))
+            + (BACKDROP if p["blur"] and not p["own"] else ""))
 
 
 def sheet(t, dock_size=52, bar_height=40, extra_sizes=()):
@@ -74,8 +75,9 @@ def sheet(t, dock_size=52, bar_height=40, extra_sizes=()):
                        ("widget", "widgets"), ("menu", "menu")):
         p = t.parts[part]
         glass.append(f".glass.{name} {{ {material(p, p['alpha'])} }}")
-        if p["open_alpha"] > p["alpha"]:
-            glass.append(f".glass.{name}.over {{ background-color: {rgba(p['tint'], p['open_alpha'])}; }}")
+        for below, alpha in (("icons", p["icon_alpha"]), ("over", p["open_alpha"])):
+            if alpha > p["alpha"]:
+                glass.append(f".glass.{name}.{below} {{ background-color: {rgba(p['tint'], alpha)}; }}")
 
     body = f"""
 * {{ font-family: {FONT}; }}
@@ -113,11 +115,12 @@ flowbox, flowboxchild {{ padding: 0; background: none; outline: none; }}
 .line {{ min-height: 1px; background-color: {line2}; }}
 .avatar {{ border-radius: 99px; background-color: {acc}; color: {onacc}; }}
 .avatar picture {{ border-radius: 99px; }}
+.frost.dock {{ border-radius: {dock['r']}px; }}
 
 /* ---- top bar */
 .bar {{ min-height: {bar_height - 1}px; padding: 0 10px; font-size: 13.5px; font-weight: 500; color: {bar['fg']};
   background-color: {rgba(bar['tint'], bar['alpha'])}; border-bottom: 1px solid {edge(bar) if hard else white(bar['line'] * .5)};
-  {BACKDROP if bar['blur'] else ''} }}
+  {BACKDROP if bar['blur'] and not bar['own'] else ''} }}
 .bar button.bb {{ min-height: {bar_height - 8}px; min-width: 12px; padding: 0 10px; border-radius: {r(10)}px; -gtk-icon-size: 18px; }}
 .bar button.bb.k {{ padding: 0 7px; min-width: 18px; }}
 .bar button.bb:hover, .bar button.bb.on {{ background-color: {rgba(k['bhov'], .16)}; }}
@@ -142,11 +145,8 @@ flowbox, flowboxchild {{ padding: 0; background: none; outline: none; }}
 
 /* ---- dock */
 .dock-glass {{ {material(dock, dock['alpha'], 46)} }}
-.dock-dot {{ min-width: 4px; min-height: 4px; border-radius: 9px; background-color: transparent;
-  transition: {move('min-width min-height', 260, SETTLE, 'dock')}, {move('background-color', 200)}; }}
+.dock-dot {{ border-radius: 9px; background-color: transparent; transition: {move('background-color', 200)}; }}
 .dock-dot.run {{ background-color: {dock['fg']}; }}
-.dock-dot.act {{ min-width: 16px; }}
-.dock-dot.side.act {{ min-width: 4px; min-height: 16px; }}
 .dock-line {{ background-color: {rgba(dock['fg'], .28)}; }}
 .dock-item:focus-visible {{ outline: 2px solid {dock['fg']}; outline-offset: 3px; border-radius: {round(dock_size * .27) + 3}px; }}
 .tip {{ padding: 5px 11px; border-radius: 10px; font-size: 12.5px; font-weight: 500; color: #ffffff;
@@ -190,7 +190,7 @@ button.cat.on {{ background-color: {acc}; color: {onacc}; }}
 
 /* ---- Quick Settings, notifications, calendar */
 .glass.quick, .glass.notes {{ padding: 12px; }}
-button.qs-tile {{ min-height: 60px; padding: 12px 14px; border-radius: {r(15)}px; background-color: {card}; {inner} -gtk-icon-size: 20px;
+button.qs-tile {{ min-height: 60px; padding: 12px 14px; border-radius: {r(15)}px; background-color: {card}; color: {t.parts['quick']['fg']}; {inner} -gtk-icon-size: 20px;
   transition: {move('background-color color', 220, GLIDE, 'panels')}; }}
 button.qs-tile:hover {{ background-color: {rgba((*k['card'][:3], min(1, k['card'][3] * 1.45)))}; }}
 button.qs-tile.on, button.qs-tile.on:hover {{ background-color: {acc}; color: {onacc}; }}
@@ -201,10 +201,12 @@ button.qs-more {{ min-width: 24px; min-height: 24px; border-radius: 99px; -gtk-i
 button.qs-more:hover {{ background-color: {rgba(k['fg'], .14)}; }}
 button.qs-more.on-tile {{ color: {onacc}; }}
 .sliders {{ padding: 6px 14px; }}
+.question {{ padding: 12px 14px; }}
+.hushed {{ opacity: .4; }}
 scale {{ min-height: 24px; padding: 0; margin: 0; }}
-scale > trough {{ min-height: 6px; border-radius: 9px; border: none; background-color: {rgba(k['trk'])}; box-shadow: none; }}
-scale > trough > highlight {{ min-height: 6px; margin: 0; border-radius: 9px; border: none; background: {acc}; box-shadow: none; }}
-scale > trough > slider {{ min-width: 20px; min-height: 20px; margin: -7px 0; border-radius: 99px; background: #ffffff;
+scale > trough {{ min-height: 6px; padding: 0 11px; border-radius: 9px; border: none; background-color: {rgba(k['trk'])}; box-shadow: none; }}
+scale > trough > highlight {{ min-width: 22px; min-height: 6px; margin: 0 -11px; border-radius: 9px; border: none; background: {acc}; box-shadow: none; }}
+scale > trough > slider {{ min-width: 20px; min-height: 20px; margin: -7px -11px; border-radius: 99px; background: #ffffff;
   border: 1px solid rgba(0,0,0,.18); box-shadow: 0 2px 6px rgba(0,0,0,.30); transition: {move('transform', 140)}; }}
 scale > trough > slider:active {{ transform: scale(1.14); }}
 scale:disabled {{ opacity: .45; }}
@@ -224,8 +226,11 @@ switch image {{ opacity: 0; min-width: 0; }}
 .day.today {{ background-color: {acc}; color: {onacc}; font-weight: 600; }}
 .day.picked {{ box-shadow: inset 0 0 0 2px {acc}; }}
 .day-dot {{ min-width: 4px; min-height: 4px; border-radius: 9px; background-color: currentColor; }}
-.panel-entry, .glass entry.field, .glass passwordentry, .glass password {{ min-height: 36px; padding: 0 12px; border-radius: {r(11)}px;
+.panel-entry, .glass entry.field, .glass entry.password {{ min-height: 36px; padding: 0 12px; border-radius: {r(11)}px;
   background-color: {rgba(k['trk2'])}; border: none; box-shadow: none; outline: none; color: {k['fg']}; }}
+.glass entry.password:focus-within {{ outline: 2px solid {acc}; outline-offset: -2px; }}
+.glass entry.password > text > placeholder {{ color: {k['fg2']}; opacity: 1; }}
+.glass entry.password > text > selection {{ background-color: {rgba(acc, .30)}; color: {k['fg']}; }}
 .glass list, .glass row, .glass scrolledwindow, .glass viewport {{ background: transparent; }}
 .glass row {{ border-radius: {r(12)}px; padding: 0; }}
 .glass row:hover {{ background-color: {card}; }}
@@ -245,7 +250,7 @@ entry.ask > text > placeholder {{ color: {k['fg2']}; opacity: 1; }}
 .bubble label:selected, .bubble selection {{ background-color: {rgba(acc, .30)}; color: {k['fg']}; }}
 
 /* ---- overview */
-.overview {{ color: #ffffff; background-color: rgba(10,11,13,{.62 if t.blur_on else .90}); {BACKDROP if t.blur_on else ''} }}
+.overview {{ color: #ffffff; background-color: rgba(10,11,13,{.62 if t.blur_on else .90}); {BACKDROP if live_overview(t) else ''} }}
 .overview-text {{ color: #ffffff; font-size: 13.5px; text-shadow: 0 1px 6px rgba(0,0,0,.6); }}
 .overview-search {{ color: #ffffff; font-size: 25px; font-weight: 600; }}
 .space {{ border-radius: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.34); transition: {move('box-shadow', 140)}; }}
@@ -264,11 +269,20 @@ button.space-new:hover {{ background-color: rgba(255,255,255,.30); }}
 button.power {{ min-width: 96px; min-height: 96px; border-radius: {r(20)}px; background-color: {card}; font-weight: 600; font-size: 13px; -gtk-icon-size: 26px; }}
 button.power:hover, button.power:focus {{ background-color: {acc}; color: {onacc}; }}
 
+/* ---- the tour: a hole of light in a dark sheet, and a card beside it */
+.tour-light {{ border-radius: {r(15)}px; box-shadow: 0 0 0 2px {rgba('#ffffff', .95)}, 0 0 0 8px {rgba('#ffffff', .22)}, 0 0 0 6000px {black(.56)}; }}
+.tour-light.dock {{ border-radius: {dock['r'] + 6}px; }}
+.tour-card {{ color: {t.parts['menu']['fg']}; background-color: {rgba(t.parts['menu']['tint'], 1)}; border-radius: {r(22)}px; padding: 18px 18px 16px 22px;
+  box-shadow: 0 20px 48px {black(.34)}, inset 0 0 0 1px {edge(t.parts['menu'])}; }}
+.tour-card .title {{ font-size: 17px; }}
+.tour-dots > box {{ min-width: 6px; min-height: 6px; border-radius: 9px; background-color: alpha(currentColor, .28); }}
+.tour-dots > box.on {{ min-width: 18px; background-color: currentColor; }}
+
 /* ---- desktop */
 .desk-icon {{ padding: 6px 4px; border-radius: {r(14)}px; font-size: 12.5px; font-weight: 500; color: #ffffff; text-shadow: 0 1px 5px rgba(0,0,0,.75); }}
 .desk-icon:hover {{ background-color: rgba(255,255,255,.12); }}
 .desk-mark {{ color: #ffffff; text-shadow: 0 2px 14px rgba(0,0,0,.35); -gtk-icon-shadow: 0 2px 14px rgba(0,0,0,.30);
-  transition: {move('opacity', 420, GLIDE)}; }}
+  transition: {move('opacity', 300, GLIDE) if not t.low else 'none'}; }}
 .desk-mark .word {{ font-size: 42px; font-weight: 500; letter-spacing: -.5px; }}
 .desk-mark .line-two {{ font-size: 16px; }}
 .desk-mark.away {{ opacity: 0; }}
@@ -277,10 +291,15 @@ button.power:hover, button.power:focus {{ background-color: {acc}; color: {onacc
     return points(body + tiles(t, (*TILE_SIZES, dock_size, *extra_sizes)))
 
 
-def swap(t):
-    """While the look changes, every colour glides to its new value together."""
+def swap(t, text):
+    """While the look changes, every colour glides to its new value together. (A sheet of its own, above `text`, the new look.)
+
+    Letters take their colour from what they stand on, so only what has one of its own may glide. Else a name begins anew
+    with every picture of the glide below it: it stays as it was until that is over, white on white for half a second."""
     d = ms(t, 500)
     if not d:
         return ""
-    what = ("background-color", "background-image", "color", "border-color", "box-shadow", "outline-color")
-    return "* { transition: " + ", ".join(f"{w} {d}ms {SWAP}" for w in what) + "; }"
+    glide = ", ".join(f"{w} {d}ms {SWAP}" for w in ("background-color", "background-image", "border-color", "box-shadow", "outline-color"))
+    rules = re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
+    own = ", ".join(who.strip() for who, what in rules if re.search(r"(?<![-\w])color: (?!inherit)", what))
+    return f"* {{ transition: {glide}; }}\n{own} {{ transition: {glide}, color {d}ms {SWAP}; }}\n"

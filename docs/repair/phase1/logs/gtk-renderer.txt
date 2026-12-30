@@ -1,0 +1,7 @@
+GSK_DEBUG=renderer gtk4-widget-factory, GTK 4.24.2, Mesa 26.3.2, test container without a graphics card, 23 December 2026
+
+GSK_RENDERER=(none)      Using renderer 'GskVulkanRenderer';device is CPU;renderer is llvmpipe;
+GSK_RENDERER=gl          Using renderer 'GskGLRenderer';
+GSK_RENDERER=vulkan      Using renderer 'GskVulkanRenderer';
+GSK_RENDERER=cairo       Using renderer 'GskCairoRenderer';
+GSK_RENDERER=nonsense    Unrecognized renderer "nonsense". Try GSK_RENDERER=help;Using renderer 'GskVulkanRenderer';device is CPU;renderer is llvmpipe;

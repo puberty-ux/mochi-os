@@ -1,0 +1,30 @@
+19 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [70 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  the boot menu shows itself
+PASS  with the words typed there the PC starts, and the account logs in
+PASS  in the picture that the PC's own firmware offers  [(1024, 768)]
+PASS  it is Mochi's desktop  [1024x768, 2224 colours, 37% of it one colour, neighbours differ by 3.8: a desktop]
+PASS  the safe session  [2026-12-30 06:14:31 mochi-session: safe graphics session: nomodeset was set at boot Environment variable $XCURSOR_THEME not set, ignoring.]
+PASS  the next start is as always
+PASS  the words counted for one start only
+PASS  the guide's lines  [['sudo mochi-earlier list', 'sudo mochi-earlier back NAME', 'sudo systemctl reboot']]
+PASS  the PC starts with the state from before the trouble
+PASS  the desktop is back, and the person's file is there  [cat: /etc/mochi-test: No such file or directory mine 1335 Hyprland --watchdog-fd 4]
+PASS  boots from the boot menu to the desktop  [69 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  the disks  [fd0 4K loop0 squashfs 2G /run/rootfsbase sr0 iso9660 MOCHI-OS-0-5 2.3G /run/initramfs/live zram0 swap zram0 5.8G [SWAP] vda 30G ├─vda1 1M ├─vda2 ext4 2G └─vda3 btrfs mo 28G liveuser 1000]
+PASS  a click on the disk opens it, without a password  [/run/media/liveuser/mo]
+PASS  the folder home, the person's folder, and the file in it can be copied  [/run/media/liveuser/mo: home mochi-states root /run/media/liveuser/mo/home: mochi mine]
+
+CHAPTERS
+0:00  Power on
+0:13  Black screen? A word in the boot menu
+0:18  An accident: no desktop comes any more
+0:23  Going back without a desktop
+0:39  Power on
+0:51  The person's files, with the USB stick

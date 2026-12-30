@@ -8,34 +8,61 @@ Dismissing, actions and "Clear all" go back to mako.
 """
 
 import datetime
+import os
+import re
 
-from gi.repository import Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, Gio, GLib, Graphene, Gsk, Gtk, Pango
 
 import mochi_notify
-from mochi_theme import ms
 from mochi_tiles import tile
 
 from . import services
-from .common import (SHADOW, Edge, Layer, LayerShell, Popup, ago, clear, column, context_menu, icon_button,
+from .common import (SHADOW, Edge, Layer, LayerShell, Popup, Room, ago, button, clear, column, context_menu, icon_button,
                      input_area, label_for, layer_window, row, text)
+from .ease import LEAVE, SETTLE, Tween
+from .symbol import Symbol
 
 WIDE = 336
 SHOWN = 4               # cards on screen at once
+GAP = 10                # between two cards
+
+
+# A message can name a picture from the common list of icon names, or come from one of Mochi's own commands.
+ABOUT = (("battery", "battery"), ("bluetooth", "bluetooth"), ("printer", "printer"), ("lock", "lock"), ("clipboard", "clipboard"),
+         ("record|recorder|recording", "recording"), ("audio|volume|sound", "sound"), ("network|wireless", "network"),
+         ("drive|removable", "usb"), ("updates?", "updates"), ("ai boost", "boost"), ("warning|error", "warning"), ("information", "info"))
+
+
+def about(note):
+    """What a message is about, as the name of a tile: "battery" for one that names "battery-low", or None. Whole words count:
+    an alarm clock isn't a lock."""
+    name = f"{note['icon']} {note['app']} {note['summary'] if note['app'].lower().startswith('mochi') else ''}".lower()
+    return next((tile for words, tile in ABOUT if re.search(rf"\b({words})\b", name)), None)
 
 
 def picture(shell, note, size=38):
-    """The tile of the app that sent it, or the picture it came with."""
+    """The tile of the app that sent it, the picture it came with, or a tile for what it is about."""
     app = shell.app_for_note(note)
-    custom = shell.prefs["icon_custom"]
+    custom, name = shell.prefs["icon_custom"], note["icon"] or ""
+    if name.startswith("file:"):
+        name = Gio.File.new_for_uri(name).get_path() or ""
     if app:
         return tile(size, app=app, custom=custom, own=shell.theme.icons == "theme")
-    name = note["icon"] or ""
-    if "screenshot" in name or note["summary"].startswith("Screenshot"):
+    if "screenshot" in name.lower() or note["summary"].startswith("Screenshot"):
         return tile(size, key="screenshot", custom=custom)
-    if name.startswith("/"):
+    if os.path.isfile(name) and Gio.content_type_guess(name, None)[0].startswith("image/"):
         img = Gtk.Image.new_from_gicon(Gio.FileIcon.new(Gio.File.new_for_path(name)))
         img.set_pixel_size(size)
         return img
+    key = about(note)
+    if key:
+        return tile(size, key=key, custom=custom)
+    if name and not name.startswith("/"):
+        sender = next((a for a in shell.apps if a["icon"] and a["icon"].to_string() == name), None)
+        if sender:
+            return tile(size, app=sender, custom=custom, own=shell.theme.icons == "theme")
+        if Gtk.IconTheme.get_for_display(Gdk.Display.get_default()).has_icon(name) and not name.endswith("-symbolic"):
+            return tile(size, app={"id": "", "icon": Gio.ThemedIcon.new(name)})
     return tile(size, key="hand" if note["app"].lower().startswith("mochi") else "bell", custom=custom)
 
 
@@ -49,7 +76,9 @@ def card(shell, note, when, on_dismiss, on_action, lines=3):
         label_for(many, f"{note['count']} like this")
         top.append(many)
     if when:
-        top.append(text(when, ("small", "dim"), valign=Gtk.Align.START, margin_top=1))
+        at = text(when, ("small", "dim"), valign=Gtk.Align.START, margin_top=1)
+        at.set_ellipsize(Pango.EllipsizeMode.NONE)       # in a long list the title took its room, and "now" became "n…"
+        top.append(at)
     close = icon_button("x", f"Dismiss: {note['summary']}", on_dismiss, ("bare",))
     close.set_valign(Gtk.Align.START)
     words = column(top, hexpand=True, spacing=1, valign=Gtk.Align.CENTER)
@@ -80,7 +109,7 @@ def card(shell, note, when, on_dismiss, on_action, lines=3):
         click.connect("released", lambda *_: on_action("default"))
         box.add_controller(click)
     more = Gtk.GestureClick(button=3)
-    more.connect("pressed", lambda _g, _n, x, y: _menu(shell, box, note, x, y))
+    more.connect("pressed", lambda g, _n, x, y: _menu(shell, g.get_widget(), note, x, y))
     box.add_controller(more)
     return box
 
@@ -101,7 +130,9 @@ class NotesPanel:
 
     def __init__(self, shell, popup, limit=None):
         self.shell, self.popup, self.limit = shell, popup, limit
-        self.quiet = icon_button("bell-slash", "Do Not Disturb", self.toggle_quiet, ("round", "tiny"))
+        self.bell = Symbol(shell, "bell")
+        self.quiet = button(self.bell, "Do Not Disturb", self.toggle_quiet, ("round", "tiny"))
+        self.quiet.set_valign(Gtk.Align.CENTER)
         self.clear_btn = Gtk.Button(child=Gtk.Label(label="Clear all"))
         self.clear_btn.add_css_class("chip")
         self.clear_btn.connect("clicked", lambda *_: self.clear_all())
@@ -119,10 +150,11 @@ class NotesPanel:
         clear(self.list)
         available = st.get("available")
         self.quiet.set_sensitive(bool(available))
+        self.bell.show("bell-slash" if st.get("dnd") or not available else "bell")
         (self.quiet.add_css_class if st.get("dnd") else self.quiet.remove_css_class)("on")
         label_for(self.quiet, "Do Not Disturb is on" if st.get("dnd") else "Do Not Disturb")
         if not available:
-            note = Gtk.Label(label=st.get("error") or "The notification service (mako) isn't running.", wrap=True, xalign=0)
+            note = Gtk.Label(label=st.get("error") or "The notification service (mako) isn't running.", wrap=True, xalign=0, max_width_chars=10)
             note.add_css_class("error")
             self.list.append(note)
             self.clear_btn.set_sensitive(False)
@@ -183,6 +215,10 @@ class Notes(Popup):
         self.panel.render(self.shell.hub.get("notes") or {})
         self.shell.sources.notes()
 
+    def most(self):
+        wide, high = self.natural()
+        return wide, high + 110
+
     def after_open(self):
         self.win.set_focus(None)
         # Everything in the list now counts as seen: the bar's badge clears.
@@ -194,7 +230,78 @@ class Notes(Popup):
     def on_notes(self, st):
         if self.visible:
             self.panel.render(st)
-            self.resized()
+
+
+class Place(Gtk.Widget):
+    """A card's place in the stack, and its way there: the place opens, the cards below glide aside, and the card comes in
+    from the right, whole all the time. (A Gtk.Revealer cuts what it shows while it moves: a card without its round corners,
+    its shadow with hard edges. And a movement from the stylesheet begins again whenever something about the card's style
+    changes: every card that was there blinked when another one came.)"""
+
+    __gtype_name__ = "MochiPlace"
+
+    def __init__(self, card, far):
+        super().__init__()
+        self.card, self.far = card, far
+        self.open, self.here = Tween(0.0), Tween(0.0)       # how much of the place there is, how much the card is there
+        self.size = 0.0
+        self.waiting = {}             # movements that begin with the next picture: a busy PC would skip their first part
+        self.ticking = 0
+        card.set_parent(self)
+
+    def go(self, **ways):
+        """open or here = (to, milliseconds, curve); 0 milliseconds: at once."""
+        for name, (to, millis, _curve) in list(ways.items()):
+            if not millis:
+                getattr(self, name).set(to)
+                del ways[name]
+        self.waiting.update(ways)
+        self._show(GLib.get_monotonic_time())
+        if self.waiting and not self.ticking:
+            self.ticking = self.add_tick_callback(self._tick)
+
+    def _show(self, now):
+        self.card.set_opacity(self.here.at(now))
+        size = self.open.at(now)
+        if size != self.size:
+            self.size = size
+            self.queue_resize()
+        else:
+            self.queue_allocate()
+
+    def _tick(self, *_):
+        now = GLib.get_monotonic_time()
+        for name, (to, millis, curve) in self.waiting.items():
+            getattr(self, name).go(to, millis, now, curve)
+        self.waiting = {}
+        self._show(now)
+        if self.open.busy(now) or self.here.busy(now):
+            return GLib.SOURCE_CONTINUE
+        self.ticking = 0
+        return GLib.SOURCE_REMOVE
+
+    def do_measure(self, orientation, for_size):
+        least, wish, _, _ = self.card.measure(orientation, for_size)
+        if orientation == Gtk.Orientation.VERTICAL:
+            least = wish = round(wish * self.size)
+        return least, wish, -1, -1
+
+    def do_size_allocate(self, width, _height, _baseline):
+        high, way = self.card.measure(Gtk.Orientation.VERTICAL, width)[1], None
+        away = 1 - self.here.at(GLib.get_monotonic_time())
+        if away > 0:
+            smaller = .03 * away                  # around its middle
+            at = Graphene.Point().init(self.far * away + width * smaller / 2, high * smaller / 2)
+            way = Gsk.Transform.new().translate(at).scale(1 - smaller, 1 - smaller)
+        self.card.allocate(width, high, -1, way)
+
+    def let_go(self):
+        """The card is gone, perhaps before its movement ended (the clock can start late): what still waits for the next
+        picture would wait forever, and hold the card."""
+        if self.ticking:
+            self.remove_tick_callback(self.ticking)
+            self.ticking = 0
+        self.card.unparent()
 
 
 class Toasts:
@@ -216,7 +323,9 @@ class Toasts:
         for edge, px in zip(("top", "end", "bottom", "start"), SHADOW):
             getattr(self.stack, f"set_margin_{edge}")(px)
         self.stack.set_size_request(WIDE, -1)
-        self.win.set_child(self.stack)
+        self.fitting = 0
+        self.room = Room(self.stack, self._moved)
+        self.win.set_child(self.room)
 
     def on_notes(self, st):
         if not st.get("available"):
@@ -247,31 +356,31 @@ class Toasts:
         inner.add_css_class("toast")
         inner.add_css_class("glass")
         inner.add_css_class("notes")
-        if self.shell.moves("notifications"):
-            inner.add_css_class("arriving")
-        # The room opens first, then the card is in it: neighbours glide aside.
-        room = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, child=inner,
-                            transition_duration=self.shell.time(260, "notifications"), overflow=Gtk.Overflow.VISIBLE)
-        inner.set_margin_bottom(10)
+        monitor = self.shell.monitor_now()
+        below = self.shell.below(monitor, (monitor.get_geometry().width - 14 - WIDE, self.shell.prefs["bar_height"] + 10, WIDE, 120))
+        if below:
+            inner.add_css_class(below)
+        inner.set_margin_bottom(GAP)
+        time = self.shell.time if self.shell.moves("notifications") else lambda *_: 0
+        room = Place(inner, 60 * self.shell.theme.motion["strength"])
+        room.go(open=(1.0, time(260, "notifications"), SETTLE), here=(1.0, time(380, "notifications"), SETTLE))
         self.stack.prepend(room)
         hover = Gtk.EventControllerMotion()
         hover.connect("enter", lambda *_: self.wait(nid, None))
         hover.connect("leave", lambda *_: self.wait(nid, 2500))
         inner.add_controller(hover)
         self.cards[nid] = {"room": room, "box": inner, "note": note, "source": 0, "leaving": False}
+        self._make_room()
         LayerShell.set_layer(self.win, Layer.OVERLAY if critical else Layer.TOP)
-        LayerShell.set_monitor(self.win, self.shell.monitor_now())
+        LayerShell.set_monitor(self.win, monitor)
         LayerShell.set_margin(self.win, Edge.TOP, self.shell.prefs["bar_height"] + 10 - SHADOW[0])
         LayerShell.set_margin(self.win, Edge.RIGHT, 14 - SHADOW[1])
         self.win.present()
-        GLib.idle_add(lambda: room.set_reveal_child(True) and False)
         if not critical:
             self.wait(nid, 5000)
         waiting = [i for i in sorted(self.cards) if not self.cards[i]["leaving"]]
         for extra in waiting[:-SHOWN]:
             self.leave(extra)
-        GLib.timeout_add(80, self._input)
-        GLib.timeout_add(420, self._input)
 
     def put_away(self):
         """A panel opens in the same corner."""
@@ -301,25 +410,23 @@ class Toasts:
         if c["source"]:
             GLib.source_remove(c["source"])
             c["source"] = 0
-        out = self.shell.time(220, "notifications")
-        c["box"].remove_css_class("arriving")
-        if out:
-            c["box"].add_css_class("leaving")
+        out, close = self.shell.time(220, "notifications"), self.shell.time(260, "notifications")
+        c["room"].go(here=(0.0, out, LEAVE))
 
         def fold():
-            c["room"].set_reveal_child(False)
-            GLib.timeout_add(self.shell.time(260, "notifications") + 20, gone)
+            c["room"].go(open=(0.0, close, SETTLE))
+            GLib.timeout_add(close + 20, gone)
             return False
 
         def gone():
             self.cards.pop(nid, None)
             self.stack.remove(c["room"])
+            c["room"].let_go()
             if not self.cards:
                 self.win.set_visible(False)
+                self.shell.tidy()
             else:
-                self.win.set_default_size(-1, 1)
-                self.win.queue_resize()
-                self._input()
+                self._make_room()
             return False
         GLib.timeout_add(max(1, out - 40), fold)
 
@@ -327,37 +434,42 @@ class Toasts:
         services.run_bg(mochi_notify.invoke, nid, key, done=lambda *_: self.shell.sources.notes())
         self.leave(nid)
 
+    def _make_room(self):
+        """The surface is as high as all cards together, folded or not: a new size for every picture of the
+        unfolding would mean new picture memory each time."""
+        high = SHADOW[0] + SHADOW[2] + sum(c["box"].measure(Gtk.Orientation.VERTICAL, WIDE)[1] for c in self.cards.values())
+        self.room.set(WIDE + SHADOW[1] + SHADOW[3], high, (1, 0))
+        self.win.set_default_size(*self.room.size)
+
+    def _moved(self):
+        """The cards' places change while they unfold, however long that takes on this PC."""
+        if not self.fitting:
+            self.fitting = GLib.idle_add(self._input)
+
     def _rects(self):
+        """The cards' places. Their room is measured: the card itself still slides into it."""
         rects = []
         for c in self.cards.values():
-            ok, box = c["box"].compute_bounds(self.win)
-            if ok:
-                rects.append((box.get_x(), box.get_y(), box.get_width(), box.get_height()))
+            ok, room = c["room"].compute_bounds(self.win)
+            if ok and room.get_height() > GAP:
+                rects.append((room.get_x(), room.get_y(), room.get_width(), room.get_height() - GAP))
         return rects
 
     def spots(self, monitor):
         """Where the cards are on this screen (x, y, w, h)."""
         if self.win is None or not self.win.get_visible() or LayerShell.get_monitor(self.win) not in (None, monitor):
             return []
-        left = monitor.get_geometry().width - self.win.get_width() - (14 - SHADOW[1])
-        top = self.shell.prefs["bar_height"] + 10 - SHADOW[0]
+        left, top = self.origin_px(monitor)
         return [(left + x, top + y, w, h) for x, y, w, h in self._rects()]
+
+    def origin_px(self, monitor):
+        """Where the window (cards and shadow) starts on its screen."""
+        return monitor.get_geometry().width - self.win.get_width() - (14 - SHADOW[1]), self.shell.prefs["bar_height"] + 10 - SHADOW[0]
 
     def _input(self):
         """Only the cards take clicks; the space around them doesn't."""
-        rects = self._rects() if self.win is not None else []
+        self.fitting = 0
+        rects = self._rects()
         if rects:
             input_area(self.win, rects)
         return False
-
-
-def toast_css(theme):
-    into, out = ms(theme, 380, "notifications"), ms(theme, 220, "notifications")
-    far = round(60 * theme.motion["strength"])
-    return f"""
-.toast.glass.notes {{ padding: 12px; }}
-.toast.arriving {{ animation: toast-in {into}ms cubic-bezier(.32,.72,0,1); }}
-.toast.leaving {{ animation: toast-out {out}ms cubic-bezier(.4,0,1,1) forwards; }}
-@keyframes toast-in {{ from {{ opacity: 0; transform: translateX({far}px) scale(.97); }} to {{ opacity: 1; transform: none; }} }}
-@keyframes toast-out {{ from {{ opacity: 1; transform: none; }} to {{ opacity: 0; transform: translateX({far}px) scale(.97); }} }}
-""" if into else ".toast.glass.notes { padding: 12px; }"

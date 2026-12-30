@@ -1,0 +1,14 @@
+9 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [76 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  a minute after the start: whole system, MiB  [986]
+SEEN  a minute after the start: Hyprland  [198 MiB, 0.10% of a core]
+SEEN  a minute after the start: mochi-shell  [63 MiB, 0.05% of a core]
+SEEN  after opening the launcher, Quick Settings, the calendar and Settings once: whole system, MiB  [1005]
+SEEN  after opening the launcher, Quick Settings, the calendar and Settings once: Hyprland  [215 MiB, 0.15% of a core]
+SEEN  after opening the launcher, Quick Settings, the calendar and Settings once: mochi-shell  [71 MiB, 0.00% of a core]
+PASS  measured
+
+CHAPTERS
+0:00  Power on

@@ -9,12 +9,14 @@ from the root-owned /etc/mochi/lowram.conf, never from the caller.
   2. squeezes idle memory: asks the kernel (cgroup v2 memory.reclaim) to move
      the coldest memory of background services and of your session into
      compressed RAM (zram). Pages in use come straight back when touched.
+     Programs themselves stay where they are: see reclaim().
      The AI engine (ollama.service) and PROTECT_UNITS are never squeezed.
   3. compacts memory so big blocks are free for an AI model or a VM
   4. measures how much RAM became available, and saves it
 "off": restarts what "on" paused.
 """
 
+import errno
 import fcntl
 import json
 import os
@@ -108,6 +110,21 @@ def reclaim_targets(conf):
     return targets
 
 
+def reclaim(knob, amount):
+    """Only what programs have put into memory goes into compressed RAM ("swappiness=max"), not the files of the programs. Those count
+    as free memory anyway, so nothing is won by throwing them out; but the next time they are needed they have to be read from the disk and
+    unpacked again. The whole desktop stood still for seconds then, in a virtual PC with the live ISO once for more than ten. Kernels before 6.16 don't know that
+    word: there the kernel chooses."""
+    for words in (f"{amount} swappiness=max", str(amount)):
+        try:
+            write(knob, words)
+        except OSError as err:
+            if err.errno == errno.EINVAL:
+                continue
+            # EAGAIN: the kernel freed less than asked (e.g. no swap). Fine.
+        return
+
+
 def squeeze(conf):
     """Ask each cgroup to give back a share of its memory; returns bytes asked."""
     asked = 0
@@ -119,11 +136,7 @@ def squeeze(conf):
         amount = int(current) * pct // 100
         if amount < 1 * MB:
             continue
-        try:
-            write(knob, str(amount))
-        except OSError:
-            # EAGAIN: the kernel freed less than asked (e.g. no swap). Fine.
-            pass
+        reclaim(knob, amount)
         asked += amount
     return asked
 
@@ -177,15 +190,12 @@ IN_USE = {"ModemManager.service": modem_in_use, "packagekit.service": installing
 
 def turn_on(conf):
     before = mem_available()
-    stopped = []
-    # Sockets and timers first: they would start their service again.
-    pausable = units(conf, "SYSTEM_UNITS", PAUSABLE)
-    pausable.sort(key=lambda u: 0 if u.endswith((".socket", ".timer")) else 1)
-    for unit in pausable:
-        if unit in IN_USE and IN_USE[unit]():
-            continue  # e.g. mobile internet is running through it right now
-        if is_active(unit) and subprocess.run([SYSTEMCTL, "stop", unit]).returncode == 0:
-            stopped.append(unit)
+    # What runs is noted first (a service that needs its socket ends together with it), except what is in use, e.g. mobile internet running
+    # through it right now. Then everything stops in one go: when it was done one by one, Files woke avahi up again in between, and it was
+    # stopped a second time in the middle of its start. There it crashes.
+    stopped = [u for u in units(conf, "SYSTEM_UNITS", PAUSABLE) if is_active(u) and not (u in IN_USE and IN_USE[u]())]
+    if stopped:
+        subprocess.run([SYSTEMCTL, "stop", *stopped])
     # Keep units stopped by an earlier "on" so "off" can restart them all.
     previous = read(STOPPED_FILE).split()
     write(STOPPED_FILE, "\n".join(dict.fromkeys(previous + stopped)))
@@ -200,11 +210,11 @@ def turn_on(conf):
     write(STATE_FILE, "on")
 
 
-def turn_off(conf):
-    allowed = set(units(conf, "SYSTEM_UNITS", PAUSABLE))
-    for unit in read(STOPPED_FILE).split():
-        if unit in allowed:
-            subprocess.run([SYSTEMCTL, "start", unit])
+def turn_off(_conf):
+    # Not only what is on the list now: somebody may have shortened it since. (Only root can write to that file.)
+    paused = [unit for unit in read(STOPPED_FILE).split() if PAUSABLE.match(unit)]
+    if paused:
+        subprocess.run([SYSTEMCTL, "start", *paused])
     try:
         os.remove(STOPPED_FILE)
     except OSError:

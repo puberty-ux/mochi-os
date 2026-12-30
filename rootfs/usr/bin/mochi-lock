@@ -1,5 +1,6 @@
 #!/bin/sh
 # mochi-lock: lock the screen (Super + L).
+# mochi-lock --wait: and come back when it is locked. (Before the PC sleeps: mochi_power.Guard.)
 #
 # hyprlock on the full desktop; swaylock in the safe session, because hyprlock
 # needs a graphics driver. Both use the picture and colours from Mochi Settings
@@ -9,23 +10,73 @@
 # password check that never succeeds and lock you out of your own session, so
 # there we explain instead of locking. livesys-mochi creates the marker file at
 # boot; installed systems never have it.
+wait=""
+[ "${1:-}" != --wait ] || wait=1
 marker="${MOCHI_LIVE_MARKER:-/run/mochi/live-no-password}"
 if [ -e "$marker" ]; then
     notify-send --app-name=Mochi --icon=system-lock-screen "Lock screen is off on the live USB" \
         "The live user has no password, so locking would lock you out. Install Mochi OS to use it."
     exit 0
 fi
+# When is it locked? Hyprland says so as soon as hyprlock has asked for it, but until its first picture is there the desktop is still to be seen, and a PC
+# that falls asleep in that second shows it when it wakes up. hyprlock writes a line when it covers every screen. Should a later version call that
+# differently: a second and a half after Hyprland's yes.
+run="${XDG_RUNTIME_DIR:-/tmp}/mochi"
+until_locked() {
+    asked=0
+    for _ in $(seq 42); do
+        grep -q "onLockLocked" "$run/hyprlock.log" 2> /dev/null && return 0
+        pidof hyprlock > /dev/null 2>&1 || return 1
+        [ "$asked" -gt 0 ] || case "$(hyprctl -j locked 2> /dev/null)" in *true*) asked=1 ;; esac
+        [ "$asked" -eq 0 ] || asked=$((asked + 1))
+        [ "$asked" -lt 17 ] || return 0
+        sleep .1
+    done
+    return 1
+}
 # Already locked: do nothing (a second one would fight the first).
-pidof hyprlock swaylock > /dev/null 2>&1 && exit 0
+if pidof hyprlock swaylock > /dev/null 2>&1; then
+    [ -z "$wait" ] || [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || until_locked
+    exit
+fi
 
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && command -v swaylock > /dev/null; then
+    set --
     for conf in "$config/swaylock/config" "$config/mochi/swaylock.conf" /etc/skel/.config/mochi/swaylock.conf; do
-        [ -r "$conf" ] && exec swaylock --daemonize --config "$conf"
+        if [ -r "$conf" ]; then
+            set -- --config "$conf"
+            break
+        fi
     done
-    exec swaylock --daemonize
+    swaylock --daemonize "$@" || exit
+    # It waits for labwc's yes, and that comes before the picture, too.
+    [ -z "$wait" ] || sleep .7
+    exit
 fi
+set --
 for conf in "$config/hypr/hyprlock.conf" "$config/mochi/hyprlock.conf" /etc/skel/.config/mochi/hyprlock.conf; do
-    [ -r "$conf" ] && exec hyprlock --config "$conf"
+    if [ -r "$conf" ]; then
+        set -- --config "$conf"
+        break
+    fi
 done
-exec hyprlock
+mkdir -p "$run"
+rm -f "$run/hyprlock.log"
+# hyprlock stays until somebody has typed the password; then it ends with 0. If it crashes (graphics drivers do that to it after waking up), the desktop
+# stays locked and nobody can type a password any more: so it is started again.
+locker() {
+    for _ in 1 2 3 4 5; do
+        hyprlock "$@" >> "$run/hyprlock.log" 2>&1 && return 0
+        sleep .3
+    done
+    return 1
+}
+if [ -z "$wait" ]; then
+    locker "$@"
+    exit
+fi
+# Here every moment counts: it covers the screen at once, and loads its picture afterwards.
+locker --immediate-render --no-fade-in "$@" < /dev/null > /dev/null 2>&1 &
+sleep .1
+until_locked

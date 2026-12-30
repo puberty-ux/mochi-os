@@ -7,7 +7,7 @@ globe-hemisphere-west folder file-text table presentation-chart terminal sparkle
 cloud-sun music-notes play-circle camera book-open-text image note-pencil calculator user-circle chart-line-up
 clock hard-drives chart-pie-slice file-zip cube plugs-connected lightbulb users clock-countdown cloud
 squares-four info download-simple paint-brush files envelope chat-circle film-strip radio code game-controller
-translate text-aa printer keyboard palette map-pin database broadcast function flow-arrow shield-check bug
+translate text-aa printer keyboard palette map-pin database broadcast function flow-arrow shield shield-check bug
 video-camera archive
 
 # status
@@ -33,3 +33,5 @@ pencil-simple:bold push-pin:bold star:bold trash:bold
 # categories, Settings
 globe wrench code:bold swatches images eyedropper shuffle timer laptop arrows-out link hand-palm text-t
 circle-notch:bold list:bold caret-up-down:bold magnifying-glass-minus:bold sidebar-simple:bold dots-three-circle power:bold
+# privacy, More Features, and what a Bluetooth device is
+puzzle-piece scan clock-counter-clockwise paper-plane-tilt device-mobile mouse

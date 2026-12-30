@@ -21,12 +21,15 @@ note() { printf '%s mochi-session: %s\n' "$(date '+%F %T')" "$*" >> "$log"; }
 # The compositor announces the session (mochi-session-ready); close it when it exits.
 end_session() { systemctl --user stop mochi-session.target >/dev/null 2>&1 || :; }
 
+# Where the desktop leaves its marks: "ready" (mochi-session-ready), and what mochi-hyprland has to say.
+seen="${XDG_RUNTIME_DIR:-/tmp}/mochi"
+
 # MOCHI_CMDLINE / MOCHI_DRI_DIR exist only so tests can fake the machine.
 cmdline=" $(cat "${MOCHI_CMDLINE:-/proc/cmdline}" 2>/dev/null) "
 safe_reason=""
 case "$cmdline" in
-    *" nomodeset "*) safe_reason="nomodeset was set at boot" ;;
     *" mochi.safegfx=1 "*|*" mochi.session=safe "*) safe_reason="safe graphics was picked at boot" ;;
+    *" nomodeset "*) safe_reason="nomodeset was set at boot" ;;
 esac
 force_hyprland=""
 case "$cmdline" in
@@ -41,6 +44,40 @@ if [ -z "$safe_reason" ] && ! compgen -G "${MOCHI_DRI_DIR:-/dev/dri}/renderD*" >
 fi
 
 export XDG_SESSION_TYPE=wayland
+
+# The language that the person chose in Settings > Keyboard & Language; without a choice it is the system's.
+locale_conf="${XDG_CONFIG_HOME:-$HOME/.config}/locale.conf"
+if [ -r "$locale_conf" ]; then
+    chosen=$(sed -n 's/^LANG="\{0,1\}\([A-Za-z0-9_.@-]*\)"\{0,1\}$/\1/p' "$locale_conf" | tail -1)
+    if [ -n "$chosen" ]; then
+        unset LANGUAGE LC_ALL LC_MESSAGES
+        export LANG="$chosen"
+        note "language: $chosen"
+    fi
+fi
+
+# Documents, Downloads, Music, Pictures, Videos: made at the first login, called what they are called in the person's language.
+if command -v xdg-user-dirs-update > /dev/null; then xdg-user-dirs-update 2>> "$log" || :; fi
+
+# Who draws the pointer, how apps draw and how soft the glass is depend on the card and its driver:
+# mochi-graphics finds out and writes its reasons into the log. If it can't, the
+# desktop starts as usual.
+chosen_drawing=""
+ask_graphics() {
+    local key value
+    while IFS='=' read -r key value; do
+        case $key in
+            MOCHI_POINTER) export MOCHI_POINTER="$value" ;;
+            MOCHI_GLASS) export MOCHI_GLASS="$value" ;;
+            GSK_RENDERER)
+                if [ -z "${GSK_RENDERER:-}" ]; then
+                    export GSK_RENDERER="$value"
+                    chosen_drawing=1
+                fi ;;
+        esac
+    done < <(timeout 15 mochi-graphics start 2>> "$log")
+}
+[ -n "$safe_reason" ] || ask_graphics
 
 # Without a 3D driver, GTK 4 apps (terminal, files, Mochi's tools) draw with the
 # CPU: their cairo renderer is much lighter there than emulated OpenGL (~170 MB).
@@ -64,24 +101,99 @@ done
 if [ -z "$safe_reason" ]; then
     note "starting Hyprland"
     started=$(date +%s)
-    XDG_CURRENT_DESKTOP=Hyprland start-hyprland >> "$log" 2>&1
+    # What start-hyprland's exit code says can't be trusted: it is 0 as well when Hyprland couldn't start at all. The desktop announces itself
+    # when it is up (mochi-session-ready); without that there was none.
+    rm -f "$seen/ready" "$seen/hyprland-gave-up" "$seen/hyprland-crashes" "$seen/hyprland-pid" "$seen/own-way"
+    # A Hyprland that runs and shows nothing would never end, and nobody could do anything at a black screen. Who hasn't announced the desktop after a
+    # minute has to go (drawn by the processor, in a slow virtual PC, it may take longer).
+    patience=${MOCHI_PATIENCE:-$([ -n "$force_hyprland" ] && echo 240 || echo 60)}
+    (
+        trap 'kill "$nap" 2> /dev/null; exit' TERM
+        sleep "$patience" & nap=$!
+        wait "$nap"
+        if kill -0 $$ && [ ! -e "$seen/ready" ] && [ -s "$seen/hyprland-pid" ]; then
+            note "no desktop after ${patience}s: ending Hyprland"
+            echo "Hyprland started, but no desktop came" > "$seen/hyprland-gave-up"
+            kill "$(< "$seen/hyprland-pid")" 2> /dev/null
+            sleep 10 & nap=$!
+            wait "$nap"
+            kill -KILL "$(< "$seen/hyprland-pid")" 2> /dev/null
+        fi
+    ) > /dev/null 2>&1 &
+    waiting=$!
+    XDG_CURRENT_DESKTOP=Hyprland start-hyprland --path "${MOCHI_LIBEXEC:-/usr/libexec/mochi}/mochi-hyprland" >> "$log" 2>&1
     rc=$?
+    kill "$waiting" 2> /dev/null
     end_session
     ran_for=$(( $(date +%s) - started ))
-    if [ "$rc" -eq 0 ] || [ "$ran_for" -ge 20 ]; then
+    if [ -s "$seen/hyprland-gave-up" ]; then
+        safe_reason=$(head -1 "$seen/hyprland-gave-up")
+    elif [ -e "$seen/hyprland-gave-up" ]; then
+        safe_reason="Hyprland crashed again and again (${ran_for}s)"
+    elif [ -e "$seen/ready" ] || { [ -e "$seen/own-way" ] && [ "$ran_for" -ge "$(( patience < 10 ? patience : 10 ))" ]; }; then
         note "Hyprland ended (exit $rc after ${ran_for}s)"
         exit "$rc"
+    else
+        safe_reason="Hyprland could not start (exit $rc after ${ran_for}s)"
     fi
-    safe_reason="Hyprland could not start (exit $rc after ${ran_for}s)"
 fi
+
+# Nobody could draw: no driver for the graphics card, and no picture from the PC's own firmware either. Without a word the person would stand before a bare
+# "Username:", and nobody knows one for the USB stick. So say what helps, and stay until it has been read.
+dead_end() {
+    [ -t 0 ] && [ -t 1 ] || return 0
+    local stick="" safe="" line="" mode="" bios="" why help=""
+    case "$cmdline" in *" rd.live.image "*) stick=1 ;; esac
+    case "$cmdline" in *" nomodeset "*) safe=1 ;; esac
+    case "$cmdline" in *" mochi.safegfx=1 "*) line=1 ;; esac             # chosen in the stick's own menu
+    case "$cmdline" in *" vga="*) mode=${cmdline##* vga=} mode=${mode%% *} ;; esac
+    [ -d "${MOCHI_SYSFS:-/sys}/firmware/efi" ] || bios=1
+
+    if compgen -G "${MOCHI_DRI_DIR:-/dev/dri}/card*" > /dev/null; then
+        why="It was started, and gave up at once."
+    else
+        why="There is nothing to draw on: no driver for this graphics card is running, and
+  the PC offers no simple picture of its own."
+    fi
+    if [ -n "$stick" ] && [ -z "$line" ]; then
+        help='restart the PC, and choose the second line of the first menu:
+
+      Start Mochi OS (safe graphics ...)'
+    elif [ -n "$stick" ] && [ -n "$bios" ] && [ "$mode" != 791 ]; then
+        help='restart the PC. In the first menu choose "Troubleshooting", then
+
+      Start Mochi OS (safe graphics, 1024x768, fewer colours)'
+    elif [ -z "$stick" ] && { [ -z "$safe" ] || { [ -n "$bios" ] && [ -z "$mode" ]; }; }; then
+        help="restart the PC, and press the key E in the first menu.
+  Go to the end of the line that begins with \"linux\", and add there:
+
+      nomodeset${bios:+ vga=792}
+
+  F10 starts Mochi with safe graphics, this one time."
+    fi
+
+    printf '\033[H\033[2J\n  Mochi cannot show its desktop on this PC yet.\n\n  %s\n\n' "$why"
+    if [ -n "$help" ]; then
+        printf '  What helps: %s\n\n' "$help"
+    else
+        printf '  Safe graphics is on already. What is left: the screen on another socket of\n  the PC, or another graphics card.\n\n'
+    fi
+    [ -n "$stick" ] || printf '  Did it work until an update? Then go back to the state before it:\n  Ctrl + Alt + F3, log in there, and type\n\n%s\n%s\n%s\n\n' \
+        "      sudo mochi-earlier list            (the newest is at the top)" "      sudo mochi-earlier back NAME" "      sudo systemctl reboot"
+    printf '  The whole report: %s\n\n  Press Enter to go on to the login screen. ' "${log/#$HOME/\~}"
+    read -r -t 900 || :
+}
 
 note "safe graphics session: $safe_reason"
 export MOCHI_SAFE_GRAPHICS=1
 export MOCHI_SAFE_REASON="$safe_reason"
 export WLR_RENDERER=pixman
+[ -n "$chosen_drawing" ] && unset GSK_RENDERER
 cpu_drawing
 export XDG_CURRENT_DESKTOP=X-Mochi-Safe:labwc:wlroots
+rm -f "$seen/ready"
 labwc --config-dir /usr/share/mochi/labwc >> "$log" 2>&1
 rc=$?
 end_session
+[ -e "$seen/ready" ] || dead_end
 exit "$rc"

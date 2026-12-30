@@ -81,18 +81,45 @@ class ScreenshotTests(Fakes):
         d = os.path.join(self.home, "Pictures", "Screenshots")
         return sorted(os.listdir(d)) if os.path.isdir(d) else []
 
+    def told(self):
+        """The log, once the message is out. (Where Swappy is really installed, it has a button and is sent in the background.)"""
+        end = time.time() + 5
+        while time.time() < end and "notify-send" not in self.logged():
+            time.sleep(.05)
+        return self.logged().replace("-A draw=Draw on it ", "")
+
     def test_region_saves_copies_and_says_where(self):
         r = self.run_tool(SHOT, "region")
         self.assertEqual(r.returncode, 0, r.stderr)
         saved = r.stdout.strip()
         self.assertTrue(saved.startswith(os.path.join(self.home, "Pictures", "Screenshots", "Screenshot_")))
         self.assertTrue(os.path.getsize(saved) > 0)
-        log = self.logged()
+        log = self.told()
         self.assertIn("grim -g 10,20 300x200 " + saved, log)
         self.assertIn("wl-copy --type image/png", log)
         self.assertIn("notify-send -a Screenshot -i " + saved + " Screenshot saved and copied ~/Pictures/Screenshots/", log)
         with open(self.log + ".clip", "rb") as fh:
             self.assertTrue(fh.read().startswith(b"\x89PNG"))
+
+    def test_draw_on_it(self):
+        """The message has a button. Only a click on it opens the picture in Swappy, which saves in the same folder."""
+        self.logger("swappy")
+        for answer in ("", "draw"):
+            open(self.log, "w").close()
+            self.logger("notify-send", f"echo {answer}")
+            res = self.run_tool(SHOT, "full")
+            self.assertEqual(res.returncode, 0, res.stderr)
+            picture = res.stdout.strip()
+            end = time.time() + 5
+            while time.time() < end and "notify-send" not in self.logged():
+                time.sleep(.05)
+            time.sleep(.3)
+            self.assertIn("-A draw=Draw on it", self.logged())
+            self.assertEqual(f"swappy -f {picture}" in self.logged(), answer == "draw")
+        with open(os.path.join(self.home, ".config/swappy/config"), encoding="utf-8") as fh:
+            said = fh.read()
+        self.assertIn(f"save_dir={self.home}/Pictures/Screenshots\n", said)
+        self.assertIn("save_filename_format=Screenshot_%Y-%m-%d_%H-%M-%S_drawn.png", said)
 
     def test_cancelled_region_does_nothing(self):
         r = self.run_tool(SHOT, "region", env={"CANCEL": "1"})
@@ -135,12 +162,60 @@ class ScreenshotTests(Fakes):
         self.assertIn("Screenshot not saved", self.logged())
         self.assertNotIn("grim", self.logged())
 
+    # ---- where Hyprland draws the pointer itself (mochi-graphics)
+    def drawn_pointer(self, drawn="int: 1", out_of_sight="bool: false"):
+        write_exe(os.path.join(self.bin, "hyprctl"),
+                  f'case "$*" in\n*no_hardware_cursors) printf "{drawn}\\nset: true" ;;\n'
+                  f'*cursor:invisible) printf "{out_of_sight}\\nset: false" ;;\n'
+                  'eval*) echo "$*" >> "$LOG"; echo ok ;;\nesac\n')
+        return {"HYPRLAND_INSTANCE_SIGNATURE": "x"}
+
+    def steps(self):
+        words = {"invisible = true": "hidden", "invisible = false": "shown", "grim ": "picture", "slurp ": "choose"}
+        return [name for line in self.logged().splitlines() for key, name in words.items() if key in line]
+
+    def test_a_pointer_drawn_by_the_desktop_is_not_in_the_picture(self):
+        for mode, before in (("full", []), ("region", ["choose"])):
+            open(self.log, "w").close()
+            r = self.run_tool(SHOT, mode, env=self.drawn_pointer())
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(self.steps()[:len(before) + 3], before + ["hidden", "picture", "shown"], mode)
+
+    def test_a_pointer_drawn_by_the_card_is_left_alone(self):
+        for drawn, out_of_sight in (("int: 2", "bool: false"), ("int: 0", "bool: false"), ("int: 1", "bool: true"), ("no such option", "")):
+            open(self.log, "w").close()
+            self.assertEqual(self.run_tool(SHOT, "full", env=self.drawn_pointer(drawn, out_of_sight)).returncode, 0)
+            self.assertEqual(self.steps(), ["picture"], (drawn, out_of_sight))
+
+    def test_the_pointer_comes_back_after_a_failure(self):
+        r = self.run_tool(SHOT, "full", env={**self.drawn_pointer(), "FAIL_GRIM": "1"})
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(self.steps()[:3], ["hidden", "picture", "shown"])
+
+    def test_the_pointer_comes_back_when_the_tool_is_killed(self):
+        write_exe(os.path.join(self.bin, "grim"), 'echo "grim $*" >> "$LOG"\nexec sleep 20\n')
+        env = {"HOME": self.home, "LOG": self.log, "LANG": "C.UTF-8", "PATH": self.bin + ":/usr/bin:/bin", **self.drawn_pointer()}
+        for how, patience in ((signal.SIGTERM, 6), (signal.SIGKILL, 6)):
+            open(self.log, "w").close()
+            tool = subprocess.Popen([BASH, SHOT, "full"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            until = time.time() + 5
+            while "picture" not in self.steps() and time.time() < until:
+                time.sleep(.05)
+            self.assertEqual(self.steps(), ["hidden", "picture"], how.name)
+            tool.send_signal(how)
+            until = time.time() + patience
+            while "shown" not in self.steps() and time.time() < until:
+                time.sleep(.1)
+            self.assertIn("shown", self.steps(), how.name)
+            subprocess.run(["pkill", "-s", str(tool.pid), "sleep"], check=False)
+            tool.wait()
+
     def test_without_clipboard_still_saves(self):
         os.remove(os.path.join(self.bin, "wl-copy"))
         write_exe(os.path.join(self.bin, "wl-copy"), "exit 1\n")
         r = self.run_tool(SHOT, "full")
         self.assertEqual(r.returncode, 0)
-        self.assertIn("Screenshot saved ~/Pictures", self.logged())
+        self.assertIn("Screenshot saved ~/Pictures", self.told())
 
     def test_unknown_mode(self):
         r = self.run_tool(SHOT, "selfie")

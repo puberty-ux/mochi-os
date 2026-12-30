@@ -1,0 +1,20 @@
+15 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [58 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  Everything: [the slider says, menu, dock, bar]  [{0: (0.0, 0.15, 0.15, 0.15), 100: (100.0, 1.0, 1.0, 1.0), 50: (47.9, 0.559, 0.472, 0.507)}]
+PASS  Everything: dragged to the left end it is 0%, the thinnest glass  [(0.0, 0.15, 0.15, 0.15)]
+PASS  Everything: dragged to the right end it is 100%, solid  [(100.0, 1.0, 1.0, 1.0)]
+PASS  Everything: in the middle, half way between  [(47.9, 0.559, 0.472, 0.507)]
+SEEN  Top bar: [the slider says, bar]  [{0: (0.0, 0.15), 100: (100.0, 1.0), 50: (47.9, 0.56)}]
+PASS  Top bar: dragged to the left end it is 0%, the thinnest glass  [(0.0, 0.15)]
+PASS  Top bar: dragged to the right end it is 100%, solid  [(100.0, 1.0)]
+PASS  Top bar: in the middle, half way between  [(47.9, 0.56)]
+SEEN  Dock: [the slider says, dock]  [{0: (0.0, 0.15), 100: (100.0, 1.0), 50: (47.9, 0.558)}]
+PASS  Dock: dragged to the left end it is 0%, the thinnest glass  [(0.0, 0.15)]
+PASS  Dock: dragged to the right end it is 100%, solid  [(100.0, 1.0)]
+PASS  Dock: in the middle, half way between  [(47.9, 0.558)]
+PASS  Restore defaults brings Mochi's glass back  [{'bar': 0.56, 'dock': 0.52, 'launcher': 0.62, 'quick': 0.62, 'notifications': 0.62, 'widgets': 0.62, 'menu': 0.62, 'window': 0.86}]
+
+CHAPTERS
+0:00  Power on

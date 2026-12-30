@@ -15,7 +15,7 @@ import unicodedata
 import gi
 
 gi.require_version("Gio", "2.0")
-from gi.repository import Gio  # noqa: E402
+from gi.repository import Gio, GLib  # noqa: E402
 
 try:  # GLib 2.86+ moved it to GioUnix (the Gio name still works, with a warning)
     gi.require_version("GioUnix", "2.0")
@@ -89,13 +89,54 @@ def describe(info):
 
 def installed():
     """Visible apps for this session, sorted by name."""
-    apps = []
+    apps, wine = [], shutil.which("wine")
     for info in Gio.AppInfo.get_all():
-        # GLib already leaves out entries whose program isn't installed.
-        if not isinstance(info, DesktopAppInfo) or not info.should_show():
+        # GLib already leaves out entries whose program isn't installed. But not those of Windows programs: they start with "env".
+        if not isinstance(info, DesktopAppInfo) or not info.should_show() or not wine and "/applications/wine/" in (info.get_filename() or ""):
             continue
         apps.append(describe(info))
     return sorted(apps, key=lambda a: fold(a["name"]))
+
+
+class Watch:
+    """changed() whenever an app comes, goes or changes. Keep this object: whoever lets go of GIO's own hears nothing any more.
+
+    GIO has an ear at the folder with the apps' entries, but not at the folders inside it, and that is where Wine puts those of Windows programs.
+    So here is one for them, and when something moves there, GIO is told to look again: a small file comes and goes in the folder it listens to."""
+
+    def __init__(self, changed):
+        self.changed, self.folder, self.ears, self.soon = changed, os.path.join(GLib.get_user_data_dir(), "applications"), {}, 0
+        self.gio = Gio.AppInfoMonitor.get()
+        self.gio.connect("changed", self.heard)
+        self.look()
+
+    def heard(self, _gio):
+        self.changed()
+        self.look()
+
+    def look(self):
+        """Have an ear at every folder below. What was put into a new one before that is not lost: GIO looks again in any case."""
+        there = {folder for folder, _subs, _files in os.walk(self.folder)} - {self.folder}
+        for gone in set(self.ears) - there:
+            self.ears.pop(gone).cancel()
+        for new in there - set(self.ears):
+            self.ears[new] = ear = Gio.File.new_for_path(new).monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            ear.connect("changed", self.moved)
+            self.moved()
+
+    def moved(self, *_what):
+        self.soon = self.soon or GLib.timeout_add(700, self.nudge)
+
+    def nudge(self):
+        self.soon = 0
+        try:
+            nudge = os.path.join(self.folder, f".mochi-{os.getpid()}")
+            with open(nudge, "w", encoding="ascii"):
+                pass
+            os.unlink(nudge)
+        except OSError:                                          # a home without room, or a folder that belongs to somebody else
+            self.changed()
+        return False
 
 
 def lookup(aid):
@@ -139,11 +180,23 @@ def search(apps, query):
     return [a for s, a in sorted(hits, key=lambda h: (-h[0], fold(h[1]["name"]))) if s > 0]
 
 
+# Windows that ask something for an app or for the system: which file, may it use the camera, your password.
+QUESTIONS = ("xdg-desktop-portal", "polkit-mate-authentication-agent", "gcr-prompter")
+
+
+def asks(wm_class):
+    """Is this window a question, and not an app?"""
+    return (wm_class or "").startswith(QUESTIONS)
+
+
+SAME = {"soffice": "libreoffice-startcenter"}          # LibreOffice's window before it has a document, e.g. when it brings back what a power cut took
+
+
 def match_window(apps, wm_class):
     """Which installed app a window belongs to (by its class / app id)."""
     if not wm_class:
         return None
-    wc = wm_class.lower()
+    wc = SAME.get(wm_class.lower(), wm_class.lower())
     for a in apps:
         if a["wmclass"] and a["wmclass"].lower() == wc:
             return a
@@ -152,6 +205,12 @@ def match_window(apps, wm_class):
         if aid == wc or aid.rsplit(".", 1)[-1] == wc or a["exec"].lower() == wc:
             return a
     return None
+
+
+def match_sound(apps, names):
+    """Which installed app a program that plays belongs to: by its ids, or by the name that it gives itself."""
+    said = {name.casefold() for name in names}
+    return next(filter(None, (match_window(apps, name) for name in names)), None) or next((a for a in apps if a["name"].casefold() in said), None)
 
 
 def launch(app, context=None):

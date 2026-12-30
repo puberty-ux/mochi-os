@@ -61,36 +61,51 @@ No adapter is promised to work until it is tested on real hardware.
 
 NetworkManager connects USB tethering automatically, like a cable.
 
-## Quick Share (Android nearby sharing)
+## Hotel and café Wi-Fi
 
-Nothing is installed yet. Research findings:
+Every five minutes, and whenever a connection changes, NetworkManager asks for a small page of fedoraproject.org. When
+something else comes back, the network wants a sign-in first: Mochi says so in a message and in the Wi-Fi list, and one
+click opens the network's own page. Whoever doesn't want that asking switches it off in Settings → Users & Privacy → Privacy.
 
-| | RQuickShare | Packet |
+## VPN
+
+Settings → Wi-Fi & Network → Add a VPN takes the file that the provider gives out: WireGuard (`.conf`) or OpenVPN (`.ovpn`,
+with `NetworkManager-openvpn`). When an OpenVPN file wants a user name and a password, Mochi asks for them once and
+NetworkManager keeps them where only root can read. A VPN that wants a new code every time isn't supported yet.
+
+## Shared folders of other PCs
+
+Settings → Wi-Fi & Network → Open a shared folder takes the address as Windows writes it (`\\PC\Folder`) or as Linux does
+(`smb://PC/Folder`) and opens it in Files (`gvfs-smb`). Mochi itself shares nothing.
+
+## Mochi Share: files between this PC and anything with a browser
+
+`mochi-share`, in the launcher, in the menu of Files ("Share with Mochi Share") and on Settings > Bluetooth & Devices. The other
+device needs **no app**: its camera reads a code, and its normal browser opens a page where it can fetch files and send some.
+
+| Way | What happens | Good for |
 |---|---|---|
-| What | Rust/Tauri Quick Share client | GTK4 Quick Share client (fits Mochi's GTK apps) |
-| Latest release | v0.11.5, February 2025 ([releases](https://github.com/Martichou/rquickshare/releases)) | Active in 2025 ([project](https://github.com/nozwock/packet)) |
-| Ways to install | AppImage, .deb, .rpm, AUR, Nix ([README](https://github.com/Martichou/rquickshare)) | Flathub `io.github.nozwock.Packet`, AUR, nixpkgs |
-| In Fedora 45 or the Hyprland COPR | No (checked) | No |
-| Needs | Bluetooth on, same Wi-Fi network (LAN only) | Bluetooth on, same Wi-Fi network with mDNS |
-| Extras | Tray icon | Nautilus "Send with Packet" plugin |
-| License | GPL-3.0 | GPL-3.0 |
+| Same Wi-Fi | The code holds the address of this PC | Phones, tablets, other PCs, TVs in the same network |
+| Own network | This PC becomes a small Wi-Fi network; the first code joins it, the second opens the page | No Wi-Fi around, or one that keeps its devices apart (hotels) |
+| Bluetooth | Object Push, as Android's own "Share > Bluetooth" | Old phones, no Wi-Fi at all. Slow, and iPhones can't do it |
 
-Compatibility, reported separately as asked:
+What it can do: any kind and size of file, whole folders (as a ZIP that is made while it is sent), texts and links in both directions, many devices at
+once, and a "common table" where everybody gets what one of them sends. Downloads and uploads go on where they stopped when the connection breaks.
+What arrives lands in Downloads/Mochi Share.
 
-- **Android:** both projects target Android's Quick Share over the same Wi-Fi.
-  RQuickShare notes that Samsung's Quick Share may not work with its
-  workaround. Not tested by Mochi yet.
-- **Windows:** neither project documents Windows (Quick Share for Windows)
-  support. Treated as unsupported until tested.
+Who can come in: whoever has the code. It holds a random key; without a camera there is the address and six digits, and after a few wrong tries that
+device has to wait. "New code" shuts everybody out. The page is not encrypted (plain HTTP: a browser accepts nothing else from a PC without a
+name in the internet), so in a network with strangers the own network is the better way: its Wi-Fi is encrypted (WPA2/WPA3).
 
-Plan: Packet through Flathub when Software and Flathub arrive (Phase 2), then
-a real transfer test with an Android phone before calling it supported.
-Two things to fix first:
+What it does to the PC: while the window is open, one port (5050, or 5051 or 5052 when another program has it) is opened in the firewall, for a
+quarter of an hour at a time and never saved (`mochi-share-door`, polkit action `org.mochi.share`). Closing the window shuts it. The own network is a
+NetworkManager connection that is never saved either and ends with the program, even if that is killed; afterwards the PC goes back to
+its Wi-Fi by itself. It needs a Wi-Fi adapter that can be an access point (most can; the window says so if not), and uses 5 GHz where the country
+allows it.
 
-- **AI Boost pauses `avahi-daemon`** (mDNS). Quick Share discovery needs it, so
-  Quick Share must keep avahi running while it is open.
-- **firewalld** blocks incoming connections in its default zone; receiving files
-  needs the app's port opened while it runs.
+Parts: `mochi_share.py` (the server, Python's own), `share/page.html` (the page, in English, Persian/Dari and Pashto, also for old browsers),
+`mochi_share_window.py`, `mochi_net.OwnNetwork`, `mochi_obex.py` (BlueZ's `obexd`), `mochi_qr.py` (`libqrencode`). New on the ISO: only
+`nautilus-python` (31 KB) for the entry in Files' menu.
 
-Wi-Fi Direct and Bluetooth file transfer are not set up: they need hardware
-that supports them and a tested app.
+Not Wi-Fi Direct: phones ask for an app there, and iPhones don't have it. Not LocalSend, Quick Share or KDE Connect either: each wants its own app on the
+other device. LocalSend was in More Features in 0.5-test6; whoever has it keeps it (Software can remove it).

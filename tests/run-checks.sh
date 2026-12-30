@@ -12,7 +12,14 @@ fail() { printf '  FAIL  %s\n' "$*"; failures=$((failures + 1)); }
 check() {
     local name="$1" out
     shift
-    if out=$("$@" 2>&1); then pass "$name"; else fail "$name"; printf '%s\n' "$out" | sed 's/^/        /'; fi
+    if out=$("$@" 2>&1); then
+        pass "$name"
+        [[ $out == note:* ]] && printf '%s\n' "$out" | sed 's/^/        /'
+    else
+        fail "$name"
+        printf '%s\n' "$out" | sed 's/^/        /'
+    fi
+    return 0
 }
 
 # ---- compound checks -------------------------------------------------------
@@ -29,22 +36,65 @@ kickstart_repo_names_unique() {
     [ -z "$clash" ] || { echo "kickstart repo name(s) clash with system repos:$clash"; return 1; }
 }
 
+package_is_made() {
+    # Mochi's own files as a package, and a small source with it, so that the checks of the kickstart below find it like all others.
+    rm -rf /mochi-repo && mkdir /mochi-repo || return 1
+    bash scripts/build-rpm.sh /mochi-repo > /dev/null && createrepo_c -q /mochi-repo || return 1
+    printf '[mochi-check]\nname=Mochi, as it is here\nbaseurl=file:///mochi-repo\ngpgcheck=0\nmetadata_expire=1\n' > /etc/yum.repos.d/mochi-check.repo
+    # The two files that belong to other packages travel beside; everything in /etc is the people's, too; without the package there is no desktop.
+    local p
+    p=$(ls /mochi-repo/mochi-desktop-*.rpm)
+    ! rpm -qpl "$p" | grep -xE '/etc/(greetd/config.toml|dnf/automatic.conf)' || return 1
+    diff <(rpm -qpl "$p" | grep '^/etc/' | sort) <({ rpm -qpc "$p"; rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' "$p" | sed -n 's/^d[^ ]* //p' | grep '^/etc/'; } | sort)
+}
+
 system_files_belong_to_root() {
-    # The kickstart's own copy command, on a checkout that belongs to somebody else: in
-    # the image everything is root's, and folders from packages keep their rights.
-    # (Until 0.4, user 1001 of the build PC owned / and /etc of the finished system.)
-    local t cmd bad
-    t=$(mktemp -d) || return 1
-    cp -a rootfs "$t/from" && chown -R 1001:1001 "$t/from"
-    mkdir -p "$t/to/etc/polkit-1/rules.d" "$t/to/usr/bin"
-    chmod 0750 "$t/to/etc/polkit-1/rules.d"
-    cmd=$(sed -n '/^tar -C \/mochi-overlay /p' kickstart/mochi-live.ks)
-    ANA_INSTALL_PATH="$t/to" bash -euc "${cmd//\/mochi-overlay/$t/from}"
-    bad=$(find "$t/to" \( ! -uid 0 -o ! -gid 0 \) -print; diff -r "$t/from" "$t/to" 2>&1
-          [ "$(stat -c %a "$t/to/etc/polkit-1/rules.d")" = 750 ] || echo "a package's folder lost its rights"
-          [ -x "$t/to/usr/bin/mochi-shell" ] || echo "mochi-shell can't be started")
-    rm -rf "$t"
-    [ -n "$cmd" ] && [ -z "$bad" ] || { printf '%s\n' "no command, or: $bad" | head -10; return 1; }
+    # The package, made from a checkout that belongs to somebody else, once with strict rights (077) and once with careless ones (000): everything is root's,
+    # 0755 or 0644, and unchanged. (Until 0.4, user 1001 of the build PC owned / and /etc of the finished system.)
+    local t bad rights
+    for rights in go= a+w; do
+        t=$(mktemp -d) || return 1
+        cp -a CHANGES.md packaging rootfs scripts "$t/" && chown -R 1001:1001 "$t" && chmod -R "$rights" "$t/rootfs" || return 1
+        (umask 077; bash "$t/scripts/build-rpm.sh" "$t/out" > "$t/log" 2>&1) || { tail -5 "$t/log"; return 1; }
+        mkdir "$t/got" && rpm2archive -n < "$(ls "$t"/out/*.rpm)" | tar x -C "$t/got"
+        mv "$t/got/usr/share/mochi/etc/greetd/config.toml" "$t/got/etc/greetd/" 2> /dev/null || { mkdir -p "$t/got/etc/greetd" && mv "$t/got/usr/share/mochi/etc/greetd/config.toml" "$t/got/etc/greetd/"; }
+        mv "$t/got/usr/share/mochi/etc/dnf/automatic.conf" "$t/got/etc/dnf/" && rm -r "$t/got/usr/share/mochi/etc"
+        bad=$(rpm -qp --qf '[%{FILEMODES:perms} %{FILEUSERNAME}:%{FILEGROUPNAME} %{FILENAMES}\n]' "$t"/out/*.rpm | grep -vE '^(drwxr-xr-x|-rw-r--r--|-rwxr-xr-x|lrwxrwxrwx) root:root '
+              rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' "$t"/out/*.rpm | grep -qx -- '-rwxr-xr-x /usr/bin/mochi-shell' || echo "mochi-shell can't be started"
+              diff -r --no-dereference --exclude=__pycache__ rootfs "$t/got" 2>&1)
+        rm -rf "$t"
+        [ -z "$bad" ] || { printf '%s\n' "$rights: $bad" | head -10; return 1; }
+    done
+}
+
+files_are_clean() {
+    # Every program can be started; nothing is everybody's to change, and nothing runs with more rights than whoever starts it; no home folder of
+    # somebody in the system's settings; the AI engine is nowhere told to listen to the whole network.
+    local bad
+    bad=$(find rootfs/usr/bin rootfs/usr/libexec/mochi -name __pycache__ -prune -o -type f ! -executable -printf "can't be started: %p\n"
+          find rootfs -name __pycache__ -prune -o ! -type l -perm /6002 -printf '%m: %p\n'
+          grep -rnE '/home/[a-z_][a-z0-9_-]*' rootfs/etc --exclude-dir=skel
+          grep -rnE '^[^#]*OLLAMA_HOST *= *"?(0\.0\.0\.0|\[?::|:)' rootfs scripts kickstart --exclude-dir=__pycache__)
+    [ -z "$bad" ] || { echo "$bad" | head -20; return 1; }
+}
+
+labels_need_no_selinux() {
+    # Where the building PC's kernel has no SELinux (GitHub's), restorecon does nothing and says that all is well. The kickstart mustn't count on it.
+    ! grep -nE '^[^#]*\brestorecon\b' kickstart/mochi-live.ks || return 1
+    grep -qE '^labels$' kickstart/mochi-live.ks && grep -q 'setfiles "\$@" -F ' kickstart/mochi-live.ks
+}
+
+copr_on_a_leash() {
+    # The community repository may bring Hyprland and what belongs to it, nothing else; the ISO's build and the finished system say the same.
+    # hyprland was just installed here through the system's own file, with its key: so the signature was checked, too.
+    local here there other
+    here=$(sed -n 's/^includepkgs=//p' rootfs/etc/yum.repos.d/_copr_sdegler-hyprland.repo)
+    there=$(sed -n 's/^repo --name=copr-hyprland .*--includepkgs=\([^ ]*\).*/\1/p' kickstart/mochi-live.ks)
+    [ -n "$here" ] && [ "$here" = "$there" ] || { echo "the system says '$here', the build '$there'"; return 1; }
+    grep -qx 'gpgcheck=1' rootfs/etc/yum.repos.d/_copr_sdegler-hyprland.repo || { echo "signatures aren't checked"; return 1; }
+    rpm -q --qf '%{RSAHEADER:pgpsig}\n' hyprland | grep -q c043104207862204 || { echo "hyprland isn't signed with the key in rootfs/etc/pki/rpm-gpg"; return 1; }
+    other=$(dnf -q repoquery --qf '%{name} %{reponame}\n' --latest-limit 1 'kitty' 'waybar' 'mesa*' 'wayland*' 'libinput*' 2> /dev/null | grep -i copr)
+    [ -z "$other" ] || { echo "would come from the community repository: $other"; return 1; }
 }
 
 kickstart_packages_exist() {
@@ -81,7 +131,7 @@ PYEOF
 
 default_apps_valid() {
     python3 - rootfs/etc/xdg/mimeapps.list kickstart/mochi-live.ks << 'PYEOF'
-import configparser, sys
+import configparser, os, sys
 c = configparser.ConfigParser(interpolation=None, strict=True, delimiters=("=",))
 c.optionxform = str
 c.read(sys.argv[1])
@@ -94,7 +144,7 @@ owners = {"org.gnome.Papers": "papers", "org.gnome.Loupe": "loupe", "org.gnome.S
           "org.gnome.Rhythmbox3": "rhythmbox", "libreoffice-writer": "libreoffice-writer",
           "libreoffice-calc": "libreoffice-calc", "libreoffice-impress": "libreoffice-impress",
           "org.mozilla.firefox": "firefox", "org.gnome.TextEditor": "gnome-text-editor",
-          "gnome-disk-image-mounter": "gnome-disk-utility", "org.gnome.FileRoller": "file-roller",
+          "gnome-disk-image-mounter": "gnome-disk-utility", "org.gnome.FileRoller": "file-roller", "gnome-software-local-file-packagekit": "gnome-software",
           "org.gnome.Nautilus": "nautilus", "org.gnome.Calendar": "gnome-calendar"}
 pkgs = set()
 with open(sys.argv[2]) as fh:
@@ -106,15 +156,18 @@ with open(sys.argv[2]) as fh:
         if inside and w and not w[0].startswith(("#", "-")): pkgs.add(w[0])
 for mime, app in d.items():
     assert "/" in mime and app.endswith(".desktop"), (mime, app)
+    if app.startswith("org.mochi."):
+        assert os.path.exists(f"rootfs/usr/share/applications/{app}"), f"{mime}: {app} doesn't exist"
+        continue
     owner = owners.get(app[:-len(".desktop")])
     assert owner, f"{mime}: {app} is not one of Mochi's default apps"
     assert owner in pkgs, f"{app} needs package {owner} in the kickstart"
 must = {"application/pdf": "org.gnome.Papers", "image/png": "org.gnome.Loupe", "image/jpeg": "org.gnome.Loupe",
         "video/mp4": "org.gnome.Showtime", "video/webm": "org.gnome.Showtime", "audio/mpeg": "org.gnome.Rhythmbox3",
         "audio/x-flac": "org.gnome.Rhythmbox3", "audio/flac": "org.gnome.Rhythmbox3",
-        "audio/ogg": "org.gnome.Rhythmbox3", "audio/x-wav": "org.gnome.Rhythmbox3", "text/plain": "org.gnome.TextEditor", "text/html": "org.mozilla.firefox",
+        "audio/ogg": "org.gnome.Rhythmbox3", "audio/x-wav": "org.gnome.Rhythmbox3", "audio/AMR": "org.gnome.Showtime", "text/plain": "org.gnome.TextEditor", "text/html": "org.mozilla.firefox",
         "x-scheme-handler/https": "org.mozilla.firefox", "inode/directory": "org.gnome.Nautilus",
-        "application/zip": "org.gnome.FileRoller",
+        "application/zip": "org.gnome.FileRoller", "application/x-rpm": "gnome-software-local-file-packagekit", "application/x-shellscript": "org.gnome.TextEditor",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "libreoffice-writer",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "libreoffice-calc",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation": "libreoffice-impress",
@@ -190,8 +243,18 @@ kickstart_packages_resolve() {
     # dnf5 wants every option before the first package name.
     out=$(dnf --installroot="$root" --use-host-config --releasever=45 install --assumeno "${opts[@]}" "${pkgs[@]}" 2>&1)
     rm -rf "$root"
-    if grep -q 'Transaction Summary' <<< "$out" && ! grep -qiE 'Failed to resolve|^ *Problem' <<< "$out"; then
-        grep -iE 'total size|after this operation' <<< "$out" | head -3
+    # "Problem" with a transaction below it is only a remark: a newer version doesn't fit yet (its
+    # repository is in the middle of an update), so an older one that fits is taken. The installer
+    # that builds the ISO does the same (Fedora's best=False).
+    if grep -q 'Transaction Summary' <<< "$out" && ! grep -qi 'Failed to resolve' <<< "$out"; then
+        if grep -q '^ *Problem' <<< "$out"; then
+            echo "note: newer versions that don't fit together yet are left out:"
+            grep -A2 '^ *Problem' <<< "$out" | head -6 | cut -c1-180
+        fi
+        # What comes along by itself and is promised: Persian without the internet, and the tools that the driver's helper calls.
+        for p in libreoffice-langpack-fa vazirmatn-vf-fonts firefox-langpacks mokutil grub2-tools-minimal; do
+            grep -qE "^ +$p +(x86_64|noarch) " <<< "$out" || { echo "$p doesn't come along any more"; return 1; }
+        done
         return 0
     fi
     grep -iE -A8 'Failed to resolve|Problem' <<< "$out" | head -30
@@ -209,7 +272,7 @@ polkit_rules_behave() {
 }
 
 fuzzel_config_valid() {
-    XDG_RUNTIME_DIR=$(mktemp -d) fuzzel --config rootfs/etc/xdg/fuzzel/fuzzel.ini --check-config
+    XDG_RUNTIME_DIR=$(mktemp -d) fuzzel --config rootfs/usr/share/mochi/fuzzel.ini --check-config
 }
 
 user_unit_valid() {
@@ -218,7 +281,7 @@ user_unit_valid() {
     rt=$(mktemp -d)
     # verify also checks that ExecStart programs exist
     mkdir -p /usr/libexec/mochi && cp -a rootfs/usr/libexec/mochi/. /usr/libexec/mochi/
-    cp -a rootfs/usr/bin/mochi-shell /usr/bin/
+    cp -a rootfs/usr/bin/mochi-shell rootfs/usr/bin/mochi-update /usr/bin/
     XDG_RUNTIME_DIR="$rt" systemd-analyze verify --user --man=no "$1"
     rc=$?
     rm -rf "$rt"
@@ -247,7 +310,8 @@ hyprland_config_valid() {
 import sys
 sys.path.insert(0, "rootfs/usr/share/mochi/python")
 import mochi_look, mochi_prefs, mochi_theme
-for n, changes in enumerate([{}, *({"look": k} for k in mochi_theme.LOOK_NAMES), {"glass_style": "lens"}, {"low_resource": True},
+for n, changes in enumerate([{}, *({"look": k} for k in mochi_theme.LOOK_NAMES), {"glass_style": "lens"},
+                             *({"performance": k} for k in mochi_theme.PERFORMANCE),
                              {"high_contrast": True, "magnifier": True}, {"reduced_motion": True}, {"motion_speed": 0.5}]):
     p = mochi_prefs.clean({})
     if "look" in changes:
@@ -256,6 +320,8 @@ for n, changes in enumerate([{}, *({"look": k} for k in mochi_theme.LOOK_NAMES),
         p.update(changes)
     with open(f"{sys.argv[1]}/look-{n}.lua", "w") as fh:
         fh.write(mochi_look.hypr_lua(mochi_theme.resolve(p), p))
+    with open(f"{sys.argv[1]}/lock-{n}.conf", "w") as fh:
+        fh.write(mochi_look.hyprlock_conf(mochi_theme.resolve(p), p, "/usr/share/mochi/wallpapers"))
 PYEOF
     chmod -R a+rX "$home"
     for look in "$home"/look-*.lua; do
@@ -266,6 +332,17 @@ PYEOF
             echo "$(basename "$look"):"; tail -15 <<< "$out"; rc=1
         fi
     done
+    # hyprlock reads its file, says what it doesn't know, and then ends here, because there is no desktop to lock.
+    for look in "$home"/lock-*.conf; do
+        out=$(runuser -u mochicheck -- env -u WAYLAND_DISPLAY XDG_RUNTIME_DIR=/tmp hyprlock --config "$look" 2>&1)
+        if grep -qi 'config.*error' <<< "$out" || ! grep -qi 'wayland' <<< "$out"; then
+            echo "$(basename "$look"):"; head -8 <<< "$out"; rc=1
+        fi
+    done
+    # mochi.lua goes on without this file when something is wrong in it, and says nothing.
+    echo "dofile('/usr/share/mochi/hypr/windows.lua')" > "$home/windows-only.lua"; chmod a+r "$home/windows-only.lua"
+    out=$(runuser -u mochicheck -- env XDG_RUNTIME_DIR=/tmp Hyprland --verify-config -c "$home/windows-only.lua" 2>&1)
+    grep -q 'config ok' <<< "$out" || { echo "windows.lua:"; tail -5 <<< "$out"; rc=1; }
     rm -rf "$home"
     return "$rc"
 }
@@ -277,7 +354,7 @@ boot_splash_complete() {
     for p in watermark throbber-0001 throbber-0036 animation-0001 lock entry bullet; do
         [ -s "$dir/$p.png" ] || { echo "missing: $p.png"; return 1; }
     done
-    grep -q '^for picture in capslock keyboard keymap-render' kickstart/mochi-live.ks || return 1
+    grep -q '^for picture in capslock keyboard keymap-render' rootfs/usr/libexec/mochi/mochi-setup || return 1
     root=$(mktemp -d)
     mkdir -p "$root/etc" "$root/usr/lib" "$root/usr/share/mochi"
     cp /usr/lib/os-release "$root/usr/lib/"
@@ -309,7 +386,8 @@ driver_packages_exist() {
     while read -r p; do
         n=$((n + 1))
         [ -n "$(dnf -q repoquery --latest-limit 1 "$p" 2>/dev/null)" ] || missing="$missing $p"
-    done < <(python3 tests/test_drivers.py --list-packages)
+    done < <(python3 tests/test_drivers.py --list-packages
+             PYTHONPATH=rootfs/usr/share/mochi/python python3 -c 'import mochi_features as m; print(*[p for f in m.FEATURES.values() for p in f.get("packages", ())], sep="\n")')
     [ "$n" -gt 5 ] || { echo "only $n packages listed"; return 1; }
     [ -z "$missing" ] || { echo "missing:$missing"; return 1; }
 }
@@ -325,6 +403,10 @@ ollama_dropin_valid() {
     out=$(systemd-analyze verify ollama.service 2>&1) || { echo "$out"; return 1; }
     if grep -iE "unknown|invalid|ignoring|fail" <<< "$out"; then return 1; fi
     systemd-analyze cat-config systemd/system/ollama.service.d/10-mochi.conf >/dev/null 2>&1 || :
+    # It listens on this PC only: Mochi's word comes after the package's, and the settings file (which comes last) doesn't say anything else.
+    out=$(cat /usr/lib/systemd/system/ollama.service "$d/10-mochi.conf" | sed -nE 's/^Environment="?OLLAMA_HOST=([^"]*)"?$/\1/p' | tail -1)
+    [ "$out" = 127.0.0.1:11434 ] || { echo "the engine would listen on '$out'"; return 1; }
+    ! grep -q '^OLLAMA_HOST' /etc/mochi/ollama.env || return 1
     # the settings file must only contain comments or VAR=value lines
     ! grep -vE '^(#.*|[A-Z_][A-Z0-9_]*=.*|)$' /etc/mochi/ollama.env
 }
@@ -383,23 +465,33 @@ dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-g
     libxml2 desktop-file-utils grub2-tools nodejs polkit fuzzel systemd python3-dbusmock dbus-daemon \
     pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils \
     labwc grim wl-clipboard cliphist dconf gtk4-layer-shell python3-psutil mako libnotify wtype xkeyboard-config \
-    util-linux dbus-tools foot wlr-randr wlrctl swaylock python3-pywayland python3-cairo vercel-geist-vf-fonts \
-    adwaita-icon-theme procps-ng >/dev/null
-dnf -y -q copr enable sdegler/hyprland >/dev/null
+    util-linux dbus-tools foot wlr-randr swaylock python3-pywayland python3-cairo vercel-geist-vf-fonts \
+    adwaita-icon-theme procps-ng qrencode-libs \
+    rpm-build rpm-sign createrepo_c systemd-rpm-macros gnupg2 >/dev/null
+# Hyprland through the same file, with the same key, as on the finished system.
+rm -f /etc/yum.repos.d/_copr*sdegler*hyprland*.repo
+install -m 0644 rootfs/etc/yum.repos.d/_copr_sdegler-hyprland.repo /etc/yum.repos.d/
+rpmkeys --import rootfs/etc/pki/rpm-gpg/RPM-GPG-KEY-copr-sdegler-hyprland
 # Mochi ships RPM Fusion (codecs): the kickstart checks need its packages too.
 dnf -y -q install https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-45.noarch.rpm \
     https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-45.noarch.rpm >/dev/null
-dnf -y -q install --setopt=install_weak_deps=False hyprland >/dev/null
+dnf -y -q install --setopt=install_weak_deps=False hyprland hyprlock hypridle >/dev/null
 
 echo "==> kickstart"
 check "ksvalidator mochi-live.ks" ksvalidator kickstart/mochi-live.ks
 check "kickstart repo names don't clash with the build machine's repos" kickstart_repo_names_unique
+check "Mochi's own files make a package: what is in /etc is the people's, two files of others travel beside" package_is_made
 check "the finished system's files belong to root, whoever built it" system_files_belong_to_root
+check "files in rootfs/: programs can be started, nothing is everybody's, nobody's home folder, no open AI engine" files_are_clean
+check "SELinux labels are written where the building PC has no SELinux, too" labels_need_no_selinux
+check "the community repository brings Hyprland, signed, and nothing else" copr_on_a_leash
 check "every package/group in the kickstart exists (Fedora 45 + Hyprland COPR)" kickstart_packages_exist
 check "the whole package list installs together (no dependency clashes)" kickstart_packages_resolve
 
 echo "==> shell scripts"
-mapfile -t shell_files < <(grep -rIlE '^#!.*[/ ](ba)?sh' rootfs scripts tests | sort)
+is_shell='^#!.*[/ ](ba)?sh'               # in the first line; a Python test may have a script inside
+mapfile -t shell_files < <(grep -rIlE "$is_shell" rootfs scripts tests | sort |
+    while read -r f; do head -1 "$f" | grep -qE "$is_shell" && echo "$f"; done)
 for f in "${shell_files[@]}" rootfs/usr/share/mochi/labwc/autostart rootfs/etc/profile.d/mochi-tips.sh; do
     shell="sh"
     { head -1 "$f" | grep -q bash || [[ $f == *profile.d* ]]; } && shell=bash
@@ -412,18 +504,40 @@ check "pyflakes: all ${#python_files[@]} Python files" python3 -m pyflakes "${py
 check "unit tests (Low-RAM mode)" python3 tests/test_lowram.py
 check "session choice tests (Hyprland vs safe graphics)" bash tests/test_session.sh
 check "driver tool tests (fake NVIDIA/AMD/Intel PCs)" python3 tests/test_drivers.py
+check "graphics tests (who draws the pointer and the apps, crashes, the picture test)" python3 tests/test_graphics.py
 check "AI engine tests (fake Ollama, fake model library)" python3 tests/test_ai.py
+check "new versions of Mochi: the message, the installation, the signature, and what isn't accepted" python3 -W ignore tests/test_update.py
 check "network tests (fake NetworkManager on a private bus)" python3 tests/test_net.py
 check "Bluetooth tests (fake BlueZ, pairing agent)" python3 tests/test_bt.py
+check "nobody at the PC: hypridle's file, and when it runs" python3 tests/test_idle.py
+check "the screen is locked before the PC sleeps (dbusmock's logind)" python3 tests/test_sleep.py
+check "airplane mode: every radio off, and only what was on comes back (fake NetworkManager and BlueZ)" python3 tests/test_radio.py
 check "sound tests (real PipeWire with pretend devices)" python3 tests/test_sound.py
 check "screenshot, clipboard history and polkit agent tests (fake tools + real headless labwc)" \
     python3 tests/test_desktop_tools.py
 check "shell modules: apps, prefs, Hyprland IPC, mako, power (dbusmock), processes, startup apps, keyboard, tips, CSS" \
     python3 tests/test_shell.py
+check "More Features, firewall, updates and crash reports (pretend package manager and services, dnf5's real words)" python3 tests/test_features.py
+check "Mochi Share: the page, the two ways in, files in both directions and broken connections (real HTTP)" python3 tests/test_share.py
+check "Mochi Share without a network: its own, Bluetooth, and the code for the camera (fake NetworkManager and obexd)" dbus-run-session -- python3 tests/test_share_radio.py
+check "Windows programs: who they are, what Linux has instead, what they are asked before" python3 tests/test_windows_apps.py
+check "phones and cameras on a cable (pretend GIO)" python3 tests/test_phone.py
+check "a new app is noticed at once, a Windows program's, too (real GIO)" python3 tests/test_new_apps.py
+check "backup: what its clock says, and its switch (pretend gsettings)" python3 tests/test_backup.py
+check "earlier states of the system, on a real Btrfs disk where that is possible" python3 tests/test_earlier.py
+check "the language of the apps: choosing, reading, and the packs for it" python3 tests/test_language.py
 check "the look: themes, glass, wallpapers, icons, generated files, calendar, Settings' own logic" python3 tests/test_look.py
 check "files for new users (/etc/skel) match what Mochi generates" python3 scripts/update-skel.py --check
 check "Mochi shell and apps on headless labwc: every panel and menu, Settings changing the desktop, windows, pretend services, pretend Hyprland" \
     dbus-run-session -- python3 tests/test_shell_ui.py
+check "Mochi shell over time: nothing stays behind, surfaces keep their size, screens come and go" \
+    dbus-run-session -- python3 tests/test_shell_life.py
+check "windows that refresh themselves rest under a resting mouse: Task Manager, Mochi AI" dbus-run-session -- python3 tests/test_rest.py
+check "minimised windows come back where they were: thousands of layouts in a pretend Hyprland" python3 tests/test_windows.py
+check "windows fly into the dock and back, whatever happens on the way" dbus-run-session -- python3 tests/test_flight.py
+for renderer in cairo gl; do
+    check "icons move from one state to the other and rest as they always were ($renderer)" dbus-run-session -- python3 tests/test_symbol.py "$renderer"
+done
 check "dconf defaults compile (Ptyxis look)" terminal_defaults_valid
 check "safe-session portal config names installed portals" safe_portals_valid
 check "shellcheck the demo's in-VM scripts" demo_guest_scripts_clean
@@ -455,18 +569,22 @@ for f in rootfs/usr/local/share/applications/*.desktop; do
     check "desktop entry: $(basename "$f") (launcher override)" desktop-file-validate "$f"
 done
 check "launcher config (fuzzel --check-config)" fuzzel_config_valid
+check "polkit actions: what needs no password, and only one that fits each command" python3 tests/test_permissions.py
+check "documents: every link inside the project leads to something that is there" python3 tests/test_docs.py
 check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave
 check "sysctl keys exist in this kernel" sysctl_keys_exist
-check "Hyprland setup passes --verify-config in every look" hyprland_config_valid
+check "Hyprland and its lock screen understand Mochi's setup in every look" hyprland_config_valid
+check "the way into the desktop: this Hyprland gets along with Mochi's setup, a later one that doesn't leads to the safe session (real Hyprland)" bash tests/test_hypr_setup.sh
 
 echo "==> graphics drivers"
-check "every package mochi-drivers can install exists (Fedora 45 + RPM Fusion)" driver_packages_exist
+check "every package that mochi-drivers and mochi-features can install exists (Fedora 45 + RPM Fusion)" driver_packages_exist
 
 echo "==> boot menus"
 for f in boot/lorax/grub2-efi.cfg boot/lorax/grub2-bios.cfg; do
     check "grub2-script-check $f" grub_cfg_valid "$f"
 done
 check "grub2-script-check 01_mochi_gfx output" grub_gfx_snippet_valid
+check "the boot menus keep their word: every line with safe graphics leads to the picture that it promises" python3 tests/test_boot_menus.py
 
 echo
 if [ "$failures" -eq 0 ]; then echo "All checks passed."; else echo "$failures check(s) failed."; fi

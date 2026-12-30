@@ -11,7 +11,10 @@ terminal and a window can show a dialog.
 Shared by the `mochi-bt` command and the Mochi Connections window.
 """
 
+import glob
 import os
+import struct
+import time
 
 from gi.repository import Gio, GLib
 
@@ -28,6 +31,10 @@ ICONS = {"audio-headset": "Headset", "audio-headphones": "Headphones", "audio-ca
          "input-keyboard": "Keyboard", "input-mouse": "Mouse", "input-gaming": "Game controller",
          "input-tablet": "Drawing tablet", "phone": "Phone", "computer": "Computer",
          "camera-video": "Camera", "printer": "Printer", "watch": "Watch"}
+
+
+AWAY = "Couldn't reach the device. Is it on and close by?"
+BUSY = "The device said no. It may be in use with a phone or another PC."
 
 
 class BtError(Exception):
@@ -50,12 +57,23 @@ def _friendly(err):
              ("org.bluez.Error.AuthenticationCanceled", "Pairing was cancelled."),
              ("org.bluez.Error.AuthenticationRejected", "Pairing was rejected."),
              ("org.bluez.Error.AuthenticationTimeout", "The device didn't answer in time. Put it in pairing mode and try again."),
-             ("org.bluez.Error.ConnectionAttemptFailed", "Couldn't reach the device. Is it on and close by?"),
+             ("org.bluez.Error.ConnectionAttemptFailed", AWAY),
              ("org.bluez.Error.AlreadyExists", "Already paired."),
              ("org.bluez.Error.AlreadyConnected", "Already connected."),
              ("org.bluez.Error.NotConnected", "Not connected."),
              ("org.bluez.Error.InProgress", "Already busy with this device. Wait a moment."),
              ("org.bluez.Error.DoesNotExist", "That device is gone. Search again."),
+             # What BlueZ says when connecting fails: "br-connection-page-timeout", "le-connection-refused" …
+             ("connection-canceled", "Stopped."), ("aborted-by-local", "Stopped."),
+             ("connection-page-timeout", AWAY), ("connection-timeout", AWAY), ("connection-create-socket", AWAY),
+             ("connection-refused", BUSY), ("aborted-by-remote", BUSY),
+             ("connection-key-missing", "The device doesn't know this PC any more. Remove it here and pair it again."),
+             ("connection-profile-unavailable", "This PC can't use what the device offers."),
+             ("connection-not-supported", "This PC can't use what the device offers."),
+             ("connection-adapter-not-powered", "Bluetooth is off. Turn it on first."),
+             ("connection-already-connected", "Already connected."),
+             ("connection-busy", "Already busy with this device. Wait a moment."),
+             ("br-connection-", "Couldn't connect. Try again."), ("le-connection-", "Couldn't connect. Try again."),
              ("AccessDenied", "Not allowed: Bluetooth is only for the person at this computer."),
              ("ServiceUnknown", "The Bluetooth service is not running."),
              ("was not provided by any", "The Bluetooth service is not running.")]
@@ -94,6 +112,16 @@ def _set(path, iface, name, value, bus=None):
     _call(path, PROPS, "Set", GLib.Variant("(ssv)", (iface, name, value)), bus=bus)
 
 
+def listen(changed):
+    """changed() on the main loop when a device comes, goes, is paired or connected. Returns what ends it."""
+    try:
+        bus = _bus()
+    except BtError:
+        return lambda: None
+    ears = [bus.signal_subscribe(BLUEZ, iface, None, None, None, Gio.DBusSignalFlags.NONE, lambda *_: changed()) for iface in (OBJMGR, PROPS)]
+    return lambda: [bus.signal_unsubscribe(e) for e in ears] and None
+
+
 def state():
     """Adapters and devices as BlueZ sees them right now."""
     if not available():
@@ -118,6 +146,7 @@ def state():
                             "trusted": bool(d.get("Trusted")), "blocked": bool(d.get("Blocked")),
                             "rssi": d.get("RSSI"), "battery": int(battery) if battery is not None else None,
                             "adapter": d.get("Adapter", "")})
+    adapters.sort(key=lambda a: not a["powered"])                # everybody goes by the first one: "off" means that none of them is on
     devices.sort(key=lambda d: (not d["connected"], not d["paired"], d["name"].lower()))
     return {"available": True, "adapters": adapters, "devices": devices}
 
@@ -139,17 +168,96 @@ def _device(address, st=None):
     raise BtError(f"No Bluetooth device '{address}'. Search first, and put the device in pairing mode.")
 
 
-def set_powered(on):
-    adapter = _adapter()
-    _set(adapter["path"], ADAPTER, "Powered", GLib.Variant("b", on))
-    return on
+def locks():
+    """What keeps Bluetooth off below BlueZ: {"soft": airplane keys and earlier sessions, "hard": a real switch}."""
+    found = {"soft": False, "hard": False}
+    for lock in glob.glob(os.path.join(os.environ.get("MOCHI_SYSFS", "/sys"), "class/rfkill/*")):
+        try:
+            with open(os.path.join(lock, "type"), encoding="ascii") as f:
+                if f.read().strip() != "bluetooth":
+                    continue
+            for kind in found:
+                with open(os.path.join(lock, kind), encoding="ascii") as f:
+                    found[kind] = found[kind] or f.read().strip() == "1"
+        except OSError:
+            continue                         # unplugged meanwhile
+    return found
 
 
-def start_discovery():
+def _order(which, order, soft):
+    """The person at the PC may write to this file; it takes one small order (struct rfkill_event: which switch, kind 2 is Bluetooth,
+    order 2 is "change this one", 3 "change all of the kind", then soft, hard)."""
+    fd = os.open(os.environ.get("MOCHI_RFKILL", "/dev/rfkill"), os.O_WRONLY)
+    try:
+        os.write(fd, struct.pack("=IBBBB", which, 2, order, soft, 0))
+    finally:
+        os.close(fd)
+
+
+def unlock():
+    """Take the soft lock away."""
+    try:
+        _order(0, 3, 0)
+    except OSError as err:
+        raise BtError("Bluetooth is blocked (airplane mode or a hardware switch).") from err
+
+
+def stay_off(path):
+    """BlueZ switches every adapter on when the PC starts, whatever was chosen. What the kernel holds off stays off: systemd remembers its soft locks
+    over a restart. Only the adapter's own lock ("hci0"), not the one that some laptops have for the whole part: with that one the adapter is gone."""
+    for lock in glob.glob(os.path.join(os.environ.get("MOCHI_SYSFS", "/sys"), "class/rfkill/*")):
+        try:
+            with open(os.path.join(lock, "name"), encoding="ascii") as f:
+                mine = f.read().strip() == path.rsplit("/", 1)[-1]
+            if mine:
+                with open(os.path.join(lock, "index"), encoding="ascii") as f:
+                    _order(int(f.read()), 2, 1)
+        except (OSError, ValueError):
+            continue                         # it is off now all the same, only not after the next start
+
+
+def set_powered(on, patience=3.0):
+    """On: the adapter that Mochi uses. Off: all of them (a stick beside the one that is built in would go on sending, also in airplane mode)."""
+    st = state()
+    adapter, others = _adapter(st), [a for a in st["adapters"][1:] if a["powered"]]
+    lock = locks() if on else {}
+    if lock.get("hard"):
+        raise BtError("Bluetooth is switched off by a hardware switch or key.")
+    if lock.get("soft"):
+        unlock()
+    until = time.monotonic() + (patience if lock.get("soft") else 0)
+    while True:
+        try:
+            _set(adapter["path"], ADAPTER, "Powered", GLib.Variant("b", on))
+            if not on:
+                stay_off(adapter["path"])
+                for other in others:
+                    _set(other["path"], ADAPTER, "Powered", GLib.Variant("b", False))
+                    stay_off(other["path"])
+            return on
+        except BtError:                      # BlueZ hears of the lock a moment later, or is already at it
+            if time.monotonic() > until:
+                raise
+            time.sleep(.15)
+
+
+def set_visible(on):
+    """Can other devices find this PC? BlueZ switches it off again after three minutes by itself; here it lasts until somebody says so."""
+    adapter = _adapter()["path"]
+    _set(adapter, ADAPTER, "DiscoverableTimeout", GLib.Variant("u", 0 if on else 180))
+    if on:
+        _set(adapter, ADAPTER, "Pairable", GLib.Variant("b", True))
+    _set(adapter, ADAPTER, "Discoverable", GLib.Variant("b", on))
+
+
+def start_discovery(classic=False):
+    """classic: only the older kind of Bluetooth, the one that sends files. Else the search spends most of its time on the newer one."""
     adapter = _adapter()
     if not adapter["powered"]:
         raise BtError("Bluetooth is off. Turn it on first.")
-    if not adapter["discovering"]:
+    if classic:
+        _call(adapter["path"], ADAPTER, "SetDiscoveryFilter", GLib.Variant("(a{sv})", ({"Transport": GLib.Variant("s", "bredr")},)))
+    if classic or not adapter["discovering"]:                    # another program may be at it, too: that search is not for us
         _call(adapter["path"], ADAPTER, "StartDiscovery")
     return True
 
@@ -170,6 +278,17 @@ def connect(address):
         raise BtError(f"Pair with {dev['name']} first.")
     _call(dev["path"], DEVICE, "Connect", timeout=60000)
     return dev["name"]
+
+
+def join(address):
+    """Connect a device, however that comes about: some do it by themselves as soon as they are paired."""
+    dev = _device(address)
+    try:
+        return dev["name"] if dev["connected"] else connect(address)
+    except BtError as err:
+        if "AlreadyConnected" in str(err.__cause__) or _device(address)["connected"]:
+            return dev["name"]
+        raise
 
 
 def disconnect(address):
@@ -210,15 +329,21 @@ class Agent:
       "passkey" (value None)           -> done(123456) or done(None)
       "show"    (value = code to type on the device) -> no answer needed
       "authorize" (value None)         -> done(True/False)
+    names: {address: name} of the devices that are known already. (For others BlueZ is asked, and that has to be waited for.)
+    gone(): the question needs no answer any more. The other side has said no, or has waited too long.
     """
 
-    def __init__(self, ask, capability="KeyboardDisplay"):
-        self.ask = ask
+    def __init__(self, ask, capability="KeyboardDisplay", names=None, gone=None):
+        self.ask, self.gone = ask, gone
+        self.names = names or {}
         self.capability = capability
         self.reg_id = None
         self.bus = None
 
     def _name(self, path):
+        address = path.rsplit("dev_", 1)[-1].replace("_", ":")
+        if address in self.names:
+            return self.names[address]
         try:
             props = _call(path, PROPS, "GetAll", GLib.Variant("(s)", (DEVICE,)), "(a{sv})", bus=self.bus)[0]
             return props.get("Alias") or props.get("Address") or path
@@ -250,6 +375,8 @@ class Agent:
             invocation.return_value(None)
         else:  # Release, Cancel
             invocation.return_value(None)
+            if method == "Cancel" and self.gone:
+                self.gone()
 
     def register(self):
         self.bus = _bus()

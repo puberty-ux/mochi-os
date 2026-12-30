@@ -1,0 +1,33 @@
+18 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [59 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  the list on the left  [['home', 'net', 'devices', 'sounds', 'screen', 'look', 'desk', 'ease', 'typing', 'people', 'store', 'system']]
+PASS  the mouse walks through groups and tabs  [about]
+PASS  searching for a word goes straight to its page  [privacy]
+SEEN  what PipeWire has  [[{'id': 'firefox', 'name': 'firefox', 'label': 'Firefox', 'icon': '', 'program': 'firefox', 'ids': [62], 'volume': 100, 'muted': False}, {'id': 'Video Player', 'name': 'Video Player', 'label': 'Video Player', 'icon': '', 'program': '', 'ids': [68], 'volume': 100, 'muted': False}]]
+PASS  two real programs play  [[('firefox', 'firefox', ''), ('Video Player', '', '')]]
+PASS  the panel names them as the launcher does  [['Back', 'Back', 'Sound output', 'Sound out: Built-in Audio Analog Stereo, 40%.', 'Built-in Audio Analog Stereo', 'Built-in Audio Analog Stereo', 'Apps that pla]
+PASS  the mouse on Firefox' slider: PipeWire says Firefox is quieter  [((100, False), (26, False))]
+PASS  the click on the other's picture: that one is muted, not Firefox  [(100, True)]
+PASS  the speakers themselves are as before  [Volume: 0.40]
+PASS  a program that ended is gone from the list  [['Back', 'Back', 'Sound output', 'Sound out: Built-in Audio Analog Stereo, 40%.', 'Built-in Audio Analog Stereo', 'Built-in Audio Analog Stereo', 'Apps that pla]
+PASS  Settings > Sound has the same: its switch mutes Firefox  [(26, True)]
+SEEN  before  [--]
+PASS  the panel shows the code that the speaker itself shows  [('864262', ['864262'])]
+PASS  BlueZ: paired  [['Device C0:98:E5:00:00:03 Mochi Speaker\n', '\nDevice C0:98:E5:00:00:03 Mochi Speaker']]
+SEEN  connected?  [('\nDevice C0:98:E5:00:00:03 Mochi Speaker', ['Back', 'Back', 'Bluetooth', 'Connected: Mochi Speaker.', 'Mochi Speaker, Connected, battery 55%', 'Mochi Speaker', 'Connected, battery 55%', 'Pair a new device', 'Pair a new device', 'All devices', 'All devices'])]
+PASS  a keyboard: it says what to type, and where  [['Back', 'Back', 'Bluetooth', 'Pairing Mochi Keys…', 'Type this code on Mochi Keys, then press Enter there:', '263255', 'Mochi Speaker, Connected, battery 55%',]
+PASS  and BlueZ has it paired after that  [['Back', 'Back', 'Bluetooth', 'Connected: Mochi Keys, Mochi Speaker.', 'Mochi Keys, Connected, battery 55%', 'Mochi Keys', 'Connected, battery 55%', 'Mochi Spea]
+PASS  headphones: paired and connected  [(['Device C0:98:E5:00:00:04 Mochi Keys\nDevice C0:98:E5:00:00:02 Mochi Buds\nDevice C0:98:E5:00:00:03 Mochi Speaker\n', '\nDevice C0:98:E5:00:00:04 Mochi Keys\n]
+PASS  nobody searches any more  [b false]
+PASS  nothing in the desktop's log
+
+CHAPTERS
+0:00  Power on
+0:12  Settings: eleven groups instead of 24 pages
+0:36  Search finds every page, whatever group it is in
+0:42  Quick Settings: a volume for every app that plays
+0:55  A new speaker is paired in the panel itself
+1:30  A keyboard: the panel shows the code to type on it
+1:37  Headphones have no code: one click is enough

@@ -1,0 +1,97 @@
+#!/usr/bin/python3
+"""mochi-update: new versions of Mochi itself (bar, dock, Settings, helpers). Everything else on the PC: "sudo dnf upgrade --refresh", or Software.
+
+    mochi-update [--json]     which version is here, is there a newer one, and what is new in it?
+    mochi-update install      bring it in: a few megabytes, about a minute. Your settings stay. The system is remembered before it.
+    mochi-update repair       put every file of Mochi back as it came (after an accident). Your settings stay
+    mochi-update tell         for the daily look: a message, but only once for each new version
+
+Settings > System > Updates does the same with buttons.
+"""
+
+import json
+import os
+import subprocess
+import sys
+
+sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
+import mochi_update as update  # noqa: E402
+
+TOLD = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "mochi", "update-told")
+
+
+def status(as_json):
+    said = update.look()
+    if as_json:
+        print(json.dumps(said, ensure_ascii=False, indent=1))
+        return
+    print(f"Mochi OS {said['here']}: " + (f"{said['newest']} is there" if said["newer"] else "the newest there is"))
+    for v in said["news"]:
+        print(f"\nNew in {v['version']}:")
+        for line in v["news"]:
+            print(f"  - {line}")
+    if said["newer"]:
+        print("\nBring it in:  mochi-update install")
+
+
+def tell():
+    """Quiet when there is nothing to say: no internet, nothing new, or said already."""
+    if update.is_live():
+        return
+    try:
+        said = update.look()
+    except update.Trouble:
+        return
+    try:
+        with open(TOLD, encoding="utf-8") as fh:
+            told = fh.read().strip()
+    except OSError:
+        told = ""
+    if not said["newer"] or told == said["newest"]:
+        return
+    os.makedirs(os.path.dirname(TOLD), exist_ok=True)
+    with open(TOLD, "w", encoding="utf-8") as fh:
+        fh.write(said["newest"] + "\n")
+    first = said["news"][0]["news"]
+    answer = subprocess.run(["notify-send", "--app-name=Mochi", "--icon=org.mochi.Logo", "--action=default=Show it", f"Mochi {said['newest']} is there",
+                             (first[0] if first else "") + "\nSettings > System > Updates brings it in."], capture_output=True, text=True, check=False).stdout.strip()
+    if answer == "default":
+        show()
+
+
+def show():
+    """Settings, in a unit of its own: this service ends in a moment, and whatever it has started itself ends with it."""
+    argv = ["mochi-settings", "--page", "updates"]
+    try:
+        if subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "--slice=app.slice", "--", *argv], capture_output=True, timeout=20, check=False).returncode == 0:
+            return
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    subprocess.Popen(argv, start_new_session=True)
+
+
+def main(argv):
+    as_json = "--json" in argv
+    argv = [a for a in argv if a != "--json"]
+    try:
+        if not argv:
+            status(as_json)
+        elif argv == ["install"]:
+            before = update.here()
+            after = update.install()
+            print(f"Mochi OS {after}: " + ("this was the newest already" if after == before else "installed. Log out and in once, and all of it is the new one."))
+        elif argv == ["repair"]:
+            print(f"Mochi OS {update.repair()}: every file is as it came")
+        elif argv == ["tell"]:
+            tell()
+        else:
+            print(__doc__.strip())
+            return 0 if argv in (["-h"], ["--help"]) else 2
+    except update.Trouble as err:
+        print(f"mochi-update: {err}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

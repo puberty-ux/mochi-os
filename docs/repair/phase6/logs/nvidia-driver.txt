@@ -1,0 +1,40 @@
+33 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [56 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  Settings knows the card, and which driver is the right one for it  [['NVIDIA GP107 [GeForce GTX 1050 Ti]', 'NVIDIA 580xx fits NVIDIA GP107 [GeForce GTX 1050 Ti]']]
+PASS  explained first: the real size, the building, the way back  [['NVIDIA 580xx 580.196.07 for NVIDIA GP107 [GeForce GTX 1050 Ti]', 'What you get', 'Games, films and Mochi AI run on the card itself: much faster than with the ]
+SEEN  the explanation  [['NVIDIA 580xx 580.196.07 for NVIDIA GP107 [GeForce GTX 1050 Ti]', 'What you get', 'Games, films and Mochi AI run on the card itself: much faster than with the open driver.', "Your card is of a generation that NVIDIA's newest driver has left behind. The 580xx is the right one for it: NVIDIA repairs its security holes, but adds nothing new.", 'What happens', '528 MB are downloaded, 2 GB on the disk]
+SEEN  what it said meanwhile  [[('Get what is needed to build for this kernel, 7.3.11-300.fc45', 0.0), ('Get what is needed to build for this kernel, 7.3.11-300.fc45', 0.07837837837837838), ('Get what is needed to build for this kernel, 7.3.11-300.fc45', 0.2), ('Get what is needed to build for this kernel, 7.3.11-300.fc45', 0.11842105263157894), ('Get what is needed to build for this kernel, 7.3.11-300.fc45', 0.1921052631578947]
+PASS  a driver that can't be built: Mochi says so  [{'says': 'Nothing was changed', 'part': 1, 'pid': 3310, 'done': True, 'error': "“Look whether it was built” didn't work. Nothing was changed. Details: /var/log/]
+PASS  Settings says it, too  [['Display', 'Screen', 'Graphics', 'Speed and effects', 'Automatic', 'Premium on this PC', 'Premium', 'Everything as designed. For a card with power to spare', ']
+PASS  after a failed build: nothing of the driver is left  [end]
+PASS  nobody switches the PC off meanwhile without being told  [Mochi OS 0 root 9751 systemd-inhibit shutdown:sleep The graphics driver is being installed block]
+SEEN  what it said meanwhile  [[('Install: akmod-nvidia-580xx, xorg-x11-drv-nvidia-580xx-cuda, libva-nvidia-driver', 0.39733333333333337), ('Build the NVIDIA driver for this kernel (takes a few minutes)', 0.4), ('Put the way back into the boot menu', 0.8), ('Done', 1)]]
+PASS  installed and built  [({'says': 'Done', 'part': 1, 'pid': 9752, 'done': True, 'error': None, 'doing': 'install', 'restart': True, 'mok': None}, '')]
+PASS  the driver was built for this kernel, starts, and only misses its card  [580.196.07 nvidia-drm.ko.xz nvidia.ko.xz nvidia-modeset.ko.xz nvidia-peermem.ko.xz nvidia-uvm.ko.xz modprobe: ERROR: could not insert 'nvidia': No such device []
+PASS  the boot menu has a way back, and shows itself next time  [# Mochi OS: the way back to the open graphics driver (mochi-drivers writes this part) menuentry 'Mochi OS with the open graphics driver (7.3.11-300.fc45.x86_64)]
+PASS  the kernel that worked before is still there  [kernel-core-7.3.11-300.fc45.x86_64]
+PASS  Settings, opened again: installed, and it wants a restart  [['Display', 'Screen', 'Graphics', 'Speed and effects', 'Automatic', 'Premium on this PC', 'Premium', 'Everything as designed. For a card with power to spare', ']
+PASS  the boot menu shows itself
+PASS  it starts again, with the new driver
+PASS  a normal start asks for NVIDIA's driver  [BOOT_IMAGE=(hd0,gpt2)/vmlinuz-7.3.11-300.fc45.x86_64 root=UUID=eb5efb80-224e-4560-823e-d8144e8689b4 ro rootflags=subvol=root rhgb quiet mochi.session=hyprland r]
+PASS  without a real card it can't run, and Settings says that  [['Display', 'Screen', 'Graphics', 'Speed and effects', 'Automatic', 'Premium on this PC', 'Premium', 'Everything as designed. For a card with power to spare', ']
+PASS  the boot menu shows itself
+PASS  switched off and on: it starts with the last line of the boot menu
+PASS  that line starts the open driver  [BOOT_IMAGE=/vmlinuz-7.3.11-300.fc45.x86_64 root=UUID=eb5efb80-224e-4560-823e-d8144e8689b4 ro rootflags=subvol=root rhgb quiet mochi.session=hyprland rd.driver.b]
+PASS  Settings knows it  [['Display', 'Screen', 'Graphics', 'Speed and effects', 'Automatic', 'Premium on this PC', 'Premium', 'Everything as designed. For a card with power to spare', ']
+SEEN  what it said meanwhile  [[('Take the NVIDIA driver away', 0.2488888888888889), ('Take the NVIDIA driver away', 0.31555555555555553), ('Renew the first files that the PC loads (takes a minute)', 0.6666666666666666), ('Done', 1)]]
+PASS  taken away  [({'says': 'Done', 'part': 1, 'pid': 2441, 'done': True, 'error': None, 'doing': 'remove', 'restart': True}, '')]
+PASS  taken away: nothing of the driver is left  [end]
+PASS  it starts as on the first day
+PASS  and nothing in its start speaks of drivers any more  [BOOT_IMAGE=(hd0,gpt2)/vmlinuz-7.3.11-300.fc45.x86_64 root=UUID=eb5efb80-224e-4560-823e-d8144e8689b4 ro rootflags=subvol=root rhgb quiet mochi.session=hyprland]
+PASS  Settings offers it again  [['Display', 'Screen', 'Graphics', 'Speed and effects', 'Automatic', 'Premium on this PC', 'Premium', 'Everything as designed. For a card with power to spare', ']
+
+CHAPTERS
+0:00  NVIDIA's own driver
+0:22  Restart
+0:34  Back to the open driver

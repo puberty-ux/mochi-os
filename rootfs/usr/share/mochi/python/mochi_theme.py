@@ -9,6 +9,8 @@ match. Nothing here needs GTK, which keeps it easy to test.
 """
 
 import datetime
+import math
+import os
 
 BLACK, WHITE = (0, 0, 0), (255, 255, 255)
 MIN_TEXT = 4.5       # WCAG AA for small text
@@ -51,11 +53,17 @@ def mix(a, b, part):
     return tuple(x + (y - x) * part for x, y in zip(a, b))
 
 
+def light_of(value):
+    """How much light a colour value (0 to 1) stands for."""
+    return value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+
+
+def value_of(light):
+    return light * 12.92 if light <= 0.0031308 else 1.055 * light ** (1 / 2.4) - 0.055
+
+
 def luminance(colour):
-    def lin(c):
-        c /= 255
-        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
-    r, g, b = (lin(max(0, min(255, c))) for c in (colour if not isinstance(colour, str) else rgb(colour))[:3])
+    r, g, b = (light_of(max(0, min(255, c)) / 255) for c in (colour if not isinstance(colour, str) else rgb(colour))[:3])
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
 
 
@@ -150,6 +158,12 @@ PART_NAMES = {"all": "Everything", "bar": "Top bar", "dock": "Dock", "launcher":
               "quick": "Quick Settings", "notifications": "Notifications", "widgets": "Widgets"}
 # -100 … 100: how far from the look's own value towards none or full.
 SHIFTS = ("opacity", "border", "highlight", "reflection", "shadow")
+THINNEST = .15       # opacity of glass at 0%: any thinner, and what lies behind it reads like part of it
+# How much the desktop asks of the graphics card (Settings, Graphics). Each asks less than the one before it; colours,
+# shapes and places stay. Prefs["performance"] can also be "auto": this module then picks by the card.
+PERFORMANCE = {"premium": "Premium", "balanced": "Balanced", "low": "Low resource", "solid": "Solid"}
+MODERATE = 14        # px that Hyprland softens with in Balanced: two passes instead of three, half as far
+LIGHT = 8            # ... for a card that can't run at full speed (with one pass, text shows through)
 SOLID = {"panel": .97, "bar": .95, "dock": .92, "window": .99}
 NO_BLUR = {"panel": .90, "bar": .84, "dock": .80, "window": .97}
 
@@ -166,6 +180,22 @@ def unshift(base, value):
     if value >= base:
         return round(100 * (value - base) / (1 - base)) if base < 1 else 0
     return round(100 * (value / base - 1)) if base > 0 else 0
+
+
+def left_of_icon(blur, size=54):
+    """How much of a desktop icon's colour is left in its middle after a blur of `blur` px."""
+    return math.erf(size / 2 / (blur * math.sqrt(2))) ** 2 if blur > 0 else 1.0
+
+
+def solidity(alpha):
+    """Where an opacity stands between the thinnest glass (0) and none of it see-through (1):
+    what the opacity sliders show."""
+    return max(0.0, min(1.0, (alpha - THINNEST) / (1 - THINNEST)))
+
+
+def opacity(base, amount):
+    """The opacity `amount` (-100…100) away from the look's own: there is always some glass."""
+    return THINNEST + (1 - THINNEST) * shift(solidity(base), amount)
 
 
 def dark_hours(now=None):
@@ -250,30 +280,40 @@ def tokens_for(look, prefs):
     return custom_tokens(prefs["custom"]) if look == "custom" else dict(LOOKS[look])
 
 
-def resolve(prefs, now=None, wall=None, safe=False, look=None):
+def resolve(prefs, now=None, wall=None, safe=False, look=None, slow=None):
     """The Theme for these preferences.
 
     wall(part) gives the darkest and brightest colour of the wallpaper behind
     a part (None: assume the worst, black and white). safe: the safe-graphics
-    session, where every panel is solid."""
+    session, where every panel is solid. slow: this graphics card can't run at
+    full speed (None: what mochi-graphics found out at the start)."""
     look = look or look_now(prefs, now)
     tok = tokens_for(look, prefs)
     t = Theme(look, tok, prefs)
     tok["acc"], tok["onacc"] = visible_accent(tok["acc"], tok["onacc"], tok["tint"], tok["dark"])
     t.high_contrast = prefs["high_contrast"]
-    t.low = prefs["low_resource"] or safe
+    t.slow = os.environ.get("MOCHI_GLASS") == "light" if slow is None else slow
+    t.performance = "solid" if safe else prefs["performance"] if prefs["performance"] in PERFORMANCE else \
+        "balanced" if t.slow else "premium"
+    t.low = t.performance == "low" or safe
     t.safe = safe
-    t.blur_on = not (prefs["blur_off"] or t.low)
-    t.solid = prefs["reduce_transparency"] or t.high_contrast or safe
+    t.blur_on = not (prefs["blur_off"] or t.performance == "solid")
+    t.solid = prefs["reduce_transparency"] or t.high_contrast or t.performance == "solid"
+    # once: glass shows the wallpaper, which Hyprland softens once and keeps, not what is really behind it. A window
+    # that moves behind a panel then costs nothing.
+    t.once = t.low and t.blur_on
     glass = prefs["glass"]
     common = glass.get("all", {})
-    t.blur = prefs["blur"] if prefs["blur"] is not None else tok["blur"]
+    # soft: what the shell softens itself, once per wallpaper. blur: what Hyprland softens, with every picture.
+    t.soft = t.blur = prefs["blur"] if prefs["blur"] is not None else tok["blur"]
+    if prefs["blur"] is None and t.performance == "balanced":
+        t.blur = min(t.soft, LIGHT if t.slow else MODERATE)
     if t.blur <= 0:
-        t.blur_on = False
+        t.blur_on = t.once = False
     radius = common.get("radius")
     t.round = (radius if radius is not None else tok["r"]) / tok["r"]     # one slider, every corner follows
     t.icons = prefs["icons"] if prefs["icons"] != "auto" else tok["icons"]
-    t.lens = prefs["glass_style"] == "lens" and t.blur_on
+    t.lens = prefs["glass_style"] == "lens" and t.blur_on and not t.once       # (it always softens what is there now)
 
     backs = [BLACK, WHITE]
     kinds = {"bar": ("bar", "btint", "ba", "bfg", "bfg", 0), "dock": ("dock", "dtint", "da", "dfg", None, 26),
@@ -284,8 +324,9 @@ def resolve(prefs, now=None, wall=None, safe=False, look=None):
 
         def value(key, base, own=own):
             return shift(base, own.get(key, common.get(key, 0)))
-        blur = t.blur_on and own.get("blur", True)
-        want = value("opacity", tok[alpha]) if part != "window" else tok[alpha]
+        # Menus are little windows of their own: Hyprland can't show them a picture it kept.
+        blur = t.blur_on and own.get("blur", True) and not (t.once and part == "menu")
+        want = opacity(tok[alpha], own.get("opacity", common.get("opacity", 0))) if part != "window" else tok[alpha]
         if not blur:
             want = max(want, NO_BLUR[kind])
         if t.solid:
@@ -293,25 +334,34 @@ def resolve(prefs, now=None, wall=None, safe=False, look=None):
         if safe:
             want = 1.0
         # A darker or lighter wallpaper can wash small text out: raise the
-        # opacity until it reads. `open_alpha` is for panels over windows,
-        # which can be any colour.
+        # opacity until it reads. `icon_alpha` is for panels over the desktop's
+        # icons, `open_alpha` for panels over windows, which can be any colour.
         small = tok[fg2] if fg2 else None
         hl = 0 if part == "bar" else value("highlight", tok["hl"])
         shine = value("reflection", tok["hl"]) * .30 if part not in ("bar", "window") else 0
         behind = list(wall(part)) if wall else backs
-        low = readable_alpha(tok[tint], want, small, behind, shine if t.dark else 0) if small and want < 1 else want
-        high = readable_alpha(tok[tint], want, small, backs, shine if t.dark else 0) if small and want < 1 else want
+        share = left_of_icon(t.blur if blur else 0)
+        icons = [mix(b, c, share) for b in behind for c in backs]
+
+        def readable(colours, want=want, small=small, shine=shine):
+            return readable_alpha(tok[tint], want, small, colours, shine if t.dark else 0) if small and want < 1 else want
+        low, middle, high = readable(behind), readable(icons), readable(icons if t.once and blur else backs)
         line = value("border", tok["line"])
         t.parts[part] = {
             "tint": tok[tint], "fg": tok[fg], "fg2": tok[fg2] if fg2 else tok[fg], "wanted": round(want, 3),
-            "alpha": low, "open_alpha": high, "blur": blur, "line": line, "hl": hl, "rf": shine,
+            "alpha": low, "icon_alpha": max(low, middle), "open_alpha": max(low, high), "blur": blur, "own": False,
+            "line": line, "hl": hl, "rf": shine,
             "sh": 0 if t.low else value("shadow", tok["sh"]),
             "r": round((own.get("radius", corner * t.round) if corner else 0)),
         }
+    # Behind the bar and the dock is only the wallpaper: the shell shows it to them itself, already soft
+    # (Frost in mochishell/desktop.py). A dock that hides comes out over windows: that takes Hyprland.
+    for part, alone in (("bar", True), ("dock", not prefs["dock_autohide"])):
+        t.parts[part]["own"] = t.parts[part]["blur"] and alone
     if t.high_contrast:
         for p in t.parts.values():
             p["line"], p["hard"] = .9, True
-    m = {"windows": True, "workspaces": True, "launcher": True, "dock": True, "panels": True, "notifications": True,
+    m = {"windows": True, "workspaces": True, "launcher": True, "dock": True, "panels": True, "notifications": True, "icons": True,
          **prefs["motion_parts"]}
     still = prefs["reduced_motion"]
     t.motion = {"on": not still, "speed": 1.6 if t.low else prefs["motion_speed"],

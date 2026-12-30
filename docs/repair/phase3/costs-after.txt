@@ -1,0 +1,20 @@
+START 44.6 MiB
+{"action": "nothing", "mib": [43.6, 43.6, 43.6, 43.6, 43.6], "left": {}, "kib_each": 0.0, "ms_median": 0.0, "ms_worst": 0.0}
+{"action": "prefs", "mib": [43.6, 44.0, 44.1, 44.2, 44.2], "left": {}, "kib_each": 2.7, "ms_median": 17.0, "ms_worst": 31.4}
+{"action": "look", "mib": [44.2, 44.5, 44.7, 44.7, 44.8], "left": {}, "kib_each": 4.1, "ms_median": 20.9, "ms_worst": 34.6}
+{"action": "wallpaper", "mib": [44.8, 44.9, 45.3, 45.0, 45.4], "left": {}, "kib_each": 6.8, "ms_median": 13.8, "ms_worst": 31.0}
+{"action": "launcher", "mib": [45.4, 46.8, 46.9, 46.8, 46.8], "left": {"Button": 0.29}, "kib_each": 0.0, "ms_median": 6.4, "ms_worst": 30.5}
+{"action": "typing", "mib": [46.8, 48.3, 48.3, 48.3, 48.3], "left": {}, "kib_each": 0.0, "ms_median": 8.8, "ms_worst": 29.4}
+{"action": "quick", "mib": [48.3, 48.9, 48.9, 48.9, 48.9], "left": {}, "kib_each": 0.0, "ms_median": 3.8, "ms_worst": 25.4}
+{"action": "page", "mib": [48.9, 49.1, 49.1, 49.1, 49.1], "left": {}, "kib_each": 0.0, "ms_median": 0.7, "ms_worst": 8.1}
+{"action": "calendar", "mib": [49.1, 50.2, 50.2, 50.2, 50.3], "left": {}, "kib_each": 1.4, "ms_median": 10.0, "ms_worst": 29.5}
+{"action": "notes", "mib": [50.3, 50.3, 50.3, 50.3, 50.4], "left": {}, "kib_each": 1.4, "ms_median": 3.7, "ms_worst": 9.1}
+{"action": "menu", "mib": [50.4, 50.9, 50.9, 50.9, 50.9], "left": {}, "kib_each": 0.0, "ms_median": 9.3, "ms_worst": 25.9}
+{"action": "assistant", "mib": [50.9, 51.7, 51.7, 51.7, 51.7], "left": {}, "kib_each": 0.0, "ms_median": 2.7, "ms_worst": 15.2}
+{"action": "icons", "mib": [51.7, 51.7, 51.8, 51.8, 51.8], "left": {}, "kib_each": 1.4, "ms_median": 3.6, "ms_worst": 30.9}
+{"action": "dock", "mib": [51.8, 51.8, 51.8, 51.7, 51.7], "left": {}, "kib_each": -1.4, "ms_median": 0.2, "ms_worst": 0.4}
+{"action": "windows", "mib": [51.7, 51.8, 51.8, 51.8, 51.8], "left": {}, "kib_each": 0.0, "ms_median": 0.8, "ms_worst": 2.6}
+{"action": "desktopmenu", "mib": [51.8, 55.6, 57.9, 59.4, 60.2], "left": {}, "kib_each": 62.8, "ms_median": 5.7, "ms_worst": 28.8}
+{"action": "toast", "mib": [60.2, 61.2, 61.2, 61.1, 61.2], "left": {}, "kib_each": 0.0, "ms_median": 2.8, "ms_worst": 9.3}
+{"action": "screens", "mib": [61.2, 61.2, 61.2, 61.2, 61.2], "left": {}, "kib_each": 0.0, "ms_median": 0.2, "ms_worst": 0.5}
+DONE

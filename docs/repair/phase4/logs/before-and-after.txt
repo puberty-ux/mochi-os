@@ -1,0 +1,166 @@
+132 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [72 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  old: a click on the dock brings a window that was minimised: the pointer jumped by (px)  [[366, (897, 745), (956, 379), True]]
+SEEN  old: a click on the dock brings a window that was behind: the pointer jumped by (px)  [[1, (897, 745), (896, 744), False]]
+SEEN  old: a click on the dock brings a window that was on workspace 1, seen from 2: the pointer jumped by (px)  [[366, (897, 745), (640, 379), True]]
+SEEN  old: clicked again two seconds later without moving the mouse: it is on  [1]
+SEEN  old: a window comes back while the pointer is over another one: pointer, its place, has it the keyboard?  [[(956, 379), ('1', 648, 55, 617, 648, False, 0), True]]
+SEEN  old: one window, by Super + M and a click on its icon  [back exactly as it was]
+SEEN  old: when its picture lies over the screen, ms after the command (from, to)  [{'minimise': (104, 466), 'restore': (15, 432)}]
+SEEN  old: one of three tiled windows  [off by 332: {'0x55c97bdf7a20': ('1', 15, 55, 617, 648, False, 0), '0x55c97c09dd00': ('1', 648, 55, 617, 316, False, 0), '0x55c97e5002e0': ('1', 648, 387, 617, 316, False, 0)} -> {'0x55c97bdf7a20': ('1', 15, 55, 617, 648, False, 0), '0x55c97c09dd00': ('1', 648, 387, 617, 316, False, 0), '0x55c97e5002e0': ('1', 648, 55, 617, 316, False, 0)}]
+SEEN  old: tiled window 1 of 3 (minimised as 1250 x 648)  [off by 633: {'0x55c97bdf7a20': ('1', 15, 55, 617, 648, False, 0), '0x55c97c09dd00': ('1', 648, 387, 617, 316, False, 0), '0x55c97e5002e0': ('1', 648, 55, 617, 316, False, 0)} -> {'0x55c97bdf7a20': ('1', 15, 387, 617, 316, False, 0), '0x55c97c09dd00': ('1', 648, 387, 617, 316, False, 0), '0x55c97e5002e0': ('1', 15, 55, 1250, 316, False, 0)}]
+SEEN  old: tiled window 2 of 3 (minimised as 1250 x 648)  [off by 633: {'0x55c97bdf7a20': ('1', 15, 387, 617, 316, False, 0), '0x55c97c09dd00': ('1', 648, 387, 617, 316, False, 0), '0x55c97e5002e0': ('1', 15, 55, 1250, 316, False, 0)} -> {'0x55c97bdf7a20': ('1', 15, 387, 1250, 316, False, 0), '0x55c97c09dd00': ('1', 648, 55, 617, 316, False, 0), '0x55c97e5002e0': ('1', 15, 55, 617, 316, False, 0)}]
+SEEN  old: tiled window 3 of 3 (minimised as 1250 x 648)  [off by 633: {'0x55c97bdf7a20': ('1', 15, 387, 1250, 316, False, 0), '0x55c97c09dd00': ('1', 648, 55, 617, 316, False, 0), '0x55c97e5002e0': ('1', 15, 55, 617, 316, False, 0)} -> {'0x55c97bdf7a20': ('1', 648, 387, 617, 316, False, 0), '0x55c97c09dd00': ('1', 15, 55, 1250, 316, False, 0), '0x55c97e5002e0': ('1', 15, 387, 617, 316, False, 0)}]
+SEEN  old: three tiled windows, all minimised, back in another order  [off by 633: {'0x55c97bdf7a20': ('1', 648, 387, 617, 316, False, 0), '0x55c97c09dd00': ('1', 15, 55, 1250, 316, False, 0), '0x55c97e5002e0': ('1', 15, 387, 617, 316, False, 0)} -> {'0x55c97bdf7a20': ('1', 648, 387, 617, 316, False, 0), '0x55c97c09dd00': ('1', 15, 55, 617, 648, False, 0), '0x55c97e5002e0': ('1', 648, 55, 617, 316, False, 0)}]
+SEEN  old: three windows minimised in half a second, and all back at once  [back exactly as it was]
+SEEN  old: the same at real speed  [off by 633: {'0x55c97e5002e0': ('1', 15, 55, 617, 648, False, 0), '0x55c97c09dd00': ('1', 648, 55, 617, 316, False, 0), '0x55c97bdf7a20': ('1', 648, 387, 617, 316, False, 0)} -> {'0x55c97e5002e0': ('1', 648, 55, 617, 316, False, 0), '0x55c97c09dd00': ('1', 15, 55, 617, 648, False, 0), '0x55c97bdf7a20': ('1', 648, 387, 617, 316, False, 0)}]
+SEEN  old: a floating window  [back exactly as it was]
+SEEN  old: a maximized window  [back exactly as it was]
+SEEN  old: a fullscreen window  [back exactly as it was]
+SEEN  old: a pinned window (minimised: it was on 1)  [back exactly as it was]
+SEEN  old: little windows of the X11 app while the pointer rests on it  [[]]
+SEEN  old: an X11 window (minimised: it was on special:mochi-minimised)  [back exactly as it was]
+SEEN  old: a click on the icon of the window in front, milliseconds and workspace  [[[101, '1'], [302, 'special:mochi-minimised']]]
+SEEN  old: and one more  [[[101, 'special:mochi-minimised'], [403, '1']]]
+SEEN  old: a click on the icon of the window in front  [special:mochi-minimised]
+SEEN  old: minimised and brought back by clicks on its icon  [back exactly as it was]
+SEEN  old: a double click on the icon of the window in front: it is on  [special:mochi-minimised]
+SEEN  old: a double click on the icon of a minimised app (0.16 s between the clicks): it is on  [1]
+SEEN  old: a double click on the icon of a minimised app (0.24 s between the clicks): it is on  [1]
+SEEN  old: a double click on the icon of a minimised app (0.32 s between the clicks): it is on  [1]
+SEEN  old: a double click on an app that isn't running, Files: windows  [1]
+SEEN  old: a double click on an app that isn't running, the terminal: windows  [2]
+SEEN  old: an app asks Hyprland by itself to be minimised (Hyprland 0.57 drops this): it is on  [1]
+SEEN  old: minimised on workspace 1, brought back from workspace 2  [off by another workspace or state: {'0x55c97bdf7a20': ('1', 15, 55, 1250, 648, False, 0)} -> {'0x55c97bdf7a20': ('2', 15, 55, 1250, 648, False, 0)}]
+SEEN  old: two on workspace 1 and two on 3, all minimised, brought back from 4  [off by another workspace or state: {'0x55c97bdf7a20': ('1', 648, 55, 617, 648, False, 0), '0x55c97e5002e0': ('1', 15, 55, 617, 648, False, 0), '0x55c97ea60cf0': ('3', 648, 55, 617, 648, False, 0), '0x55c97c09dd00': ('3', 15, 55, 617, 648, False, 0)} -> {'0x55c97bdf7a20': ('4', 648, 55, 617, 316, False, 0), '0x55c97e5002e0': ('4', 961, 387, 304, 316, False, 0), '0x55c97ea60cf0': ('4', 15, 55, 617, ]
+SEEN  old: minimised on the second screen, brought back from the first  [off by another workspace or state: {'0x55c97c09dd00': ('2', 1295, 55, 457, 388, False, 0), '0x55c97ea60cf0': ('2', 1768, 55, 457, 388, False, 0)} -> {'0x55c97c09dd00': ('1', 15, 55, 1250, 648, False, 0), '0x55c97ea60cf0': ('2', 1295, 55, 930, 388, False, 0)}]
+SEEN  old: its screen is unplugged while it is minimised  [{'space': 1, 'screen': 0, 'at': [648, 55], 'size': [617, 648], 'floating': False, 'fullscreen': 0}]
+SEEN  old: Alt + Tab after minimising the Calculator  [in front: org.gnome.Calculator, hidden workspace open: True, the Calculator: {'space': 'special:mochi-minimised', 'screen': 0, 'at': [450, 55], 'size': [380, 648], 'floating': True, 'fullscreen': 0}]
+SEEN  old: Alt + Tab with two windows and a minimised one  [in front: org.gnome.Ptyxis, hidden workspace open: False, the Calculator is on special:mochi-minimised]
+SEEN  old: Settings is minimised and opened again  [{'space': 'special:mochi-minimised', 'screen': 0, 'at': [70, 59], 'size': [1140, 640], 'floating': True, 'fullscreen': 0}, windows: 4]
+SEEN  old: Settings is open on workspace 1 and opened again on 3: the screen shows workspace  [3]
+PASS  old: a minimised app that closes leaves the dock  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal — running, 1 window', 'Mochi AI', 'Mochi Settings — running, 1 window, focused', 'Calend]
+SEEN  old: minimised, the desktop restarts, brought back from workspace 2  [off by another workspace or state: {'0x55c97ea60cf0': ('1', 15, 55, 617, 648, False, 0), '0x55c97e5002e0': ('1', 648, 55, 617, 648, False, 0), '0x55c97bdf7a20': ('1', 70, 59, 1140, 640, True, 0)} -> {'0x55c97ea60cf0': ('2', 15, 55, 1250, 648, False, 0), '0x55c97e5002e0': ('1', 15, 55, 1250, 648, False, 0), '0x55c97bdf7a20': ('1', 70, 59, 1140, 640, True, 0)}]
+SEEN  old: a minimised window chosen in the overview (1)  [{'space': 1, 'screen': 0, 'at': [460, 55], 'size': [360, 648], 'floating': True, 'fullscreen': 0}, the keyboard is in org.gnome.Calculator]
+SEEN  old: a minimised window chosen in the overview (2)  [{'space': 1, 'screen': 0, 'at': [460, 55], 'size': [360, 648], 'floating': True, 'fullscreen': 0}, the keyboard is in org.gnome.Calculator]
+SEEN  old: a minimised window chosen in the overview (3)  [{'space': 1, 'screen': 0, 'at': [460, 55], 'size': [360, 648], 'floating': True, 'fullscreen': 0}, the keyboard is in org.gnome.Calculator]
+SEEN  old: changes of mind while it flies  [back exactly as it was]
+SEEN  old: fly: pictures per second while a window goes and comes three times  [[(49.7, 39.4, 80.0), (51.5, 28.9, 93.1)]]
+SEEN  old: memory only the desktop holds, just started, after 12 and after 24 times there and back, MiB  [[{'all': 126, 'own': 108, 'programs': 17, 'pictures': 0}, {'all': 153, 'own': 135, 'programs': 17, 'pictures': 0}, {'all': 156, 'own': 138, 'programs': 17, 'pictures': 0}]]
+SEEN  old: work for one flight, milliseconds of a processor core  [[{'mochi-shell': 433, 'Hyprland': 2437}, {'mochi-shell': 447, 'Hyprland': 2448}]]
+SEEN  new: a click on the dock brings a window that was minimised: the pointer jumped by (px)  [[1, (897, 745), (896, 744), True]]
+PASS  a click on the dock brings a window that was minimised: it has the keyboard, and the pointer stays  [[1, True]]
+SEEN  new: a click on the dock brings a window that was behind: the pointer jumped by (px)  [[1, (897, 745), (896, 744), True]]
+PASS  a click on the dock brings a window that was behind: it has the keyboard, and the pointer stays  [[1, True]]
+SEEN  new: a click on the dock brings a window that was on workspace 1, seen from 2: the pointer jumped by (px)  [[1, (897, 745), (896, 744), True]]
+PASS  a click on the dock brings a window that was on workspace 1, seen from 2: it has the keyboard, and the pointer stays  [[1, True]]
+PASS  clicked again two seconds later without moving the mouse: it goes  [['1', 'special:mochi-minimised']]
+PASS  a window comes back while the pointer is over another one: it has the keyboard, and the pointer  [[(323, 379), ('1', 15, 55, 617, 648, False, 0), True]]
+PASS  one window, by Super + M and a click on its icon: everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 15, 55, 1250, 648, False, 0)} -> {'0x55c97e5002e0': ('1', 15, 55, 1250, 648, False, 0)}]
+SEEN  new: when its picture lies over the screen, ms after the command (from, to)  [{'minimise': (95, 545), 'restore': (119, 699)}]
+PASS  one of three tiled windows: everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 15, 55, 617, 648, False, 0), '0x55c97bdf7a20': ('1', 648, 55, 617, 316, False, 0), '0x55c97ea60cf0': ('1', 648, 387, 617, 316, False]
+PASS  tiled window 1 of 3 (minimised as 617 x 648): everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 15, 55, 617, 648, False, 0), '0x55c97ea60cf0': ('1', 648, 387, 617, 316, False, 0), '0x55c97bdf7a20': ('1', 648, 55, 617, 316, False]
+PASS  tiled window 2 of 3 (minimised as 617 x 316): everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 648, 387, 617, 316, False, 0), '0x55c97bdf7a20': ('1', 648, 55, 617, 316, False, 0), '0x55c97e5002e0': ('1', 15, 55, 617, 648, False]
+PASS  tiled window 3 of 3 (minimised as 617 x 316): everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 648, 387, 617, 316, False, 0), '0x55c97e5002e0': ('1', 15, 55, 617, 648, False, 0), '0x55c97bdf7a20': ('1', 648, 55, 617, 316, False]
+PASS  three tiled windows, all minimised, back in another order: everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 15, 55, 617, 648, False, 0), '0x55c97bdf7a20': ('1', 648, 55, 617, 316, False, 0), '0x55c97ea60cf0': ('1', 648, 387, 617, 316, False]
+PASS  three windows minimised in half a second, and all back at once: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 648, 55, 617, 648, False, 0), '0x55c97bdf7a20': ('1', 15, 55, 617, 316, False, 0), '0x55c97e5002e0': ('1', 15, 387, 617, 316, False,]
+PASS  the same at real speed: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 648, 55, 617, 648, False, 0), '0x55c97bdf7a20': ('1', 15, 55, 617, 316, False, 0), '0x55c97e5002e0': ('1', 15, 387, 617, 316, False,]
+SEEN  a picture of a window at rest, milliseconds (half of them took less)  [{'the shell itself': 25.4, 'grim': 29.3}]
+SEEN  a picture of a window that is still growing, asked again: milliseconds, refusals, size  [[[214, 13, [1238, 648], ['884x648 another size by now']], [206, 13, [1237, 648], ['847x648 another size by now']], [178, 11, [1229, 648], ['861x648 another size by now']], [154, 9, [1217, 648], ['876x648 another size by now']], [179, 11, [1229, 648], ['854x648 another size by now']], [276, 17, [1248, 648], ['833x648 another size by now']]]]
+SEEN  a picture of a window that is still growing, and told to hold still: milliseconds, refusals, size  [[[40, 1, [617, 648], ['991x648 another size by now']], [57, 1, [617, 648], ['1034x648 another size by now']], [30, 1, [617, 648], ['1034x648 another size by now']], [32, 1, [617, 648], ['1034x648 another size by now']], [31, 1, [617, 648], ['1034x648 another size by now']], [57, 1, [617, 648], ['1027x648 another size by now']]]]
+PASS  minimised while it still grows: everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 648, 55, 617, 648, False, 0), '0x55c97bdf7a20': ('1', 15, 55, 617, 648, False, 0)} -> {'0x55c97bdf7a20': ('1', 15, 55, 617, 648, Fal]
+PASS  a floating window: everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 90, 120, 620, 380, True, 0)} -> {'0x55c97e5002e0': ('1', 90, 120, 620, 380, True, 0)}]
+PASS  a maximized window: everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 1, 41, 1278, 676, True, 1)} -> {'0x55c97e5002e0': ('1', 1, 41, 1278, 676, True, 1)}]
+PASS  a fullscreen window: everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 0, 0, 1280, 800, True, 2)} -> {'0x55c97e5002e0': ('1', 0, 0, 1280, 800, True, 2)}]
+PASS  a pinned window (minimised: it was on special:mochi-minimised): everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 90, 120, 620, 380, True, 0)} -> {'0x55c97e5002e0': ('1', 90, 120, 620, 380, True, 0)}]
+SEEN  new: little windows of the X11 app while the pointer rests on it  [[('gnome-calculator', [149, 33])]]
+PASS  an X11 window (minimised: it was on special:mochi-minimised): everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 90, 120, 620, 380, True, 0), '0x55c97ea60cf0': ('1', 15, 55, 1250, 648, False, 0)} -> {'0x55c97e5002e0': ('1', 90, 120, 620, 380, Tr]
+SEEN  new: a click on the icon of the window in front, milliseconds and workspace  [[[101, 'special:mochi-minimised']]]
+SEEN  new: and one more  [[[103, '1']]]
+PASS  a click on the icon of the window in front minimises it  [special:mochi-minimised]
+PASS  minimised and brought back by clicks on its icon: everything is back exactly where it was  [0; {'0x55c97c09dd00': ('1', 15, 55, 1250, 648, False, 0)} -> {'0x55c97c09dd00': ('1', 15, 55, 1250, 648, False, 0)}]
+SEEN  new: a double click on the icon of the window in front: it is on  [1]
+PASS  a double click on the icon of the window in front: it is still there  [1]
+PASS  a double click on the icon of a minimised app (0.16 s between the clicks): it is there  [1]
+PASS  a double click on the icon of a minimised app (0.24 s between the clicks): it is there  [1]
+PASS  a double click on the icon of a minimised app (0.32 s between the clicks): it is there  [1]
+PASS  a double click on an app that isn't running, Files: it opens once  [1]
+PASS  a double click on an app that isn't running, the terminal: it opens once  [1]
+SEEN  new: an app asks Hyprland by itself to be minimised (Hyprland 0.57 drops this): it is on  [1]
+PASS  minimised on workspace 1, brought back from workspace 2: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 15, 55, 1250, 648, False, 0)} -> {'0x55c97ea60cf0': ('1', 15, 55, 1250, 648, False, 0)}]
+PASS  and the screen shows its workspace  [1]
+PASS  two on workspace 1 and two on 3, all minimised, brought back from 4: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 648, 55, 617, 648, False, 0), '0x55c97e5002e0': ('1', 15, 55, 617, 648, False, 0), '0x55c97bdf7a20': ('3', 648, 55, 617, 648, False,]
+PASS  minimised on the second screen, brought back from the first: everything is back exactly where it was  [0; {'0x55c97c09dd00': ('2', 1295, 55, 457, 388, False, 0), '0x55c97bdf7a20': ('2', 1768, 55, 457, 388, False, 0)} -> {'0x55c97bdf7a20': ('2', 1768, 55, 457, 388]
+PASS  and on its screen  [{'space': 2, 'screen': 1, 'at': [1295, 55], 'size': [457, 388], 'floating': False, 'fullscreen': 0}]
+SEEN  new: its screen is unplugged while it is minimised  [{'space': 2, 'screen': 0, 'at': [648, 55], 'size': [617, 648], 'floating': False, 'fullscreen': 0}]
+PASS  its screen is unplugged while it is minimised: it comes back in sight on the other one  [{'space': 2, 'screen': 0, 'at': [648, 55], 'size': [617, 648], 'floating': False, 'fullscreen': 0}]
+SEEN  new: Alt + Tab after minimising the Calculator  [in front: org.gnome.Calculator, hidden workspace open: False, the Calculator: {'space': 1, 'screen': 0, 'at': [450, 55], 'size': [380, 648], 'floating': True, 'fullscreen': 0}]
+PASS  Alt + Tab, and the only other window is minimised: it comes back, the hidden workspace stays closed
+SEEN  new: Alt + Tab with two windows and a minimised one  [in front: org.gnome.Ptyxis, hidden workspace open: False, the Calculator is on special:mochi-minimised]
+PASS  Alt + Tab with another window there: a minimised one stays where it is
+SEEN  new: Settings is minimised and opened again  [{'space': 1, 'screen': 0, 'at': [70, 59], 'size': [1140, 640], 'floating': True, 'fullscreen': 0}, windows: 4]
+PASS  a minimised app that is opened again comes back, and has the keyboard  [{'space': 1, 'screen': 0, 'at': [70, 59], 'size': [1140, 640], 'floating': True, 'fullscreen': 0}]
+SEEN  new: Settings is open on workspace 1 and opened again on 3: the screen shows workspace  [1]
+PASS  an app that is open on another workspace and opened again: the screen goes there  [1]
+PASS  new: a minimised app that closes leaves the dock  [['Apps and search', 'Firefox', 'Files', 'LibreOffice Writer', 'Terminal — running, 1 window', 'Mochi AI', 'Mochi Settings — running, 1 window, focused', 'Calend]
+PASS  minimised, the desktop restarts, brought back from workspace 2: everything is back exactly where it was  [0; {'0x55c97bdf7a20': ('1', 15, 55, 617, 648, False, 0), '0x55c97e5002e0': ('1', 648, 55, 617, 648, False, 0), '0x55c97ea60cf0': ('1', 70, 59, 1140, 640, True, ]
+PASS  the desktop doesn't run: Super + M and coming back work all the same  [['special:mochi-minimised', 0]]
+PASS  minimised, Hyprland reads its setup again, brought back: everything is back exactly where it was  [0; {'0x55c97e5002e0': ('1', 648, 55, 617, 648, False, 0), '0x55c97ea60cf0': ('1', 70, 59, 1140, 640, True, 0), '0x55c97bdf7a20': ('1', 15, 55, 617, 648, False, ]
+PASS  a minimised window chosen in the overview: it is there and has the keyboard (1)  [org.gnome.Calculator]
+PASS  a minimised window chosen in the overview: it is there and has the keyboard (2)  [org.gnome.Calculator]
+PASS  a minimised window chosen in the overview: it is there and has the keyboard (3)  [org.gnome.Calculator]
+PASS  changes of mind while it flies: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 15, 55, 1250, 648, False, 0)} -> {'0x55c97ea60cf0': ('1', 15, 55, 1250, 648, False, 0)}]
+PASS  sixteen changes of mind in two seconds: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 15, 55, 1250, 648, False, 0)} -> {'0x55c97ea60cf0': ('1', 15, 55, 1250, 648, False, 0)}]
+PASS  and nothing stays on the window
+PASS  the genie, there and back: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 15, 55, 1250, 648, False, 0)} -> {'0x55c97ea60cf0': ('1', 15, 55, 1250, 648, False, 0)}]
+PASS  the genie with the dock at the left: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 93, 55, 1172, 730, False, 0)} -> {'0x55c97ea60cf0': ('1', 93, 55, 1172, 730, False, 0)}]
+PASS  the genie with the dock at the right: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 15, 55, 1172, 730, False, 0)} -> {'0x55c97ea60cf0': ('1', 15, 55, 1172, 730, False, 0)}]
+PASS  the genie with a hidden dock: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 15, 55, 1250, 730, False, 0)} -> {'0x55c97ea60cf0': ('1', 15, 55, 1250, 730, False, 0)}]
+PASS  the genie is chosen in Settings, and Settings itself goes and comes back
+PASS  Restore defaults: windows fly the plain way again
+SEEN  the screen now  [[('Virtual-1', 1280, 800, 1.25)]]
+PASS  a screen with scale 1.25: everything is back exactly where it was  [0; {'0x55c97ea60cf0': ('1', 15, 55, 489, 488, False, 0), '0x55c97bdf7a20': ('1', 520, 55, 489, 488, False, 0)} -> {'0x55c97ea60cf0': ('1', 15, 55, 489, 488, Fal]
+PASS  Low resource: goes and comes back  [['special:mochi-minimised', 0]]
+PASS  Reduce motion: goes and comes back  [['special:mochi-minimised', 0]]
+PASS  Windows don't move: goes and comes back  [['special:mochi-minimised', 0]]
+SEEN  new: fly: pictures per second while a window goes and comes three times  [[(53.3, 27.3, 80.0), (53.9, 27.8, 79.8)]]
+SEEN  new: genie: pictures per second while a window goes and comes three times  [[(48.6, 28.6, 76.7), (46.6, 29.0, 77.4)]]
+SEEN  new: memory only the desktop holds, just started, after 12 and after 24 times there and back, MiB  [[{'all': 127, 'own': 110, 'programs': 17, 'pictures': 0}, {'all': 180, 'own': 156, 'programs': 24, 'pictures': 0}, {'all': 191, 'own': 166, 'programs': 24, 'pictures': 0}]]
+SEEN  new: work for one flight, milliseconds of a processor core  [[{'mochi-shell': 1131, 'Hyprland': 1838}, {'mochi-shell': 1130, 'Hyprland': 1825}]]
+PASS  flights leave nothing behind  [[{'all': 127, 'own': 110, 'programs': 17, 'pictures': 0}, {'all': 180, 'own': 156, 'programs': 24, 'pictures': 0}, {'all': 191, 'own': 166, 'programs': 24, 'pic]
+SEEN  programs of the desktop that crashed  [3]
+PASS  every picture was taken without grim  [lkan: ../src/panfrost/vulkan/panvk_physical_device.c:82: failed to open device '' (VK_ERROR_INCOMPATIBLE_DRIVER) Dec 24 20:41:06 localhost-live mochi-shell[2746]
+
+CHAPTERS
+0:00  Power on
+0:13  Before: a click on the dock, and the pointer
+0:16  Before: into the dock and back
+0:20  Before: a window of glass
+0:22  Before: one of three tiled windows
+0:24  Before: three windows, one after the other
+0:28  Before: Super + M three times, quickly
+0:31  Before: a floating window
+0:34  Before: minimised on workspace 1, brought back from workspace 2
+0:40  Before: a change of mind on the way
+0:45  Before: full screen and back
+0:49  After: a click on the dock, and the pointer
+0:52  After: into the dock and back
+0:55  After: a window of glass
+0:57  After: a window of glass, balanced
+1:00  After: a window of glass, solid
+1:02  After: one of three tiled windows
+1:04  After: three windows, one after the other
+1:08  After: Super + M three times, quickly
+1:11  After: minimised while it still grows
+1:14  After: a floating window
+1:17  After: minimised on workspace 1, brought back from workspace 2
+1:23  After: a change of mind on the way
+1:28  After: full screen and back
+1:32  After: the genie, an experiment
+1:34  After: the genie, with the dock at the left
+1:36  After: the genie, with the dock at the right
+1:38  After: the genie, with a hidden dock
+1:41  After: Settings, Motion, Minimise
+1:53  After: on a screen where everything is a quarter bigger

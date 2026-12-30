@@ -89,7 +89,17 @@ class SessionMenu(Sheet):
             self.row.append(btn)
         self.note.set_label("Live USB: nothing you do here is saved, and the live user has no password, so locking is "
                             "off." if live else "")
-        self.note.set_visible(live)
+        self.note.set_visible(live)             # (the question hides it)
+
+    def most(self):
+        """Room for the buttons and for any of the questions they lead to."""
+        sizes = [self.natural()]
+        for key in ENDS_SESSION:
+            self.wonder(key)
+            self.warning.set_label("Better wait: The graphics driver is being installed.\n" + self.warning.get_label())       # it may say so in a moment
+            sizes.append(self.natural())
+        self.unconfirm()
+        return max(w for w, _h in sizes), max(h for _w, h in sizes)
 
     def after_open(self):
         first = next((b for b in self.buttons.values() if b.get_sensitive()), None)
@@ -103,8 +113,10 @@ class SessionMenu(Sheet):
         if key == "logout":
             return True, ""
         answer = mochi_power.can(key)
-        if answer in ("yes", "challenge"):
+        if answer in ("yes", "challenge") or answer == "held" and key in ENDS_SESSION:      # the question then says what it would cut off
             return True, ""
+        if answer == "held":
+            return False, "not now. " + ". ".join(mochi_power.busy())
         return False, "not supported on this PC" if answer == "na" else "not allowed"
 
     def on_key(self, keyval):
@@ -123,18 +135,23 @@ class SessionMenu(Sheet):
         if key not in ENDS_SESSION:
             self.run(key)
             return
+        self.wonder(key)
+        self.cancel.grab_focus()
+
+    def wonder(self, key):
+        """Show the question instead of the buttons."""
         self.pending = key
         self.question.set_label(f"{NAMES[key]} now?")
         warn = "Open apps close, and unsaved work in them is lost."
         if mochi_power.is_live() and key in ("reboot", "poweroff"):
             warn += " Everything on the live USB resets."
         self.warning.set_label(warn)
+        if key != "logout":
+            services.run_bg(mochi_power.busy, done=lambda why, _error: why and self.pending == key and self.warning.set_label(f"Better wait: {'. '.join(why)}.\n{warn}"))
         self.go.get_child().set_label(NAMES[key])
         self.row.set_visible(False)
         self.note.set_visible(False)
         self.confirm_box.set_visible(True)
-        self.cancel.grab_focus()
-        self.resized()
 
     def unconfirm(self):
         self.pending = None
@@ -143,7 +160,7 @@ class SessionMenu(Sheet):
             return
         self.confirm_box.set_visible(False)
         self.row.set_visible(True)
-        self.resized()
+        self.note.set_visible(bool(self.note.get_label()))
 
     def run(self, key):
         def done(_r, error):

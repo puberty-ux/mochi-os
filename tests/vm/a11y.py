@@ -7,6 +7,7 @@
   a11y.py focus APP WORDS               put the text mark into the field called WORDS
                                         ("password 2": the second password field)
   a11y.py state APP WORDS               its states (enabled, checked…)
+  a11y.py where APP WORDS               "x y": its middle, counted from the corner of its window, for a real mouse
 
 APP is a part of the program's name. Runs inside the virtual PC; the installer
 test uses it, because the installer is a web page in Firefox. APP must be started
@@ -61,7 +62,7 @@ def find(words, name, roles):
     exact, start, inside = [], [], []
     for a in app(words):
         for node in everything(a):
-            if node.get_role_name() in roles:
+            if not roles or node.get_role_name() in roles:
                 said = called(node).casefold()
                 want = name.casefold()
                 (exact if said == want else start if said.startswith(want) else inside if want in said else []).append(node)
@@ -91,6 +92,8 @@ def main():
         return 0
     name = sys.argv[3]
     node = find(words, name, FIELDS if what == "focus" else PRESS)
+    if node is None and what == "where":                 # a file in Files, a word on a page
+        node = find(words, name, ())
     if node is None:
         print(f"nothing called {name!r}")
         return 1
@@ -101,6 +104,9 @@ def main():
         node.grab_focus()
         time.sleep(.2)
         print("focus on", called(node))
+    elif what == "where":
+        box = node.get_extents(Atspi.CoordType.WINDOW)
+        print(box.x + box.width // 2, box.y + box.height // 2)
     else:
         print(called(node), [s.value_nick for s in node.get_state_set().get_states()])
     return 0

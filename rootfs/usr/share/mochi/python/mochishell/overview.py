@@ -11,10 +11,12 @@ import subprocess
 
 from gi.repository import Gdk, GLib, GObject, Graphene, Gtk
 
+import mochi_look
 from mochi_tiles import tile
 
 from .common import (Edge, Keyboard, Layer, LayerShell, Popup, clear, column, icon_button, label_for, layer_window,
                      row, text)
+from .desktop import Frost
 
 THUMB = (200, 124)
 
@@ -84,13 +86,17 @@ class Overview(Popup):
         self.search.add_css_class("overview-search")
         self.search.set_visible(False)
         self.content = column(self.spaces, self.search, self.flow, self.hint, css=("overview",), spacing=16)
+        # Behind it all: the soft wallpaper, where Hyprland isn't asked to soften the whole screen.
+        self.frost = Frost(None)
+        layers = Gtk.Overlay(child=self.frost)
+        layers.add_overlay(self.content)
         click = Gtk.GestureClick()
         click.connect("released", lambda *_: self.close())
         self.content.add_controller(click)
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", self._key)
         self.win.add_controller(keys)
-        self.win.set_child(self.content)
+        self.win.set_child(layers)
 
     def open(self, monitor=None):
         if not self.shell.full:
@@ -101,6 +107,8 @@ class Overview(Popup):
         self.monitor = monitor or self.shell.monitor_now()
         LayerShell.set_monitor(self.win, self.monitor)
         self.query = ""
+        t, desk = self.shell.theme, self.shell.desk_on(self.monitor)
+        self.frost.show(desk.picture if desk and t.blur_on and not mochi_look.live_overview(t) else None)
         self.fill(self.shell.hub.get("windows") or {})
         self.win.present()
 
@@ -110,10 +118,12 @@ class Overview(Popup):
     def close(self):
         if self.visible:
             self.win.set_visible(False)
+            self.frost.show(None)
             self.pictures = {}
             clear(self.flow)
             clear(self.spaces)
             self.cards = []
+            self.shell.tidy()
 
     # ---- contents
     def fill(self, st):
@@ -151,7 +161,7 @@ class Overview(Popup):
             self.cards[0]["box"].grab_focus()
 
     def _name(self, c):
-        app = self.shell.app_for_class(c["class"])
+        app = self.shell.app_for(c)
         return app["name"] if app else c["class"]
 
     @staticmethod
@@ -169,7 +179,7 @@ class Overview(Popup):
         return best[0], max(180, round(best[1])), max(124, round(best[2]))
 
     def _card(self, c, w, h):
-        app = self.shell.app_for_class(c["class"])
+        app = self.shell.app_for(c)
         custom = self.shell.prefs["icon_custom"]
         small = tile(22, app=app or {"id": "", "icon": None}, custom=custom, own=self.shell.theme.icons == "theme")
         title = text(c["title"] or self._name(c), ("strong",), hexpand=True)
@@ -212,7 +222,7 @@ class Overview(Popup):
         desk = self.shell.desk_on(self.monitor)
         back = Still(*THUMB, centred=True)
         if desk and desk.picture.now:
-            back.set_paintable(desk.picture.now)
+            back.set_paintable(desk.picture.now[0])
         fixed = Gtk.Fixed(overflow=Gtk.Overflow.HIDDEN)
         fixed.set_size_request(*THUMB)
         origin = next((m for m in (self.shell.hub.get("windows") or {}).get("monitors", [])
@@ -238,11 +248,11 @@ class Overview(Popup):
 
     def drop_target(self, widget, n):
         target = Gtk.DropTarget.new(GObject.TYPE_STRING, Gdk.DragAction.MOVE)
-        target.connect("enter", lambda *_: widget.add_css_class("drop") or Gdk.DragAction.MOVE)
-        target.connect("leave", lambda *_: widget.remove_css_class("drop"))
+        target.connect("enter", lambda t, *_: t.get_widget().add_css_class("drop") or Gdk.DragAction.MOVE)
+        target.connect("leave", lambda t: t.get_widget().remove_css_class("drop"))
 
-        def dropped(_t, address, _x, _y):
-            widget.remove_css_class("drop")
+        def dropped(t, address, _x, _y):
+            t.get_widget().remove_css_class("drop")
             self.shell.window("send_to_workspace", address, n)
             GLib.timeout_add(260, self.refresh)
             return True

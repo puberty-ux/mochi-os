@@ -99,6 +99,56 @@ class Graph(Gtk.DrawingArea):
         cr.stroke()
 
 
+def say(label, text):
+    if label.get_label() != text:
+        label.set_label(text)
+
+
+class Line(Gtk.ListBoxRow):
+    """An app or a process: its picture, its name, and what it uses."""
+
+    def __init__(self):
+        super().__init__()
+        self.item = self.face = self.said = None
+        self.box = Gtk.Box(spacing=10, margin_top=4, margin_bottom=4, margin_start=6, margin_end=6)
+        names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+        self.name = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.END)
+        self.detail = Gtk.Label(xalign=0)
+        self.detail.add_css_class("dim-label")
+        self.detail.add_css_class("caption")
+        names.append(self.name)
+        names.append(self.detail)
+        self.box.append(names)
+        self.cpu = Gtk.Label(width_chars=8, xalign=1)
+        self.memory = Gtk.Label(width_chars=10, xalign=1)
+        for number in (self.cpu, self.memory):
+            number.add_css_class("tm-num")
+            self.box.append(number)
+        self.set_child(self.box)
+
+    def show(self, it, dress):
+        self.item = it
+        custom, own = dress.prefs["icon_custom"], dress.theme.icons == "theme"
+        face = (it["app"]["id"], it["app"]["icon"], custom.get(it["app"]["id"]), own) if it["app"] else (it["kind"] == "app",)
+        if face != self.face:
+            if self.face is not None:
+                self.box.remove(self.box.get_first_child())
+            if it["app"]:
+                picture = tile(28, app=it["app"], custom=custom, own=own)
+            else:
+                picture = ui.icon("cube" if it["kind"] != "app" else "app-window", 18)
+                picture.set_size_request(28, 28)
+            self.box.prepend(picture)
+            self.face = face
+        cpu, memory = pct(it["cpu"]), si.human_bin(it["memory"])
+        for label, text in ((self.name, it["label"]), (self.detail, it["detail"]), (self.cpu, cpu), (self.memory, memory)):
+            say(label, text)
+        said = f"{it['label']}, processor {cpu}, memory {memory}"
+        if said != self.said:
+            self.said = said
+            self.update_property([Gtk.AccessibleProperty.LABEL], [said])
+
+
 class TaskManager(Adw.Application):
     initial_page = None
 
@@ -110,6 +160,7 @@ class TaskManager(Adw.Application):
         self.sort = "cpu"
         self.show_system = False
         self.selected = None   # ("app", id) or ("proc", pid)
+        self.rows, self.sections = {}, []    # key -> its line; [(the line with the title, [the lines below it])]
         self.ending = {}
 
     # ---- window
@@ -172,11 +223,12 @@ class TaskManager(Adw.Application):
 
     def confirm_power(self, action):
         what = "Restart" if action == "reboot" else "Shut down"
-        if mochi_power.can(action) not in ("yes", "challenge"):
+        if mochi_power.can(action) not in ("yes", "challenge", "held"):
             self.toast(f"{what} isn't available on this PC.")
             return
+        why = mochi_power.busy()
         dialog = Adw.AlertDialog(heading=f"{what} the PC now?",
-                                 body="Open apps close, and unsaved work in them is lost.")
+                                 body=(f"Better wait: {'. '.join(why)}.\n" if why else "") + "Open apps close, and unsaved work in them is lost.")
         dialog.add_response("cancel", "Cancel")
         dialog.add_response("go", what)
         dialog.set_response_appearance("go", Adw.ResponseAppearance.DESTRUCTIVE)
@@ -287,56 +339,45 @@ class TaskManager(Adw.Application):
         total_cpu = sum(p["cpu"] for p in procs)
         self.summary.set_label(f"{len(apps)} apps · {len(background)} background · {len(other)} system · "
                                f"processor {pct(total_cpu)}")
-        self.rows = {}
-        child = self.plist.get_first_child()
-        while child:
-            nxt = child.get_next_sibling()
-            self.plist.remove(child)
-            child = nxt
-        self._section(f"Apps ({len(items)})", self._sorted(items))
-        self._section(f"Background processes ({len(bg)})", self._sorted(bg)[:60])
+        wanted = [(f"Apps ({len(items)})", self._sorted(items)), (f"Background processes ({len(bg)})", self._sorted(bg)[:60])]
         if self.show_system:
-            self._section(f"System processes ({len(sysp)})", self._sorted(sysp)[:60])
-        if self.selected in self.rows:
-            self.plist.select_row(self.rows[self.selected])
-        else:
+            wanted.append((f"System processes ({len(sysp)})", self._sorted(sysp)[:60]))
+        self._show(wanted)
+        chosen = self.rows.get(self.selected)
+        if chosen is None:
             self.selected = None
-            self._update_actions(None)
+        moved = chosen is not self.plist.get_selected_row()
+        self.plist.select_row(chosen)
+        self._update_actions(chosen and chosen.item)
+        if chosen and moved and self.plist.get_focus_child() and self.win.get_focus_visible():
+            chosen.grab_focus()              # whoever uses the arrow keys goes on from the line they chose
 
-    def _section(self, title, items):
-        head = Gtk.ListBoxRow(selectable=False, activatable=False)
-        lbl = Gtk.Label(label=title, xalign=0)
-        lbl.add_css_class("tm-section")
-        head.set_child(lbl)
-        self.plist.append(head)
-        for it in items:
-            row = Gtk.ListBoxRow()
-            row.item = it
-            box = Gtk.Box(spacing=10, margin_top=4, margin_bottom=4, margin_start=6, margin_end=6)
-            if it["app"]:
-                img = tile(28, app=it["app"], custom=self.dress.prefs["icon_custom"], own=self.dress.theme.icons == "theme")
-            else:
-                img = ui.icon("cube" if it["kind"] != "app" else "app-window", 18)
-                img.set_size_request(28, 28)
-            box.append(img)
-            names = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
-            names.append(Gtk.Label(label=it["label"], xalign=0, ellipsize=Pango.EllipsizeMode.END))
-            d = Gtk.Label(label=it["detail"], xalign=0)
-            d.add_css_class("dim-label")
-            d.add_css_class("caption")
-            names.append(d)
-            box.append(names)
-            cpu = Gtk.Label(label=pct(it["cpu"]), width_chars=8, xalign=1)
-            cpu.add_css_class("tm-num")
-            mem = Gtk.Label(label=si.human_bin(it["memory"]), width_chars=10, xalign=1)
-            mem.add_css_class("tm-num")
-            box.append(cpu)
-            box.append(mem)
-            row.set_child(box)
-            row.update_property([Gtk.AccessibleProperty.LABEL],
-                                [f"{it['label']}, processor {pct(it['cpu'])}, memory {si.human_bin(it['memory'])}"])
-            self.rows[it["key"]] = row
-            self.plist.append(row)
+    def _show(self, wanted):
+        """[(title, items)]. Lines stay in the list and get new words. If they were thrown away and made anew every two seconds, the one
+        under the mouse would flash, the scroll bar come and go, and somebody who walks with the arrow keys lose their place."""
+        self.rows, place = {}, 0
+        for n, (title, items) in enumerate(wanted):
+            if n == len(self.sections):
+                head = Gtk.ListBoxRow(selectable=False, activatable=False, child=Gtk.Label(xalign=0))
+                head.get_child().add_css_class("tm-section")
+                self.plist.insert(head, place)
+                self.sections.append((head, []))
+            head, lines = self.sections[n]
+            say(head.get_child(), title)
+            place += 1
+            while len(lines) > len(items):
+                self.plist.remove(lines.pop())
+            for i, it in enumerate(items):
+                if i == len(lines):
+                    lines.append(Line())
+                    self.plist.insert(lines[i], place + i)
+                lines[i].show(it, self.dress)
+                self.rows[it["key"]] = lines[i]
+            place += len(items)
+        for head, lines in self.sections[len(wanted):]:
+            for row in (head, *lines):
+                self.plist.remove(row)
+        del self.sections[len(wanted):]
 
     def _row_selected(self, _lst, row):
         item = getattr(row, "item", None) if row else None

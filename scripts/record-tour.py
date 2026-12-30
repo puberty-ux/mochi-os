@@ -31,15 +31,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("rd", os.path.join(HERE, "record-demo.py"))
 rd = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rd)
+sys.path.insert(0, HERE)
+import ppm2png  # noqa: E402
 
 AGENT = f"""#!/bin/sh
 cd /tmp || exit 1
 n=1
 while :; do
-    if curl -sf -o /tmp/c.sh http://10.0.2.2:{rd.SHARE_PORT}/c$n.sh; then
+    # (Not for ever: when the PC sleeps in the middle of a question, its answer never comes.)
+    if curl -sf --max-time 10 -o /tmp/c.sh http://10.0.2.2:{rd.SHARE_PORT}/c$n.sh; then
         timeout 90 sh /tmp/c.sh > /tmp/o.txt 2>&1
         echo "__END__" >> /tmp/o.txt
-        curl -s -T /tmp/o.txt http://10.0.2.2:{rd.SHARE_PORT}/o$n.txt > /dev/null
+        until curl -s --max-time 60 -T /tmp/o.txt http://10.0.2.2:{rd.SHARE_PORT}/o$n.txt > /dev/null; do sleep 0.5; done
         n=$((n + 1))
     else
         sleep 0.2
@@ -70,11 +73,13 @@ class Tour:
         self.slow = 1                   # 4 while movement is filmed slowed down
         self.build = {}
         self.mouse = (640, 400)
+        self.size = (1280, 800)         # what the desktop counts in; other numbers after another resolution or scale was chosen
         with open(os.path.join(self.serve, "a"), "w") as fh:
             fh.write(AGENT)
         self.server = rd.start_share_server(self.serve, self.guest_dir)
         self.iso = self.film_iso(iso) if session and iso else iso
         sticks = rd.make_usb_sticks(self.work, media=rd.make_media(self.work)) if iso and not disk else None
+        self.disk = disk
         self.vm = rd.VM(self.work, self.iso, "vm-tour", mem=6144, usb_image=sticks, disk=disk)
         self.rec = rd.Recorder(self.vm.rec_sock, 12)
         self.rec.start()
@@ -134,7 +139,8 @@ class Tour:
                 kept.append((name, length))
         return kept
 
-    def cut(self, i, folder, title, note, speed=1.0, tag=None, waiting=None):
+    def cut(self, i, folder, title, note, speed=1.0, tag=None, waiting=None, extra=""):
+        """extra: more ffmpeg filters for the picture, e.g. a measurement written over it."""
         rows = []
         try:
             with open(os.path.join(folder, "frames.txt")) as fh:
@@ -157,7 +163,7 @@ class Tour:
               f"drawtext=fontfile={rd.FONT_BOLD}:text='{rd.esc(title)}':fontcolor=white:fontsize=26:x=24:y=812,"
               f"drawtext=fontfile={rd.FONT}:text='{rd.esc(note)}':fontcolor=0xc6c9ce:fontsize=18:x=24:y=847,"
               f"drawtext=fontfile={rd.FONT}:text='{rd.esc(tag)}':fontcolor=0x8b8f96:fontsize=15:x=w-tw-24:y=819,"
-              "fps=30,format=yuv420p")
+              f"fps=30{extra},format=yuv420p")
         clip = os.path.join(self.out, "clips", f"{i:03d}.mp4")
         subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst,
                         "-vf", vf, "-c:v", "libx264", "-preset", "medium", "-crf", "20", clip], check=True)
@@ -181,17 +187,17 @@ class Tour:
     def button(self, down, button="left"):
         self.vm.q.cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": button}}])
 
-    def move(self, x, y, seconds=0.45):
+    def move(self, x, y, seconds=0.45, at_once=False):
         x0, y0 = self.mouse
         seconds *= self.slow
         n = max(12, round(seconds * 30))
         for i in range(1, n + 1):
             f = i / n
-            f = f * f * (3 - 2 * f)
+            f = f * (2 - f) if at_once else f * f * (3 - 2 * f)
             px, py = x0 + (x - x0) * f, y0 + (y - y0) * f
             self.vm.q.cmd("input-send-event", events=[
-                {"type": "abs", "data": {"axis": "x", "value": int(px * 32767 / 1280)}},
-                {"type": "abs", "data": {"axis": "y", "value": int(py * 32767 / 800)}}])
+                {"type": "abs", "data": {"axis": "x", "value": int(px * 32767 / self.size[0])}},
+                {"type": "abs", "data": {"axis": "y", "value": int(py * 32767 / self.size[1])}}])
             time.sleep(seconds / n)
         self.mouse = (x, y)
 
@@ -204,10 +210,12 @@ class Tour:
         self.pause(wait)
 
     def drag(self, x, y, seconds=0.9, wait=0.8):
-        """From where the mouse is to (x, y) with the button held down."""
+        """From where the mouse is to (x, y) with the button held down. It sets off at once, like a hand:
+        whoever rests on a slider for a second gets GTK's fine adjustment, a quarter of the way. A busy
+        virtual PC made that second out of a slow start."""
         self.button(True)
-        self.pause(0.2)
-        self.move(x, y, seconds)
+        self.pause(0.1)
+        self.move(x, y, seconds, at_once=True)
         self.pause(0.2)
         self.button(False)
         self.pause(wait)
@@ -321,6 +329,16 @@ class Tour:
     def shot(self, name):
         self.vm.step_shot(self.steps, name)
 
+    def other_firmware(self, kind):
+        """The PC is off. It starts from its disk again with other settings of its firmware ("secure": Secure Boot on), which has forgotten all else, as after a reset."""
+        self.rec.quit = True
+        os.environ["VM_FIRMWARE"] = kind
+        if os.path.exists(self.disk + ".vars"):
+            os.replace(self.disk + ".vars", self.disk + ".vars-before")
+        self.vm = rd.VM(self.work, None, "vm-" + kind, mem=6144, disk=self.disk)
+        self.rec = rd.Recorder(self.vm.rec_sock, 12)
+        self.rec.start()
+
     def finish(self):
         self.rec.quit = True
         self.vm.stop()
@@ -329,17 +347,42 @@ class Tour:
         shutil.copy(os.path.join(self.vm.dir, "serial.log"), os.path.join(self.out, "serial-tour.log"))
         bad = [r for ok, r in self.results if not ok]
         with open(os.path.join(self.out, "tour-report.txt"), "w") as fh:
-            fh.write(f"{len(self.results) - len(bad)} passed, {len(bad)} failed\n\n")
+            passed = sum(r.startswith("PASS") for _, r in self.results)      # a line "SEEN" only says what was there: nothing was checked
+            fh.write(f"{passed} passed, {len(bad)} failed\n\n")
             fh.write("\n".join(r for _, r in self.results) + "\n\nCHAPTERS\n")
             for t, title in self.chapters:
                 fh.write(f"{int(t) // 60}:{int(t) % 60:02d}  {title}\n")
 
 
+def menu(t, seconds=90):
+    """Until the boot menu is there (1280x720, 01_mochi_gfx): one line is bright from the left to the right, the one that is chosen."""
+    file, end = os.path.join(t.work, "menu.ppm"), time.time() + seconds
+    while time.time() < end:
+        t.vm.q.cmd("screendump", filename=file, format="ppm")
+        time.sleep(.2)
+        with open(file, "rb") as f:
+            _kind, size, _most, data = f.read().split(b"\n", 3)
+        w, h = map(int, size.split())
+        if (h == 720 or os.environ.get("VM_FIRMWARE") == "secure") and any(sum(c > 90 for c in data[y * w * 3:(y + 1) * w * 3:3]) > w * .6 for y in range(0, h, 4)):
+            return True
+    return False
+
+
 def boot(t):
     folder = os.path.join(t.work, "s000")
     t.rec.start_segment(folder)
-    time.sleep(6)
-    t.key("ret", 0)                  # "Start Mochi OS": no need to wait for the countdown
+    if os.environ.get("VM_FIRMWARE") in ("uefi", "secure"):
+        # The files that UEFI reads are in a small disk image inside the ISO, so the word for the full desktop is typed: E, at the end of the line "linux", F10.
+        t.check(menu(t), "UEFI: the boot menu shows itself")
+        t.shot("menu-uefi")
+        for k in ("e", "down", "down", "end"):
+            t.key(k, .5)
+        t.type(f" mochi.session={t.session}", .5)
+        t.shot("menu-uefi-typed")
+        t.key("f10", 0)
+    else:
+        time.sleep(6)
+        t.key("ret", 0)              # "Start Mochi OS": no need to wait for the countdown
     ok = t.vm.wait_for(rd.desktop_visible, 900, "desktop")
     t.vm.wait_stable(3, 40)
     took = time.time() - t.vm.started
@@ -374,16 +417,20 @@ def welcome(t):
     x, y = wins[0]["at"]
     w, h = wins[0]["size"]
     following = (x + w - 90, y + h - 52)
+    t.click(*following, 1.8)
+    t.shot("welcome-language")
     t.click(*following, 1.6)
     t.click(x + w / 2, y + 220, 3)            # Colourful
     t.check(t.state()["look"] == "colour", "welcome guide: a click changes the whole desktop")
     t.shot("welcome-colourful")
     t.click(x + 170, y + 220, 2.5)            # Monochrome
-    for _ in range(6):
+    for n in range(7):
         t.click(*following, 1.7)
+        if n == 1:
+            t.shot("welcome-pc")
     t.shot("welcome-last")
     t.click(*following, 1.5)
-    t.check(not [c for c in t.clients() if c["class"] == "org.mochi.Welcome"], "all 8 steps, then Done closes it")
+    t.check(not [c for c in t.clients() if c["class"] == "org.mochi.Welcome"], "all 10 steps, then Done closes it")
 
 
 def desktop(t):
@@ -474,7 +521,9 @@ def quick_works(t):
     t.key("meta_l-s", 1.5)
     for tile, words, test, want in (
             ("dnd", "Do Not Disturb", "makoctl mode", "do-not-disturb"),
-            ("night", "Night Light", "systemctl --user is-active mochi-night-light", "active"),
+            # Two ways to warm a screen: a program that asks the graphics card, or, where the card can't, Hyprland itself.
+            ("night", "Night Light", "hyprctl getoption decoration:screen_shader | grep -q night.frag && echo active || "
+             "systemctl --user is-active mochi-night-light", "active"),
             ("dark", "Dark style", "gsettings get org.gnome.desktop.interface color-scheme", "prefer-dark"),
             ("boost", "AI Boost", "mochi-lowram status | head -1 | cut -d' ' -f3", "on")):
         t.press(words, 3 if tile != "boost" else 6)
@@ -584,7 +633,7 @@ def glass(t):
     clear = t.state()["alpha"]["dock"]
     t.slide("Opacity", 88, 1.6)
     solid = t.state()["alpha"]["dock"]
-    t.check(clear < before < solid, "glass: the dock's opacity follows the slider", (clear, before, solid))
+    t.check(clear < .3 and before < .7 < solid, "glass: the dock's opacity follows the slider", (clear, before, solid))
     t.shot("glass-dock")
     t.set("Everything", 1)
     t.slide("Blur, whole desktop", 5)
@@ -617,7 +666,7 @@ def bar_and_dock(t):
 
 def every_page(t):
     keys = ("icons", "motion", "access", "network", "bluetooth", "sound", "display", "notifications", "power", "keyboard", "storage",
-            "apps", "users", "datetime", "ai", "aiboost", "graphics", "about", "home")
+            "apps", "features", "users", "privacy", "datetime", "updates", "ai", "aiboost", "graphics", "about", "home")
     bad = []
     for key in keys:
         got = t.settings_say("page:" + key)
@@ -639,6 +688,7 @@ def accessibility(t):
     t.set("Restore defaults", 2)
     t.set("Magnifier", 2)
     t.move(300, 300, 1)
+    t.pause(.6)                              # in the middle of a movement a picture of the screen is half old, half new
     t.shot("access-magnifier")
     t.move(900, 500, 1)
     t.set("Magnifier", 1.2)
@@ -677,6 +727,8 @@ def assistant(t):
         time.sleep(1)
     time.sleep(1)
     t.shot("assistant-answer")
+    if t.state()["assistant"]["busy"]:            # a small model can write a whole essay, slowly
+        t.press("Stop", 4)
     said = t.state()["assistant"]["last"]
     t.check(len(said) > 20, "Mochi AI answers in the quick panel, on this PC", said)
     time.sleep(1.5)
@@ -728,6 +780,11 @@ def lock(t):
     t.check(t.guest("pidof hyprlock || echo none") == "none", "the right password unlocks")
 
 
+def shell_mib(t):
+    """The desktop's own program, with its share of what programs have in common."""
+    return round(int(t.guest("awk '/^Pss:/{print $2}' /proc/$(systemctl --user show -p MainPID --value mochi-shell)/smaps_rollup") or 0) / 1024)
+
+
 def health(t):
     log = t.guest("journalctl --user -b --no-pager -u mochi-shell.service | tail -80")
     t.check("Traceback" not in log and "can't start" not in log, "the desktop's own log has no errors")
@@ -736,6 +793,8 @@ def health(t):
     with open(os.path.join(t.out, "shell-journal.txt"), "w") as fh:
         fh.write(log)
     numbers = t.guest("free -m | sed -n 2p; ps -eo rss,comm --sort=-rss | head -12; systemd-analyze; hyprctl configerrors")
+    numbers += (f"\nmochi-shell: {t.shell_began} MiB at the start of the film, {shell_mib(t)} MiB at its end. It draws with OpenGL here, and the processor "
+                "computes that:\nwhat a graphics card would keep in its own memory counts as the program's. Every panel costs that once.")
     print(numbers, flush=True)
     with open(os.path.join(t.out, "numbers.txt"), "w") as fh:
         fh.write(numbers + "\n")
@@ -768,6 +827,12 @@ def safe_session(t):
     t.key("esc", 1)
     t.key("meta_l-s", 2)
     t.shot("safe-quick")
+    t.press("Do Not Disturb", 1.5)
+    s = t.state()
+    bell = s["bars"][0]["icons"]["notifications"]
+    t.check("do-not-disturb" in t.guest("makoctl mode") and s["quick"]["dnd"]["on"] and (bell["icon"], bell["moves"]) == ("bell-slash", False),
+            "safe session: Do Not Disturb really switches on, and the bell is crossed out at once", bell)
+    t.press("Do Not Disturb", 1)
     t.key("esc", 1)
     for _ in range(2):
         t.key("meta_l-ret", 2)
@@ -786,7 +851,7 @@ def safe_session(t):
 
 
 FILM = (  # title, caption, scene, and either "movement" (filmed slowed down, shown at normal speed) or how fast it is shown
-    ("Welcome guide", "Eight short steps; the look changes the desktop at once", welcome, 2),
+    ("Welcome guide", "Ten short steps; the look changes the desktop at once", welcome, 2),
     ("The desktop", "Pure Monochrome on First Light", desktop, 1),
     ("Top bar", "Mochi menu, app, Window, Go and Help menus, calendar", top_bar, "movement"),
     ("Dock", "Icons grow under the pointer; one click opens Files, right-click for more", dock, "movement"),
@@ -833,6 +898,7 @@ def film(t):
                "desktop": t.guest("hyprctl version | head -1 | cut -d' ' -f1-2") + " with the Mochi shell"}
     # The picture of a window that flies into the dock needs OpenGL; without a graphics card Mochi leaves it out.
     t.guest("systemctl --user set-environment GSK_RENDERER=gl; systemctl --user restart mochi-shell.service; sleep 5")
+    t.shell_began = shell_mib(t)
     before = {looks: lambda: open_settings(t, "appearance"), assistant: lambda: ai_ready(t), lock: lambda: lock_ready(t),
               shutdown: lambda: health(t)}
     for title, note, scene, pace in FILM:
@@ -875,13 +941,22 @@ def main():
     return 0
 
 
+def picture(t, name):
+    """A picture of the screen, and in words what is on it (scripts/ppm2png.py)."""
+    t.shot(name)
+    return ppm2png.describe(os.path.join(t.steps, name + ".png"))
+
+
 def boot_safe(t):
-    """Not filmed: start-up of the safe session."""
+    """Not filmed: start-up of the safe session. (A line of the boot menu may have been chosen before.)"""
     ok = t.vm.wait_for(rd.desktop_visible, 900, "safe desktop")
     t.vm.wait_stable(3, 60)
     t.check(ok, "boots without any graphics driver", f"{time.time() - t.vm.started:.0f} s in the virtual PC")
     if not ok:
         raise RuntimeError("no safe desktop")
+    # Everything can be there, and the screen still show confetti (the kernel and the graphics card disagreed about the mode).
+    shown = picture(t, "safe-boot")
+    t.check(shown.endswith("a desktop"), "and the picture is whole", shown)
     t.key("meta_l-ret", 5)
     t.type(f"curl -s 10.0.2.2:{rd.SHARE_PORT}/a >/tmp/a;systemd-run --user sh /tmp/a\n", 3)
     t.guest("pkill foot")

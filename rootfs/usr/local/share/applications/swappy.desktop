@@ -1,0 +1,12 @@
+[Desktop Entry]
+# Swappy's own entry starts it through a line of shell that GLib can't read: then its window has no name and no icon.
+Type=Application
+Name=Swappy
+GenericName=Draw on a Picture
+Comment=Draw, write and blur on a screenshot
+Exec=swappy -f %f
+TryExec=swappy
+Icon=swappy
+NoDisplay=true
+MimeType=image/png;image/jpeg;
+Categories=Utility;Graphics;

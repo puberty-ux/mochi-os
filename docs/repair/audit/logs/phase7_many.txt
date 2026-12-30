@@ -1,0 +1,42 @@
+11 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [60 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  1 windows are open  [1]
+PASS  1 windows, nothing moves: the desktop does nothing  [{'mochi-shell': 0.0, 'Hyprland': 0.05} % of a core, {'mochi-shell': 60, 'Hyprland': 195} MiB]
+SEEN  balanced, 1 windows, nothing moves  [74.7 pictures/s, slowest 5% 13 ms, worst 46 ms, Hyprland 19% of a core]
+SEEN  balanced, 1 windows, workspaces  [65.2 pictures/s, slowest 5% 27 ms, worst 38 ms, Hyprland 92% of a core]
+SEEN  balanced, 1 windows, overview  [60.5 pictures/s, slowest 5% 27 ms, worst 107 ms, Hyprland 88% of a core]
+SEEN  balanced, 1 windows, minimise and back  [63.2 pictures/s, slowest 5% 28 ms, worst 54 ms, Hyprland 88% of a core]
+SEEN  low, 1 windows, nothing moves  [69.2 pictures/s, slowest 5% 27 ms, worst 33 ms, Hyprland 58% of a core]
+SEEN  low, 1 windows, workspaces  [67.5 pictures/s, slowest 5% 27 ms, worst 40 ms, Hyprland 74% of a core]
+SEEN  low, 1 windows, overview  [68.5 pictures/s, slowest 5% 27 ms, worst 53 ms, Hyprland 69% of a core]
+SEEN  low, 1 windows, minimise and back  [68.0 pictures/s, slowest 5% 27 ms, worst 41 ms, Hyprland 61% of a core]
+PASS  4 windows are open  [4]
+PASS  4 windows, nothing moves: the desktop does nothing  [{'mochi-shell': 0.05, 'Hyprland': 0.34} % of a core, {'mochi-shell': 59, 'Hyprland': 215} MiB]
+SEEN  balanced, 4 windows, nothing moves  [74.6 pictures/s, slowest 5% 14 ms, worst 32 ms, Hyprland 22% of a core]
+SEEN  balanced, 4 windows, workspaces  [67.1 pictures/s, slowest 5% 27 ms, worst 40 ms, Hyprland 81% of a core]
+SEEN  balanced, 4 windows, overview  [61.3 pictures/s, slowest 5% 29 ms, worst 106 ms, Hyprland 79% of a core]
+SEEN  balanced, 4 windows, minimise and back  [63.9 pictures/s, slowest 5% 27 ms, worst 41 ms, Hyprland 78% of a core]
+SEEN  low, 4 windows, nothing moves  [72.2 pictures/s, slowest 5% 15 ms, worst 27 ms, Hyprland 41% of a core]
+SEEN  low, 4 windows, workspaces  [69.8 pictures/s, slowest 5% 27 ms, worst 29 ms, Hyprland 63% of a core]
+SEEN  low, 4 windows, overview  [67.7 pictures/s, slowest 5% 27 ms, worst 66 ms, Hyprland 59% of a core]
+SEEN  low, 4 windows, minimise and back  [68.5 pictures/s, slowest 5% 27 ms, worst 40 ms, Hyprland 65% of a core]
+PASS  9 windows are open  [9]
+PASS  9 windows, nothing moves: the desktop does nothing  [{'mochi-shell': 0.0, 'Hyprland': 0.1} % of a core, {'mochi-shell': 64, 'Hyprland': 218} MiB]
+SEEN  balanced, 9 windows, nothing moves  [74.6 pictures/s, slowest 5% 14 ms, worst 34 ms, Hyprland 21% of a core]
+SEEN  balanced, 9 windows, workspaces  [68.9 pictures/s, slowest 5% 26 ms, worst 33 ms, Hyprland 72% of a core]
+SEEN  balanced, 9 windows, overview  [60.2 pictures/s, slowest 5% 40 ms, worst 107 ms, Hyprland 72% of a core]
+SEEN  balanced, 9 windows, minimise and back  [66.4 pictures/s, slowest 5% 27 ms, worst 55 ms, Hyprland 77% of a core]
+SEEN  low, 9 windows, nothing moves  [74.6 pictures/s, slowest 5% 14 ms, worst 32 ms, Hyprland 31% of a core]
+SEEN  low, 9 windows, workspaces  [72.2 pictures/s, slowest 5% 16 ms, worst 38 ms, Hyprland 54% of a core]
+SEEN  low, 9 windows, overview  [70.4 pictures/s, slowest 5% 15 ms, worst 52 ms, Hyprland 45% of a core]
+SEEN  low, 9 windows, minimise and back  [71.8 pictures/s, slowest 5% 24 ms, worst 39 ms, Hyprland 48% of a core]
+SEEN  memory with 1, 4, 9 windows, MiB  [{1: {'mochi-shell': 60, 'Hyprland': 195}, 4: {'mochi-shell': 59, 'Hyprland': 215}, 9: {'mochi-shell': 64, 'Hyprland': 218}}]
+PASS  eight more windows cost the desktop's program little  [{1: {'mochi-shell': 60, 'Hyprland': 195}, 4: {'mochi-shell': 59, 'Hyprland': 215}, 9: {'mochi-shell': 64, 'Hyprland': 218}}]
+PASS  balanced: with nine windows it is not half as smooth as with one  [{1: 65.2, 4: 67.1, 9: 68.9}]
+PASS  low: with nine windows it is not half as smooth as with one  [{1: 67.5, 4: 69.8, 9: 72.2}]
+
+CHAPTERS
+0:00  Power on
+0:10  One, four and nine windows

@@ -1,0 +1,45 @@
+35 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [69 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  Mochi's own files are a package  [mochi-desktop-0.5-1.fc45.noarch]
+PASS  every one of them is as it came
+SEEN  whose files these are  [mochi-desktop-0.5-1.fc45.noarch greetd-0.10.3-12.fc45.x86_64 config.toml mochi-desktop]
+PASS  the look for a new version comes once a day  [enabled Wed 2026-12-30 11:09:18 PST 7h - - mochi-update.timer mochi-update.service active]
+PASS  nobody removes it by accident  [Failed to resolve the transaction: Problem: The operation would result in removing the following protected packages: mochi-desktop mochi-desktop-0.5-1.fc45.noar]
+PASS  a message says that there is a new version  [Notification 1: Mochi 0.5.1 is there App name: Mochi Urgency: normal Actions: default: Show it]
+PASS  a click on it opens Settings
+PASS  it doesn't say so a second time
+PASS  Settings shows the new version, and what is new in it  [['System', 'Power', 'Updates', 'Mochi AI', 'AI Boost', 'About', 'Mochi', "Bar, dock, Settings and the helpers: small updates, signed with Mochi's own key. Your ]
+SEEN  that took  [18 s]
+PASS  Settings says that it is installed  [['System', 'Power', 'Updates', 'Mochi AI', 'AI Boost', 'About', 'Mochi', "Bar, dock, Settings and the helpers: small updates, signed with Mochi's own key. Your ]
+PASS  the package, its files, and the bar and dock that run are the new ones  [['0.5.1', '0.5.1', '0.5.1']]
+PASS  bar and dock have started anew by themselves
+PASS  what the person changed stays, the new one lies beside it  [# mine lowram.conf lowram.conf.rpmnew ollama.env # (as it comes with 0.5.1) # (as it comes with 0.5.1) S.5....T. c /etc/mochi/lowram.conf S.5....T. c /etc/pki/r]
+PASS  what nobody changed is the new one  [# mine lowram.conf lowram.conf.rpmnew ollama.env # (as it comes with 0.5.1) # (as it comes with 0.5.1) S.5....T. c /etc/mochi/lowram.conf S.5....T. c /etc/pki/r]
+PASS  the system calls itself by the new number  [# mine lowram.conf lowram.conf.rpmnew ollama.env # (as it comes with 0.5.1) # (as it comes with 0.5.1) S.5....T. c /etc/mochi/lowram.conf S.5....T. c /etc/pki/r]
+PASS  SELinux: every new file has its right label
+PASS  Hyprland and systemd have nothing to complain about
+PASS  the state before it was remembered  [['update']]
+PASS  and in the terminal: the newest there is  [Mochi OS 0.5.1: the newest there is]
+PASS  it isn't accepted, and Settings says why  [['System', 'Power', 'Updates', 'Mochi AI', 'AI Boost', 'About', 'Mochi', "Bar, dock, Settings and the helpers: small updates, signed with Mochi's own key. Your ]
+PASS  nothing has changed  [['0.5.1', '0.5.1', '0.5.1']]
+PASS  dnf refuses it as well  [>>> Already downloaded -------------------------------------------------------------------------------- [1/1] Total 100% | 0.0 B/s | 0.0 B | 00m00s Running tran]
+PASS  two files of Mochi are broken  [missing /usr/bin/mochi-settings S.5....T. /usr/share/mochi/python/mochishell/dock.py ok]
+PASS  mochi-update repair puts them back  [('Mochi OS 0.5.1: every file is as it came', 'ok')]
+PASS  and leaves the person's own settings alone
+PASS  the PC starts with the state from before the update  [Restart the PC: then everything is as it was. The present state is kept, too.]
+PASS  the version from before is back, package and files  [['0.5', '0.5']]
+PASS  the person's file is there, and Mochi offers the update again  [mine Mochi OS 0.5: 0.5.1 is there New in 0.5.1: - This is only a test: a version that nobody has published - Bar and dock start anew by themselves Bring it in: ]
+PASS  in the terminal: mochi-update install  [Mochi OS 0.5.1: installed. Log out and in once, and all of it is the new one.]
+PASS  after a restart the new version is there
+PASS  all of it  [['0.5.1', '0.5.1', '0.5.1']]
+
+CHAPTERS
+0:00  Power on
+0:13  A new Mochi
+0:16  Install it
+0:29  Not from strangers

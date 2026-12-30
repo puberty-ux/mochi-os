@@ -14,10 +14,12 @@ gtk.css); those only load the generated one first.
 """
 
 import json
+import math
 import os
 import shutil
 import subprocess
 
+import mochi_graphics
 import mochi_hypr
 import mochi_theme
 import mochi_wallpaper
@@ -25,6 +27,7 @@ from mochi_theme import ms
 
 NOTE = "Written by Mochi from your settings. Changes here are overwritten"
 SHELL_MODE = "mochi-shell"          # mako mode while the shell draws the notifications
+WELCOME = "org.mochi.Welcome"
 
 
 def config(*parts):
@@ -60,8 +63,41 @@ def blur_steps(px):
     return max(1, round(px / (0.42 * 2 ** passes))), passes
 
 
+CONTRAST = .95
+NIGHT = "/usr/share/mochi/hypr/night.frag"      # warm colours for the whole screen
+MILK = "#eef5ff", 20 / 255      # Lens: a thin layer of icy white in the glass
+
+
+def vibrancy(t):
+    return max(0, min(.6, (t["sat"] - 1) * .6))
+
+
+def frost(t):
+    """(width, vibrancy, contrast, milk) for mochi_wallpaper.soft(): the bar's and the dock's glass looks as
+    if Hyprland had softened it. The width of its blur follows from where blur1.glsl and blur2.glsl
+    take their samples: each pass adds 5/6 of (size x 2^pass) squared. The milk: acrylicfinish.frag
+    takes .34 of its thickness everywhere but at the edges of a surface."""
+    size, passes = blur_steps(t.soft)
+    milk = (MILK[0], 1 - (1 - MILK[1]) ** .34) if t.lens else None
+    return size * math.sqrt((4 ** passes - 1) * 5 / 18), vibrancy(t), CONTRAST, milk
+
+
+APPEAR = 80          # ms: a window that has flown in appears under its picture (mochishell/ghost.py)
+
+
+def frame(t, wm_class="", front=True):
+    """What Hyprland puts around a window: round corners, a fine line, a shadow."""
+    w = t.parts["window"]
+    if t.high_contrast:
+        wide, line = 2, (t["acc"], 1) if front else (t["fg2"], .7)
+    else:
+        wide, line = 1, (mochi_theme.WHITE, min(1, w["line"] * 1.05 + .06) if front else w["line"] * .5)
+    return {"corner": round(30 * t.round) if wm_class == WELCOME else w["r"], "wide": wide, "line": line,
+            "shadow": 0 if t.low else w["sh"] * (.9 if front else .45)}
+
+
 CURVES = {"mochiGlide": ((.22, 1), (.36, 1)), "mochiSettle": ((.32, .72), (0, 1)),
-          "mochiLeave": ((.4, 0), (1, 1)), "mochiSwap": ((.65, 0), (.35, 1))}
+          "mochiLeave": ((.4, 0), (1, 1)), "mochiSwap": ((.65, 0), (.35, 1)), "mochiEven": ((0, 0), (1, 1))}
 # leaf, milliseconds as designed, curve, style, part of the movement settings
 MOVES = [
     ("global", 300, "mochiSettle", None, None),
@@ -69,7 +105,7 @@ MOVES = [
     ("windowsOut", 180, "mochiLeave", "popin {shrink}%", "windows"),
     ("windowsMove", 340, "mochiSettle", None, "windows"),
     ("fadeIn", 260, "mochiGlide", None, "windows"), ("fadeOut", 170, "mochiLeave", None, "windows"),
-    ("fadeSwitch", 200, "mochiGlide", None, "windows"), ("fadeShadow", 200, "mochiGlide", None, "windows"),
+    ("fadeSwitch", APPEAR, "mochiEven", None, "windows"), ("fadeShadow", 200, "mochiGlide", None, "windows"),
     ("fadeDim", 260, "mochiGlide", None, "windows"), ("border", 200, "mochiGlide", None, "windows"),
     ("layers", 300, "mochiSettle", None, "panels"),
     ("layersIn", 300, "mochiSettle", "popin 96%", "panels"),
@@ -82,32 +118,43 @@ MOVES = [
 ]
 
 
+def live_overview(t):
+    """Does the overview soften the windows behind it? The whole screen, with every picture: only where the card has
+    power to spare. Elsewhere it shows the wallpaper the shell has softened already (mochishell/overview.py)."""
+    return t.blur_on and t.performance == "premium"
+
+
 def hypr_lua(t, prefs):
     """The Hyprland part of the look, as Lua for this Hyprland version."""
-    line = t.parts["window"]["line"]
     size, passes = blur_steps(t.blur)
-    corner = t.parts["window"]["r"]
     strength = t.motion["strength"]
-    if t.high_contrast:
-        active, idle, wide = f"rgba({hex8(t['acc'], 1)})", f"rgba({hex8(t['fg2'], .7)})", 2
-    else:
-        active, idle, wide = (f"rgba({hex8(mochi_theme.WHITE, min(1, line * 1.05 + .06))})",
-                              f"rgba({hex8(mochi_theme.WHITE, line * .5)})", 1)
+    front, back = frame(t), frame(t, front=False)
+    active, idle = (f"rgba({hex8(*look['line'])})" for look in (front, back))
+    # Who draws the pointer: found out at the start (mochi.lua, mochi-graphics) unless a person chose.
+    pointer = {"desktop": "1", "card": "0"}.get(prefs["pointer"], 'os.getenv("MOCHI_POINTER") == "desktop" and 1 or 2')
     out = [f"-- {NOTE};", "-- your own Hyprland settings belong in ~/.config/hypr/hyprland.lua.", "hl.config({",
-           f"    general = {{ gaps_in = 7, gaps_out = 14, border_size = {wide},",
+           f"    general = {{ gaps_in = 7, gaps_out = 14, border_size = {front['wide']},",
            f"        col = {{ active_border = \"{active}\", inactive_border = \"{idle}\" }} }},",
-           f"    decoration = {{ rounding = {corner}, rounding_power = 2.4, dim_around = 0.26, dim_special = 0,",
+           f"    decoration = {{ rounding = {front['corner']}, rounding_power = 2.4, dim_around = 0.26, dim_special = 0,",
            f"        shadow = {{ enabled = {_lua(not t.low)}, range = 34, render_power = 3, offset = {{0, 10}}, "
-           f"color = \"rgba({hex8(mochi_theme.BLACK, t.parts['window']['sh'] * .9)})\", "
-           f"color_inactive = \"rgba({hex8(mochi_theme.BLACK, t.parts['window']['sh'] * .45)})\" }},",
-           f"        blur = {{ enabled = {_lua(t.blur_on)}, size = {size}, passes = {passes}, "
-           f"vibrancy = {max(0, min(.6, (t['sat'] - 1) * .6)):.2f}, contrast = 0.95, brightness = 1.0, noise = 0.012, "
-           f"popups = true, popups_ignorealpha = 0.35, variant = \"{'acrylic' if t.lens else 'kawase'}\""
-           + (", acrylic = { refraction = 18, bulb = 30, clarity = 0.35, aberration = 0.02 }" if t.lens else "") + " },",
+           f"color = \"rgba({hex8(mochi_theme.BLACK, front['shadow'])})\", "
+           f"color_inactive = \"rgba({hex8(mochi_theme.BLACK, back['shadow'])})\" }},",
+           # new_optimizations: a tiled window's glass shows the wallpaper, softened once and kept; with xray, all glass does.
+           f"        blur = {{ enabled = {_lua(t.blur_on)}, size = {size}, passes = {passes}, new_optimizations = true, xray = {_lua(t.once)}, "
+           f"vibrancy = {vibrancy(t):.2f}, contrast = {CONTRAST}, brightness = 1.0, noise = 0.012, "
+           f"popups = {_lua(not t.once)}, popups_ignorealpha = 0.35, variant = \"{'acrylic' if t.lens else 'kawase'}\""
+           + (f", acrylic = {{ refraction = 18, bulb = 30, clarity = 0, aberration = 0.02, tint = \"rgba({hex8(*MILK)})\" }}"
+              if t.lens else "") + " },",
            "    },",
            f"    animations = {{ enabled = {_lua(t.motion['on'])} }},",
-           f"    cursor = {{ zoom_factor = {1.0 if not prefs['magnifier'] else 2.0} }},",
+           f"    cursor = {{ zoom_factor = {1.0 if not prefs['magnifier'] else 2.0}, no_hardware_cursors = {pointer} }},",
            "})"]
+    # Night Light, where the graphics card can't do it: see set_night_light() in mochishell/services.py. A filter that a person
+    # chose in their own settings stays.
+    if prefs["night_light"] and not mochi_graphics.tints():
+        out.append(f"hl.config({{ decoration = {{ screen_shader = \"{NIGHT}\" }} }})")
+    else:
+        out.append(f"if hl.get_config(\"decoration.screen_shader\") == \"{NIGHT}\" then hl.config({{ decoration = {{ screen_shader = \"\" }} }}) end")
     for name, ((x1, y1), (x2, y2)) in CURVES.items():
         out.append(f"hl.curve(\"{name}\", {{ type = \"bezier\", points = {{ {{{x1}, {y1}}}, {{{x2}, {y2}}} }} }})")
     shrink = round(100 - 6 * strength)
@@ -120,25 +167,45 @@ def hypr_lua(t, prefs):
                    + (f", style = \"{style.format(shrink=shrink)}\"" if style else "") + " })")
 
     def rule(name, match, **effects):
+        """Every rule always says everything it ever said: Hyprland keeps what a new version doesn't mention."""
         body = ", ".join(f"{k} = {_lua(v)}" for k, v in effects.items())
         out.append(f"hl.layer_rule({{ name = \"mochi-{name}\", match = {{ namespace = \"^({match})$\" }}, {body} }})")
     grow = round(100 - 4 * strength)
-    # What GTK marks for blurring is blurred; ignore_alpha keeps shadows out of it while a panel scales.
-    rule("panels", "mochi-(menu|quick|notes|calendar|assistant)", blur=True, blur_popups=True, ignore_alpha=.45,
-         animation=f"popin {grow}%")
-    rule("launcher", "mochi-launcher", blur=True, blur_popups=True, ignore_alpha=.45, animation=f"popin {shrink}%",
-         dim_around=True)
-    rule("sheets", "mochi-(session|confirm|shortcuts)", blur=True, ignore_alpha=.45, animation=f"popin {grow}%",
-         dim_around=True)
-    rule("bar", "mochi-bar", blur=True, blur_popups=True, ignore_alpha=.1, animation="fade")
-    rule("dock", "mochi-dock", blur=True, blur_popups=True, ignore_alpha=.12, animation="fade")
-    rule("toasts", "mochi-toasts", blur=True, ignore_alpha=.3, no_anim=True)
-    rule("desktop", "mochi-desktop", blur_popups=True, animation="fade")
+
+    def clear(usual, *parts):
+        """ignore_alpha: what is more see-through than this isn't blurred. GTK marks exactly the glass for
+        blurring, but Hyprland doesn't scale that mark while a panel grows: then this keeps its shadow out.
+        However thin a person makes the glass, it has to stay above the limit, or its frosting is gone."""
+        thinnest = min(t.parts[part][at] for part in parts for at in ("alpha", "open_alpha"))
+        return round(max(.05, min(usual, thinnest - .03)), 2)
+
+    def live(part):
+        return t.parts[part]["blur"] and not t.parts[part]["own"]
+
+    def glass(name, match, *parts, limit=.45, popups=True, **effects):
+        # xray only with blur: a surface that asks for the kept wallpaper makes Hyprland soften it anew with every
+        # change of the wallpaper's surface, whether it has glass or not.
+        blur = any(live(p) for p in parts)
+        rule(name, match, blur=blur, xray=t.once and blur, blur_popups=popups and not t.once,
+             ignore_alpha=clear(limit, *parts), **effects)
+    dim = not t.low                             # darkening the whole screen is work for the whole screen
+    for name, spaces, parts in (("menus", "mochi-menu", ("menu",)), ("notes", "mochi-notes", ("notifications",)),
+                                # The notifications are part of the same surface as Quick Settings.
+                                ("quick", "mochi-(quick|calendar|assistant)", ("quick", "notifications"))):
+        glass(name, spaces, *parts, animation=f"popin {grow}%")
+    glass("launcher", "mochi-launcher", "launcher", animation=f"popin {shrink}%", dim_around=dim)
+    glass("sheets", "mochi-(session|confirm|shortcuts)", "menu", popups=False, animation=f"popin {grow}%", dim_around=dim)
+    # These two show the soft wallpaper themselves; what they don't, Hyprland does.
+    glass("bar", "mochi-bar", "bar", limit=.1, animation="fade")
+    glass("dock", "mochi-dock", "dock", limit=.12, animation="fade")
+    glass("toasts", "mochi-toasts", "notifications", limit=.3, popups=False, no_anim=True)
+    rule("desktop", "mochi-desktop", blur_popups=not t.once, animation="fade")
     rule("still", "mochi-(catcher|ghost)", no_anim=True)
-    rule("overview", "mochi-overview", blur=True, animation="fade")
-    rule("mako", "notifications", blur=True, ignore_alpha=.3, animation="slide right")
-    out.append("hl.window_rule({ name = \"mochi-welcome\", match = { class = \"^(org.mochi.Welcome)$\" }, "
-               f"rounding = {round(30 * t.round)}, dim_around = true }})")
+    rule("tour", "mochi-tour", animation="fade")
+    rule("overview", "mochi-overview", blur=live_overview(t), animation="fade")
+    rule("mako", "notifications", blur=t.blur_on, xray=t.once, ignore_alpha=.3, animation="slide right")
+    out.append(f"hl.window_rule({{ name = \"mochi-welcome\", match = {{ class = \"^({WELCOME})$\" }}, "
+               f"rounding = {frame(t, WELCOME)['corner']}, dim_around = true }})")
     return "\n".join(out) + "\n"
 
 
@@ -186,8 +253,10 @@ invisible=1
 [mode=do-not-disturb urgency=critical]
 invisible=0
 
+# Important ones stay until the person reacts (the last matching rule counts, so it is said again).
 [mode={SHELL_MODE} urgency=critical]
 invisible=1
+default-timeout=0
 """
 
 
@@ -195,7 +264,7 @@ invisible=1
 def hyprlock_conf(t, prefs, picture, twelve_hour=False, face=""):
     """Clock 148 px, date, picture, password field, as in the design."""
     light = "255, 255, 255"
-    fade = ms(t, 500), ms(t, 450)
+    fade = ms(t, 500), ms(t, 450)                # hyprlock takes nothing under 1 (100 ms), also where nothing moves
     fmt = '%-I:%M' if twelve_hour else '%H:%M'
     solid = t.solid
     field = f"rgba({light}, {0.34 if solid else 0.16})"
@@ -215,14 +284,15 @@ image {{
 general {{
     hide_cursor = true
     ignore_empty_input = true
+    fail_timeout = 2500
 }}
 
 animations {{
     enabled = {_lua(t.motion['on'])}
     bezier = glide, 0.22, 1, 0.36, 1
     bezier = settle, 0.32, 0.72, 0, 1
-    animation = fadeIn, 1, {max(1, fade[0]) / 100:.1f}, glide
-    animation = fadeOut, 1, {max(1, fade[1]) / 100:.1f}, glide
+    animation = fadeIn, 1, {max(100, fade[0]) / 100:.1f}, glide
+    animation = fadeOut, 1, {max(100, fade[1]) / 100:.1f}, glide
     animation = inputFieldDots, 1, 2, settle
     animation = inputFieldColors, 1, 3, glide
 }}
@@ -295,7 +365,6 @@ input-field {{
     font_family = Geist
     placeholder_text = Password
     fail_text = $PAMFAIL
-    fail_timeout = 2500
     position = 0, 100
     halign = center
     valign = bottom
@@ -366,6 +435,12 @@ radius={p['r']}
 
 
 # ---------------------------------------------------------------- GTK apps
+# Round corners are for windows that lie free. Of all others an app draws square ones: Hyprland cuts them itself, and
+# while a window grows it repeats the app's last row and column, where a round corner would leave a notch.
+FREE = ":root" + "".join(f":not(.{state})" for state in (
+    "maximized", "fullscreen", "tiled", "tiled-top", "tiled-right", "tiled-bottom", "tiled-left"))
+
+
 def gtk4_css(t):
     """Other GTK 4 apps: the accent, and corners like Mochi's."""
     on_view = mochi_theme.visible_accent(t["acc"], t["onacc"], (30, 30, 32) if t.dark else (250, 250, 250), t.dark)[0]
@@ -374,8 +449,8 @@ def gtk4_css(t):
   --accent-bg-color: {mochi_theme.hexa(t['acc'])};
   --accent-fg-color: {mochi_theme.hexa(t['onacc'])};
   --accent-color: {mochi_theme.hexa(on_view)};
-  --window-radius: {t.parts['window']['r']}px;
 }}
+{FREE} {{ --window-radius: {t.parts['window']['r']}px; }}
 """
 
 
@@ -408,10 +483,11 @@ def app_css(t):
   --popover-bg-color: {css(k['tint'], max(.9, t.parts['menu']['open_alpha']))}; --popover-fg-color: {mochi_theme.hexa(k['fg'])};
   --dialog-bg-color: {solid}; --dialog-fg-color: {mochi_theme.hexa(k['fg'])};
   --accent-bg-color: {mochi_theme.hexa(k['acc'])}; --accent-fg-color: {mochi_theme.hexa(k['onacc'])};
-  --accent-color: {mochi_theme.hexa(k['acc'])}; --window-radius: {w['r']}px;
+  --accent-color: {mochi_theme.hexa(k['acc'])};
   --mochi-track: {css(k['trk'])}; --mochi-soft: {css(k['trk2'])}; --mochi-hair: {hair}; --mochi-dim: {mochi_theme.hexa(k['fg2'])};
   --mochi-group: {group}; --mochi-sheet: {sheet}; --mochi-card: {css(k['card'])};
 }}
+{FREE} {{ --window-radius: {w['r']}px; }}
 window.mochi-app {{ font-family: "Geist", "Vazirmatn", "Noto Sans", sans-serif; {'backdrop-filter: blur(12px);' if w['blur'] else ''} }}
 window.mochi-app .dim-label, window.mochi-app .subtitle, window.mochi-app .caption {{ color: var(--mochi-dim); opacity: 1; }}
 """

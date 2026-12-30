@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Mochi Share
+GenericName=Share files
+Comment=Send files to phones and other PCs and get files from them. They need no app
+Icon=org.mochi.Share
+Exec=mochi-share %U
+Categories=Network;FileTransfer;Utility;
+Keywords=share;send;receive;transfer;phone;android;iphone;airdrop;quick share;nearby;zapya;localsend;bluetooth;hotspot;qr;
+StartupNotify=true
+DBusActivatable=false

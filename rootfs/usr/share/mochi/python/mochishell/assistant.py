@@ -34,23 +34,35 @@ class Assistant(Popup):
                    icon_button("arrow-square-out", "Open Mochi AI", self.open_app, ("round", "tiny"), line=True),
                    spacing=8)
         self.talk = column(spacing=8)
-        self.scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
+        self.scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         self.scroller.set_child(self.talk)
+        # With the first question the panel takes all the room a chat may need: the Stop button under it
+        # must not run away from the pointer while an answer grows.
+        self.body = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, vhomogeneous=False, interpolate_size=True)
+        self.scroller.set_valign(Gtk.Align.START)
+        self.body.add_named(Gtk.Box(height_request=9), "empty")      # as much air as the design has there
+        self.body.add_named(self.scroller, "talk")
         self.entry = Gtk.Entry(hexpand=True, placeholder_text="Ask anything. It stays on this PC.")
         self.entry.add_css_class("ask")
         self.entry.connect("activate", lambda *_: self.send())
         self.send_btn = icon_button("arrow-right", "Send", self.send_or_stop, ("round", "tiny", "on"), line=True)
         ask = row(self.entry, self.send_btn, spacing=8, css=("card", "ask-box"))
         self.model_row = row(spacing=6)
-        box = column(head, self.scroller, ask, self.model_row, spacing=12, css=("glass", "quick"))
+        box = column(head, self.body, ask, self.model_row, spacing=12, css=("glass", "quick"))
         box.set_size_request(WIDE, -1)
         return box
 
     def before_open(self):
         _, high = self.screen()
-        self.scroller.set_max_content_height(max(160, min(460, high - self.top - 260)))
+        self.high = max(160, min(460, high - self.top - 260))
+        self.scroller.set_size_request(-1, self.high)
+        self.body.set_transition_duration(self.shell.time(260, "panels"))
         self.refresh()
         self.render_boost()
+
+    def most(self):
+        wide, high = self.natural()
+        return wide, high + 44 + (self.high if self.body.get_visible_child_name() == "empty" else 0)     # and a line of models
 
     def after_open(self):
         self.entry.grab_focus()
@@ -95,7 +107,6 @@ class Assistant(Popup):
         self.model_row.set_visible(self.model_row.get_first_child() is not None)
         if ready:
             self.entry.grab_focus()
-        self.resized()
 
     def _offer(self, label, run):
         btn = Gtk.Button(child=Gtk.Label(label=label))
@@ -140,7 +151,7 @@ class Assistant(Popup):
         self.stop["now"] = True
         self.messages = []
         clear(self.talk)
-        self.resized()
+        self.body.set_visible_child_name("empty")
         self.entry.grab_focus()
 
     def describe(self):
@@ -156,6 +167,7 @@ class Assistant(Popup):
         label.set_can_focus(False)
         bubble = row(label, css=("bubble", who), halign=Gtk.Align.END if who == "me" else Gtk.Align.START)
         self.talk.append(bubble)
+        self.body.set_visible_child_name("talk")
         self._down()
         return label
 
@@ -164,7 +176,6 @@ class Assistant(Popup):
             view = self.scroller.get_vadjustment()
             view.set_value(view.get_upper())
             return False
-        self.resized()
         GLib.timeout_add(40, go)
 
     def send_or_stop(self):

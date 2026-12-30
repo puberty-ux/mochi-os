@@ -1,0 +1,77 @@
+64 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [63 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  the PC starts again, now with Wi-Fi and Bluetooth built in
+PASS  a network is joined  [[2K Device 'wlan0' successfully activated with '0afbf344-3abc-4434-bfd4-a48b389a146b'.]
+PASS  72 settings on 16 pages can be changed
+PASS  and each of these pages has changed the system
+SEEN  changed  [['bluetooth/powered', 'desktop/keyboards', 'desktop/layers', 'desktop/options/cursor:no_hardware_cursors/int', 'desktop/options/decoration:blur:passes/int', 'desktop/options/decoration:screen_shader/str', 'desktop/options/input:kb_layout/str', 'desktop/options/input:kb_options/str', 'desktop/screens', 'files/.config/gtk-3.0/mochi.css', 'files/.config/gtk-4.0/mochi.css', 'files/.config/mochi/fuzzel]
+PASS  Restart in the session menu: the PC starts again, and logs in
+PASS  what was chosen for the next start counts now: OpenGL, and the desktop draws the pointer  [(['GSK_RENDERER=gl', 'LANG=en_US.UTF-8', 'MOCHI_POINTER=card', 'XDG_CURRENT_DESKTOP=Hyprland'], 1)]
+PASS  after a restart: Theme
+PASS  after a restart: Glass
+PASS  after a restart: Wallpaper
+PASS  after a restart: Top bar
+PASS  after a restart: Dock
+PASS  after a restart: Motion
+PASS  after a restart: Notifications
+PASS  after a restart: Accessibility
+PASS  after a restart: Keyboard
+PASS  after a restart: Graphics
+PASS  after a restart: Sound
+PASS  after a restart: Power
+PASS  after a restart: Privacy
+PASS  after a restart: Updates
+PASS  after a restart: Bluetooth
+PASS  after a restart: Wi-Fi
+PASS  after a restart: Display
+PASS  after a restart: Time zone
+PASS  after a restart: Everything else
+SEEN  after a restart: also different  [{'gnome/org/gnome/Ptyxis/window-size': ('(uint32 137, uint32 29)', '(uint32 47, uint32 14)')}]
+PASS  after a restart: the desktop looks the same, to the pixel  [0.8% different]
+PASS  appearance: changed once more
+PASS  wallpaper: changed once more
+PASS  dock: changed once more
+PASS  topbar: changed once more
+PASS  access: changed once more
+PASS  keyboard: changed once more
+PASS  switched off two seconds after a change: the PC starts and logs in
+PASS  after the reset button: every setting is there, as it was or as it was just chosen
+PASS  nothing that was changed until two seconds before the reset button is gone
+PASS  after the reset button: Motion
+PASS  after the reset button: Notifications
+PASS  after the reset button: Sound
+PASS  after the reset button: Power
+PASS  after the reset button: Privacy
+PASS  after the reset button: Updates
+PASS  after the reset button: Bluetooth
+PASS  after the reset button: Display
+PASS  after the reset button: Time zone
+SEEN  after the reset button: also different  [{'desktop/options/general:border_size/int': (1, 2), 'gnome/org/gnome/Ptyxis/window-size': ('(uint32 47, uint32 14)', '(uint32 54, uint32 14)')}]
+PASS  switched off in the middle of a hundred changes a second: the PC starts and logs in
+PASS  and the settings are whole  [silver]
+SEEN  files left behind  [total 40]
+PASS  the safe session starts, too
+PASS  and it has the same look and wallpaper
+PASS  and the same settings
+PASS  and back in the full desktop
+SEEN  nothing to restore on icons
+PASS  Restore defaults on every page, and a restart
+PASS  Restore defaults, as on the first day: Theme
+PASS  Restore defaults, as on the first day: Glass
+PASS  Restore defaults, as on the first day: Wallpaper
+PASS  Restore defaults, as on the first day: Top bar
+PASS  Restore defaults, as on the first day: Dock
+PASS  Restore defaults, as on the first day: Motion
+PASS  Restore defaults, as on the first day: Accessibility
+PASS  Restore defaults, as on the first day: Graphics
+SEEN  Restore defaults, as on the first day: also different  [{'gnome/org/gnome/Ptyxis/window-size': ('(uint32 137, uint32 29)', '(uint32 66, uint32 13)')}]
+
+CHAPTERS
+0:00  Power on
+0:11  72 settings on 16 pages
+0:30  Restart

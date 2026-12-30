@@ -1,0 +1,57 @@
+42 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [63 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  a change in one's own file counts at once  [css gap data: 30 30 30 30 set: true]
+PASS  a typo in it while the desktop runs: every shortcut still works  [72 of 72]
+SEEN  what Hyprland says  [/home/mochi/.config/hypr/hyprland.lua:15: '}' expected (to close '{' at line 14) near <eof>]
+PASS  and Super + Space opens the launcher
+PASS  a typo in it at login: there is a desktop all the same
+PASS  with bar, dock and wallpaper
+PASS  and with all shortcuts  [72]
+PASS  and somebody says which file has the mistake, and in which line  [, "app_icon": null, "category": null, "desktop_entry": null, "summary": "Your own Hyprland file has a mistake", "body": "Mochi started without it. Line 15: '}' ]
+PASS  every file of Mochi's own is rubbish: there is a desktop all the same
+PASS  with bar, dock and wallpaper
+PASS  and it can be locked
+PASS  and opened
+PASS  the PC is locked
+PASS  the lock screen crashes, twice: it is there again
+PASS  still nobody gets in without the password
+PASS  and with it the desktop is back
+PASS  the desktop's program dies: it is back by itself  [after 3 s]
+PASS  and the windows never went away
+PASS  Hyprland crashes: the desktop is back without a login
+PASS  and it is Mochi's own, with every shortcut, not Hyprland's emergency setup  [72 of 72]
+PASS  and it says what happened  [ummary": "The desktop crashed and started again", "body": "What was open is closed. Hyprland has written down what happened.", "urgency": "critical", "actions":]
+PASS  three crashes in two minutes: the safe session comes by itself
+SEEN  why, says the log  [[1;32mDEBUG [0mfrom start-hyprland ]: Hyprland exit cleanly. 2026-12-28 03:46:47 mochi-session: safe graphics session: Hyprland crashed again and again (133s) Environment variable $XCURSOR_THEME not set, ignoring.]
+PASS  and after a restart the full desktop is tried again
+PASS  less than 1 GB is left: somebody says it  [Notification 1: The disk is almost full App name: Mochi Urgency: critical Actions: go: See what is there]
+PASS  not a byte is free: the desktop goes on  [/dev/vda3 28G 28G 8.0K 100% /home head: error writing 'standard output': No space left on device no room | mochi-bar mochi-dock]
+PASS  not a byte is free: somebody can log in all the same
+PASS  with bar and dock  [mochi-bar mochi-dock]
+PASS  and no setting was lost  [66]
+PASS  and room can be made
+PASS  and all goes on
+PASS  Hyprland doesn't start at all: the safe session comes by itself
+SEEN  why, says the log  [[1;32mDEBUG [0mfrom start-hyprland ]: hyprland exit, breaking poll, checking state [1;32mDEBUG [0mfrom start-hyprland ]: Hyprland exit cleanly. 2026-12-28 03:49:52 mochi-session: safe graphics session: Hyprland could not start (exit 0 after 0s) Environment variable $XCURSOR_THEME not set, ignoring.]
+PASS  and with Hyprland again, the full desktop
+PASS  a wrong password at the login screen: nobody gets in
+PASS  and the right one afterwards opens the desktop
+PASS  everything that Fedora has newer is installed  [exit 0]
+SEEN  how many packages  [Installing: 3 packages Replacing: 1 package]
+PASS  and after a restart the desktop is there
+SEEN  before  [7.3.11-300.fc45.x86_64 hyprland-0.57.2-5.fc45.x86_64 gtk4-4.24.2-2.fc45.x86_64 mesa-dri-drivers-26.3.2-2.fc45.x86_64 systemd-262.2-1.fc45.x86_64]
+SEEN  after  [7.3.11-300.fc45.x86_64 hyprland-0.57.2-5.fc45.x86_64 gtk4-4.24.2-2.fc45.x86_64 mesa-dri-drivers-26.3.2-2.fc45.x86_64 systemd-262.2-1.fc45.x86_64]
+PASS  no service has failed
+PASS  Hyprland still understands Mochi's setup
+
+CHAPTERS
+0:00  Power on
+0:10  A typo in your own hyprland.lua
+0:18  The lock screen crashes
+0:28  Hyprland crashes
+0:45  The disk gets full

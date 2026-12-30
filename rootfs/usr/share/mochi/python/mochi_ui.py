@@ -55,8 +55,11 @@ def css(t):
 .mochi-app .grp {{ background-color: var(--mochi-group); border-radius: {r(16)}px; {edge} }}
 .mochi-app .grp > .row {{ min-height: 34px; padding: 8px 16px; }}
 .mochi-app .grp > .row + .row {{ border-top: 1px solid var(--mochi-hair); }}
+.mochi-app .grp > .row:first-child {{ border-top-left-radius: {r(16)}px; border-top-right-radius: {r(16)}px; }}
+.mochi-app .grp > .row:last-child {{ border-bottom-left-radius: {r(16)}px; border-bottom-right-radius: {r(16)}px; }}
 .mochi-app .grp > .row.press:hover {{ background-color: var(--mochi-soft); }}
 .mochi-app .note {{ padding: 10px 14px; border-radius: {r(12)}px; background-color: var(--mochi-soft); }}
+.mochi-app dialog sheet.background {{ background-color: var(--dialog-bg-color); }}
 
 .mochi-app button.chip {{ min-height: 30px; padding: 0 13px; border-radius: 99px; font-size: 12.5px; font-weight: 500;
   background-color: var(--mochi-group); -gtk-icon-size: 14px; {edge} }}
@@ -83,9 +86,9 @@ def css(t):
 .mochi-app switch:checked > slider {{ background-color: {onacc}; }}
 .mochi-app switch image {{ opacity: 0; min-width: 0; }}
 .mochi-app scale {{ min-height: 24px; padding: 0; margin: 0; }}
-.mochi-app scale > trough {{ min-height: 6px; border-radius: 9px; border: none; outline: none; background-color: var(--mochi-track); }}
-.mochi-app scale > trough > highlight {{ min-height: 6px; margin: 0; border-radius: 9px; border: none; background: {acc}; }}
-.mochi-app scale > trough > slider {{ min-width: 20px; min-height: 20px; margin: -7px 0; border-radius: 99px; background: #ffffff;
+.mochi-app scale > trough {{ min-height: 6px; padding: 0 11px; border-radius: 9px; border: none; outline: none; background-color: var(--mochi-track); }}
+.mochi-app scale > trough > highlight {{ min-width: 22px; min-height: 6px; margin: 0 -11px; border-radius: 9px; border: none; background: {acc}; }}
+.mochi-app scale > trough > slider {{ min-width: 20px; min-height: 20px; margin: -7px -11px; border-radius: 99px; background: #ffffff;
   border: 1px solid rgba(0,0,0,.18); box-shadow: 0 2px 6px rgba(0,0,0,.30); }}
 .mochi-app scale:focus-visible > trough > slider {{ outline: 2px solid {acc}; outline-offset: 2px; }}
 .mochi-app levelbar > trough {{ min-height: 6px; padding: 0; border: none; border-radius: 9px; background-color: var(--mochi-track); }}
@@ -110,6 +113,7 @@ def css(t):
 .mochi-app button.nav {{ min-height: 34px; padding: 0 12px; border-radius: {r(11)}px; font-size: 13.5px; font-weight: 500; -gtk-icon-size: 18px; }}
 .mochi-app button.nav:hover {{ background-color: var(--mochi-card); }}
 .mochi-app button.nav.on {{ background-color: {acc}; color: {onacc}; }}
+.mochi-app button.nav.on .dim {{ color: inherit; }}
 .mochi-app .find {{ min-height: 38px; padding: 0 12px; border-radius: {r(15)}px; background-color: var(--mochi-card);
   {edge or 'border: none;'} box-shadow: none; outline: none; }}
 .mochi-app .find:focus-within {{ box-shadow: inset 0 0 0 2px {acc}; }}
@@ -160,7 +164,9 @@ class Dress:
     def __init__(self, win, extra=None, changed=None):
         """extra(theme) -> more CSS; changed(prefs, theme): called after every change."""
         self.win, self.extra, self.changed = win, extra, changed
+        Gtk.Widget.set_default_direction(Gtk.TextDirection.LTR)      # Mochi's words are English, also where the system speaks Persian
         mochi_hover.tooltips_ignore_pointer()
+        mochi_hover.rest(win)
         display = Gdk.Display.get_default()
         import os
         Gtk.IconTheme.get_for_display(display).add_search_path(os.environ.get("MOCHI_ICONS", ICONS))
@@ -281,17 +287,34 @@ def box(*children, vertical=False, spacing=0, css=(), **kw):
 
 
 def button(child, run, name, css_classes=("chip",), tip=True):
+    """run() must not hold the button itself: GTK would never let go of the two. Connect to it instead (run=None);
+    a handler gets the button it belongs to."""
     btn = Gtk.Button(child=Gtk.Label(label=child) if isinstance(child, str) else child, valign=Gtk.Align.CENTER)
     for c in css_classes:
         btn.add_css_class(c)
     name_it(btn, name, tip and not isinstance(child, str))
-    btn.connect("clicked", lambda *_: run())
+    if run:
+        btn.connect("clicked", lambda *_: run())
     return btn
 
 
 def chip(text, run, symbol=None, line=False):
     child = box(icon(symbol, 14, line), Gtk.Label(label=text), spacing=6) if symbol else Gtk.Label(label=text)
     return button(child, run, text, tip=False)
+
+
+def ask(win, heading, body, yes=None, run=None, danger=False):
+    """A question with two answers. run() after `yes`; anything else changes nothing. Without `yes`: only something to know."""
+    from gi.repository import Adw            # not every program with these widgets has it
+    dialog = Adw.AlertDialog(heading=heading, body=body)
+    dialog.add_response("no", "Cancel" if yes else "Close")
+    if yes:
+        dialog.add_response("yes", yes)
+        dialog.set_response_appearance("yes", Adw.ResponseAppearance.DESTRUCTIVE if danger else Adw.ResponseAppearance.SUGGESTED)
+        dialog.set_default_response("yes")
+    dialog.set_close_response("no")
+    dialog.connect("response", lambda _dialog, what: what == "yes" and run())
+    dialog.present(win)
 
 
 def group(*rows, title=None, sub=None):
@@ -348,12 +371,9 @@ def segments(choices, current, changed, name=""):
         for v, btn in buttons.items():
             (btn.add_css_class if v == value else btn.remove_css_class)("on")
             btn.update_state([Gtk.AccessibleState.PRESSED], [int(v == value)])     # GTK reads this one as a number
-
-    def pick(value):
-        show(value)
-        changed(value)
     for value, text in choices:
-        btn = button(text, lambda v=value: pick(v), f"{name}: {text}" if name else text, ("seg",))
+        btn = button(text, None, f"{name}: {text}" if name else text, ("seg",))
+        btn.connect("clicked", lambda w, v=value: (w.get_parent().show_value(v), changed(v)))
         buttons[value] = btn
         b.append(btn)
     show(current)
@@ -371,7 +391,8 @@ def dots(choices, current, changed, name=""):
         for v, btn in buttons.items():
             (btn.add_css_class if v == value else btn.remove_css_class)("on")
     for value, text, colour in choices:
-        btn = button(Gtk.Box(), lambda v=value: (show(v), changed(v)), f"{name}: {text}", ("dot",))
+        btn = button(Gtk.Box(), None, f"{name}: {text}", ("dot",))
+        btn.connect("clicked", lambda w, v=value: (w.get_parent().show_value(v), changed(v)))
         btn.set_tooltip_text(text)
         paint(btn, colour)
         buttons[value] = btn
@@ -401,7 +422,7 @@ paint.known = set()
 def slider(value, low, high, changed, say=lambda v: str(v), step=1, wide=None):
     """A line to drag, with its value in words beside it. changed(v) runs at most
     every 60 ms while dragging, so the desktop follows without falling behind."""
-    scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step)
+    scale = mochi_hover.follow(Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, low, high, step))
     scale.set_value(value)
     scale.set_hexpand(True)
     scale.set_draw_value(False)
@@ -416,12 +437,12 @@ def slider(value, low, high, changed, say=lambda v: str(v), step=1, wide=None):
         changed(state["value"])
         return False
 
-    def moved(_s):
-        v = scale.get_value()
+    def moved(s):
+        v = s.get_value()
         v = round(v / step) * step if step < 1 else round(v)
         text.set_label(say(v))
         state["value"] = v
-        if not state["source"] and not getattr(scale, "quiet", False):
+        if not state["source"] and not getattr(s, "quiet", False):
             state["source"] = GLib.timeout_add(60, send)
     scale.connect("value-changed", moved)
     scale.said = text
@@ -444,6 +465,25 @@ def drop_down(choices, current, changed):
         d.set_selected(values.index(current))
     d.connect("notify::selected", lambda w, _p: 0 <= w.get_selected() < len(values) and changed(values[w.get_selected()]))
     return d
+
+
+def let_go(page):
+    """A page that was thrown away: take its controls out of their rows. Their handlers and the rows they write to hold
+    each other; Python sees that nobody else needs them, and frees them, only when no row holds the controls any more.
+    What a handler that is still on its way may write to (rows and their words) stays together."""
+    holds = isinstance(page, (Gtk.Box, Gtk.Grid, Gtk.FlowBox)) or hasattr(page, "set_line_spacing")      # (Adw.WrapBox)
+    if not holds and not isinstance(page, (Gtk.Overlay, Gtk.FlowBoxChild, Gtk.ScrolledWindow, Gtk.Viewport, Gtk.Button)):
+        return                                # a control: what it is made of is its own business
+    child = page.get_first_child()
+    while child is not None:
+        following = child.get_next_sibling()
+        let_go(child)
+        if not isinstance(child, (Gtk.Box, Gtk.Label, Gtk.Image)):
+            if holds:
+                page.remove(child)
+            elif isinstance(page, Gtk.Overlay) and child is not page.get_child():
+                page.remove_overlay(child)
+        child = following
 
 
 def clear(parent):

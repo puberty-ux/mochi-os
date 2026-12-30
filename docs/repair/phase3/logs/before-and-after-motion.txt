@@ -1,0 +1,55 @@
+36 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [60 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  old: Quick Settings, into two pages and back: size changes while it is shown  [4, sizes [(432, 612), (432, 266), (432, 387)], 1126 looks]
+SEEN  old: three notifications: size changes while it is shown  [32, sizes [(432, 125), (432, 144), (432, 156), (432, 163), (432, 168), (432, 172), (432, 174), (432, 204), (432, 223), (432, 233), (432, 242), (432, 246), (432, 248), (432, 278), (432, 298), (432, 314), (432, 320), (432, 322), (432, 302), (432, 280), (432, 269), (432, 258), (432, 253), (432, 249), (432, 228), (432, 206), (432, 195), (432, 183), (432, 179), (432, 176), (432, 175)], 1050 looks]
+SEEN  old: a menu and its submenu: size changes while it is shown  [2, sizes [(324, 363), (345, 329)], 960 looks]
+SEEN  old: log out, asked and cancelled: size changes while it is shown  [2, sizes [(662, 290), (446, 252), (662, 242)], 937 looks]
+SEEN  old: the calendar, other months: size changes while it is shown  [0, sizes [(418, 547)], 1034 looks]
+SEEN  old: a second screen is plugged in: how long the first one was without…  [{'mochi-desktop': {'away_ms': 262, 'surfaces': 2}, 'mochi-bar': {'away_ms': 262, 'surfaces': 2}, 'mochi-dock': {'away_ms': 262, 'surfaces': 2}}, 1899 looks]
+SEEN  old: a second screen is taken away: how long the first one was without…  [{'mochi-desktop': {'away_ms': 183, 'surfaces': 3}, 'mochi-bar': {'away_ms': 183, 'surfaces': 3}, 'mochi-dock': {'away_ms': 183, 'surfaces': 2}}, 1947 looks]
+SEEN  old: a panel opened again while it closes is open afterwards  [{'launcher after 20 ms': True, 'quick-settings after 20 ms': True, 'launcher after 60 ms': True, 'quick-settings after 60 ms': True, 'launcher after 100 ms': True, 'quick-settings after 100 ms': True, 'launcher after 140 ms': True, 'quick-settings after 140 ms': True, 'launcher after 200 ms': True, 'quick-settings after 200 ms': True}]
+SEEN  old: from the command until the panel is there, ms  [{'launcher': 74, 'quick-settings': 45, 'notifications': 43, 'calendar': 36}]
+SEEN  old: the Stop button's height on the screen while an answer comes, and whether a click stopped it  [{'at': [247, 247, 264, 282, 299, 317, 317, 334, 352], 'stopped': True}]
+SEEN  old: the assistant's size changes in a chat  [(3, [(476, 579), (476, 667), (476, 685), (476, 696)])]
+SEEN  new: Quick Settings, into two pages and back: size changes while it is shown  [0, sizes [(432, 828)], 1040 looks]
+SEEN  new: three notifications: size changes while it is shown  [4, sizes [(432, 174), (432, 248), (432, 322)], 1098 looks]
+SEEN  new: a menu and its submenu: size changes while it is shown  [0, sizes [(345, 363)], 1040 looks]
+SEEN  new: log out, asked and cancelled: size changes while it is shown  [0, sizes [(662, 290)], 1030 looks]
+SEEN  new: the calendar, other months: size changes while it is shown  [0, sizes [(418, 683)], 1024 looks]
+SEEN  new: a second screen is plugged in: how long the first one was without…  [{'mochi-desktop': {'away_ms': 0, 'surfaces': 1}, 'mochi-bar': {'away_ms': 0, 'surfaces': 1}, 'mochi-dock': {'away_ms': 0, 'surfaces': 1}}, 1976 looks]
+SEEN  new: a second screen is taken away: how long the first one was without…  [{'mochi-desktop': {'away_ms': 0, 'surfaces': 1}, 'mochi-bar': {'away_ms': 0, 'surfaces': 1}, 'mochi-dock': {'away_ms': 0, 'surfaces': 1}}, 2102 looks]
+SEEN  new: a panel opened again while it closes is open afterwards  [{'launcher after 20 ms': True, 'quick-settings after 20 ms': True, 'launcher after 60 ms': True, 'quick-settings after 60 ms': True, 'launcher after 100 ms': True, 'quick-settings after 100 ms': True, 'launcher after 140 ms': True, 'quick-settings after 140 ms': True, 'launcher after 200 ms': True, 'quick-settings after 200 ms': True}]
+SEEN  new: from the command until the panel is there, ms  [{'launcher': 84, 'quick-settings': 44, 'notifications': 46, 'calendar': 36}]
+SEEN  new: the Stop button's height on the screen while an answer comes, and whether a click stopped it  [{'at': [609, 609, 609, 609, 609, 609, 609, 609, 609], 'stopped': True}]
+SEEN  new: the assistant's size changes in a chat  [(0, [(476, 740)])]
+PASS  Quick Settings, into two pages and back: the surface keeps its size  [0 changes, [(432, 828)]; before: (4, [(432, 612), (432, 266), (432, 387)])]
+PASS  three notifications: the surface gets one size per card  [4 changes, [(432, 174), (432, 248), (432, 322)]; before: (32, [(432, 125), (432, 144), (432, 156), (432, 163), (432, 168), (432, 172), (432, 174), (432, 204), (]
+PASS  a menu and its submenu: the surface keeps its size  [0 changes, [(345, 363)]; before: (2, [(324, 363), (345, 329)])]
+PASS  log out, asked and cancelled: the surface keeps its size  [0 changes, [(662, 290)]; before: (2, [(662, 290), (446, 252), (662, 242)])]
+PASS  the calendar, other months: the surface keeps its size  [0 changes, [(418, 683)]; before: (0, [(418, 547)])]
+PASS  an answer of the assistant: the surface keeps its size  [0 changes, [(476, 740)]; before: (3, [(476, 579), (476, 667), (476, 685), (476, 696)])]
+PASS  a second screen is plugged in: the first one doesn't notice  [{'mochi-desktop': {'away_ms': 0, 'surfaces': 1}, 'mochi-bar': {'away_ms': 0, 'surfaces': 1}, 'mochi-dock': {'away_ms': 0, 'surfaces': 1}}; before: {'mochi-deskt]
+PASS  a second screen is taken away: the first one doesn't notice  [{'mochi-desktop': {'away_ms': 0, 'surfaces': 1}, 'mochi-bar': {'away_ms': 0, 'surfaces': 1}, 'mochi-dock': {'away_ms': 0, 'surfaces': 1}}; before: {'mochi-deskt]
+PASS  the second screen has its own wallpaper, bar and dock, and they go with it  [{'plugged in': {'mochi-desktop': {'away_ms': 0, 'surfaces': 1}, 'mochi-bar': {'away_ms': 0, 'surfaces': 1}, 'mochi-dock': {'away_ms': 0, 'surfaces': 1}}, 'plugg]
+PASS  a panel opened again while it closes is open afterwards  [{'launcher after 20 ms': True, 'quick-settings after 20 ms': True, 'launcher after 60 ms': True, 'quick-settings after 60 ms': True, 'launcher after 100 ms': Tr]
+PASS  the Stop button stays where it is, and stops  [{'at': [609, 609, 609, 609, 609, 609, 609, 609, 609], 'stopped': True}; before: {'at': [247, 247, 264, 282, 299, 317, 317, 334, 352], 'stopped': True}]
+SEEN  memory at the end  [{'mochi-shell': (60, 63852), 'Hyprland': (40379, 212155)}]
+
+CHAPTERS
+0:00  Power on
+0:12  Before: from a page back to Quick Settings
+0:18  Before: a second screen is plugged in
+0:27  Before: a second screen is taken away
+0:37  Before: to an empty workspace and back
+0:41  Before: one notification after the other
+0:45  Before: opened again while it closes
+0:51  Before: an answer comes in
+1:04  After: from a page back to Quick Settings
+1:10  After: a second screen is plugged in
+1:19  After: a second screen is taken away
+1:29  After: to an empty workspace and back
+1:33  After: one notification after the other
+1:37  After: opened again while it closes
+1:43  After: an answer comes in

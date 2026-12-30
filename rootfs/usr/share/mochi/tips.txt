@@ -1,4 +1,7 @@
 Update everything|sudo dnf upgrade --refresh
+A new version of Mochi?|mochi-update
+Bring in the new Mochi|mochi-update install
+Repair Mochi's own files|mochi-update repair
 Check for updates without installing|dnf check-upgrade
 Update Flatpak apps|flatpak update
 Firmware updates|fwupdmgr get-updates

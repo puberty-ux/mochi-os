@@ -2,16 +2,53 @@
 <!DOCTYPE policyconfig PUBLIC
  "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Asking for a size changes nothing (it fetches the lists of packages, as Software does by itself), so it asks for no password.
+     Each command has an entry of its own: pkexec takes the first one that fits, in no particular order, so one for "all the rest" would
+     also be taken for these. A command that isn't here asks for the password. -->
 <policyconfig>
   <vendor>Mochi OS</vendor>
-  <action id="org.mochi.drivers">
-    <description>Install graphics drivers</description>
-    <message>Installing graphics drivers needs your password</message>
+  <action id="org.mochi.drivers.size">
+    <description>Ask how big a graphics driver is</description>
+    <message>Asking how big a graphics driver is needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-drivers</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">size</annotate>
+  </action>
+  <action id="org.mochi.drivers.install">
+    <description>Install a graphics driver</description>
+    <message>Installing the graphics driver needs your password</message>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
       <allow_active>auth_admin</allow_active>
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-drivers</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install</annotate>
+  </action>
+  <action id="org.mochi.drivers.remove">
+    <description>Remove a graphics driver</description>
+    <message>Going back to the open graphics driver needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-drivers</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">remove</annotate>
+  </action>
+  <action id="org.mochi.drivers.trust">
+    <description>Ask the firmware to trust the driver's key</description>
+    <message>Asking the PC's firmware to trust the driver's key needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/mochi-drivers</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">trust</annotate>
   </action>
 </policyconfig>

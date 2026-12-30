@@ -1,0 +1,45 @@
+34 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [56 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+SEEN  how Files opens it  [7z2409-x64.exe: application/vnd.microsoft.portable-executable org.mochi.Windows.desktop 7z2409-x64.msi: application/vnd.ms-msi org.mochi.Windows.desktop putty32.exe: application/vnd.microsoft.portable-executable org.mochi.Windows.desktop putty.exe: application/vnd.microsoft.portable-executable org.mochi.Windows.desktop]
+PASS  a double click on a Windows installer opens Mochi's question  [('org.mochi.Windows', 'Windows apps', [600, 458])]
+PASS  it knows 7-Zip, what Mochi has for it, and offers the support  [Windows apps “7z2409-x64.exe” is a Windows program A program for Windows: 7-Zip by Igor Pavlov Mochi is Linux, so it can't open it just like that. There are two]
+PASS  Cancel closes it
+PASS  and nothing was installed
+SEEN  asked  [Windows apps “putty.exe” is a Windows program A program for Windows: PuTTY suite by Simon Tatham Mochi is Linux, so it can't open it just like that. There are two ways: Find a Linux app Many programs have a version for Linux, or a cousin that does the same Search Install Windows App Support Windows apps Wine runs many Windows programs, not all. About 640 MB to download, 2.1 GB on the disk. Install]
+PASS  installed  [{'feature': 'windows', 'doing': 'install', 'pid': 3589, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
+SEEN  on the disk, MB  [1277]
+PASS  the same window goes on: it asks before it opens the program, and says that Wine is no cage  [Windows apps Open “putty.exe”? A program for Windows: PuTTY suite by Simon Tatham Wine is no cage: a Windows program can read and change all your files, as on W]
+PASS  PuTTY runs  [('putty.exe', 'PuTTY Configuration', [450, 410], True)]
+PASS  the question is gone by itself
+SEEN  Wine  [wine-11.23 (Staging) 1.7G /home/mochi/.wine ProgramData Program Files Program Files (x86) users windows]
+PASS  7-Zip's own installer opens  [('7z2409-x64.exe', '7-Zip 24.09 (x64) Setup')]
+PASS  it is installed, and has an entry like any app  [/home/mochi/.local/share/applications/wine/Programs/7-Zip/7-Zip File Manager.desktop /home/mochi/.local/share/applications/wine/Programs/7-Zip/7-Zip Help.deskto]
+PASS  7-Zip starts from Mochi's launcher  [('7zfm.exe', '7-Zip')]
+PASS  “Don't ask again” is kept for this file  [['7-Zip 24.09 (x64) Setup']]
+PASS  7z2409-x64.msi runs  [[('msiexec.exe', '7-Zip 24.09 (x64 edition) Setup')]]
+PASS  putty32.exe runs  [[('putty32.exe', 'PuTTY Configuration')]]
+PASS  without a file: Wine's tools  [Windows apps Double-click an .exe or .msi in Files. What an installer adds is in the launcher afterward Open a Windows program Choose a file… Remove Windows pro]
+PASS  removed  [{'feature': 'windows', 'doing': 'remove', 'pid': 6820, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
+PASS  nothing of Wine is left
+SEEN  what stays, because it is the person's  [1.7G /home/mochi/.wine 8]
+PASS  the launcher doesn't offer programs that can't start any more  [{'category': 'Favourites', 'query': '7-zip', 'hits': 1, 'titles': [], 'first': ''}]
+PASS  the Windows folder can go, too: into the trash  [ls: cannot access '/home/mochi/.wine': No such file or directory ls: cannot access '/home/mochi/.local/share/applications/wine': No such file or directory trash]
+PASS  the double click asks again  [org.mochi.Windows]
+PASS  installed from Flathub  [{'feature': 'bottles', 'doing': 'install', 'pid': 8055, 'says': 'Done', 'part': 1, 'done': True, 'error': None}]
+PASS  as big as Mochi had said  [{'MB downloaded': 1215, 'MB on the disk': 3301, "of the disk's room": 2932, 'said': [1215, 3300], 'parts': 'com.usebottles.bottles\tstable\t595.1\xa0MB\norg.fre]
+PASS  it opens  [('com.usebottles.bottles', 'Bottles')]
+PASS  and nothing of it stays, its base system neither  [({'feature': 'bottles', 'doing': 'remove', 'pid': 9816, 'says': 'Done', 'part': 1, 'done': True, 'error': None}, '')]
+
+CHAPTERS
+0:00  A Windows program
+0:10  Windows App Support
+0:43  PuTTY
+0:58  An installer
+1:23  In the launcher
+1:31  Taken away again
+1:46  Bottles

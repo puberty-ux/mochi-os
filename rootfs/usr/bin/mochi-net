@@ -2,7 +2,7 @@
 """mochi-net: Wi-Fi, cable, phone tethering and mobile broadband (via NetworkManager).
 
     mochi-net status [--json]     adapters, what each is connected to, and its address
-    mochi-net wifi [--json]       Wi-Fi networks in range (scans first)
+    mochi-net wifi [--json]       Wi-Fi networks in range (looks around first: some seconds)
     mochi-net wifi on | off       switch Wi-Fi
     mochi-net connect NAME        join a Wi-Fi network; asks for the password if needed
                                   (or reads it from standard input with --password-stdin)
@@ -20,6 +20,8 @@ import sys
 
 sys.path.insert(0, os.environ.get("MOCHI_PYDIR", "/usr/share/mochi/python"))
 import mochi_net as net  # noqa: E402
+
+PATIENCE = 12               # seconds for a look around: two or three are usual
 
 
 def bars(strength):
@@ -65,7 +67,8 @@ def main(argv):
             st = net.status()
             print(json.dumps(st, indent=2)) if as_json else show_status(st)
         elif cmd == "wifi" and not rest:
-            net.scan()
+            if net.status()["wifi_enabled"]:
+                net.scan(wait=PATIENCE)
             nets = net.networks()
             if as_json:
                 print(json.dumps(nets, indent=2))
@@ -75,16 +78,16 @@ def main(argv):
                 mark = "*" if n["active"] else ("saved" if n["known"] else "")
                 print(f"  {bars(n['strength'])} {n['ssid']:<32} {n['security_text']:<26} {n['band']:<7} {mark}")
         elif cmd == "wifi" and rest in (["on"], ["off"]):
-            net.set_wifi(rest[0] == "on")
-            print(f"Wi-Fi is {rest[0]}.")
+            print(f"Wi-Fi is {'on' if net.set_wifi(rest[0] == 'on') else 'off'}.")
         elif cmd == "connect" and len(rest) == 1:
             ssid = rest[0]
-            match = [n for n in net.networks() if n["ssid"] == ssid]
+            if not (match := [n for n in net.networks() if n["ssid"] == ssid]):
+                net.scan(wait=PATIENCE)
+                match = [n for n in net.networks() if n["ssid"] == ssid]
             password = None
             if match and match[0]["secure"] and not match[0]["known"]:
                 password = sys.stdin.readline().rstrip("\n") if stdin_pw else getpass.getpass(f"Password for {ssid}: ")
-            net.connect(ssid, password)
-            dev = net.wait_connected()
+            dev = net.join(ssid, password)
             print(f"Connected to {dev['ssid'] or ssid}" + (f", address {dev['ip4']}." if dev["ip4"] else "."))
         elif cmd == "disconnect" and len(rest) == 1:
             net.disconnect(rest[0])

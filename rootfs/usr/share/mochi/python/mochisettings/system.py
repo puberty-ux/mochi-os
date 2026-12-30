@@ -12,7 +12,9 @@ from gi.repository import Adw, GdkPixbuf, Gio, GLib, Gtk
 import mochi_ai
 import mochi_apps
 import mochi_bt
+import mochi_drivers
 import mochi_hypr
+import mochi_idle
 import mochi_keyboard
 import mochi_net
 import mochi_notify
@@ -21,7 +23,10 @@ import mochi_power
 import mochi_sound
 import mochi_sysinfo as si
 import mochi_ui as ui
+from mochi_tiles import tile
 from mochishell import services
+
+from . import drawing, drivers
 
 SCALES = [1.0, 1.25, 1.5, 1.75, 2.0]
 KEEP_SECONDS = 15
@@ -32,6 +37,8 @@ def monitors_lua():
 
 
 def start(argv, name=None):
+    if argv[0] != "mochi-shell-ctl":                         # that one opens a panel, no window
+        mochi_hypr.in_front()
     try:
         mochi_apps.start_scoped(argv, name)
     except OSError:
@@ -70,9 +77,10 @@ def page_network(app, page):
         mochi_net.set_vpn, v["path"], on, done=lambda _r, e: (e and app.toast(e), app.refresh()))), sub=v.get("kind") or "VPN") for v in vpns]
 
     def add():
-        dialog = Gtk.FileDialog(title="Choose a WireGuard file")
-        only = Gtk.FileFilter(name="WireGuard files (.conf)")
-        only.add_pattern("*.conf")
+        dialog = Gtk.FileDialog(title="Choose the file of your VPN")
+        only = Gtk.FileFilter(name="VPN files (.conf, .ovpn)")
+        for kind in ("*.conf", "*.ovpn"):
+            only.add_pattern(kind)
         store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(only)
         dialog.set_filters(store)
@@ -83,12 +91,39 @@ def page_network(app, page):
             except GLib.Error:
                 return
             if f and f.get_path():
-                ui.background(mochi_net.add_wireguard, f.get_path(), done=lambda _r, e: (
-                    app.toast(e or "The VPN is ready. Switch it on here or in Quick Settings."), app.refresh()))
+                add_vpn(app, f.get_path())
         dialog.open(app.win, None, picked)
-    rows.append(ui.row("Add a VPN", ui.chip("WireGuard file…", add, "plus"), sub="Your VPN provider gives you this file (it ends in .conf)"))
+    rows.append(ui.row("Add a VPN", ui.chip("Choose a file…", add, "plus"),
+                       sub="Your VPN provider gives you this file. It ends in .conf (WireGuard) or .ovpn (OpenVPN)"))
     if st.get("available"):
         page.append(ui.group(*rows, title="VPN"))
+    where = Gtk.Entry(placeholder_text="\\\\PC\\Folder", valign=Gtk.Align.CENTER, width_chars=22)
+
+    def open_folder():
+        try:
+            start(["nautilus", "--new-window", mochi_net.shared_folder(where.get_text())])
+        except mochi_net.NetError as err:
+            app.toast(err)
+    where.connect("activate", lambda *_: open_folder())
+    page.append(ui.group(ui.row("Open a shared folder", where, ui.chip("Open", open_folder), sub="Of a Windows PC or a network disk. Files asks for a password if it needs one."),
+                         title="Other PCs"))
+
+
+def add_vpn(app, path):
+    from .care import ask_login
+
+    def added(vpn, error):
+        app.refresh()
+        if error:
+            app.toast(error)
+        elif vpn["login"]:
+            ask_login(app, vpn["name"], lambda user, password: ui.background(mochi_net.vpn_login, vpn["path"], user, password, done=lambda _r, e: ready(e)))
+        else:
+            ready(None)
+
+    def ready(error):
+        app.toast(error or "The VPN is ready. Switch it on here or in Quick Settings.")
+    ui.background(mochi_net.add_vpn, path, done=added)
 
 
 # ---------------------------------------------------------------- Bluetooth
@@ -110,37 +145,62 @@ def page_bluetooth(app, page):
             rows.append(ui.row(d["name"], ui.switch(d["connected"], flip), sub=d["kind"] + battery))
         page.append(ui.group(*(rows or [ui.row("No paired devices yet")]), title="Your devices"))
     page.append(ui.group(link("Pair and manage devices", "Search, pair, forget", ["mochi-connections"])))
+    from .phone import phones                # it needs what is defined here
+    page.append(phones(app))
 
 
 # ---------------------------------------------------------------- Sound
 def page_sound(app, page):
-    st = mochi_sound.status()
-    if not st["available"]:
-        page.append(ui.group(ui.row("Sound", sub=st["error"])))
-        return
+    """The devices, and the apps that play. Drawn anew when one of them comes, goes or is changed elsewhere, but never under a hand."""
+    place = ui.box(vertical=True, spacing=20)
+    page.append(place)
+    installed, missed = mochi_apps.installed(), []
+    mouse, keys = Gtk.EventControllerMotion(), Gtk.EventControllerFocus()
+
+    def look():
+        missed[:] = [True] * (mouse.contains_pointer() or keys.contains_focus())
+        if not missed:
+            ui.background(mochi_sound.status, done=lambda st, _error: st and fill(st))
+        return False
+    for hand in (mouse, keys):
+        hand.connect("leave", lambda *_: missed and GLib.idle_add(look))
+        place.add_controller(hand)
 
     def say(_result, error):
         if error:
             app.toast(error)
-    for key, title in (("outputs", "Speakers and headphones"), ("inputs", "Microphones")):
-        rows, first = [], None
-        for d in st[key]:
-            check = Gtk.CheckButton(active=d["default"], valign=Gtk.Align.CENTER)
-            ui.name_it(check, f"Use {d['label']}")
-            if first:
-                check.set_group(first)
-            first = first or check
-            check.connect("toggled", lambda c, i=d["id"]: c.get_active() and ui.background(mochi_sound.set_default, i, done=say))
-            volume = ui.slider(min(d["volume"], 100), 0, 100, lambda v, i=d["id"]: ui.background(mochi_sound.set_volume, i, int(v), done=say),
-                               lambda v: f"{round(v)}%", wide=170)
-            volume.set_hexpand(False)
-            mute = ui.switch(not d["muted"], lambda on, i=d["id"]: ui.background(mochi_sound.set_mute, i, not on, done=say))
-            r = ui.row(d["label"], volume, volume.said, mute, picture=check, sub="Virtual device" if d["virtual"] else None)
-            ui.name_it(volume, f"{d['label']}: volume")
-            ui.name_it(mute, f"{d['label']}: sound on")
-            rows.append(r)
-        page.append(ui.group(*(rows or [ui.row("Nothing found")]), title=title))
-    page.append(ui.label("Quick Settings (Super + S) has the same sliders.", "dim", "small", margin_start=4))
+
+    def fill(st):
+        ui.clear(place)
+        if not st["available"]:
+            place.append(ui.group(ui.row("Sound", sub=st["error"])))
+            return
+        for key, title in (("outputs", "Speakers and headphones"), ("inputs", "Microphones"), ("apps", "Apps that play")):
+            rows, first = [], None
+            for d in st[key]:
+                name = d["label"]
+                if key == "apps":
+                    known = mochi_apps.match_sound(installed, mochi_sound.called(d))
+                    name = known["name"] if known else name
+                    picture = tile(28, app=known, key=None if known else "sound", custom=app.prefs["icon_custom"], own=app.theme.icons == "theme")
+                else:
+                    picture = Gtk.CheckButton(active=d["default"], valign=Gtk.Align.CENTER)
+                    ui.name_it(picture, f"Use {name}")
+                    if first:
+                        picture.set_group(first)
+                    first = first or picture
+                    picture.connect("toggled", lambda c, i=d["id"]: c.get_active() and ui.background(mochi_sound.set_default, i, done=say))
+                volume = ui.slider(min(d["volume"], 100), 0, 100, lambda v, i=d["id"]: ui.background(mochi_sound.set_volume, i, int(v), done=say),
+                                   lambda v: f"{round(v)}%", wide=170)
+                volume.set_hexpand(False)
+                mute = ui.switch(not d["muted"], lambda on, i=d["id"]: ui.background(mochi_sound.set_mute, i, not on, done=say))
+                rows.append(ui.row(name, volume, volume.said, mute, picture=picture, sub="Virtual device" if d.get("virtual") else None))
+                ui.name_it(volume, f"{name}: volume")
+                ui.name_it(mute, f"{name}: sound on")
+            place.append(ui.group(*(rows or [ui.row("No app plays anything right now" if key == "apps" else "Nothing found")]), title=title))
+        place.append(ui.label("Quick Settings (Super + S) has the same sliders.", "dim", "small", margin_start=4))
+    fill(mochi_sound.status())
+    app.leave.append(mochi_sound.watch(lambda: GLib.idle_add(look), first=services.die_with_parent))
 
 
 # ---------------------------------------------------------------- Display
@@ -252,9 +312,10 @@ def save_monitor(name, line):
         pass
     lines.append(line)
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path + ".tmp", "w", encoding="utf-8") as f:              # whole, or not at all: Hyprland reads it when it starts
         f.write("-- Display settings saved by Mochi Settings (read by hyprland.lua).\n")
         f.write("\n".join(lines) + "\n")
+    os.replace(path + ".tmp", path)
 
 
 # ---------------------------------------------------------------- Notifications
@@ -307,12 +368,30 @@ def page_power(app, page):
         check.connect("toggled", lambda c, x=pid: c.get_active() and ui.background(mochi_power.set_profile, x, done=lambda _r, e: e and app.toast(e)))
         rows.append(ui.row(name, picture=check, sub=about.get(pid), run=lambda c=check: c.set_active(True)))
     page.append(ui.group(*(rows or [ui.row("Not available", sub="This PC has no power modes to choose.")]), title="Power mode"))
+    nobody_there(app, page)
     br = mochi_power.brightness()
     if br["available"]:
         page.append(ui.group(ui.slider_row("Screen brightness", ui.slider(br["percent"], 1, 100, lambda v: ui.background(
             mochi_power.set_brightness, int(v), done=lambda _r, e: e and app.toast(e)), lambda v: f"{round(v)}%"))))
     else:
         page.append(ui.group(ui.row("Screen brightness", sub="Desktop monitors change it with their own buttons.")))
+
+
+def nobody_there(app, page):
+    """The screen goes dark, the PC sleeps; and who may come back. mochi-shell does what is chosen here."""
+    live, full = mochi_power.is_live(), mochi_hypr.available()
+    screen, sleep = (ui.drop_down(mochi_idle.choices(key, app.prefs[key]), app.prefs[key], lambda v, k=key: app.save(**{k: v})) for key in ("screen_off", "sleep_after"))
+    screen.set_sensitive(full)
+    again = ui.switch(app.prefs["ask_again"] and not live, lambda on: app.save(ask_again=on), sensitive=not live)
+    page.append(ui.group(
+        ui.row("Switch the screen off", screen, sub="Films and video calls keep it on" if full else "Not in safe graphics"),
+        ui.row("Sleep", sleep, sub="What is open stays open. Wakes up in a few seconds"),
+        ui.row("Ask for the password afterwards", again, sub="The live USB has no password" if live else "After sleeping, also when a laptop was closed, and when the screen was off"),
+        title="When nobody is at the PC"))
+
+    def show(prefs, _t):
+        ui.set_switch(again, prefs["ask_again"] and not live)
+    app.on_change(show)
 
 
 # ---------------------------------------------------------------- Keyboard
@@ -349,16 +428,17 @@ def layout_menu(app, codes):
     pop.set_child(ui.box(search, scroller, vertical=True, spacing=6, margin_top=6, margin_bottom=6, margin_start=6, margin_end=6))
     everything, common = mochi_keyboard.layouts(), set(mochi_keyboard.COMMON)
 
-    def fill(*_):
+    def fill(search):
         ui.clear(lst)
         q = search.get_text().casefold()
         hits = [(c, d) for c, d in everything if c not in codes and (q in d.casefold() or q == c)]
         for code, text in sorted(hits, key=lambda h: (h[0] not in common, h[1]))[:60]:
-            btn = ui.button(ui.label(text), lambda c=code: (pop.popdown(), set_layouts(app, codes + [c])), text, ("nav",), tip=False)
+            btn = ui.button(ui.label(text), None, text, ("nav",), tip=False)
+            btn.connect("clicked", lambda b, c=code: (b.get_ancestor(Gtk.Popover).popdown(), set_layouts(app, codes + [c])))
             btn.set_valign(Gtk.Align.FILL)
             lst.append(btn)
     search.connect("search-changed", fill)
-    fill()
+    fill(search)
     return pop
 
 
@@ -470,50 +550,29 @@ def page_aiboost(app, page):
 
 # ---------------------------------------------------------------- Graphics
 def page_graphics(app, page):
+    drawing.speed(app, page)
     wait = ui.group(ui.row("Looking at the graphics card…"))
     page.append(wait)
 
     def read():
-        def ask(what):
-            return json.loads(subprocess.run(["mochi-drivers", what, "--json"], capture_output=True, text=True, timeout=30, check=True).stdout)
-        return ask("detect"), ask("plan"), si.gpu_names()
+        return {**{what: mochi_drivers.ask(what) for what in ("detect", "plan", "explain")}, "names": si.gpu_names()}
 
     def told(answer, error):
         page.remove(wait)
         if error:
             page.append(ui.group(ui.row("Couldn't check the graphics card", sub=str(error))))
+            drawing.groups(app, page)
             return
-        info, plan, names = answer
+        info, names = answer["detect"], answer["names"]
         rows = []
         for i, gpu in enumerate(info["gpus"]):
             title = names[i] if i < len(names) else f"{gpu['vendor']} [{gpu['device_id']}]"
             rows.append(ui.row(title, sub=f"Driver: {gpu['driver_in_use'] or 'none'}. {gpu['advice']}"))
         page.append(ui.group(*(rows or [ui.row("No graphics card found")]), title="Graphics cards"))
-        rows = []
-        if plan["steps"]:
-            btn = ui.chip("Install…", lambda: install_drivers(app, btn, info))
-            btn.add_css_class("on")
-            rows.append(ui.row("Recommended drivers are missing", btn, sub="; ".join(s["what"] for s in plan["steps"])))
-        else:
-            rows.append(ui.row("Nothing to install", sub="Everything this card needs is in place."))
-        rows += [ui.row(note) for note in plan.get("notes", [])]
-        page.append(ui.group(*rows, title="Drivers"))
+        part = drivers.DriverPart(app, answer, lambda: ui.background(read, done=lambda new, trouble: app.toast(trouble) if trouble else part.told(new)))
+        page.append(part.box)
+        drawing.groups(app, page)
     ui.background(read, done=told)
-
-
-def install_drivers(app, btn, info):
-    if info.get("live"):
-        app.toast("Install Mochi first: drivers can't be added to the live USB.")
-        return
-    btn.set_sensitive(False)
-    btn.get_child().set_label("Installing…")
-
-    def done(res, err):
-        btn.get_child().set_label("Install…")
-        btn.set_sensitive(True)
-        app.toast("Driver install didn't finish. Details: /var/log/mochi-drivers.log" if err or res.returncode != 0
-                  else "Drivers installed. Restart the PC to use them.")
-    ui.background(lambda: subprocess.run(["pkexec", "/usr/bin/mochi-drivers", "install", "--yes"], capture_output=True, text=True), done=done)
 
 
 # ---------------------------------------------------------------- About
@@ -529,4 +588,4 @@ def page_about(app, page):
     page.append(ui.group(fact("Processor", s["cpu"]), fact("Memory", si.human_bin(s["ram"])), fact("Graphics", ", ".join(s["gpus"]) or "Unknown"),
                          fact("Storage", ", ".join(f"{si.human(d['size'])} {d['kind']}" for d in s["disks"]) or "Unknown"),
                          fact("Model", s["maker"] or "Unknown"), link("Full details", "Task Manager, Specs", ["mochi-taskmanager", "--specs"]),
-                         title="This PC"))
+                         link("Logs", "What the system and its programs wrote down, for finding faults", ["gnome-logs"]), title="This PC"))

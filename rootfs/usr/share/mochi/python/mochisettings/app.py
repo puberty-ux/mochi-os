@@ -1,4 +1,4 @@
-"""The Settings window: a list of pages on the left, the page on the right.
+"""The Settings window: a few groups on the left, on the right the open one, with a tab for each of its pages.
 
 Every control changes the real thing at once, through the same modules the
 desktop uses; the desktop follows while you drag. Each page about Mochi's own
@@ -20,12 +20,13 @@ import mochi_theme  # noqa: E402
 import mochi_ui as ui  # noqa: E402
 from mochi_tiles import tiles  # noqa: E402
 
-from . import desk, look, system  # noqa: E402
+from . import care, desk, drawing, language, look, system  # noqa: E402
 
 PAGES = mochi_pages.PAGES
 # Pages whose settings can go back to Mochi's own, and the settings they hold.
 RESTORES = {"appearance": ("appearance",), "glass": ("glass",), "wallpaper": ("wallpaper", "desktop"),
-            "icons": ("icons",), "topbar": ("topbar",), "dock": ("dock",), "motion": ("motion",), "access": ("access",)}
+            "icons": ("icons",), "topbar": ("topbar",), "dock": ("dock",), "motion": ("motion",), "access": ("access",), "graphics": ("graphics",),
+            "power": ("power",)}
 ALSO = {"appearance": ("icons",)}            # settings of another page that this one shows too
 OPACITY = {"dock": "dock", "topbar": "bar"}  # pages that show how see-through one part is
 
@@ -36,6 +37,7 @@ class Settings(Adw.Application):
         super().__init__(application_id="org.mochi.Settings", flags=flags)
         self.first_page = page
         self.for_app = None                  # --app ID: whose icon to change
+        self.way_back = None                 # the last message with "Undo"
         self.connect("activate", lambda *_: self.present_window(self.first_page))
         if command_line:
             # A second `mochi-settings --page x` lands here in the running copy.
@@ -61,7 +63,7 @@ class Settings(Adw.Application):
         self.live = []                       # what the open page wants to know: fn(prefs, theme)
         self.leave = []                      # what to stop when it closes
         self.dress = ui.Dress(self.win, extra=self.more_css, changed=self.follow)
-        self.nav = {}
+        self.nav, self.groups = {}, {}       # the names in the list: every page (when somebody searches), and the groups
         self.find = Gtk.Entry(placeholder_text="Find a setting", primary_icon_name="mochi-magnifying-glass-line-symbolic")
         self.find.add_css_class("find")
         ui.name_it(self.find, "Find a setting")
@@ -71,20 +73,23 @@ class Settings(Adw.Application):
         keys.connect("key-pressed", self.find_key)
         self.find.add_controller(keys)
         self.list = ui.box(vertical=True, spacing=1)
+        for key, title, symbol, pages in mochi_pages.GROUPS:
+            self.groups[key] = self.name_in_list(title, symbol, pages[0])
         for key, title, symbol, _words in PAGES:
-            btn = ui.button(ui.box(ui.icon(symbol, 18, line=key == "bluetooth"), ui.label(title), spacing=11),
-                            lambda k=key: self.show_page(k), title, ("nav",), tip=False)
-            btn.set_valign(Gtk.Align.FILL)
-            self.nav[key] = btn
-            self.list.append(btn)
-        self.nav["network"].set_margin_top(12)
+            where = mochi_pages.GROUP_OF[key][1]
+            self.nav[key] = self.name_in_list(title, symbol, key, where if where != title else "")
+            self.nav[key].set_visible(False)
+        self.groups["net"].set_margin_top(12)
         self.nothing = ui.label("Nothing here is called that.", "dim", "small", wrap=True, margin_start=12, margin_top=8)
         self.nothing.set_visible(False)
         pages = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
         pages.set_child(ui.box(self.list, self.nothing, vertical=True))
         self.pages = pages
+        # The window gets its real size after it has opened (smaller on a small screen): look again then.
+        pages.get_vadjustment().connect("notify::page-size", lambda *_: GLib.idle_add(self.show_chosen))
         side = ui.box(self.find, pages, vertical=True, spacing=8, css=("side",))
         side.set_size_request(224, -1)
+        side.set_hexpand(False)              # whatever the names in it would like
         self.side = side
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.SLIDE_LEFT, hexpand=True, vexpand=True)
@@ -99,7 +104,7 @@ class Settings(Adw.Application):
         narrow.add_setter(side, "visible", False)
         narrow.add_setter(self.menu_btn, "visible", True)
         self.win.add_breakpoint(narrow)
-        self.serial = 0
+        self.serial, self.tabs = 0, None
         shortcut = Gtk.ShortcutController()
         shortcut.add_shortcut(Gtk.Shortcut.new(Gtk.ShortcutTrigger.parse_string("<Control>f"),
                                                Gtk.CallbackAction.new(lambda *_: self.find.grab_focus())))
@@ -108,10 +113,19 @@ class Settings(Adw.Application):
 
     def more_css(self, t):
         """Icon tiles in this window, and the pages' own small styles."""
-        out = [tiles(t, (28, 38, 44, 52)), look.css(t), desk.css(t)]
+        out = [tiles(t, (28, 38, 44, 52)), look.css(t), desk.css(t), drawing.css(t)]
         for style in ("mono", "colour", "accent"):
             out.append(tiles(t, (44,), style, f".try-{style} "))
         return "\n".join(out)
+
+    def name_in_list(self, title, symbol, page, where=""):
+        inside = ui.box(ui.icon(symbol, 18, line=symbol == "bluetooth"), ui.label(title, hexpand=True), spacing=11)
+        if where:
+            inside.append(ui.label(where, "dim", "small"))
+        btn = ui.button(inside, lambda: self.show_page(page), title, ("nav",), tip=False)
+        btn.set_valign(Gtk.Align.FILL)
+        self.list.append(btn)
+        return btn
 
     def toggle_side(self):
         self.side.set_visible(not self.side.get_visible())
@@ -122,11 +136,12 @@ class Settings(Adw.Application):
     # ---- finding a page
     def filter(self):
         query = self.find.get_text().strip()
-        hits = [p[0] for p in mochi_pages.find(query)] if query else mochi_pages.KEYS
+        hits = [p[0] for p in mochi_pages.find(query)] if query else []
         for key, btn in self.nav.items():
             btn.set_visible(key in hits)
-        self.nav["network"].set_margin_top(0 if query else 12)
-        self.nothing.set_visible(not hits)
+        for btn in self.groups.values():
+            btn.set_visible(not query)
+        self.nothing.set_visible(bool(query and not hits))
         self.hits = hits
 
     def open_first(self):
@@ -149,18 +164,33 @@ class Settings(Adw.Application):
         order = mochi_pages.KEYS
         forward = self.current is None or order.index(key) >= order.index(self.current)
         same, self.current = key == self.current, key
-        for k, btn in self.nav.items():
-            (btn.add_css_class if k == key else btn.remove_css_class)("on")
-        GLib.idle_add(lambda: self.pages.get_child().scroll_to(self.nav[key], None) and False)
-        title = "Settings" if key == "home" else dict((p[0], p[1]) for p in PAGES)[key]
-        head = ui.box(ui.label(title, "page-title", hexpand=True))
+        group, title, _symbol, tabs = mochi_pages.GROUP_OF[key]
+        for k, btn in (*self.nav.items(), *self.groups.items()):
+            (btn.add_css_class if k in (key, group) else btn.remove_css_class)("on")
+        GLib.idle_add(self.show_chosen)
+        head = ui.box(ui.label("Settings" if key == "home" else title, "page-title", hexpand=True))
         head.set_size_request(-1, 34)
         if key in RESTORES:
             self.reset = ui.chip("Restore defaults", self.restore, "arrow-clockwise")
             head.append(self.reset)
-            self.on_change(lambda prefs, _t: self.reset.set_visible(any(prefs[k] != v for k, v in own_values(key, prefs).items())))
+
+            def offer(*_):
+                prefs = self.prefs
+                self.reset.set_visible(any(prefs[k] != v for k, v in own_values(key, prefs).items()) or bool(desk.shared_values(key)))
+            self.leave.append(desk.shared_watch(key, offer))
+            self.on_change(offer)
         page = ui.box(head, vertical=True, spacing=20, css=("page",))
-        module = next(m for m in (look, desk, system) if hasattr(m, "page_" + key))
+        focus = self.win.get_focus()
+        from_tab = self.tabs is not None and focus is not None and focus.is_ancestor(self.tabs)
+        self.tabs = None
+        if len(tabs) > 1:
+            self.tabs = ui.segments([(k, mochi_pages.TABS.get(k, mochi_pages.TITLES[k])) for k in tabs], key, self.show_page, title)
+            # On a narrow window they can be pushed sideways.
+            row = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.EXTERNAL, vscrollbar_policy=Gtk.PolicyType.NEVER,
+                                     propagate_natural_width=True, halign=Gtk.Align.START)
+            row.set_child(self.tabs)
+            page.append(row)
+        module = next(m for m in (look, desk, system, care, language) if hasattr(m, "page_" + key))
         getattr(module, "page_" + key)(self, page)
         scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         scroller.set_child(page)
@@ -170,26 +200,41 @@ class Settings(Adw.Application):
         self.stack.set_visible_child_full(str(self.serial), Gtk.StackTransitionType.SLIDE_LEFT if forward
                                           else Gtk.StackTransitionType.SLIDE_RIGHT)
         if old is not None:
-            GLib.timeout_add(400, lambda: self.stack.remove(old) and False)
+            GLib.timeout_add(400, lambda: self.stack.remove(old) or ui.let_go(old))
         if same and old is not None:         # rebuilt in place: stay where the person was reading
             at = old.get_vadjustment().get_value()
             GLib.idle_add(lambda: scroller.get_vadjustment().set_value(at) and False)
         self.scroller = scroller
+        if from_tab and self.tabs is not None:               # with the keyboard, too, one goes on from the same tab
+            self.tabs.buttons[key].grab_focus()
+
+    def chosen(self):
+        """The open page's name in the list: its group, or itself when somebody searches."""
+        btn = self.nav[self.current]
+        return btn if btn.get_visible() else self.groups[mochi_pages.GROUP_OF[self.current][0]]
+
+    def show_chosen(self):
+        """That name is never cut off at the end of the list."""
+        if self.current in self.nav:
+            self.pages.get_child().scroll_to(self.chosen(), None)
+        return False
 
     def refresh(self):
         self.show_page(self.current)
 
     def restore(self):
         """Mochi's own values for this page, with a way back."""
-        own = own_values(self.current, self.prefs)
-        before = {k: self.prefs[k] for k in own}
+        page, own = self.current, own_values(self.current, self.prefs)
+        before, shared = {k: self.prefs[k] for k in own}, desk.shared_values(page)
         self.save(**own)
-        if self.current == "topbar":
-            desk.clock_defaults()
-        if self.current == "access":
-            desk.access_defaults(self)
+        desk.shared_restore(page)
+        if page == "access":
+            desk.reader_off()
         toast = Adw.Toast(title="Mochi's own settings are back", button_label="Undo", timeout=8)
-        toast.connect("button-clicked", lambda *_: (self.save(**before), self.refresh()))
+        toast.connect("button-clicked", lambda *_: (self.save(**before), desk.shared_restore(page, shared), self.refresh()))
+        if self.way_back is not None:        # messages wait for each other: its "Undo" would be about the page before
+            self.way_back.dismiss()
+        self.way_back = toast
         self.toasts.add_toast(toast)
         self.refresh()
 
@@ -223,6 +268,8 @@ def own_values(page, prefs):
         glass = {part: {k: v for k, v in values.items() if (part, k) != (OPACITY[page], "opacity")}
                  for part, values in prefs["glass"].items()}
         own["glass"] = {part: values for part, values in glass.items() if values}
+    if page == "access" and prefs["performance"] == "low":       # its switch for the mode that the Graphics page has, too
+        own["performance"] = "auto"
     return own
 
 

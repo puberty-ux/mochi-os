@@ -1,0 +1,33 @@
+22 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [56 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  Settings > Power: Switch the screen off, 1 minute
+PASS  a minute after the last touch the screen is off  [62 s]
+PASS  and the PC is locked
+SEEN  how bright the picture is, of 255  [0]
+PASS  the mouse brings the picture back  [89]
+PASS  and the password the desktop
+PASS  a film plays in Video Player  [org.gnome.Showtime]
+PASS  and the screen stays on for it, though nobody touches anything (Video Player)  [on after 85 s]
+PASS  a film plays in a page in Firefox  [org.mozilla.firefox]
+PASS  and the screen stays on for it, though nobody touches anything (a page in Firefox)  [on after 85 s]
+PASS  without the password: dark after a minute, too  [58 s]
+PASS  and the mouse is enough to be back
+PASS  the PC sleeps by itself  [after 60.6 s]
+PASS  woken up, it asks for the password
+PASS  which opens it
+PASS  and it doesn't fall asleep again at once
+PASS  Never, chosen again: nothing waits any more  [inactive]
+PASS  and the screen stays on
+
+CHAPTERS
+0:00  Power on
+0:12  Dark
+0:19  A film
+0:33  Open
+0:38  Sleep
+0:47  Never

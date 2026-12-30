@@ -11,7 +11,8 @@ What must stay true everywhere:
 * The wallpaper stays visible behind panels, and text stays readable on it.
 * Wallpaper, interface colours and glass are independent settings.
 * Every control does something real. No sample values.
-* Movement explains where something came from. Nothing bounces or loops.
+* Movement explains where something came from. Nothing bounces, and nothing goes on for longer than what it
+  shows: the arcs of the Wi-Fi go round only while a network is being joined.
 
 ## Looks
 
@@ -50,15 +51,36 @@ main text, `fg2` small text, `sel` the selected item, `trk` slider tracks.
 
 One recipe for every surface: a soft light from the top edge that fades out at
 38% of the height, over the tint; a 1 px border; a 1 px inner highlight on the
-top edge; one wide soft shadow and one close one. Hyprland blurs what is
-behind it. Each part (top bar, dock, launcher, Quick Settings, notifications,
-widgets) can have its own opacity, border, highlight, reflection, shadow and
-corner, and can switch blur off. Blur strength is one value for the screen.
+top edge; one wide soft shadow and one close one. Each part (top bar, dock,
+launcher, Quick Settings, notifications, widgets) can have its own opacity,
+border, highlight, reflection, shadow and corner, and can switch blur off.
+Blur strength is one value for the screen.
+
+**Who softens what.** Hyprland blurs what is behind windows and panels. Behind
+the top bar and the dock there is only the wallpaper, so the shell shows it in
+them itself, softened once per wallpaper: no bright window can shine in, and the
+graphics card has less to do. (A dock that hides comes out over windows; there
+Hyprland does it.) The width, the contrast and the colours follow Hyprland's own
+formulas, so all glass looks like one kind (`frost()` in `mochi_look.py`). This is
+the design, called Premium in Settings. Three more modes ask less of the graphics
+card and change nothing but the softness, the shadows and how much moves
+([GRAPHICS.md](GRAPHICS.md#four-modes)); the bar and the dock keep the full
+softness in all but Solid. Cards that their driver can't run at full speed start in
+Balanced, with 8 px of blur, unless a person chose otherwise.
+
+**Two styles.** Frosted is the plain one. Lens is lighter, like milk glass (a thin
+layer of `#eef5ff`, mixed in as light), and bends what is behind Mochi's windows at
+their edges. Neither lets anything sharp through.
+
+**0% is the thinnest glass**, not none: 15% solid. 100% is a solid panel. Thinner,
+and what lies behind the glass would read like a part of it.
 
 **Readability.** Small text needs 4.5:1 against the panel over the brightest or
-darkest part of the wallpaper behind it. Mochi measures the wallpaper and
-raises the opacity when the chosen value would fail. The lowest values on the
-worst wallpaper are 73% (Pure), 76% (Silver), 77% (Graphite), 75% (Colourful).
+darkest part of the wallpaper behind it. Mochi measures the wallpaper and raises
+the opacity when the chosen value would fail, for panels over the desktop's
+icons and over windows by as much more as their text needs. The lowest values on
+the worst wallpaper are 73% (Pure), 76% (Silver), 77% (Graphite), 75%
+(Colourful).
 
 ## Sizes (px at 100%)
 
@@ -123,7 +145,7 @@ accent, app icon (dark tile `#45474d` to `#101113`, light tile `#fdfdfe` to
 
 Curves: *glide* `.22,1,.36,1` for things that appear, *settle* `.32,.72,0,1` for
 things that move, *leave* `.4,0,1,1` for things that go, *swap* `.65,0,.35,1`
-for colour changes.
+for colour changes, *draw* `.3,.2,.3,1` for the parts of an icon.
 
 | What | Time (ms) | How |
 |---|---|---|
@@ -133,17 +155,25 @@ for colour changes.
 | Dock magnify | 90 | Up to +45% over 2.4 icons |
 | App start | 520 | The icon lifts 13 px once; the window follows after 180 |
 | Window open / close | 320 / 180 | From and to 94% |
-| Minimise, restore | 340 | Shrinks and fades towards the dock |
+| Minimise, restore | 380 / 360 | A picture of the window flies into its dock icon and back; whole until it is nearly there |
+| Genie (an experiment, Settings → Motion) | 440 | The same picture, bent into a funnel |
 | Workspace | 420 | Slides |
 | Look change | 500 | Everything fades together; text stays readable |
 | Settings page | 260 | 14 px slide |
 | Dock hide, show | 300 | Slides over the edge |
 | Lock / unlock | 500 / 450 | Blurs in, clock settles |
 | Hover | 140 | Background only |
+| A status icon turns into another one | 160 to 520 | Only its parts move: the Wi-Fi fills up from its foot, a slash is drawn from left to right, the battery's charge glides, the sound's waves spread, the sun's rays are as long as the screen is bright |
+| Its switch goes on or off | 520 to 1050 | The airplane takes off and lands, the moon rises and sets, the rocket starts, the disc of light and dark turns over once |
+| A new message | 1000 | The bell swings 17 degrees, less and less, once |
+| A network is being joined, headphones are being connected | 1250 and 1000 a round | The arcs fill and fade, the Bluetooth sign sends something out: only as long as it takes |
 
-One speed setting and one strength setting apply to all of them, and six parts
+One speed setting and one strength setting apply to all of them, and seven parts
 can be switched off on their own. Reduce motion turns them into plain cuts.
 Animations never block input.
+
+An icon that stands still is always GTK's own picture of it, to the last pixel:
+the moving ones are put together from the same drawings (`mochishell/symbol.py`).
 
 ## What the pictures can't promise
 
@@ -153,8 +183,8 @@ These limits were shown to the owner and approved with the design.
 |---|---|---|
 | File, Edit, View menus in the bar | Most apps don't share their menus | Window, Go and Help menus that work with every app |
 | A different blur strength per panel | Hyprland has one | One strength; per part on/off, opacity, tint, border |
-| Glass that bends light | Hyprland 0.57 has a lens effect, untested on a real graphics card | Optional "Lens" style, Frosted by default |
-| Minimise into the dock | Hyprland has no minimise | The window goes to a side space, with a shrink-and-fade picture of it |
+| Glass that bends light | Hyprland 0.57 has a lens effect, untested on a real graphics card | Optional "Lens" style for what is behind windows, Frosted by default |
+| Minimise into the dock | Hyprland has no minimise | The window goes to a side space; a picture of it flies into the dock, or pours into it like a genie |
 | Live previews in the overview | Too heavy | Fresh still pictures |
 | Glass inside every app | Apps draw themselves | They follow light or dark, accent and corners |
 | All of this without a graphics card | Blur is too slow | The safe session gets the same bar and dock as solid panels |

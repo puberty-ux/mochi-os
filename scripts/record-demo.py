@@ -20,13 +20,16 @@ import argparse
 import http.server
 import json
 import os
+import queue
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import zlib
 
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -129,8 +132,22 @@ def read_ppm(path):
     return int(parts[1]), int(parts[2]), data[pos:]
 
 
+def write_png(path, width, height, pixels):
+    def chunk(kind, body):
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+    row = width * 3
+    rows = b"".join(b"\0" + pixels[y * row:(y + 1) * row] for y in range(height))
+    with open(path, "wb") as fh:
+        fh.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                 + chunk(b"IDAT", zlib.compress(rows, 6)) + chunk(b"IEND", b""))
+
+
 class Recorder(threading.Thread):
-    """Screenshots at a fixed rate into the current segment folder, with wall-clock stamps."""
+    """Screenshots at a fixed rate into the current segment folder, with wall-clock stamps.
+
+    They are taken as plain pictures and packed here afterwards. QEMU reads the screen row by row while it packs
+    a PNG, for almost a tenth of a second: whatever changed meanwhile was still old in the upper part of the
+    picture and new in the lower part, like a photo of a passing train."""
 
     def __init__(self, sock, fps):
         super().__init__(daemon=True)
@@ -140,6 +157,19 @@ class Recorder(threading.Thread):
         self.n = 0
         self.lock = threading.Lock()
         self.quit = False
+        self.raw = queue.Queue()
+        for _ in range(2):
+            threading.Thread(target=self.pack, daemon=True).start()
+
+    def pack(self):
+        while True:
+            path = self.raw.get()
+            try:
+                write_png(path[:-4] + ".png", *read_ppm(path))
+                os.unlink(path)
+            except (OSError, ValueError, IndexError) as err:
+                log(f"  a picture of the film is lost: {err!r}")
+            self.raw.task_done()
 
     def start_segment(self, folder):
         os.makedirs(folder, exist_ok=True)
@@ -147,23 +177,25 @@ class Recorder(threading.Thread):
             self.dir, self.n = folder, 0
 
     def stop_segment(self):
+        """All of its pictures are packed afterwards."""
         with self.lock:
             self.dir = None
+        self.raw.join()
 
     def run(self):
         while not self.quit:
             t0 = time.time()
             with self.lock:
-                folder = self.dir
-            if folder:
-                name = f"f{self.n:06d}.png"
-                try:
-                    self.q.shot(os.path.join(folder, name))
-                    with open(os.path.join(folder, "frames.txt"), "a") as log:
-                        log.write(f"{name} {t0:.3f}\n")
-                    self.n += 1
-                except (RuntimeError, EOFError, OSError):
-                    pass
+                if self.dir:
+                    path = os.path.join(self.dir, f"f{self.n:06d}")
+                    try:
+                        self.q.shot(path + ".ppm", fmt="ppm")
+                        with open(os.path.join(self.dir, "frames.txt"), "a") as fh:
+                            fh.write(f"{os.path.basename(path)}.png {t0:.3f}\n")
+                        self.n += 1
+                        self.raw.put(path + ".ppm")
+                    except (RuntimeError, EOFError, OSError):
+                        pass
             time.sleep(max(0.0, self.period - (time.time() - t0)))
 
 
@@ -186,12 +218,36 @@ class VM:
         for n, img in enumerate(usb_image or []):
             usb += ["-drive", f"if=none,id=stick{n},format=raw,file={img}",
                     "-device", f"usb-storage,bus=xhci.0,drive=stick{n}"]
-        drives = (["-cdrom", iso] if iso else []) + (["-drive", f"file={disk},if=virtio,format=qcow2"] if disk else [])
-        cmd = ["qemu-system-x86_64", *accel, "-m", str(mem), "-smp", str(smp), *drives, *boot,
-               "-vga", "std", "-display", "none", "-nic", "user,model=virtio-net-pci",
+        # VM_NEIGHBOUR: a disk that belongs to somebody else's system. It is the PC's first one, Mochi's own the second.
+        neighbour, firmware = os.environ.get("VM_NEIGHBOUR"), os.environ.get("VM_FIRMWARE")
+        uefi = firmware in ("uefi", "secure")
+        drives = ["-cdrom", iso] if iso else []
+        if neighbour:
+            drives += ["-drive", f"file={neighbour},if=virtio,format=raw"]
+        if disk and neighbour and not uefi:      # whoever has two systems tells the BIOS which disk to start from
+            drives += ["-drive", f"file={disk},if=none,id=mine,format=qcow2", "-device", "virtio-blk-pci,drive=mine" + ("" if iso else ",bootindex=1")]
+        elif disk:
+            drives += ["-drive", f"file={disk},if=virtio,format=qcow2"]
+        machine = []
+        if uefi:                                 # as PCs since about 2012 start. What it remembers (who may boot) stays with the disk.
+            code = next(f for f in ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_CODE.fd", "/usr/share/edk2/ovmf/OVMF_CODE.fd") if os.path.exists(f))
+            memory, new = (disk or os.path.join(self.dir, "uefi")) + ".vars", code.replace("CODE", "VARS")
+            if firmware == "secure":             # Secure Boot is on, with Microsoft's keys, like in a PC from the shop. Only the firmware itself may write to its memory (SMM).
+                code, new = "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd", "/usr/share/OVMF/OVMF_VARS_4M.ms.fd"
+                machine = ["-machine", "q35,smm=on", "-global", "driver=cfi.pflash01,property=secure,value=on", "-global", "ICH9-LPC.disable_s3=1"]
+            if not os.path.exists(memory):
+                shutil.copyfile(new, memory)
+            drives += ["-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={memory}"]
+        # VM_GRAPHICS=virtio: a graphics card with a pointer chip, which logs every order for it.
+        screen = (["-device", "virtio-vga", "-msg", "timestamp=on", "-trace", "enable=virtio_gpu_update_cursor"]
+                  if os.environ.get("VM_GRAPHICS") == "virtio" else ["-vga", "std"])
+        # VM_LAPTOP: a table that gives it a battery and a charger, translated from tests/vm/laptop/laptop.asl.
+        laptop = ["-acpitable", f"file={os.environ['VM_LAPTOP']}"] if os.environ.get("VM_LAPTOP") else []
+        cmd = ["qemu-system-x86_64", *accel, *machine, "-m", str(mem), "-smp", str(smp), *drives, *boot,
+               *screen, "-display", "none", "-nic", "user,model=virtio-net-pci",
                "-device", "virtio-keyboard-pci", "-device", "virtio-tablet-pci",
                "-audiodev", "none,id=snd0", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=snd0",
-               *usb,
+               *usb, *laptop,
                "-qmp", f"unix:{self.ctl_sock},server,nowait", "-qmp", f"unix:{self.rec_sock},server,nowait",
                "-serial", f"file:{os.path.join(self.dir, 'serial.log')}"]
         self.proc = subprocess.Popen(cmd, stdout=open(os.path.join(self.dir, "qemu.log"), "w"),
@@ -267,9 +323,9 @@ class VM:
 
 
 def desktop_visible(mean, distinct, size):
-    # A wallpaper with bar and dock: many shades (First Light: mean 122, over 1000).
+    # A wallpaper with bar and dock: many shades (First Light: mean 122, over 1000; far fewer on a screen with 16 bits).
     # The boot menu, the splash and text screens are nearly black with few colours.
-    return mean > 45 and distinct > 150
+    return mean > 45 and distinct > 40
 
 
 # ------------------------------------------------------------- file exchange
@@ -783,7 +839,7 @@ for t in dnd profile night boost dark; do
     case $t in
         dnd) say "   mako modes: $(makoctl mode | tr '\n' ' ')" ;;
         profile) say "   power profile: $(busctl get-property org.freedesktop.UPower.PowerProfiles /org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles ActiveProfile 2>&1)" ;;
-        night) say "   mochi-night-light: $(systemctl --user is-active mochi-night-light.service); $(journalctl --user -b -u mochi-night-light --no-pager -n 3 2>&1 | tail -2 | tr '\n' ' ')" ;;
+        night) say "   Hyprland's filter: $(hyprctl getoption decoration:screen_shader | head -1); mochi-night-light: $(systemctl --user is-active mochi-night-light.service); $(journalctl --user -b -u mochi-night-light --no-pager -n 3 2>&1 | tail -2 | tr '\n' ' ')" ;;
         boost) say "   AI Boost: $(mochi-lowram status | head -1)" ;;
         dark) say "   color-scheme $(gsettings get org.gnome.desktop.interface color-scheme), gtk-theme $(gsettings get org.gnome.desktop.interface gtk-theme), mako $(makoctl mode | tr '\n' ' ')"
               shot desktop-dark; act quick-settings; sleep 2; shot quick-dark; act quick-settings; act notifications; sleep 2; shot notifications-dark; act notifications ;;

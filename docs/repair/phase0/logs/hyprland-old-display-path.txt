@@ -1,0 +1,18 @@
+Hyprland's log on the old display path (virtio card, AQ_NO_ATOMIC=1). Only the lines about the display and the pointer.
+      1 WARN from aquamarine ]: drm: AQ_NO_ATOMIC enabled, using the legacy drm iface
+      2 DEBUG from aquamarine ]: Supported context extensions: (162) GL_EXT_blend_minmax GL_EXT_multi_draw_arrays GL_EXT_texture_filter_anisotropic GL_EXT_texture_compression_s3tc GL_EXT_tex
+      1 DEBUG from aquamarine ]: legacy drm: Modesetting CRTC 40
+      1 DEBUG from aquamarine ]: legacy drm: Modesetting CRTC, mode: clock 107300 hdisplay 1280 vdisplay 800 vrefresh 75
+      1 DEBUG from aquamarine ]: legacy drm: Modesetting CRTC 40
+      1 DEBUG from aquamarine ]: legacy drm: Modesetting CRTC, mode: clock 107300 hdisplay 1280 vdisplay 800 vrefresh 75
+      1 DEBUG from aquamarine ]: legacy drm: Modesetting CRTC 40
+      1 DEBUG from aquamarine ]: legacy drm: Modesetting CRTC, mode: clock 107300 hdisplay 1280 vdisplay 800 vrefresh 75
+      1 ERR from aquamarine ]: No support for gamma on the legacy iface
+      1 DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 47
+      1 DEBUG from aquamarine ]: legacy drm: cursor fb: 29 with bo handle 1 from fd 64, size [Vector2D: x: 64, y: 64]
+      1 DEBUG from aquamarine ]: drm: Cursor buffer imported into KMS with id 50
+    111 DEBUG from aquamarine ]: legacy drm: cursor fb: 29 with bo handle 1 from fd 60, size [Vector2D: x: 64, y: 64]
+      1 DEBUG from aquamarine ]: legacy drm: cursor fb: 29 with bo handle 1 from fd 60, size [Vector2D: x: 64, y: 64]DEBUG ]: [CCompositor::bumpNofile] Old rlimit: soft -> 1024, hard -> 5242
+      1 WARN from aquamarine ]: drm: AQ_NO_ATOMIC enabled, using the legacy drm iface
+      1 DEBUG from aquamarine ]: Supported context extensions: (162) GL_EXT_blend_minmax GL_EXT_multi_draw_arrays GL_EXT_texture_filter_anisotropic GL_EXT_texture_compression_s3tc GL_EXT_tex
+      1 DEBUG from aquamarine ]: Supported context extensions: (162) GL_EXT_blend_minmax GL_EXT_multi_draw_arrays GL_EXT_texture_filter_anisotropic GL_EXT_texture_compression_s3tc GL_EXT_tex

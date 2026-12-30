@@ -1,0 +1,26 @@
+16 passed, 0 failed
+
+PASS  UEFI: the boot menu shows itself
+PASS  boots from the boot menu to the desktop  [78 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installer sees Windows, and keeps it if nobody says otherwise  [['Share disk with other operating systems']]
+SEEN  the size could be typed  [False]
+PASS  Windows' part of the disk can be made smaller in the installer  [53.7 GB before, 24 GB now]
+PASS  before anything is written it says what will become of Windows, and wants a tick for it  [a (Virtio Block Device) vda Resizing the following partitions from Windows: vda3 | | 475,420 705x243 table | vda | | 475,441 606x185 check box | I understand th]
+PASS  every file of Windows is the same as before, byte by byte  [7 files]
+PASS  and its file systems are in order
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  Windows is in the boot menu  [menuentry_id_option="--id" menuentry_id_option="" menuentry 'Windows Boot Manager (on /dev/vda1)' --class windows --class os $menuentry_id_option 'osprober-efi-]
+PASS  the boot menu shows itself
+PASS  both are there, and Mochi starts
+PASS  the files on it can be read and written from Mochi, with a click in Files  [my photos from Mochi years of work]
+SEEN  the password was asked for  [['Windows']]
+PASS  and put away again  [Unmounted /dev/vda3. Unmounted /dev/vda4.]
+
+CHAPTERS
+0:00  Power on
+0:12  One disk, and Windows has all of it
+0:27  Both can be started
+0:38  The files of Windows

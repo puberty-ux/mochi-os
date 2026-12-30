@@ -6,12 +6,15 @@
   brightness   read from /sys/class/backlight, set through logind's
                Session.SetBrightness (no root, no helper)
   session      logind: power off, restart, suspend (polkit decides), log out
+  sleeping     logind waits until the screen is locked (Guard)
 
 Everything reports "not available" rather than guessing.
 """
 
 import glob
 import os
+import subprocess
+import threading
 
 import gi
 
@@ -87,15 +90,24 @@ def battery():
             "icon": dev.get("IconName") or "battery-missing-symbolic"}
 
 
+def _time_left(b):
+    h, m = divmod(b.get("minutes") or 0, 60)
+    return f"{h} h {m} min" if h else f"{m} min" if m else ""
+
+
 def battery_text(b):
     if not b.get("present"):
         return "No battery"
-    text = f"{b['percent']}%, {b['state']}"
-    if b.get("minutes"):
-        h, m = divmod(b["minutes"], 60)
-        left = f"{h} h {m} min" if h else f"{m} min"
+    text, left = f"{b['percent']}%, {b['state']}", _time_left(b)
+    if left:
         text += f" ({left} {'until full' if b['state'] == 'charging' else 'left'})"
     return text
+
+
+def battery_lines(b):
+    """The same in two short lines, for a narrow place."""
+    left = _time_left(b)
+    return f"Battery {b['percent']}%\n" + (b["state"] if not left else f"full in {left}" if b["state"] == "charging" else f"{left} left")
 
 
 # ---- power profiles ------------------------------------------------------
@@ -151,7 +163,7 @@ def backlights():
         except (OSError, ValueError):
             continue
         if top > 0:
-            out.append({"name": os.path.basename(dev), "max": top, "value": now, "type": kind,
+            out.append({"name": os.path.basename(dev), "path": dev, "max": top, "value": now, "type": kind,
                         "percent": round(100 * now / top)})
     # Firmware/platform interfaces are the ones that really drive laptop panels.
     rank = {"firmware": 0, "platform": 1, "raw": 2}
@@ -182,19 +194,98 @@ ACTIONS = {"poweroff": ("CanPowerOff", "PowerOff"), "reboot": ("CanReboot", "Reb
 
 
 def can(action):
-    """'yes', 'challenge' (asks for a password), 'no' or 'na' (not supported)."""
+    """'yes', 'challenge' (asks for a password), 'held' (something must not be cut off now, see `busy`; doing it all the same asks for a password),
+    'no' or 'na' (not supported)."""
     check, _ = ACTIONS[action]
     try:
-        return _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", check, reply="(s)")[0]
+        said = _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", check, reply="(s)")[0]
     except PowerError:
         return "na"
+    return "held" if "inhibit" in said else said                 # "inhibitor-blocked", "challenge-inhibitor-blocked"
+
+
+def busy():
+    """What must not be cut off now, in the words of whoever does it: ["The graphics driver is being installed"]. An update of the
+    system says it this way, too."""
+    try:
+        locks = _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", "ListInhibitors", reply="(a(ssssuu))")[0]
+    except PowerError:
+        return []
+    return list(dict.fromkeys(why for what, _who, why, mode, _uid, _pid in locks if mode.startswith("block") and "shutdown" in what.split(":")))
+
+
+INTERACTIVE, SKIP_INHIBITORS = 1, 1 << 4                          # logind's own numbers (sd-login)
 
 
 def do(action):
+    """Whoever calls this has asked the person before, and has said what `busy` says."""
     if action not in ACTIONS:
         raise PowerError(f"Unknown action: {action}")
     _, method = ACTIONS[action]
-    _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", method, GLib.Variant("(b)", (True,)))
+    if can(action) == "held":
+        _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", method + "WithFlags", GLib.Variant("(t)", (INTERACTIVE | SKIP_INHIBITORS,)), timeout=120000)
+    else:
+        _call(LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", method, GLib.Variant("(b)", (True,)))
+
+
+class Guard:
+    """Before the PC sleeps, whatever makes it sleep (the menu, the lid, the battery), something has to be done first: the screen is locked. logind waits
+    for that, five seconds at most, as long as somebody holds one of its "delay" locks. before() runs on a thread of its own; back() on the main
+    loop, when the PC is awake again."""
+
+    def __init__(self, before, back=lambda: None):
+        self.before, self.back, self.lock = before, back, None
+        try:
+            self.bus = _bus()
+        except PowerError:
+            self.bus = None
+            return
+        self.ear = self.bus.signal_subscribe(LOGIN, LOGIN + ".Manager", "PrepareForSleep", LOGIN_PATH, None, Gio.DBusSignalFlags.NONE,
+                                             lambda *a: self.told(a[5].unpack()[0]))
+        self.hold()
+
+    def hold(self):
+        """Again after every sleep: a lock is good for one."""
+        if self.lock is not None:
+            return
+        try:
+            said, files = self.bus.call_with_unix_fd_list_sync(
+                LOGIN, LOGIN_PATH, "org.freedesktop.login1.Manager", "Inhibit", GLib.Variant("(ssss)", ("sleep", "Mochi", "The screen is locked first", "delay")),
+                GLib.VariantType("(h)"), Gio.DBusCallFlags.NONE, 5000, None, None)
+            self.lock = files.get(said.unpack()[0])
+        except GLib.Error:
+            self.lock = None                     # then it sleeps without waiting
+
+    def told(self, going):
+        if not going:
+            self.hold()
+            self.back()
+            return
+        lock, self.lock = self.lock, None
+
+        def work():
+            try:
+                self.before()
+            finally:
+                if lock is not None:
+                    os.close(lock)
+        threading.Thread(target=work, daemon=True).start()
+
+    def end(self):
+        if self.bus is not None:
+            self.bus.signal_unsubscribe(self.ear)
+        if self.lock is not None:
+            os.close(self.lock)
+            self.lock = None
+
+
+def lock_screen(seconds=4.5):
+    """Locks it, and comes back when it is locked. (In a scope of its own: the lock screen must not end with the desktop's program.)"""
+    try:
+        return subprocess.run(["systemd-run", "--user", "--scope", "--quiet", "--collect", "mochi-lock", "--wait"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=seconds, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def log_out():

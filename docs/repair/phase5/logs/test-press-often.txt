@@ -1,0 +1,9 @@
+4 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [80 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  presses, lost ones  [(10, 0)]
+PASS  the button opens Settings every time  [10 of 10]
+
+CHAPTERS
+0:00  Power on

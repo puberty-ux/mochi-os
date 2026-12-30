@@ -246,7 +246,7 @@ class Launcher(Popup):
                   tip=bool(app["comment"]) or app["short"] != app["name"])       # the name alone is under the icon already
         btn.connect("clicked", lambda *_: self.start(app))
         click = Gtk.GestureClick(button=3)
-        click.connect("pressed", lambda *_: self.menu(btn, app))
+        click.connect("pressed", lambda g, *_: self.menu(g.get_widget(), app))
         btn.add_controller(click)
         return btn
 
@@ -269,7 +269,9 @@ class Launcher(Popup):
         if 0 <= index < len(self.hits):
             widget = self.hits[index][0]
             self._mark(widget, True)
-            self.entry.update_relation([Gtk.AccessibleRelation.ACTIVE_DESCENDANT], [widget])
+            # For screen readers. (GTK doesn't tell them about an "active descendant", and PyGObject 3.58 keeps every
+            # widget that it hands on that way: 20 KiB for each letter typed.)
+            self.entry.announce(getattr(widget, "said", "Search Software"), Gtk.AccessibleAnnouncementPriority.MEDIUM)
             ok, box = widget.compute_bounds(self.body)
             if ok:
                 view = self.scroller.get_vadjustment()

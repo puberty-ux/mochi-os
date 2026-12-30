@@ -46,7 +46,7 @@ BAR_MODULES = {
     "clock": "Clock and date", "user": "You and power", "quick": "Quick Settings", "monitor": "System monitor",
     "profile": "Power profile", "weather": "Weather", "layout": "Keyboard layout",
 }
-MOTION_PARTS = ("windows", "workspaces", "launcher", "dock", "panels", "notifications")
+MOTION_PARTS = ("windows", "workspaces", "launcher", "dock", "panels", "notifications", "icons")
 RECENT_MAX = 10
 
 
@@ -174,11 +174,19 @@ SCHEMA = {
     "motion_speed": (1.0, _number(0.25, 3), "motion"),
     "motion_strength": (100, _whole(0, 150), "motion"),
     "motion_parts": ({}, _switches(MOTION_PARTS), "motion"),
+    "minimise_effect": ("fly", _one_of("fly", "genie"), "motion"),           # genie: an experiment
     # accessibility
     "high_contrast": (False, _bool, "access"),
-    "low_resource": (False, _bool, "access"),
     "magnifier": (False, _bool, "access"),
     "screen_reader": (False, _bool, "access"),
+    # graphics. The last two are read by mochi-graphics before the desktop starts.
+    "performance": ("auto", _one_of("auto", *mochi_theme.PERFORMANCE), "graphics"),
+    "pointer": ("auto", _one_of("auto", "desktop", "card"), "graphics"),     # who draws the mouse pointer
+    "drawing": ("auto", _one_of("auto", "vulkan", "gl", "cairo"), "graphics"),       # how apps draw
+    # power: minutes without anybody at the PC. 0: never
+    "screen_off": (0, _whole(0, 240), "power"),
+    "sleep_after": (0, _whole(0, 480), "power"),
+    "ask_again": (True, _bool, "power"),                                     # the password, after the PC slept or the screen was off
     # desktop
     "desktop_icons": (True, _bool, "desktop"),
     "desktop_mark": (True, _bool, "desktop"),
@@ -189,10 +197,11 @@ SCHEMA = {
     "quiet_apps": ([], _texts, None),                                        # apps whose popups stay hidden
     "terminal_tips": (True, _bool, None),
     "night_light": (False, _bool, None),
+    "do_not_disturb": (False, _bool, None),                                  # mako forgets it with every start
     "welcome_done": (False, _bool, None),
 }
 DEFAULTS = {key: spec[0] for key, spec in SCHEMA.items()}
-PAGES = ("appearance", "glass", "wallpaper", "icons", "topbar", "dock", "motion", "access", "desktop")
+PAGES = ("appearance", "glass", "wallpaper", "icons", "topbar", "dock", "motion", "access", "graphics", "power", "desktop")
 
 
 def path():
@@ -224,6 +233,8 @@ def clean(data):
         return prefs
     if "version" not in data:
         data = migrate(data)
+    if data.get("low_resource") is True and "performance" not in data:       # a switch, before there were four modes
+        data = dict(data, performance="low")
     for key, (_default, check, _page) in SCHEMA.items():
         if key in data:
             try:
@@ -277,6 +288,17 @@ def update(**changes):
         prefs = clean({"version": VERSION, **prefs})
         save(prefs)
     return prefs
+
+
+def to_disk():
+    """What was chosen outlives a power cut a moment later. By itself the file system writes it down within half a minute. (Slow: not on the main thread.)"""
+    for place in (path(), os.path.dirname(path())):
+        with contextlib.suppress(OSError):
+            handle = os.open(place, os.O_RDONLY)
+            try:
+                os.fsync(handle)
+            finally:
+                os.close(handle)
 
 
 def restore(page):

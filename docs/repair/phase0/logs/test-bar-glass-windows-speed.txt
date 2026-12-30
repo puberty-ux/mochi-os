@@ -1,0 +1,54 @@
+42 passed, 1 failed
+
+PASS  boots from the boot menu to the desktop  [69 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  bar 56-percent: brightness of its middle and of its last 7 rows  [41 -> 55; rows 0-59: [35.3, 35.7, 35.9, 35.9, 36.3, 36.3, 36.7, 37.0, 37.3, 37.7, 38.1, 38.5, 38.9, 39.7, 40.1, 40.7, 41.1, 41.7, 42.2, 43.1, 43.7, 44.3, 45.0, 45.6, 46.2, 47.0, 47.9, 48.4, 49.2, 50.1, 51.0, 51.8, 52.6, 53.2, 54.2, 55.0, 55.8, 56.8, 57.8, 73.6, 24.8, 24.9, 23.8, 23.8, 23.9, 24.1, 24.8, 24.7, 25.4, 25.5, 24.2, 23.2, 22.6, 21.4, 71.3, 255.0, 255.0, 255.0, 255.0, 255.0]]
+SEEN  bar 25-percent: brightness of its middle and of its last 7 rows  [54 -> 78; rows 0-59: [44.9, 45.3, 45.6, 45.7, 46.2, 46.3, 46.9, 47.7, 48.2, 48.8, 49.7, 50.3, 51.0, 52.0, 52.7, 53.7, 54.5, 55.7, 56.7, 57.9, 58.8, 59.9, 61.0, 62.3, 63.4, 64.6, 66.1, 67.0, 68.7, 69.8, 71.2, 72.6, 74.3, 75.4, 76.9, 78.4, 80.0, 81.4, 83.0, 97.5, 24.8, 24.9, 23.8, 23.8, 23.9, 24.1, 24.8, 24.7, 25.4, 25.5, 24.2, 23.2, 22.6, 21.4, 71.3, 255.0, 255.0, 255.0, 255.0, 255.0]]
+SEEN  bar 12-percent: brightness of its middle and of its last 7 rows  [60 -> 89; rows 0-59: [49.5, 50.1, 50.4, 50.5, 51.2, 51.3, 51.9, 52.5, 53.1, 53.9, 55.1, 55.8, 56.5, 58.0, 58.6, 59.6, 60.6, 62.1, 63.3, 65.0, 66.0, 67.0, 68.2, 69.9, 71.3, 72.8, 74.2, 75.2, 77.3, 79.0, 80.6, 82.0, 83.8, 85.3, 87.2, 88.7, 90.5, 92.4, 94.4, 107.9, 24.8, 24.9, 23.8, 23.8, 23.9, 24.1, 24.8, 24.7, 25.4, 25.5, 24.2, 23.2, 22.6, 21.4, 71.3, 255.0, 255.0, 255.0, 255.0, 255.0]]
+SEEN  bar 5-percent: brightness of its middle and of its last 7 rows  [24 -> 24; rows 0-59: [23.9, 24.1, 23.9, 23.9, 24.0, 24.0, 24.1, 24.2, 24.1, 24.1, 24.1, 24.2, 24.3, 24.2, 24.2, 24.3, 24.3, 24.3, 24.3, 24.2, 24.6, 24.9, 25.6, 26.5, 27.8, 27.2, 26.0, 25.4, 24.7, 24.4, 24.4, 24.4, 24.4, 24.4, 24.4, 24.3, 24.4, 24.4, 24.3, 113.5, 24.8, 24.9, 23.8, 23.8, 23.9, 24.1, 24.8, 24.7, 25.4, 25.5, 24.2, 23.2, 22.6, 21.4, 71.3, 255.0, 255.0, 255.0, 255.0, 255.0]]
+SEEN  bar 0-percent: brightness of its middle and of its last 7 rows  [25 -> 25; rows 0-59: [24.3, 24.4, 24.2, 24.2, 24.3, 24.4, 24.4, 24.6, 24.5, 24.5, 24.4, 24.5, 24.6, 24.6, 24.5, 24.6, 24.6, 24.6, 24.7, 24.5, 24.9, 25.2, 26.0, 27.0, 28.3, 27.7, 26.5, 25.8, 25.1, 24.8, 24.7, 24.8, 24.7, 24.7, 24.7, 24.6, 24.7, 24.8, 24.6, 41.8, 24.8, 24.9, 23.8, 23.8, 23.9, 24.1, 24.8, 24.7, 25.4, 25.5, 24.2, 23.2, 22.6, 21.4, 71.3, 255.0, 255.0, 255.0, 255.0, 255.0]]
+SEEN  bar 12-percent-blur-28px: brightness of its middle and of its last 7 rows  [53 -> 84; rows 0-59: [42.2, 42.3, 43.1, 43.0, 43.8, 43.8, 44.7, 44.9, 46.3, 46.4, 48.0, 48.5, 50.0, 50.6, 51.7, 52.6, 54.0, 55.1, 56.3, 57.8, 59.2, 60.4, 61.7, 63.4, 65.1, 66.5, 68.0, 69.7, 71.8, 73.4, 74.8, 76.8, 78.9, 80.8, 82.3, 84.1, 86.8, 88.4, 90.1, 104.3, 24.8, 24.9, 23.8, 23.8, 23.9, 24.1, 24.8, 24.7, 25.4, 25.5, 24.2, 23.2, 22.6, 21.4, 71.3, 255.0, 255.0, 255.0, 255.0, 255.0]]
+SEEN  bar 12-percent-blur-16px: brightness of its middle and of its last 7 rows  [32 -> 62; rows 0-59: [26.1, 26.1, 26.5, 26.4, 26.6, 26.7, 26.9, 27.4, 27.7, 28.1, 28.4, 29.0, 29.3, 29.7, 30.1, 30.8, 31.5, 32.6, 33.5, 35.0, 35.9, 37.3, 38.0, 39.3, 40.6, 41.8, 43.2, 44.3, 46.7, 49.6, 51.5, 53.9, 55.9, 58.0, 59.8, 61.8, 64.6, 66.7, 69.8, 87.2, 24.8, 24.9, 23.8, 23.8, 23.9, 24.1, 24.8, 24.7, 25.4, 25.5, 24.2, 23.2, 22.6, 21.4, 71.3, 255.0, 255.0, 255.0, 255.0, 255.0]]
+SEEN  bar 12-percent-blur-8px: brightness of its middle and of its last 7 rows  [26 -> 33; rows 0-59: [25.5, 25.5, 25.6, 25.5, 25.6, 25.6, 25.5, 25.6, 25.6, 25.6, 25.7, 25.7, 25.7, 25.7, 25.8, 25.9, 25.9, 25.9, 25.9, 26.0, 26.0, 26.2, 26.1, 26.0, 26.1, 26.1, 26.3, 26.1, 26.9, 26.9, 27.1, 28.0, 28.5, 29.5, 30.3, 32.0, 34.1, 36.0, 37.9, 56.9, 24.8, 24.9, 23.8, 23.8, 23.9, 24.1, 24.8, 24.7, 25.4, 25.5, 24.2, 23.2, 22.6, 21.4, 71.3, 255.0, 255.0, 255.0, 255.0, 255.0]]
+SEEN  bar 12-percent-lens: brightness of its middle and of its last 7 rows  [68 -> 136; rows 0-59: [88.7, 94.3, 95.8, 94.9, 92.0, 85.8, 78.4, 73.4, 70.8, 68.7, 67.3, 65.9, 64.8, 64.5, 64.4, 64.8, 65.4, 66.2, 66.7, 67.5, 68.2, 69.1, 70.1, 71.2, 72.7, 73.3, 74.3, 76.1, 80.8, 86.6, 89.4, 93.6, 101.5, 114.8, 132.1, 144.5, 150.1, 153.0, 152.5, 146.6, 24.8, 24.9, 23.8, 23.8, 23.9, 24.1, 24.8, 24.7, 25.4, 25.5, 24.2, 23.2, 22.6, 21.4, 71.3, 255.0, 255.0, 255.0, 255.0, 255.0]]
+SEEN  bar 12-percent-no-window: brightness of its middle and of its last 7 rows  [26 -> 26; rows 0-59: [26.0, 26.0, 26.1, 26.0, 26.1, 26.0, 26.0, 26.0, 26.0, 26.0, 26.1, 26.0, 26.0, 26.0, 26.0, 26.1, 26.0, 26.0, 26.0, 26.1, 26.1, 26.2, 26.1, 26.0, 26.1, 26.1, 26.2, 26.0, 26.2, 26.2, 26.0, 26.2, 26.2, 26.2, 26.3, 26.2, 26.3, 26.2, 26.2, 43.2, 24.8, 24.9, 24.8, 24.8, 24.9, 25.1, 25.9, 26.7, 27.6, 27.9, 26.6, 26.4, 25.8, 25.3, 25.0, 25.1, 25.3, 25.1, 24.9, 24.9]]
+SEEN  everything at 0: opacity in use; panels are only frosted above 0.45, the bar above 0.10  [{'bar': 0.56, 'dock': 0.52, 'launcher': 0.62, 'quick': 0.62, 'notifications': 0.62, 'widgets': 0.62, 'menu': 0.62, 'window': 0.86}]
+SEEN  everything at -30: opacity in use; panels are only frosted above 0.45, the bar above 0.10  [{'bar': 0.392, 'dock': 0.364, 'launcher': 0.544, 'quick': 0.444, 'notifications': 0.444, 'widgets': 0.434, 'menu': 0.434, 'window': 0.86}]
+SEEN  everything at -60: opacity in use; panels are only frosted above 0.45, the bar above 0.10  [{'bar': 0.224, 'dock': 0.20800000000000002, 'launcher': 0.548, 'quick': 0.448, 'notifications': 0.448, 'widgets': 0.248, 'menu': 0.248, 'window': 0.86}]
+SEEN  everything at -100: opacity in use; panels are only frosted above 0.45, the bar above 0.10  [{'bar': 0.0, 'dock': 0.0, 'launcher': 0.55, 'quick': 0.44, 'notifications': 0.44, 'widgets': 0.16, 'menu': 0.0, 'window': 0.86}]
+SEEN  Settings over a page of text: see the picture  [([70, 59], [1140, 640])]
+PASS  a minimised window comes back from the dock
+SEEN  minimised on workspace 1, brought back from workspace 2: comes back changed  [before {'space': 1, 'screen': 0, 'at': [15, 55], 'size': [1250, 648], 'floating': False, 'fullscreen': 0} after {'space': 2, 'screen': 0, 'at': [15, 55], 'size': [1250, 648], 'floating': False, 'fullscreen': 0}]
+PASS  a floating window: back exactly as it was
+PASS  a maximized window: back exactly as it was
+PASS  a fullscreen window: back exactly as it was
+FAIL  B07 B08 minimise and restore: the test itself stopped  [KeyError('id')]
+SEEN  bars and docks with a second screen  [{'monitors': 2, 'dock_bounds': [[290, 80, 701, 72], [130, 80, 701, 72]]}]
+SEEN  minimised on the second screen, brought back from the first: comes back changed  [before {'space': 2, 'screen': 1, 'at': [1295, 55], 'size': [930, 388], 'floating': False, 'fullscreen': 0} after {'space': 1, 'screen': 0, 'at': [15, 55], 'size': [1250, 648], 'floating': False, 'fullscreen': 0}]
+SEEN  Rhythmbox in dark mode: mean brightness of its list (0 black, 255 white)  [255]
+SEEN  work, as delivered, nothing  [{'mochi-shell': '0% of a core', 'Hyprland': '169% of a core', 'frames': '{"fps": 67.7, "median_ms": 13.3, "p95_ms": 27.4, "p99_ms": 38.8, "worst_ms": 50.3, "late_over_25ms": 35, "frames": 407}'}]
+SEEN  work, as delivered, launcher  [{'mochi-shell': '3% of a core', 'Hyprland': '212% of a core', 'frames': '{"fps": 36.1, "median_ms": 13.5, "p95_ms": 80.0, "p99_ms": 121.4, "worst_ms": 173.5, "late_over_25ms": 77, "frames": 217}'}]
+SEEN  work, as delivered, dock  [{'mochi-shell': '15% of a core', 'Hyprland': '212% of a core', 'frames': '{"fps": 39.8, "median_ms": 26.5, "p95_ms": 53.4, "p99_ms": 67.0, "worst_ms": 82.1, "late_over_25ms": 156, "frames": 239}'}]
+SEEN  work, as delivered, workspaces  [{'mochi-shell': '2% of a core', 'Hyprland': '194% of a core', 'frames': '{"fps": 47.7, "median_ms": 13.3, "p95_ms": 50.0, "p99_ms": 79.9, "worst_ms": 120.0, "late_over_25ms": 70, "frames": 286}'}]
+SEEN  work, blur 8 px, nothing  [{'mochi-shell': '0% of a core', 'Hyprland': '68% of a core', 'frames': '{"fps": 71.8, "median_ms": 13.3, "p95_ms": 13.6, "p99_ms": 26.9, "worst_ms": 50.0, "late_over_25ms": 17, "frames": 430}'}]
+SEEN  work, blur 8 px, launcher  [{'mochi-shell': '3% of a core', 'Hyprland': '149% of a core', 'frames': '{"fps": 49.2, "median_ms": 13.3, "p95_ms": 54.5, "p99_ms": 92.1, "worst_ms": 119.2, "late_over_25ms": 56, "frames": 293}'}]
+SEEN  work, blur 8 px, dock  [{'mochi-shell': '18% of a core', 'Hyprland': '140% of a core', 'frames': '{"fps": 47.8, "median_ms": 26.1, "p95_ms": 28.0, "p99_ms": 40.0, "worst_ms": 41.4, "late_over_25ms": 150, "frames": 287}'}]
+SEEN  work, blur 8 px, workspaces  [{'mochi-shell': '3% of a core', 'Hyprland': '140% of a core', 'frames': '{"fps": 51.9, "median_ms": 13.3, "p95_ms": 53.2, "p99_ms": 79.0, "worst_ms": 83.3, "late_over_25ms": 85, "frames": 311}'}]
+SEEN  work, low resource, nothing  [{'mochi-shell': '0% of a core', 'Hyprland': '21% of a core', 'frames': '{"fps": 75.0, "median_ms": 13.3, "p95_ms": 13.5, "p99_ms": 16.2, "worst_ms": 16.7, "late_over_25ms": 0, "frames": 450}'}]
+SEEN  work, low resource, launcher  [{'mochi-shell': '1% of a core', 'Hyprland': '69% of a core', 'frames': '{"fps": 66.4, "median_ms": 13.3, "p95_ms": 26.7, "p99_ms": 39.4, "worst_ms": 40.0, "late_over_25ms": 50, "frames": 398}'}]
+SEEN  work, low resource, dock  [{'mochi-shell': '3% of a core', 'Hyprland': '54% of a core', 'frames': '{"fps": 74.8, "median_ms": 13.3, "p95_ms": 13.7, "p99_ms": 16.4, "worst_ms": 23.8, "late_over_25ms": 0, "frames": 449}'}]
+SEEN  work, low resource, workspaces  [{'mochi-shell': '4% of a core', 'Hyprland': '57% of a core', 'frames': '{"fps": 75.0, "median_ms": 13.3, "p95_ms": 13.9, "p99_ms": 24.0, "worst_ms": 25.9, "late_over_25ms": 2, "frames": 450}'}]
+SEEN  work, solid, nothing  [{'mochi-shell': '0% of a core', 'Hyprland': '25% of a core', 'frames': '{"fps": 75.0, "median_ms": 13.3, "p95_ms": 13.6, "p99_ms": 16.7, "worst_ms": 24.2, "late_over_25ms": 0, "frames": 450}'}]
+SEEN  work, solid, launcher  [{'mochi-shell': '1% of a core', 'Hyprland': '81% of a core', 'frames': '{"fps": 64.4, "median_ms": 13.4, "p95_ms": 26.9, "p99_ms": 28.2, "worst_ms": 39.4, "late_over_25ms": 62, "frames": 385}'}]
+SEEN  work, solid, dock  [{'mochi-shell': '28% of a core', 'Hyprland': '66% of a core', 'frames': '{"fps": 74.5, "median_ms": 13.3, "p95_ms": 14.0, "p99_ms": 16.4, "worst_ms": 33.3, "late_over_25ms": 1, "frames": 447}'}]
+SEEN  work, solid, workspaces  [{'mochi-shell': '5% of a core', 'Hyprland': '85% of a core', 'frames': '{"fps": 74.3, "median_ms": 13.3, "p95_ms": 14.0, "p99_ms": 26.4, "worst_ms": 26.6, "late_over_25ms": 7, "frames": 446}'}]
+SEEN  memory, MiB  [{'mochi-shell': 69, 'Hyprland': 233}]
+
+CHAPTERS
+0:00  Power on
+0:13  B04  Bright strip at the bottom of the bar
+0:28  B05  Things show through the glass
+1:05  B05  Things show through the glass
+1:28  B09 and B12  Panels from the bar
+2:03  B07  Minimise as it is today
+2:13  B08  Bringing a window back

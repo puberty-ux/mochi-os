@@ -1,0 +1,3 @@
+# Before anything is installed, updated or removed (by dnf, Software, or the automatic updates), Mochi remembers how the system is:
+# Settings > System > Updates > Earlier states. At most once in half an hour; without Btrfs it does nothing.
+pre_transaction:::enabled=host-only:/usr/bin/mochi-earlier make update --quiet

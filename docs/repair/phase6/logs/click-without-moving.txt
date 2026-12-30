@@ -1,0 +1,9 @@
+4 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [76 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  new: clicks that reached the new window, of 5  [{'normal': 5, 'floating': 5}]
+PASS  a click without a movement reaches the window that has just opened  [{'new': {'normal': 5, 'floating': 5}}]
+
+CHAPTERS
+0:00  Power on

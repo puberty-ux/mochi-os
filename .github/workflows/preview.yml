@@ -5,7 +5,7 @@ name: Desktop preview
 # keeps the pictures. Push to the branch `preview`, or run by hand.
 on:
   push:
-    branches: [preview, preview-scene, preview-install, preview-safe]
+    branches: [preview, preview-scene, preview-install, preview-safe, preview-repair]
   workflow_dispatch:
 
 permissions:
@@ -13,17 +13,45 @@ permissions:
   actions: read
 
 jobs:
+  plan:
+    # What to run: branch preview-scene: without the film; preview-install: only the installer,
+    # on an empty disk; preview-safe: only the film's chapter for PCs without a graphics card;
+    # preview-repair: the tests listed in tests/vm/repair/run.json (docs/repair). That file can
+    # also name another build ("iso") and say that it runs as it is ("overlay": false).
+    runs-on: ubuntu-latest
+    outputs:
+      scenes: ${{ steps.pick.outputs.scenes }}
+      iso: ${{ steps.pick.outputs.iso }}
+      overlay: ${{ steps.pick.outputs.overlay }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pick
+        run: |
+          iso=51219658045
+          overlay=true
+          case "$GITHUB_REF_NAME" in
+            preview-install) scenes='["install"]' ;;
+            preview-safe) scenes='["film-safe"]' ;;
+            preview-scene) scenes='["tests/vm/scene.py"]' ;;
+            preview-repair)
+              scenes=$(jq -c .scenes tests/vm/repair/run.json)
+              iso=$(jq -r ".iso // $iso" tests/vm/repair/run.json)
+              overlay=$(jq -r '.overlay != false' tests/vm/repair/run.json) ;;
+            *) scenes='["tests/vm/scene.py", "film"]' ;;
+          esac
+          { echo "scenes=$scenes"; echo "iso=$iso"; echo "overlay=$overlay"; } | tee -a "$GITHUB_OUTPUT"
+
   preview:
+    needs: plan
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # branch preview-scene: without the film; preview-install: only the installer, on an
-        # empty disk; preview-safe: only the film's chapter for PCs without a graphics card
-        scene: ${{ fromJSON(github.ref_name == 'preview-install' && '["install"]' || github.ref_name == 'preview-safe' && '["film-safe"]' || github.ref_name == 'preview-scene' && '["tests/vm/scene.py"]' || '["tests/vm/scene.py", "film"]') }}
-    timeout-minutes: 60
+        scene: ${{ fromJSON(needs.plan.outputs.scenes) }}
+    timeout-minutes: 100
     env:
-      RUN_ID: "51219658045"
+      RUN_ID: ${{ needs.plan.outputs.iso }}
+      OVERLAY: ${{ needs.plan.outputs.overlay }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -33,12 +61,8 @@ jobs:
           run-id: ${{ env.RUN_ID }}
           github-token: ${{ github.token }}
       - name: Install QEMU and video tools
-        timeout-minutes: 8
-        run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update -qq
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y -qq qemu-system-x86 xorriso ffmpeg fonts-dejavu-core dosfstools mtools exfatprogs ntfs-3g
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm || true
+        timeout-minutes: 25
+        run: bash scripts/ci-tools.sh qemu-system-x86 ovmf xorriso ffmpeg fonts-dejavu-core dosfstools mtools exfatprogs ntfs-3g acpica-tools gdisk
       - name: Packages this branch adds
         run: |
           mkdir -p rpms
@@ -47,15 +71,26 @@ jobs:
               bash -c 'dnf -y -q install dnf5-plugins >/dev/null 2>&1; grep -v "^#" /list/packages.txt | xargs dnf -y -q download --destdir /rpms --arch x86_64 --arch noarch'
           fi
           ls -la rpms
+      - name: An update to try out (a later version of this checkout, signed with a key that is thrown away)
+        run: |
+          case "${{ matrix.scene }}" in *.py) grep -q TEST_UPDATE "${{ matrix.scene }}" || exit 0 ;; *) exit 0 ;; esac
+          docker run --rm -v "$PWD:/src" registry.fedoraproject.org/fedora:45 bash /src/tests/vm/make-test-update.sh /src/update
       - name: Run the scene
         run: |
           if [ "${{ matrix.scene }}" = install ]; then python3 scripts/install-test.py out/*.iso preview
           else python3 scripts/preview-vm.py out/*.iso preview "${{ matrix.scene }}" rpms; fi
+      - name: A name for the results
+        if: always()
+        run: |
+          case "${{ matrix.scene }}" in
+            tests/vm/scene.py) echo "RESULT=mochi-preview" ;;
+            *) echo "RESULT=mochi-preview-$(basename "${{ matrix.scene }}" .py)" ;;
+          esac >> "$GITHUB_ENV"
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.scene == 'tests/vm/scene.py' && 'mochi-preview' || format('mochi-preview-{0}', matrix.scene) }}
+          name: ${{ env.RESULT }}
           path: |
             preview/
             !preview/clips

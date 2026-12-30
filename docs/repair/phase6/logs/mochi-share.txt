@@ -1,0 +1,68 @@
+47 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [77 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the firewall has a door for it now, without a password  [(1.0, 'public (default, active)\n target: default\n ingress-priority: 0\n egress-priority: 0\n icmp-block-inversion: no\n interfaces: ens3\n sources: \n service]
+PASS  the code leads to this PC  [http://10.0.2.15:5050/QWJB-Xei2EMn/]
+PASS  both are on the list  [['Holiday film.mp4', 'colour-forms.jpg']]
+PASS  started again with a folder: the same window takes it  [['Holiday film.mp4', 'colour-forms.jpg', 'Lake']]
+PASS  a camera reads the code from the screen, small and slanted  [['http://10.0.2.15:5050/QWJB-Xei2EMn/']]
+PASS  the film is on the phone, every byte of it
+PASS  the window says who is here  [['Samsung phone']]
+PASS  and that it was fetched  [['62.9\xa0MB · fetched 1 time']]
+PASS  pictures are shown small on the phone
+PASS  both files are on the PC, every byte of them  [({'IMG_2044.jpg': '486b483f690305025e5cb0eb5f2c9342133894d4d773f7aa65f30fe82ca91db6', 'VID_0012.mp4': '133982deeb1e6d69cbc4306a3d4641042b0779721a8c14ab608639d74]
+PASS  the window shows them, and the link  [([['IMG_2044.jpg', 3000000, 3000000, 'done', 'Samsung phone'], ['VID_0012.mp4', 40000000, 40000000, 'done', 'Samsung phone']], [['https://fedoraproject.org/', ']
+PASS  a text from the PC is on the phone  [See you at eight Mochi Copy]
+PASS  four seconds without a network in the middle of a file: it goes on by itself, and arrives whole  [Waiting for the connection…]
+PASS  wrong digits: no way in  [این رقم‌ها درست نیست. دوباره به پنجره نگاه کنید.]
+PASS  the right ones open it. What the other phone sent isn't there
+PASS  now it is, but not for the one it came from  [Holiday film.mp4 ⁦62.9 MB⁩ colour-forms.jpg ⁦156 KB⁩ Lake پوشه · ⁦478 KB⁩ IMG_2044.jpg ⁦3.0 MB⁩ · Samsung phone VID_0012.mp4 ⁦40.0 MB⁩ · Samsung phone]
+PASS  no fault in the pages
+PASS  a new code: whoever was in is out  [The connection to Mochi is gone. Is Mochi Share still open there?]
+PASS  closed: the door in the firewall is shut and nobody listens  [0]
+PASS  and nothing of it is saved
+PASS  the PC is in HomeNet  [wlan0:wifi:HomeNet]
+PASS  it is there  [(['Mochi Share', 'prhawacxrx', '10.42.0.1'], ['Same Wi-Fi', 'Own network', 'Bluetooth', '1 Join', '2 Open', 'Scan this first: it joins the network', 'If the pho]
+PASS  the first code joins it, and a camera can read it  [('WIFI:T:WPA;S:Mochi Share;P:prhawacxrx;;', ['WIFI:T:WPA;S:Mochi Share;P:prhawacxrx;;'])]
+SEEN  what the adapter does  [Interface wlan0 ifindex 3 wdev 0x1 addr 8a:d6:13:06:1b:08 ssid Mochi Share type AP wiphy 0 channel 6 (2437 MHz), width: 20 MHz, center1: 2437 MHz txpower 20.00 dBm multicast TXQ: qsz-byt qsz-pkt flows drops marks overlmt hashcol tx-bytes tx-packets 0 0 0 0 0 0 0 0 0]
+PASS  a phone joins with that password and gets an address  [wlan4 UP 10.42.0.188/24 nameserver 10.42.0.1]
+PASS  the window goes on to the second code by itself  [(2, 'http://10.42.0.1:5050/cGNmfApxehuP/')]
+PASS  a camera reads that one, too  [['http://10.42.0.1:5050/cGNmfApxehuP/']]
+PASS  the phone sees the page, through the firewall  [<!doctype html> <!-- What another device sees of Mochi Share (mochi_share.py). Written for old browsers, too: phones and TVs of ten years ago. --> <html lang="e]
+PASS  a file in each direction through the air  [fetched {"at": 5000000, "done": true} 68a7a002237e7db18b31b4be7e902edc656cb15f6deb103f58f43fd1d17b8b32 -]
+SEEN  how fast  [1073676]
+PASS  this PC has the internet by cable: the phone gets it, too  [OK]
+PASS  back in HomeNet by itself  [wlan0:wifi:HomeNet]
+PASS  nothing of it is saved  [Wired connection 1 HomeNet lo]
+PASS  in a country that allows it: 5 GHz, which is faster  [Interface wlan0 ifindex 3 wdev 0x1 addr 8a:d6:13:06:1b:08 ssid Mochi Share type AP wiphy 0 channel 36 (5180 MHz), width: 20 MHz, center1: 5180 MHz txpower 23.00]
+PASS  with the same name and password as before  [['Mochi Share', 'prhawacxrx', '10.42.0.1']]
+PASS  Mochi Share is shot dead: its network is gone, too  [Wired connection 1 lo]
+PASS  a stranger: the PC and the phone show the same code  [('822908', '822908')]
+PASS  the PC asks before it takes anything  [['Mochi Phone wants to send something', 'Phone photo.jpg, 60.0\xa0kB', 'No', 'Take it']]
+PASS  a file over Bluetooth is on the PC, every byte  [([['Phone photo.jpg', 3920, 60000, 'done', 'Mochi Phone']], 'same', 'Started mochi-buds.service - [systemd-run] /usr/sbin/python3 /tmp/laptop/buds.py /tmp/lapto]
+PASS  others can find this PC meanwhile
+PASS  a phone that is paired is on the list at once  [['Same Wi-Fi', 'Own network', 'Bluetooth', "Slow, but it needs no network at all. iPhones can't do this: for them take one of the other two.", 'Receive over Blu]
+PASS  a file from the PC is on the phone, without a question this time  [('Hello from the PC', 'Started mochi-buds.service - [systemd-run] /usr/sbin/python3 /tmp/laptop/buds.py /tmp/laptop/bumble phone.\nin range Mochi Phone\nconnect]
+PASS  receiving is off: nobody finds this PC
+PASS  a stranger: the PC and the phone show the same code  [('828447', '828447')]
+PASS  found by looking around, paired, and the file is there  [('Hello from the PC', 'Started mochi-buds.service - [systemd-run] /usr/sbin/python3 /tmp/laptop/buds.py /tmp/laptop/bumble phone.\nin range Mochi Phone\nconnect]
+SEEN  what Mochi Share said  [Started share-test.service - [systemd-run] /usr/bin/python3 /tmp/drive_share.py /tmp/share-answer.json "/home/liveuser/Videos/Holiday film.mp4". share-test.service: Consumed 4.272s CPU time over 1min 15.917s wall clock time, 173.6M memory peak. Started share-test.service - [systemd-run] /usr/bin/python3 /tmp/drive_share.py /tmp/share-answer.json /usr/share/mochi/logo/mochi-black.svg /usr/share/moc]
+PASS  closed: nobody finds this PC any more
+SEEN  memory of Files, MB  [89.8281]
+PASS  Files has no trouble with it
+SEEN  trouble of another program, wsdd from Fedora  [Dec 27 17:54:18 localhost-live gvfsd[3200]: 2026-12-27 17:54:18,977:wsdd ERROR(pid 3200): error while sending packet on wlan0: [Errno 9] Bad file descriptor Dec 27 17:54:19 localhost-live gvfsd[3200]: 2026-12-27 17:54:19,441:wsdd ERROR(pid 3200): error while sending packet on wlan0: [Errno 9] Bad file descriptor Dec 27 17:54:19 localhost-live gvfsd[3200]: 2026-12-27 17:54:19,942:wsdd ERROR(pid 320]
+SEEN  what Mochi Share said  [Started share-test.service - [systemd-run] /usr/bin/python3 /tmp/drive_share.py /tmp/share-answer.json "/home/liveuser/Videos/Holiday film.mp4". share-test.service: Consumed 4.272s CPU time over 1min 15.917s wall clock time, 173.6M memory peak. Started share-test.service - [systemd-run] /usr/bin/python3 /tmp/drive_share.py /tmp/share-answer.json /usr/share/mochi/logo/mochi-black.svg /usr/share/moc]
+
+CHAPTERS
+0:00  Power on
+0:12  Mochi Share: files for the others
+0:22  A phone scans the code
+0:29  The phone sends
+0:33  A text for the others
+0:40  A common table
+0:44  No Wi-Fi around: the PC makes a network
+0:53  Afterwards
+0:58  Bluetooth: the phone sends
+1:13  Bluetooth: the PC sends
+1:20  Somebody new

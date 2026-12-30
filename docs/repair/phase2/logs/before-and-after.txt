@@ -1,0 +1,119 @@
+97 passed, 1 failed
+
+PASS  boots from the boot menu to the desktop  [95 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  old: light that gets into the glass, frosted, 15%  [from a white window: bar +65.9, dock +50.7; the bar's foot without any window: +0.2 of 255]
+SEEN  old: light that gets into the glass, lens, 15%  [from a white window: bar +46.6, dock +25.1; the bar's foot without any window: +38.6 of 255]
+SEEN  old: light that gets into the glass, frosted, as designed  [from a white window: bar +34.0, dock +29.1; the bar's foot without any window: +0.1 of 255]
+SEEN  old: light that gets into the glass, lens, as designed  [from a white window: bar +24.0, dock +14.5; the bar's foot without any window: +20.0 of 255]
+SEEN  old: Frosted and Lens, how light the bar and the dock are  [{('custom', 'frosted'): [24.0, 45.6], ('custom', 'lens'): [35.5, 60.4], ('pure', 'frosted'): [52.6, 135.5], ('pure', 'lens'): [57.9, 140.8]}]
+SEEN  old: seeing through, dark, opacity 0  [{'menu': 1.7, 'bar': 2.0}]
+SEEN  old: seeing through, dark, opacity -50  [{'menu': 113.0, 'bar': 3.0}]
+SEEN  old: seeing through, dark, opacity -100  [{'menu': 163.7, 'bar': 125.0}]
+SEEN  old: seeing through, light, opacity 0  [{'menu': 1.0, 'bar': 2.0}]
+SEEN  old: seeing through, light, opacity -50  [{'menu': 1.7, 'bar': 3.3}]
+SEEN  old: seeing through, light, opacity -100  [{'menu': 1.7, 'bar': 4.0}]
+SEEN  old: Settings, frosted  [0.05]
+SEEN  old: Settings, lens  [0.37]
+SEEN  old: Settings, corner  [{'corner': 49, 'beside the card': 29, 'row': 61}]
+SEEN  old: Settings, list  [[502, 536, 530]]
+SEEN  old: panels, hint  [5043]
+SEEN  old: how sharp the text beside Quick Settings stays (1 is untouched; a shadow darkens it a little)  [{'in the shadow': 0.99, 'far away': 0.99, 'sizes': {'mochi-desktop': [1280, 800], 'mochi-bar': [1280, 40], 'mochi-dock': [1280, 164], 'mochi-catcher': [1280, 800], 'mochi-quick': [432, 612]}}]
+SEEN  speed old, nothing  [64.0 pictures/s, slowest 5% 34 ms, Hyprland 201% of a core, shell 0%]
+SEEN  speed old, launcher  [32.0 pictures/s, slowest 5% 100 ms, Hyprland 217% of a core, shell 3%]
+SEEN  speed old, dock  [29.8 pictures/s, slowest 5% 67 ms, Hyprland 206% of a core, shell 17%]
+SEEN  speed old, memory in MiB  [{'mochi-shell': 80, 'Hyprland': 226}]
+SEEN  new: light that gets into the glass, frosted, 15%  [from a white window: bar +0.0, dock +0.6; the bar's foot without any window: +0.2 of 255]
+SEEN  new: light that gets into the glass, lens, 15%  [from a white window: bar +0.0, dock +0.4; the bar's foot without any window: +0.2 of 255]
+SEEN  new: light that gets into the glass, frosted, as designed  [from a white window: bar +0.0, dock +0.5; the bar's foot without any window: +0.1 of 255]
+SEEN  new: light that gets into the glass, lens, as designed  [from a white window: bar +0.0, dock +0.4; the bar's foot without any window: +0.1 of 255]
+SEEN  new: Frosted and Lens, how light the bar and the dock are  [{('custom', 'frosted'): [24.3, 46.0], ('custom', 'lens'): [36.0, 60.6], ('pure', 'frosted'): [52.9, 136.7], ('pure', 'lens'): [58.3, 141.1]}]
+SEEN  new: seeing through, dark, opacity 0  [{'menu': 1.3, 'bar': 1.0, 'on': ['icons'], 'alpha': {'bar': 0.56, 'dock': 0.52, 'launcher': 0.62, 'quick': 0.62, 'notifications': 0.62, 'widgets': 0.62, 'menu': 0.62, 'window': 0.86}}]
+SEEN  new: seeing through, dark, opacity -50  [{'menu': 2.0, 'bar': 1.0, 'on': ['icons'], 'alpha': {'bar': 0.355, 'dock': 0.33499999999999996, 'launcher': 0.545, 'quick': 0.445, 'notifications': 0.445, 'widgets': 0.385, 'menu': 0.385, 'window': 0.86}}]
+SEEN  new: seeing through, dark, opacity -100  [{'menu': 2.0, 'bar': 1.0, 'on': ['icons'], 'alpha': {'bar': 0.15, 'dock': 0.15, 'launcher': 0.55, 'quick': 0.44, 'notifications': 0.44, 'widgets': 0.16, 'menu': 0.15, 'window': 0.86}}]
+SEEN  new: seeing through, light, opacity 0  [{'menu': 1.0, 'bar': 1.0, 'on': ['icons'], 'alpha': {'bar': 0.46, 'dock': 0.38, 'launcher': 0.74, 'quick': 0.74, 'notifications': 0.74, 'widgets': 0.74, 'menu': 0.74, 'window': 0.86}}]
+SEEN  new: seeing through, light, opacity -50  [{'menu': 1.3, 'bar': 1.0, 'on': ['icons'], 'alpha': {'bar': 0.305, 'dock': 0.265, 'launcher': 0.675, 'quick': 0.605, 'notifications': 0.605, 'widgets': 0.685, 'menu': 0.665, 'window': 0.86}}]
+SEEN  new: seeing through, light, opacity -100  [{'menu': 1.0, 'bar': 1.0, 'on': ['icons'], 'alpha': {'bar': 0.15, 'dock': 0.15, 'launcher': 0.68, 'quick': 0.61, 'notifications': 0.61, 'widgets': 0.68, 'menu': 0.67, 'window': 0.86}}]
+SEEN  new: Settings, frosted  [0.05]
+SEEN  new: Settings, lens  [0.05]
+SEEN  new: Settings, corner  [{'corner': 28, 'beside the card': 28, 'row': 61}]
+SEEN  new: Settings, list  [[496, 530, 530]]
+SEEN  new: panels, hint  [0]
+SEEN  new: panels, sound  [['sound-out', False]]
+SEEN  new: panels, network  [['wifi', False]]
+SEEN  new: how sharp the text beside Quick Settings stays (1 is untouched; a shadow darkens it a little)  [{'in the shadow': 0.99, 'far away': 0.99, 'sizes': {'mochi-desktop': [1280, 800], 'mochi-bar': [1280, 40], 'mochi-dock': [1280, 164], 'mochi-catcher': [1280, 800], 'mochi-quick': [432, 612]}}]
+SEEN  speed new, nothing  [71.8 pictures/s, slowest 5% 20 ms, Hyprland 39% of a core, shell 0%]
+SEEN  speed new, launcher  [54.0 pictures/s, slowest 5% 65 ms, Hyprland 109% of a core, shell 3%]
+SEEN  speed new, dock  [74.2 pictures/s, slowest 5% 14 ms, Hyprland 81% of a core, shell 32%]
+SEEN  speed new, memory in MiB  [{'mochi-shell': 108, 'Hyprland': 229}]
+PASS  no bright strip: frosted, 15%  [{'bar': 0.0, 'dock': 0.6, 'rim': 0.2}; before: {'bar': 65.9, 'dock': 50.7, 'rim': 0.2}]
+PASS  no bright strip: lens, 15%  [{'bar': 0.0, 'dock': 0.4, 'rim': 0.2}; before: {'bar': 46.6, 'dock': 25.1, 'rim': 38.6}]
+PASS  no bright strip: frosted, as designed  [{'bar': 0.0, 'dock': 0.5, 'rim': 0.1}; before: {'bar': 34.0, 'dock': 29.1, 'rim': 0.1}]
+PASS  no bright strip: lens, as designed  [{'bar': 0.0, 'dock': 0.4, 'rim': 0.1}; before: {'bar': 24.0, 'dock': 14.5, 'rim': 20.0}]
+PASS  the look custom: the bar looks as it was designed  [red, green, blue on average +0.3, +0.3, +0.3 of 255, at most 2]
+PASS  the look custom: the dock looks as it was designed  [red, green, blue on average +0.6, -0.1, +0.4 of 255, at most 2]
+PASS  the look graphite: the bar looks as it was designed  [red, green, blue on average +0.3, +0.3, +0.3 of 255, at most 2]
+PASS  the look graphite: the dock looks as it was designed  [red, green, blue on average +0.5, +0.3, -0.1 of 255, at most 2]
+PASS  the look pure: the bar looks as it was designed  [red, green, blue on average +0.5, +0.5, +0.5 of 255, at most 3]
+PASS  the look pure: the dock looks as it was designed  [red, green, blue on average +0.2, +0.1, +0.3 of 255, at most 4]
+PASS  the look silver: the bar looks as it was designed  [red, green, blue on average +0.0, +0.1, +0.2 of 255, at most 1]
+PASS  the look silver: the dock looks as it was designed  [red, green, blue on average +0.1, -0.1, +0.4 of 255, at most 3]
+PASS  the look colour: the bar looks as it was designed  [red, green, blue on average +0.8, +0.8, +1.3 of 255, at most 3]
+PASS  the look colour: the dock looks as it was designed  [red, green, blue on average +0.9, +0.5, +0.3 of 255, at most 6]
+PASS  Lens isn't just another word for Frosted: custom  [lighter by [11.7, 14.6] of 255; before: [11.5, 14.8]]
+PASS  Lens looks as it did: custom, bar and dock  [[36.0, 60.6], before [35.5, 60.4]]
+PASS  Lens isn't just another word for Frosted: pure  [lighter by [5.4, 4.4] of 255; before: [5.3, 5.3]]
+PASS  Lens looks as it did: pure, bar and dock  [[58.3, 141.1], before [57.9, 140.8]]
+PASS  nothing sharp behind the glass: dark, opacity 0  [menu 1.3, bar 1.0; before: {'menu': 1.7, 'bar': 2.0}]
+PASS  nothing sharp behind the glass: dark, opacity -50  [menu 2.0, bar 1.0; before: {'menu': 113.0, 'bar': 3.0}]
+PASS  nothing sharp behind the glass: dark, opacity -100  [menu 2.0, bar 1.0; before: {'menu': 163.7, 'bar': 125.0}]
+PASS  nothing sharp behind the glass: light, opacity 0  [menu 1.0, bar 1.0; before: {'menu': 1.0, 'bar': 2.0}]
+PASS  nothing sharp behind the glass: light, opacity -50  [menu 1.3, bar 1.0; before: {'menu': 1.7, 'bar': 3.3}]
+PASS  nothing sharp behind the glass: light, opacity -100  [menu 1.0, bar 1.0; before: {'menu': 1.7, 'bar': 4.0}]
+PASS  0% is the thinnest glass, not none
+PASS  Lens: no sharp text behind Settings  [0.05, frosted 0.05; before: 0.37, 0.05]
+PASS  a highlighted row keeps to the round corners  [{'corner': 28, 'beside the card': 28, 'row': 61}; before: {'corner': 49, 'beside the card': 29, 'row': 61}]
+PASS  the open page's name in Settings isn't cut off  [[496, 530, 530]; before: [502, 536, 530]]
+PASS  no hint lies on a panel's title  [0 pixels; before: 5043]
+PASS  a page opened from the bar is there at once  [['sound-out', False] ['wifi', False]]
+PASS  only the glass is frosted: not its shadow, not the rest of the screen  [{'in the shadow': 0.99, 'far away': 0.99, 'sizes': {'mochi-desktop': [1280, 800], 'mochi-bar': [1280, 40], 'mochi-dock': [1280, 164], 'mochi-catcher': [1280, 80]
+PASS  surfaces are as big as they need to be  [{'mochi-desktop': [1280, 800], 'mochi-bar': [1280, 40], 'mochi-dock': [1280, 164], 'mochi-catcher': [1280, 800], 'mochi-quick': [432, 612]}]
+PASS  a dock that comes out over a window is frosted by Hyprland  [text 12.29, behind the dock 1.53]
+PASS  and when it stays out again, no window shines into it  [+-1.0 of 255]
+PASS  a second screen has its own frosted bar and dock  [1920x1080, sharpest step behind the bar 1.0, on the wallpaper 208.0]
+PASS  and it goes away with the screen
+PASS  the glass follows the wallpaper  [bar over eclipse 27, silver forms 66, dimmed 29, on workspace 2 66, back 27]
+PASS  light glass: Hyprland softens with size 5 in two passes  [int: 5 int: 2]
+PASS  light glass: the menu knows about the icons behind it  [{'menu': ['icons']}]
+SEEN  speed new, light glass, nothing  [74.8 pictures/s, slowest 5% 14 ms, Hyprland 30% of a core, shell 0%]
+SEEN  speed new, light glass, launcher  [57.0 pictures/s, slowest 5% 54 ms, Hyprland 103% of a core, shell 3%]
+SEEN  speed new, light glass, dock  [74.4 pictures/s, slowest 5% 14 ms, Hyprland 82% of a core, shell 32%]
+SEEN  speed new, light glass, memory in MiB  [{'mochi-shell': 69, 'Hyprland': 224}]
+PASS  light glass: a person's own choice in Settings wins  [int: 9 int: 3]
+FAIL  Lens: Hyprland takes its values  [int: 8 float: 0.000000 int: 351204863]
+SEEN  speed old, again, nothing  [66.0 pictures/s, slowest 5% 27 ms, Hyprland 198% of a core, shell 0%]
+SEEN  speed old, again, launcher  [29.4 pictures/s, slowest 5% 94 ms, Hyprland 229% of a core, shell 4%]
+SEEN  speed old, again, dock  [30.6 pictures/s, slowest 5% 67 ms, Hyprland 204% of a core, shell 17%]
+SEEN  speed old, again, memory in MiB  [{'mochi-shell': 66, 'Hyprland': 232}]
+PASS  not slower than before: nothing  [{'old': 64.0, 'new': 71.8, 'new, light glass': 74.8, 'old, again': 66.0}]
+PASS  not slower than before: launcher  [{'old': 32.0, 'new': 54.0, 'new, light glass': 57.0, 'old, again': 29.4}]
+PASS  not slower than before: dock  [{'old': 29.8, 'new': 74.2, 'new, light glass': 74.4, 'old, again': 30.6}]
+
+CHAPTERS
+0:00  Power on
+0:13  Before: bar and dock, a white window between them
+0:21  Before: the Mochi menu over the desktop's icons
+0:50  Before: the Mochi menu over the desktop's icons
+1:22  Before: Settings over a page of text
+1:35  Before: a hint of the bar, then its panel opens
+1:56  Before: a page of Quick Settings opened from the bar
+2:07  Before: Quick Settings opens over a page of text
+2:09  After: bar and dock, a white window between them
+2:16  After: the Mochi menu over the desktop's icons
+2:47  After: the Mochi menu over the desktop's icons
+3:21  After: Settings over a page of text
+3:33  After: a hint of the bar, then its panel opens
+3:52  After: a page of Quick Settings opened from the bar
+4:03  After: Quick Settings opens over a page of text
+4:05  After: a dock that hides, over a page of text
+4:09  After: the wallpaper changes
