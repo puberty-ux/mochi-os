@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Bringing in a signed update of what is installed already asks for no password from the person at this PC: so it is with Fedora's own updates
+     (org.freedesktop.packagekit.system-update), too. -->
+<policyconfig>
+  <vendor>Mochi OS</vendor>
+  <action id="org.mochi.update.install">
+    <description>Bring in a new version of Mochi</description>
+    <message>Updating Mochi needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mochi/mochi-update-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">install</annotate>
+  </action>
+  <action id="org.mochi.update.repair">
+    <description>Put Mochi's files back as they came</description>
+    <message>Repairing Mochi needs your password</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/mochi/mochi-update-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">repair</annotate>
+  </action>
+</policyconfig>

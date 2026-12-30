@@ -1,0 +1,27 @@
+17 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [71 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  Low-RAM mode is on  [avahi-daemon.service avahi-daemon.socket ModemManager.service state: on]
+SEEN  --args="nomodeset vga=792" --remove-args=mochi.session=hyprland  [options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet nomodeset vga=792 options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet nomodeset vga=792]
+PASS  both words are in every line of the menu  [options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet nomodeset vga=792 options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c]
+PASS  with both words the PC starts, and the account logs in
+PASS  the picture has 1024 x 768 points  [(1024, 768)]
+PASS  and it is Mochi's desktop  [1024x768, 2223 colours, 37% of it one colour, neighbours differ by 3.8: a desktop]
+SEEN  who draws  [BOOT_IMAGE=(hd0,gpt2)/vmlinuz-7.3.11-300.fc45.x86_64 root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet nomodeset vga=792 DRIVER=simple-framebuffer MODALIAS=platform:simple-framebuffer MAJOR=226 MINOR=0 DEVNAME=dri/card0 DEVTYPE=drm_minor by-path card0 1312 labwc --config-dir /usr/share/mochi/labwc 2026-12-28 10:12:41 mochi-session: safe graphics session: nomodeset ]
+PASS  after the restart Low-RAM mode is off, and no service was switched off for good
+SEEN  Low-RAM mode now  [AI Boost: off]
+PASS  labwc draws, into the picture of the BIOS
+SEEN  --remove-args=vga  [options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet nomodeset options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet nomodeset]
+PASS  only nomodeset is left  [options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet nomodeset options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro r]
+PASS  a text says which words help  [Mochi cannot show its desktop on this PC yet. There is nothing to draw on: no driver for this graphics card is running, and the PC offers no simple picture of i]
+SEEN  --remove-args="nomodeset vga" --args=mochi.session=hyprland  [options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet mochi.session=hyprland options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet mochi.session=hyprland]
+PASS  both words are gone  [options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet mochi.session=hyprland options root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7]
+PASS  without them the PC starts as before
+PASS  with the full desktop  [BOOT_IMAGE=(hd0,gpt2)/vmlinuz-7.3.11-300.fc45.x86_64 root=UUID=715f9e4c-ad93-4c91-b1ae-b5b7c081c520 ro rootflags=subvol=root rhgb quiet mochi.session=hyprland]
+
+CHAPTERS
+0:00  Power on

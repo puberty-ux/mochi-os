@@ -99,14 +99,15 @@ Settings > System > Power, "When nobody is at the PC". Mochi's own values are "N
 | Fedora 45 | The system | Fedora's key |
 | RPM Fusion | Codecs, NVIDIA's driver | RPM Fusion's two keys |
 | `sdegler/hyprland` (a community repository, COPR) | Hyprland and what belongs to it, nothing else: `includepkgs` in `/etc/yum.repos.d/_copr_sdegler-hyprland.repo` | Its own key, which comes with Mochi (`/etc/pki/rpm-gpg/`) |
+| `mochi` (the branch `updates` of this project) | Mochi's own parts: the package `mochi-desktop`, nothing else | Mochi's key, which comes with Mochi |
 | Flathub | Apps, when you switch it on | Flathub's key |
 
 - **A library that no longer fits:** Hyprland is made of about a dozen packages that must fit together. If the repository has only half of a change, dnf leaves all of it out
   until the rest is there. (Really happened on 23 December 2026: hyprgraphics 0.9 came half an hour before the Hyprland that was built for it.)
-- **A Hyprland that no longer fits to Mochi:** the table above. Before each update the system was remembered, so the way back is Settings > System > Updates > Earlier states.
-- **Before Mochi hears of it:** every Monday GitHub tries Mochi's setup with whatever Hyprland and Fedora are by then (`.github/workflows/build.yml`; it begins when that file is on
-  the main branch).
-- **Mochi itself has no updates yet.** An installed system gets everything from the table, but not Mochi's own repairs: those come with a new ISO.
+- **A Hyprland that no longer fits to Mochi:** the package `mochi-desktop` says which one it was tested with, and dnf leaves a later one out until there is a Mochi for it.
+  Should one get in all the same, there is the table above. Before each update the system was remembered, so the way back is Settings > System > Updates > Earlier states.
+- **Before anybody hears of it:** every Monday GitHub tries Mochi's setup with whatever Hyprland and Fedora are by then (`.github/workflows/build.yml`).
+- **Mochi itself:** how its updates are made, signed, found and taken back is in [UPDATES.md](UPDATES.md).
 
 ## Safe graphics: a picture without a driver
 

@@ -1,32 +1,33 @@
-# Download Mochi OS 0.4 (test version)
+# Download Mochi OS 0.5
 
 ![The Mochi desktop](pictures/desktop.jpg)
 
 A calm glass desktop: Fedora 45 underneath, Hyprland on top, and Mochi's own desktop
 in between. It runs from a USB stick without changing anything on the PC.
-[Watch the film](video/README.md) (8 minutes).
+[What is new](RELEASE-NOTES.md) · [Watch the film](video/README.md)
 
-> ⚠️ **This is a test version.** It passed all its checks in virtual PCs, and nobody has
-> run it on a real PC yet. Try it from the USB stick. The button **Install Mochi OS
-> erases the disk you choose**: only use it on a PC or disk whose contents you can lose.
+> ⚠️ **This version has only run in virtual PCs so far**, where it passed all its tests. (0.4
+> ran on one real PC; what was wrong there is repaired.) Try it from the USB stick first. The button **Install Mochi OS
+> erases the disk you choose** (or makes room beside Windows, if you say so): make a backup
+> before you press it.
 
-## [Download mochi-os-0.4.zip](https://nightly.link/puberty-ux/mochi-os/actions/runs/51235361544/mochi-os-0.4.zip)
+## [Download mochi-os.zip](https://nightly.link/puberty-ux/mochi-os/workflows/publish/main/mochi-os.zip)
 
-2.5 GB, no login needed, works until 22 March 2027. Unzip it: the `.iso` is inside.
+2.5 GB, no login needed. Unzip it: `mochi-os-0.5-x86_64.iso` is inside. This link always leads to the newest version.
 
-The link goes through [nightly.link](https://nightly.link), a free service that forwards
-you to GitHub's own copy. If it is busy, try again in a few minutes, or log in to GitHub
-(a free account is enough) and take [the same file there](https://github.com/puberty-ux/mochi-os/actions/runs/51235361544/artifacts/17621049101).
+It goes through [nightly.link](https://nightly.link), a free service that forwards you to GitHub's own copy. If it is busy, try again in a few minutes.
 
 SHA-256 of the `.iso`, if you want to check it:
-`619f1709cbbfac6acd9c6cfdc94b026eae5010e2c709ad2fd34e69cc87bcfdef`
+`ea62d8e421424220431eb6255ed269ed180d2f69afa300edba906d857bacbd08`
+
+An installed Mochi 0.5 doesn't need this page any more: it [updates itself](UPDATES.md).
 
 ## Make the USB stick
 
 1. Take a USB stick of 8 GB or more. **Everything on it will be erased.**
 2. On Windows open [Rufus](https://rufus.ie), choose the stick and the `.iso`, press
    **Start**, and pick **DD image** when it asks. (Fedora Media Writer works too, on
-   Windows, Mac and Linux.)
+   Windows, Mac and Linux. On a [Ventoy](https://www.ventoy.net) stick you just copy the `.iso`.)
 3. Restart the PC with the stick in, open its boot menu (often F12, F11, F9 or Esc right
    after power on) and choose the stick.
 4. Choose **Start Mochi OS**. If the screen stays black, start again and choose the line
@@ -34,20 +35,16 @@ SHA-256 of the `.iso`, if you want to check it:
 
 You need a 64-bit Intel or AMD PC. It was tested with 4 GB of memory.
 
-## Not tested yet
+## Good to know
 
-Real graphics cards, Wi-Fi, Bluetooth, batteries, sleep, two real screens, installing
-next to Windows or on a UEFI PC. An installed Mochi asks for name and password on a
-plain text screen; a proper login screen is planned.
-[Everything that was tested, and how](ROADMAP.md).
-
-Did it work on your PC, or not?
-[Tell us](https://github.com/puberty-ux/mochi-os/issues), with the model of the PC and a
-photo of the screen.
+* [Known issues](KNOWN-ISSUES.md), above all what no virtual PC can tell: real graphics cards, Wi-Fi, Bluetooth, batteries, sleep.
+* [When something goes wrong](RECOVERY.md).
+* Did it work on your PC, or not? [Tell us](https://github.com/puberty-ux/mochi-os/issues), with the model of the PC and a photo of the screen.
+  [This list](HARDWARE-CHECKLIST.md) says what we'd like to know most.
 
 ## Source code
 
-Mochi's own parts are in this repository (this version: commit `10fc5d0`). All other
+Mochi's own parts are in this repository (this version: commit `ccf2735`). All other
 programs are unchanged packages from [Fedora 45](https://src.fedoraproject.org),
 [RPM Fusion](https://rpmfusion.org) and the
 [sdegler/hyprland](https://copr.fedorainfracloud.org/coprs/sdegler/hyprland/) COPR;

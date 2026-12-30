@@ -77,11 +77,12 @@ def switched_on(t):
 
 
 def asked_twice(t):
+    so_far = t.guest("wc -l < /var/log/mochi-drivers.log")              # the installation's own story, with its "akmods", is in there
     first = driver(t, "trust")
     second = driver(t, "trust")
     t.check(first.get("mok") and second.get("mok") and first["mok"] != second["mok"], "asked twice before the restart: two numbers", (first.get("mok"), second.get("mok")))
-    log = t.guest("tail -60 /var/log/mochi-drivers.log")
-    t.check("akmods --force" not in log.split("(takes a few minutes)")[-1] and "Build the driver once more" not in log, "nothing had to be built for it", log[-300:])
+    log = t.guest(f"tail -n +{int(so_far) + 1} /var/log/mochi-drivers.log")
+    t.check(log.count("mokutil --import") == 2 and "akmods --force" not in log and "Build the driver once more" not in log, "nothing had to be built for it", log[-300:])
     seen(t, "what waits for the restart", root(t, "mokutil --list-new 2>&1 | grep -E 'Subject:|SHA1' | head -3"))
     t.number = second["mok"]
 

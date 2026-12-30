@@ -1,0 +1,58 @@
+#!/usr/bin/bash
+# mochi-setup [ROOT] — what Mochi needs besides its files. Its package runs this after every installation and update (packaging/mochi-desktop.spec),
+# also while the ISO is made.
+#
+# All of it can be done again and again. Two kinds of things belong to the person at the PC, though:
+#   once    done a single time on each system. (Whoever switches a service off afterwards finds it off after the next update, too.)
+#   place   a settings file that belongs to another package: a new one only if the present one is still as Mochi left it.
+set -u
+umask 022
+root=${1:-}
+notes=$root/var/lib/mochi
+failed=0
+mkdir -p "$notes/done" "$notes/placed"
+
+# shellcheck disable=SC2329  # "try" and "once" call the others
+try() { "$@" || { echo "mochi-setup: this didn't work: $*" >&2; failed=1; }; }
+once() { [ -e "$notes/done/$1" ] || { "${@:2}" && : > "$notes/done/$1"; } || { echo "mochi-setup: this didn't work: ${*:2}" >&2; failed=1; }; }
+# shellcheck disable=SC2329
+sum() { sha256sum < "$1" | cut -d' ' -f1; }
+# shellcheck disable=SC2329
+place() {
+    local new=$root/usr/share/mochi/etc/$1 here=$root/etc/$1 note=$notes/placed/${1//\//-}
+    if [ -e "$here" ] && [ -e "$note" ] && [ "$(sum "$here")" != "$(< "$note")" ]; then return 0; fi       # somebody changed it: it is theirs
+    [ ! -e "$here" ] || [ -e "$note" ] || cmp -s "$new" "$here" || cp -n "$here" "$here.before-mochi"            # the very first time: how it was without Mochi
+    install -D -m 0644 "$new" "$here" && sum "$new" > "$note"
+}
+
+# The login screen (greetd's file), and what automatic updates do when they are on (dnf5-plugin-automatic's).
+try place greetd/config.toml
+try place dnf/automatic.conf
+
+# --- Mochi's services
+once identity systemctl --root="$root/" --quiet enable mochi-identity.service
+# The desktop's bar and dock (both sessions; they start again if they crash), automatic AI Boost (/etc/mochi/lowram.conf), a look for a new Mochi once a day.
+once desktop systemctl --root="$root/" --quiet --global enable mochi-shell.service mochi-aiboost-watch.service
+once news systemctl --root="$root/" --quiet --global enable mochi-update.timer
+
+# --- the system's name, in the boot menu, the installer and Settings
+try "$root/usr/libexec/mochi/mochi-identity" "$root"
+# --- system settings defaults (Ptyxis look: /etc/dconf/db/local.d)
+try dconf update "$root/etc/dconf/db"
+# --- Terminal in the launcher opens a new window, like Super + Enter (Ptyxis' own entry only brings an open terminal to the front). A copy of the entry
+# keeps its translations.
+entry=usr/share/applications/org.gnome.Ptyxis.desktop
+if [ -r "$root/$entry" ]; then
+    mkdir -p "$root/usr/local/share/applications"
+    try sed -e 's/^Exec=ptyxis$/Exec=ptyxis --new-window/' -e '/^DBusActivatable=/d' "$root/$entry" > "$root/usr/local/share/applications/org.gnome.Ptyxis.desktop"
+fi
+# --- boot splash (docs/DESIGN.md, "Logo"): its small keyboard pictures come from Fedora's own theme
+for picture in capslock keyboard keymap-render; do
+    [ ! -r "$root/usr/share/plymouth/themes/spinner/$picture.png" ] || try cp "$root/usr/share/plymouth/themes/spinner/$picture.png" "$root/usr/share/plymouth/themes/mochi/"
+done
+# --- the launcher finds Mochi's pictures
+gtk4-update-icon-cache -q -f -t "$root/usr/share/icons/hicolor" 2> /dev/null || gtk-update-icon-cache -q -f -t "$root/usr/share/icons/hicolor" 2> /dev/null || :
+# --- reading what the firewall lets through asks for no password, changing it does: Fedora's rules for its desktops
+actions=$root/usr/share/polkit-1/actions
+[ ! -e "$actions/org.fedoraproject.FirewallD1.desktop.policy.choice" ] || try ln -sf org.fedoraproject.FirewallD1.desktop.policy.choice "$actions/org.fedoraproject.FirewallD1.policy"
+exit $failed

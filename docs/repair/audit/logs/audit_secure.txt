@@ -1,0 +1,38 @@
+26 passed, 0 failed
+
+PASS  UEFI: the boot menu shows itself
+PASS  boots from the boot menu to the desktop  [82 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  Secure Boot is off  [This system doesn't support Secure Boot]
+SEEN  mochi-drivers install  [['Looking for the right parts', 'Get what is needed to build for this kernel, 7.3.11-300.fc45', 'Get what is needed to build for this kernel, 7.3.11-300.fc45', 'Get what is needed to build for this kernel, 7.3.11-300.fc45', 'Get what is needed to build for this kernel, 7.3.11-300.fc45', 'Get what is needed to build for this kernel, 7.3.11-300.fc45', 'Get what is needed to build for this kernel, 7.]
+PASS  NVIDIA's driver is installed; nobody speaks of a blue screen  [{'says': 'Done', 'part': 1, 'pid': 2622, 'done': True, 'error': None, 'doing': 'install', 'restart': True, 'mok': None}]
+PASS  and it is signed with this PC's own key, although nobody asks for that today  [mochi_1798487780_c614fb37 580.196.07 ours]
+PASS  it starts again
+PASS  without Secure Boot the kernel takes the driver, and misses the card  [modprobe: ERROR: could not insert 'nvidia': No such device [ 41.434877] nvidia-nvlink: Nvlink Core is being initialized, major device number 234 [ 41.434889] NV]
+PASS  with Secure Boot switched on, the PC still starts
+PASS  Secure Boot is on now
+PASS  the kernel refuses the driver: it doesn't know who signed it  [modprobe: ERROR: could not insert 'nvidia': Key was rejected by service]
+PASS  Settings knows why  [['NVIDIA GP107 [GeForce GTX 1050 Ti]', "Driver: nouveau. NVIDIA's own driver 580.196.07 is installed, but not in use.", "Secure Boot doesn't let NVIDIA's driver]
+SEEN  mochi-drivers trust  [['Done']]
+SEEN  mochi-drivers trust  [['Done']]
+PASS  asked twice before the restart: two numbers  [('42677822', '94367395')]
+PASS  nothing had to be built for it  [trust the driver's key at the next restart $ mokutil --import /etc/pki/akmods/certs/public_key.der --hash-file /tmp/mochi-mok-g36h30v5 Restart. On the blue scre]
+SEEN  what waits for the restart  [SHA1 Fingerprint: 21:22:e1:4f:c7:81:a4:8c:fd:b2:25:75:2d:fb:92:f5:5c:a8:0f:85 Subject: O=mochi, OU=mochi/emailAddress=akmods@mochi, L=None, ST=None, C=US, CN=mochi_1798487780_c614fb37]
+PASS  a blue screen comes at the start
+PASS  after it, the PC starts
+PASS  the firmware trusts the key: the last number was the right one  [/etc/pki/akmods/certs/public_key.der is already enrolled 2]
+PASS  the kernel takes the driver with Secure Boot on, and only misses the card  [modprobe: ERROR: could not insert 'nvidia': No such device [ 44.124036] nvidia-nvlink: Nvlink Core is being initialized, major device number 234 [ 44.124048] NV]
+SEEN  mochi-drivers trust  [["It didn't work"]]
+PASS  asking once more says that Secure Boot isn't the reason any more  [{'says': "It didn't work", 'part': 1, 'pid': 1954, 'done': True, 'error': "This PC trusts the driver's key, and the driver is signed with it: Secure Boot isn't ]
+PASS  a driver without a signature: refused  [unsigned modprobe: ERROR: could not insert 'nvidia': Key was rejected by service [ 72.678177] Loading of unsigned module is rejected]
+SEEN  mochi-drivers trust  [['Build the driver once more, signed this time (takes a few minutes)', 'Look whether it is signed', 'Done']]
+PASS  it is built anew, and nobody is sent to a blue screen that wouldn't come  [{'says': 'Done', 'part': 1, 'pid': 2100, 'done': True, 'error': None, 'doing': 'trust', 'restart': True, 'mok': None}]
+PASS  the log says why
+PASS  and the kernel takes it at once  [signed modprobe: ERROR: could not insert 'nvidia': No such device [ 263.634264] nvidia-nvlink: Nvlink Core is being initialized, major device number 234 [ 263.6]
+SEEN  the last word  [{"says": "Done", "part": 1, "pid": 2100, "done": true, "error": null, "doing": "trust", "restart": true, "mok": null}]
+
+CHAPTERS
+0:00  Power on

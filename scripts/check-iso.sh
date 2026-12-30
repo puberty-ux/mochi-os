@@ -6,7 +6,7 @@ set -euo pipefail
 
 iso=$1 want=$2
 work=$(mktemp -d)
-trap 'umount "$work/root" 2> /dev/null || :; umount "$work/iso" 2> /dev/null || :; rm -rf "$work"' EXIT
+trap 'umount "$work/root/usr/lib/sysimage/rpm" 2> /dev/null || :; umount "$work/root" 2> /dev/null || :; umount "$work/iso" 2> /dev/null || :; rm -rf "$work"' EXIT
 mkdir "$work/iso" "$work/root"
 mount -o loop,ro "$iso" "$work/iso"
 image=$(find "$work/iso/LiveOS" -type f -size +10M | head -1)
@@ -28,6 +28,10 @@ bad=$(
     done
     chroot "$work/root" setfiles -n -v -F -e /proc -e /sys -e /dev -e /run -e /tmp /etc/selinux/targeted/contexts/files/file_contexts / 2>&1 |
         sed -n 's/^Would relabel/wrong SELinux label:/p'
+    # The package that they came in agrees: later it is what repairs them and brings new ones. (Its list needs a place that can be written to.)
+    cp -a "$work/root/usr/lib/sysimage/rpm" "$work/rpmdb" && mount --bind "$work/rpmdb" "$work/root/usr/lib/sysimage/rpm"
+    chroot "$work/root" rpm -V mochi-desktop 2>&1 | sed 's/^/rpm -V mochi-desktop: /'
+    umount "$work/root/usr/lib/sysimage/rpm"
     # The word that gives the kernel a picture without a driver: tests/test_boot_menus.py says why.
     grep -qs 'nomodeset vga=792 mochi.safegfx=1' "$work/iso/boot/grub2/grub.cfg" || echo "no line for safe graphics in the boot menu for BIOS"
     grep -qs 'nomodeset bochs.modeset=1 mochi.safegfx=1' "$work/iso/EFI/BOOT/grub.cfg" || echo "no line for safe graphics in the boot menu for UEFI"

@@ -1,0 +1,39 @@
+24 passed, 0 failed
+
+PASS  UEFI: the boot menu shows itself
+PASS  boots from the boot menu to the desktop  [46 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  Secure Boot is on  [SecureBoot enabled]
+PASS  and the kernel guards itself accordingly  [['none [integrity] confidentiality']]
+PASS  nothing of the live session is on the disk
+PASS  root has no password to log in with  [root L never -1 -1 -1 -1 mochi P never -1 99999 7 -1]
+PASS  the live setup isn't even started here  [ActiveState=inactive ConditionResult=no ActiveState=inactive ConditionResult=no]
+SEEN  switched on: sshd greetd ollama dnf-makecache mochi-identity oomd  [disabled enabled disabled disabled enabled enabled]
+PASS  the app list doesn't offer to install Mochi again  [['Name=Install to Hard Drive', 'NoDisplay=true']]
+PASS  all 509 files of rootfs/ are there: unchanged, root's, 0644 or 0755
+SEEN  Mochi's files that a package has, too  [cng dnf5-plugin-automatic /etc/dnf/automatic.conf cn greetd /etc/greetd/config.toml]
+PASS  an update of Fedora's overwrites none of them
+PASS  every file has the SELinux label that Fedora's rules give it  [0:]
+PASS  SELinux is on  [['Enforcing']]
+SEEN  what SELinux has refused since the start  [nothing]
+PASS  nothing that everybody may write to, except the usual sticky folders
+PASS  every program that runs with more rights comes from a package
+SEEN  rights and owners that differ from what the packages say  [.M....... /etc/os-release .M....... /etc/system-release .M....... /boot/grub2 .M....... g /var/lib/selinux/targeted/active/modules/200/greetd .M....... /boot/efi/System .M....... /boot/efi/System/Library .M....... /boot/efi/System/Library/CoreServices .M....... /boot/efi/System/Library/CoreServices/SystemVersion.plist .M....... /boot/efi/mach_kernel]
+PASS  every package on the system is signed
+SEEN  by whom  [1610 655a4b02f577861e 16 e06f8ecdd651ff2e 16 c043104207862204 4 6a2af96194843c65]
+SEEN  keys that the system trusts  [4f50a6114cd5c6976a7f1179655a4b02f577861e Fedora (45) <fedora-45-primary@fedoraproject.org> public key 79bdb88f9bbf73910fd4095b6a2af96194843c65 RPM Fusion nonfree repository for Fedora (2020) <rpmfusion-buildsys@lists.rpmfusion.org> public key 64bbbf013d1ca5e4be5b0552c043104207862204 sdegler_hyprland (None) <sdegler#hyprland@copr.fedorahosted.org> public key e9a491a3de247814e7e067eae06f8ecdd651ff2e]
+PASS  among them the one of the repository that Hyprland comes from
+SEEN  what comes from there  [aquamarine hyprcursor hyprgraphics hypridle hyprland hyprland-guiutils hyprland-uwsm hyprlang hyprlock hyprpicker hyprsunset hyprtoolkit hyprutils hyprwire uwsm xdg-desktop-portal-hyprland]
+SEEN  who listens for others  [tcp 0.0.0.0:5355 users:(("systemd-resolve",pid=774,fd=13)); tcp [::]:5355 users:(("systemd-resolve",pid=774,fd=15)); udp 0.0.0.0:5353 users:(("avahi-daemon",pid=916,fd=12)); udp 0.0.0.0:5355 users:(("systemd-resolve",pid=774,fd=12)); udp [::]:5353 users:(("avahi-daemon",pid=916,fd=13)); udp [::]:5355 users:(("systemd-resolve",pid=774,fd=14))]
+SEEN  what the firewall lets through  [public interfaces: enp0s2 services: dhcpv6-client mdns ssh ports: forward-ports: source-ports:]
+PASS  compressed memory: zstd, as set  [/dev/zram0 zstd 5.7G 4K 64B /dev/zram0 100 5.7G vm.swappiness = 180 vm.page-cluster = 0 Mem: 5839 1103 4327 23 886 4735]
+PASS  Low-RAM mode, switched on twice and off once: every service is back
+PASS  its effects are off meanwhile, and back afterwards  [('1 1 1', '0 0 0', '1 1 1')]
+PASS  and they stay off when something is changed in Settings meanwhile  [('0 0 0', '0 0 0')]
+SEEN  state  [AI Boost: off]
+
+CHAPTERS
+0:00  Power on

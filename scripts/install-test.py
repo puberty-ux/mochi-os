@@ -280,6 +280,23 @@ def play(iso, out, scene, rpms):
         except Exception as err:  # noqa: BLE001 - logs are a bonus
             print("logs:", err)
         t.finish()
+    if getattr(scene, "STICK", None):
+        with_stick(first.iso, out, scene, disk, t)
+
+
+def with_stick(iso, out, scene, disk, before):
+    """The USB stick once more, beside the disk that has Mochi on it now: scene.STICK(t). (iso: the one that was made for the installation, there may be no room for another.)"""
+    class Again(tour.Tour):
+        def film_iso(self, iso):
+            return iso
+    t = Again(iso, out, disk=disk)
+    t.results, t.clips, t.chapters, t.seconds, t.login = before.results, before.clips, before.chapters, before.seconds, LOGIN
+    fresh(t)
+    try:
+        tour.boot(t)
+        scene.STICK(t)
+    finally:
+        t.finish()
 
 
 def main():

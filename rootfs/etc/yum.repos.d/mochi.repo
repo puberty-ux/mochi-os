@@ -1,0 +1,11 @@
+# Where new versions of Mochi's own parts come from (the package mochi-desktop, a few megabytes): the branch "updates" of the project at GitHub.
+# dnf and Software only take what is signed with Mochi's key.
+[mochi]
+name=Mochi OS (Fedora $releasever)
+baseurl=https://raw.githubusercontent.com/puberty-ux/mochi-os/updates/$releasever/
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os
+enabled=1
+metadata_expire=6h
+# No internet, or GitHub is asleep: Fedora's updates go on without it.
+skip_if_unavailable=1

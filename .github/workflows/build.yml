@@ -46,9 +46,16 @@ jobs:
         with:
           name: mochi-os-iso
           path: |
-            out/*.iso
-            out/*.sha256
+            out/mochi-os-*.iso
+            out/mochi-os-*.sha256
           compression-level: 0
+          retention-days: 14
+      # The same package that is on this ISO. If it passes everything, publish.yml signs it and hands it out to installed PCs.
+      - name: Upload Mochi's package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mochi-update
+          path: out/mochi-desktop*
           retention-days: 14
       - name: Upload build logs
         if: always()

@@ -36,25 +36,34 @@ kickstart_repo_names_unique() {
     [ -z "$clash" ] || { echo "kickstart repo name(s) clash with system repos:$clash"; return 1; }
 }
 
+package_is_made() {
+    # Mochi's own files as a package, and a small source with it, so that the checks of the kickstart below find it like all others.
+    rm -rf /mochi-repo && mkdir /mochi-repo || return 1
+    bash scripts/build-rpm.sh /mochi-repo > /dev/null && createrepo_c -q /mochi-repo || return 1
+    printf '[mochi-check]\nname=Mochi, as it is here\nbaseurl=file:///mochi-repo\ngpgcheck=0\nmetadata_expire=1\n' > /etc/yum.repos.d/mochi-check.repo
+    # The two files that belong to other packages travel beside; everything in /etc is the people's, too; without the package there is no desktop.
+    local p
+    p=$(ls /mochi-repo/mochi-desktop-*.rpm)
+    ! rpm -qpl "$p" | grep -xE '/etc/(greetd/config.toml|dnf/automatic.conf)' || return 1
+    diff <(rpm -qpl "$p" | grep '^/etc/' | sort) <({ rpm -qpc "$p"; rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' "$p" | sed -n 's/^d[^ ]* //p' | grep '^/etc/'; } | sort)
+}
+
 system_files_belong_to_root() {
-    # The kickstart's own copy command, on a checkout that belongs to somebody else, once made with a strict umask (077) and once with a careless one
-    # (000): in the image everything is root's, 0755 or 0644, and folders from packages keep their rights.
-    # (Until 0.4, user 1001 of the build PC owned / and /etc of the finished system.)
-    local t cmd bad umask
-    cmd=$(sed -n '/^tar -C \/mochi-overlay /p' kickstart/mochi-live.ks)
-    [ -n "$cmd" ] || { echo "no copy command in the kickstart"; return 1; }
-    for umask in go= a+w; do
+    # The package, made from a checkout that belongs to somebody else, once with strict rights (077) and once with careless ones (000): everything is root's,
+    # 0755 or 0644, and unchanged. (Until 0.4, user 1001 of the build PC owned / and /etc of the finished system.)
+    local t bad rights
+    for rights in go= a+w; do
         t=$(mktemp -d) || return 1
-        cp -a rootfs "$t/from" && chown -R 1001:1001 "$t/from" && chmod -R "$umask" "$t/from"
-        (umask 022; mkdir -p "$t/to/etc/polkit-1/rules.d" "$t/to/usr/bin")
-        chmod 0750 "$t/to/etc/polkit-1/rules.d"
-        ANA_INSTALL_PATH="$t/to" bash -euc "umask 077; ${cmd//\/mochi-overlay/$t/from}"
-        bad=$(find "$t/to" \( ! -uid 0 -o ! -gid 0 \) -print; diff -r "$t/from" "$t/to" 2>&1
-              find "$t/to" -mindepth 1 \( -type d ! -perm 755 ! -path '*/polkit-1/rules.d' -o -type f ! -perm 644 ! -perm 755 \) -printf '%m %P\n'
-              [ "$(stat -c %a "$t/to/etc/polkit-1/rules.d")" = 750 ] || echo "a package's folder lost its rights"
-              [ "$(stat -c %a "$t/to/usr/bin/mochi-shell")" = 755 ] || echo "mochi-shell can't be started")
+        cp -a CHANGES.md packaging rootfs scripts "$t/" && chown -R 1001:1001 "$t" && chmod -R "$rights" "$t/rootfs" || return 1
+        (umask 077; bash "$t/scripts/build-rpm.sh" "$t/out" > "$t/log" 2>&1) || { tail -5 "$t/log"; return 1; }
+        mkdir "$t/got" && rpm2archive -n < "$(ls "$t"/out/*.rpm)" | tar x -C "$t/got"
+        mv "$t/got/usr/share/mochi/etc/greetd/config.toml" "$t/got/etc/greetd/" 2> /dev/null || { mkdir -p "$t/got/etc/greetd" && mv "$t/got/usr/share/mochi/etc/greetd/config.toml" "$t/got/etc/greetd/"; }
+        mv "$t/got/usr/share/mochi/etc/dnf/automatic.conf" "$t/got/etc/dnf/" && rm -r "$t/got/usr/share/mochi/etc"
+        bad=$(rpm -qp --qf '[%{FILEMODES:perms} %{FILEUSERNAME}:%{FILEGROUPNAME} %{FILENAMES}\n]' "$t"/out/*.rpm | grep -vE '^(drwxr-xr-x|-rw-r--r--|-rwxr-xr-x|lrwxrwxrwx) root:root '
+              rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' "$t"/out/*.rpm | grep -qx -- '-rwxr-xr-x /usr/bin/mochi-shell' || echo "mochi-shell can't be started"
+              diff -r --no-dereference --exclude=__pycache__ rootfs "$t/got" 2>&1)
         rm -rf "$t"
-        [ -z "$bad" ] || { printf '%s\n' "$umask: $bad" | head -10; return 1; }
+        [ -z "$bad" ] || { printf '%s\n' "$rights: $bad" | head -10; return 1; }
     done
 }
 
@@ -272,7 +281,7 @@ user_unit_valid() {
     rt=$(mktemp -d)
     # verify also checks that ExecStart programs exist
     mkdir -p /usr/libexec/mochi && cp -a rootfs/usr/libexec/mochi/. /usr/libexec/mochi/
-    cp -a rootfs/usr/bin/mochi-shell /usr/bin/
+    cp -a rootfs/usr/bin/mochi-shell rootfs/usr/bin/mochi-update /usr/bin/
     XDG_RUNTIME_DIR="$rt" systemd-analyze verify --user --man=no "$1"
     rc=$?
     rm -rf "$rt"
@@ -345,7 +354,7 @@ boot_splash_complete() {
     for p in watermark throbber-0001 throbber-0036 animation-0001 lock entry bullet; do
         [ -s "$dir/$p.png" ] || { echo "missing: $p.png"; return 1; }
     done
-    grep -q '^for picture in capslock keyboard keymap-render' kickstart/mochi-live.ks || return 1
+    grep -q '^for picture in capslock keyboard keymap-render' rootfs/usr/libexec/mochi/mochi-setup || return 1
     root=$(mktemp -d)
     mkdir -p "$root/etc" "$root/usr/lib" "$root/usr/share/mochi"
     cp /usr/lib/os-release "$root/usr/lib/"
@@ -457,7 +466,8 @@ dnf -y -q install dnf5-plugins pykickstart ShellCheck python3-pyflakes python3-g
     pipewire wireplumber pipewire-utils pipewire-pulseaudio pulseaudio-utils \
     labwc grim wl-clipboard cliphist dconf gtk4-layer-shell python3-psutil mako libnotify wtype xkeyboard-config \
     util-linux dbus-tools foot wlr-randr swaylock python3-pywayland python3-cairo vercel-geist-vf-fonts \
-    adwaita-icon-theme procps-ng qrencode-libs >/dev/null
+    adwaita-icon-theme procps-ng qrencode-libs \
+    rpm-build rpm-sign createrepo_c systemd-rpm-macros gnupg2 >/dev/null
 # Hyprland through the same file, with the same key, as on the finished system.
 rm -f /etc/yum.repos.d/_copr*sdegler*hyprland*.repo
 install -m 0644 rootfs/etc/yum.repos.d/_copr_sdegler-hyprland.repo /etc/yum.repos.d/
@@ -470,6 +480,7 @@ dnf -y -q install --setopt=install_weak_deps=False hyprland hyprlock hypridle >/
 echo "==> kickstart"
 check "ksvalidator mochi-live.ks" ksvalidator kickstart/mochi-live.ks
 check "kickstart repo names don't clash with the build machine's repos" kickstart_repo_names_unique
+check "Mochi's own files make a package: what is in /etc is the people's, two files of others travel beside" package_is_made
 check "the finished system's files belong to root, whoever built it" system_files_belong_to_root
 check "files in rootfs/: programs can be started, nothing is everybody's, nobody's home folder, no open AI engine" files_are_clean
 check "SELinux labels are written where the building PC has no SELinux, too" labels_need_no_selinux
@@ -495,6 +506,7 @@ check "session choice tests (Hyprland vs safe graphics)" bash tests/test_session
 check "driver tool tests (fake NVIDIA/AMD/Intel PCs)" python3 tests/test_drivers.py
 check "graphics tests (who draws the pointer and the apps, crashes, the picture test)" python3 tests/test_graphics.py
 check "AI engine tests (fake Ollama, fake model library)" python3 tests/test_ai.py
+check "new versions of Mochi: the message, the installation, the signature, and what isn't accepted" python3 -W ignore tests/test_update.py
 check "network tests (fake NetworkManager on a private bus)" python3 tests/test_net.py
 check "Bluetooth tests (fake BlueZ, pairing agent)" python3 tests/test_bt.py
 check "nobody at the PC: hypridle's file, and when it runs" python3 tests/test_idle.py
@@ -558,6 +570,7 @@ for f in rootfs/usr/local/share/applications/*.desktop; do
 done
 check "launcher config (fuzzel --check-config)" fuzzel_config_valid
 check "polkit actions: what needs no password, and only one that fits each command" python3 tests/test_permissions.py
+check "documents: every link inside the project leads to something that is there" python3 tests/test_docs.py
 check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave
 check "sysctl keys exist in this kernel" sysctl_keys_exist
 check "Hyprland and its lock screen understand Mochi's setup in every look" hyprland_config_valid

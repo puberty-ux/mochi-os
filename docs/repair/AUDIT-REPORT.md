@@ -1,13 +1,13 @@
 # The audit after Phase 7
 
-28 December 2026. Test version `0.5-test9`, built from commit `@COMMIT@`; branch `repair`, from commit `6e311fb` (the end of Phase 7) on. `main` is untouched. This is not a phase of
+28 December 2026. Test version `0.5-test9`, built from commit `cebeafe`; branch `repair`, from commit `6e311fb` (the end of Phase 7) on. `main` is untouched. This is not a phase of
 the [plan](README.md): the owner asked for it before the release, with five areas to go through in order.
 
 **In one sentence:** the ground is solid (rights, Secure Boot, the installer, the AI engine), but the audit found 23 mistakes that no test had looked for, all of them are repaired, and
 the worst one was in the boot menu since the first ISO: on an old PC the line "safe graphics", which is there for people without a picture, led to no picture.
 
 `[PASS]` was right already, and is proven. `[FIXED]` was wrong, is repaired, and is proven. `[MANUAL-HW-NEEDED]` can't be proven without a real PC; the numbers (HW-1 …) are those of
-[the checklist](../HARDWARE-CHECKLIST.md#after-the-audit-05-test9-what-no-virtual-pc-can-say).
+[the checklist](../HARDWARE-CHECKLIST.md#the-eleven-that-count-most-what-no-virtual-pc-can-say).
 
 ## 1. Rights and owners
 
@@ -17,18 +17,18 @@ the worst one was in the boot menu since the first ISO: on an old PC the line "s
 | `[FIXED]` B91 | The rights depended on the PC that builds: with a strict umask (077) nobody but root could have read a single file of Mochi's | `--mode='u=rwX,go=rX'`: folders and programs 0755, everything else 0644. Tried with three umasks |
 | `[FIXED]` B92 | `restorecon` in the kickstart did nothing: GitHub's kernel has no SELinux, and then it says "all is well" and leaves. The labels were right only because lorax writes them once more at the very end, and that step only warns when it fails | `setfiles` instead, which writes them there too, as the very last step, with a look afterwards: one wrong label ends the build. On the running system: 0 wrong labels, SELinux is enforcing |
 | `[PASS]` | No setuid, nothing that everybody may write, no path of somebody's home folder in `rootfs/` | A check of its own now (`tests/run-checks.sh`) |
-| new | `scripts/check-iso.sh` opens the finished ISO and compares every file of `rootfs/`: content, owner, rights, label; and both boot menus. A wrong ISO isn't handed over | "@FILES@ files of Mochi are on the ISO: unchanged, root's, 0644 or 0755; every SELinux label is right" |
+| new | `scripts/check-iso.sh` opens the finished ISO and compares every file of `rootfs/`: content, owner, rights, label; and both boot menus. A wrong ISO isn't handed over | "509 files of Mochi are on the ISO: unchanged, root's, 0644 or 0755; every SELinux label is right" |
 
 ## 2. Starting, USB stick, installer
 
 | | What | Proof |
 |---|---|---|
 | `[PASS]` | UEFI with Secure Boot on, and BIOS: the first line of the menu leads to the desktop | Boot tests at every build, now with Secure Boot, too. Fedora's own signed boot loader and kernel |
-| `[FIXED]` B108 | **On an old PC (BIOS) the menu's line "safe graphics" led to no desktop at all**, on every ISO until now. Fedora's boot loader for BIOS goes back to text mode before it starts the kernel, whatever `gfxpayload` says; with `nomodeset` nothing was left to draw on | The kernel's own word `vga=792`: 1024x768 in true colour. (1280x720 has no number in the VESA standard, so an old PC can't have it here.) Under Troubleshooting: the same with fewer colours, Fedora's own choice |
+| `[FIXED]` B108 | **On an old PC (BIOS) the menu's line "safe graphics" led to no desktop at all**, on every ISO until now. Fedora's boot loader for BIOS goes back to text mode before it starts the kernel, whatever `gfxpayload` says; with `nomodeset` nothing was left to draw on | The kernel's own word `vga=792`: 1024x768 in true colour. (1280x720 has no number in the VESA standard, so an old PC can't have it here.) Under Troubleshooting: the same with fewer colours, Fedora's own choice. [Before](audit/old-pc-before.png), [after](audit/old-pc-after.png) |
 | `[FIXED]` B109 | On UEFI the line "safe graphics, 1024x768" under Troubleshooting really had 1280x720 | The menu itself changes the mode now; the kernel takes it over |
 | `[FIXED]` B110 | In QEMU with its plain screen and UEFI, safe graphics showed confetti: GRUB has a driver of its own for that one virtual card and doesn't tell the firmware what it does | `bochs.modeset=1`. No real PC has that card |
 | `[FIXED]` B111 | From a USB stick on an old PC, "Boot first drive" is the stick again | "Boot second drive" is back, as in Fedora's menu: it starts the PC's own disk |
-| `[FIXED]` B112 | Where nobody can draw, people stood before a bare "Username:", and on the stick nobody knows one | A text says why, which line of the menu or which words help, and where the report is |
+| `[FIXED]` B112 | Where nobody can draw, people stood before a bare "Username:", and on the stick nobody knows one | A [text](audit/nobody-draws.png) says why, which line of the menu or which words help, and where the report is |
 | `[PASS]` | `mochi.session=safe` and `mochi.session=hyprland` are understood, alone and together; `nomodeset` wins over both | Typed into the menu of the finished ISO; 77 cases in `tests/test_session.sh` |
 | `[PASS]` | After the installation nothing of the live session is left: no `liveuser`, no login without a password, no rule for the installer, no live fstab line, root has no password. Mochi's files are all there, unchanged | An installed system with Secure Boot on, looked through as root |
 | `[MANUAL-HW-NEEDED]` | A real firmware; a real Windows beside it | HW-1, HW-2, HW-11 |
@@ -57,7 +57,7 @@ the worst one was in the boot menu since the first ISO: on an old PC the line "s
 | `[FIXED]` B98 | Any change in Settings brought the effects back while AI Boost was on | Hyprland's setup asks whether it is on |
 | `[PASS]` | The AI engine only listens on 127.0.0.1:11434. (Fedora does that by itself; now Mochi says it, too, and a check refuses 0.0.0.0) | `ss` on the running system |
 | `[PASS]` | It gives its memory back: 12 MB after the start, 414 MB with a small model, 31 MB after "Free it", 0 when switched off | Measured on the running system. Memory of a real graphics card: HW-7 |
-| `[FIXED]` B104 | `mochi-net wifi` showed the list of the last look around, not of now; `wifi on` said "on" also when a switch on the laptop holds it off | It waits for NetworkManager's look around, and says what really is |
+| `[FIXED]` B104 | `mochi-net wifi` showed the list of the last look around, not of now; `wifi on` said "on" also when a switch on the laptop holds it off | It waits for a look around that ends after the question (some seconds), and says what really is. A pretend router that NetworkManager didn't know yet is in the list |
 | `[FIXED]` B105 | With two Bluetooth adapters "off" (and airplane mode) switched only one off | All of them |
 | `[PASS]` | `mochi-sound` always asks WirePlumber | A change with `wpctl` is there at once |
 | `[MANUAL-HW-NEEDED]` | Real memory pressure, a laptop's own switch, two real adapters, the card's memory | HW-7, HW-9, HW-10 |
@@ -70,7 +70,7 @@ the worst one was in the boot menu since the first ISO: on an old PC the line "s
 | `[FIXED]` B107 | An ISO could be published although it had failed its boot test | `publish.yml` now wants to see the checks, the build and all five boot tests succeed |
 | `[FIXED]` B113 | **The boot test itself was half asleep:** "not a blank screen" was enough, so a text login counted as a desktop. That is why nobody noticed B108 | It knows a desktop from a text screen, a logo and a garbled picture, and tries the safe lines as well |
 | `[FIXED]` B93 | **The key of the repository that Hyprland comes from was missing on every ISO** (the build can't reach the internet at that point, and swallowed the error). At the first update of Hyprland, dnf or Software would have asked whether to trust a key that nobody knows | The key comes with Mochi. A build with a package that nobody signed whom the system trusts ends with an error |
-| `[FIXED]` B94 | That repository may bring more than Hyprland: it also has kitty, waybar and fonts, and its versions would have replaced Fedora's | `includepkgs`: Hyprland and what belongs to it, nothing else |
+| `[FIXED]` B94 | That repository may bring more than Hyprland: it also has kitty, waybar and fonts, and its versions could have replaced Fedora's | `includepkgs`: Hyprland and what belongs to it, nothing else |
 | `[PASS]` | Half an update of Hyprland (new library, old Hyprland) is left out by dnf until the rest is there | Tried with the packages of 23 December, when it really happened |
 | `[FIXED]` B95 | A whole update that breaks Mochi's setup: see graphics, above. Every Monday GitHub tries the newest one (from the day `build.yml` is on `main`) | A Hyprland that refuses the setup, and one that hangs, on the finished ISO |
 | `[FIXED]` B106 | An update of fuzzel would have overwritten Mochi's look of it | Its file is Mochi's own now, with a link in fuzzel's place |
@@ -113,10 +113,22 @@ the worst one was in the boot menu since the first ISO: on an old PC the line "s
 
 ## Only a real PC can say
 
-HW-1 to HW-11 in [the checklist](../HARDWARE-CHECKLIST.md#after-the-audit-05-test9-what-no-virtual-pc-can-say); the bold ones fit the owner's PC.
+HW-1 to HW-11 in [the checklist](../HARDWARE-CHECKLIST.md#the-eleven-that-count-most-what-no-virtual-pc-can-say); the bold ones fit the owner's PC.
 
 ## How it was tested
 
-@TESTS@
+* **123 automatic checks** at every change, here and at GitHub, all passed. The new ones fail on the old files. The owner's own check script: 9 of 9, unchanged.
+* **Five boot tests on the finished ISO:** BIOS, UEFI, UEFI with Secure Boot, and safe graphics on both. All passed.
+* **43 tests in virtual PCs** (36 from the phases before, 7 new): **1,095 checks, all passed.** The tour through the whole desktop: 58 more. ([The reports](audit/logs))
+  * 37 of the 43, and the tour, ran on the ISO before the last one. The last one has the same 1,641 packages and differs in a single file of Mochi's, `mochi_net.py`; the six tests that
+    have to do with it, or had something open, ran again on the last one.
+* **What failed on the way** (the reports with `first-` in their name), and why:
+  * `mochi-net wifi` took a list that was three seconds old for a new one. A real mistake: repaired, and that is why there is a last ISO.
+  * Two tests from phases 5 and 6 didn't start: the tool that starts them stumbled over a name. Repaired in the tool; 136 and 47 checks, all passed.
+  * "Nothing had to be built" read the installation's lines in the driver's log. Repaired in the test.
+  * "Flights leave nothing behind": between two measurements the desktop had taken 32 MiB more, not fewer than 25. The end was the same as ever (191 MiB; 179 to 194 in earlier phases).
+    So the long version ran, too: 161 MiB after 24 flights into the dock and back, 154 after 192. Nothing stays behind.
+  * The test with the new router asked twice before that pretend router was on the air. Repaired in the test.
+* Speed and memory are as in Phase 7: 66 MiB for the desktop's own program, 0.03% of a processor core at rest, 74 pictures a second from workspace to workspace.
 
 Again: `bash tests/run-checks.sh` in a Fedora 45 container; the scenes in [`tests/vm/repair/`](../../tests/vm/repair) that begin with `audit_`, each on a finished ISO.

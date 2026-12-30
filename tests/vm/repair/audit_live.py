@@ -97,7 +97,9 @@ def files(t, allowed=()):
     seen(t, "rights and owners that differ from what the packages say", parts[2] or "none")
     said = root(t, "rpm -qa --qf '%{NAME} %|RSAHEADER?{%{RSAHEADER:pgpsig}}:{%|OPENPGP?{%{OPENPGP}}:{(none)}|}|\\n' | grep -v ^gpg-pubkey | sed -E 's/.*Key ID //; s/.*[Ff]ingerprint:? //' | sort | uniq -c | sort -rn | head; echo ---; rpm -qa --qf '%{NAME} %|RSAHEADER?{y}:{%|OPENPGP?{y}:{%|SIGPGP?{y}:{NO}|}|}|\\n' | grep ' NO$' | grep -v ^gpg-pubkey; echo ---; rpmkeys --list 2>/dev/null || rpm -qa gpg-pubkey --qf '%{version} %{summary}\\n'")
     keys, unsigned, known = (p.strip() for p in said.split("---"))
-    t.check(not unsigned, "every package on the system is signed", unsigned)
+    # (Mochi's own was made together with this ISO. It gets its signature when it goes out as an update.)
+    t.check(unsigned in ("", "mochi-desktop NO"), "every package on the system is signed, except Mochi's own", unsigned)
+    t.check("mochi" in known.lower().replace("puberty-ux/mochi-os", ""), "among the trusted keys is Mochi's, for its updates", "")
     seen(t, "by whom", keys)
     seen(t, "keys that the system trusts", known)
     t.check("sdegler" in known, "among them the one of the repository that Hyprland comes from", "")
@@ -153,9 +155,19 @@ def tools(t):
     laptop(t, "router", "HomeNet", "on")
     before = t.guest("sleep 2; nmcli -t -f SSID dev wifi list --rescan yes; sleep 6; nmcli -t -f SSID dev wifi list --rescan no")
     laptop(t, "router", "Cafe", "on")
-    said = t.guest("sleep 1; echo \"known: $(nmcli -t -f SSID dev wifi list --rescan no | tr '\\n' ' ')\"; s=$(date +%s%N); mochi-net wifi; echo \"took $(( ($(date +%s%N)-s)/1000000 )) ms\"")
+    # (The pretend router looks around itself for some seconds before it begins to send.)
+    air = root(t, "for i in $(seq 80); do grep -q AP-ENABLED /run/mochi-laptop/Cafe.log && break; sleep .25; done; grep -o AP-ENABLED /run/mochi-laptop/Cafe.log")
+    t.check("AP-ENABLED" in air, "the second pretend router sends", air)
+    # A look around takes four seconds here. NetworkManager may be in the middle of one that has passed the router's channel already, and that one counts, too:
+    # what mochi-net shows ended after the question, but may have begun shortly before. (A real router needs half a minute to start.)
+    time.sleep(5)
+    ms = "$(( ($(date +%s%N)-s)/1000000 ))"
+    said = t.guest(f"echo \"known: $(nmcli -t -f SSID dev wifi list --rescan no | tr '\\n' ' ')\"; s=$(date +%s%N); mochi-net wifi; echo \"took {ms} ms\"; "
+                   f"for i in $(seq 40); do nmcli -t -f SSID dev wifi list --rescan no | grep -q Cafe && break; sleep .1; done; echo \"NetworkManager's list has it after {ms} ms\"")
     seen(t, "in range before", before)
-    t.check("Cafe" in said.split("\n", 1)[1] and "Cafe" not in said.split("\n", 1)[0], "mochi-net wifi finds a router that was switched on a moment ago; what NetworkManager knew didn't have it", said)
+    known, answer = said.split("\n", 1)
+    t.check("Cafe" in answer.split("took")[0], "mochi-net wifi finds a router that began to send five seconds ago", said)
+    seen(t, "NetworkManager knew it before anybody asked", "yes, by chance" if "Cafe" in known else "no")
     t.guest("wpctl set-volume @DEFAULT_AUDIO_SINK@ 37%; wpctl set-mute @DEFAULT_AUDIO_SINK@ 1; sleep .5")
     out = ask("mochi-sound status --json")["outputs"][0]
     t.check((out["volume"], out["muted"]) == (37, True), "mochi-sound knows what somebody else did to the volume", (out["volume"], out["muted"]))

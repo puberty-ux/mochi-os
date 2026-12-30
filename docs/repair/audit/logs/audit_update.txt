@@ -1,0 +1,23 @@
+17 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [63 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  a package of Hyprland's is installed again: signature checked, no question about a key  [1 Reinstalling: Reinstalling: 1 package [3/4] Reinstalling hyprsunset-0:0.4.0-2 100% | 2.9 MiB/s | 244.7 KiB | 00m00s >>> Failed to start transient service unit]
+SEEN  from where  [aquamarine copr-hyprland hyprcursor copr-hyprland hyprgraphics copr-hyprland hypridle copr-hyprland hyprland copr-hyprland hyprland-guiutils copr-hyprland hyprland-uwsm copr-hyprland hyprlang copr-hyprland hyprlock copr-hyprland hyprpicker copr-hyprland hyprsunset copr:copr.fedorainfracloud.org:sdegler:hyprland hyprtoolkit copr-hyprland hyprutils copr-hyprland hyprwire copr-hyprland kitty Fedora 4]
+PASS  and nothing that Fedora has itself would come from there
+PASS  somebody logs in after the update: a desktop comes
+PASS  the safe session comes instead of a black screen, and knows why  [3049 labwc --config-dir /usr/share/mochi/labwc 2026-12-28 13:05:13 mochi-session: safe graphics session: This version of Hyprland doesn't get along with Mochi]
+PASS  with bar and dock, and a window that says it
+PASS  the two get along again
+PASS  and the full desktop is back
+PASS  somebody logs in, Hyprland shows nothing: after a while a desktop comes
+PASS  the safe session comes instead of a black screen, and knows why  [4980 labwc --config-dir /usr/share/mochi/labwc 2026-12-28 13:07:18 mochi-session: safe graphics session: Hyprland started, but no desktop came]
+PASS  with bar and dock, and a window that says it
+PASS  somebody's own setup without Mochi's: after 45 seconds nobody has ended it  [1 0 own-way]
+PASS  logging out of it leads to the login screen, not into the safe session
+
+CHAPTERS
+0:00  Power on

@@ -5,13 +5,11 @@ desktop in between. Monochrome by default, any colour you like in one click.
 
 ![The Mochi desktop, filmed in a virtual PC](docs/pictures/desktop.jpg)
 
-[Watch the film](docs/video/README.md) (8 minutes: from power on to shut down).
+**[Download Mochi OS 0.5](docs/DOWNLOAD.md)** · [What is new](docs/RELEASE-NOTES.md) · [Watch the film](docs/video/README.md)
 
-> Status: **0.4, Phase 4 of the plan** ("Mochi Glass", the new desktop), waiting
-> for the owner's OK. Tested in virtual PCs only: the OS core (live USB, installer,
-> low-RAM tuning, safe graphics, drivers, local AI), networking and devices,
-> apps, and the desktop. Checks on real PCs are still to come
-> ([ten-minute list](docs/HARDWARE-CHECKLIST.md)). See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **0.5 is the first version that updates itself.** It has passed all its tests in virtual PCs; real PCs are still to come
+> ([known issues](docs/KNOWN-ISSUES.md), [ten-minute list for your PC](docs/HARDWARE-CHECKLIST.md)).
+> Something went wrong? [What helps](docs/RECOVERY.md)
 >
 > **Don't install builds older than commit `10fc5d0`** (2026-12-23): their system
 > files belong to the wrong user, which is a security hole.
@@ -19,7 +17,7 @@ desktop in between. Monochrome by default, any colour you like in one click.
 ## Try it
 
 1. Get the `.iso` from the **[download page](docs/DOWNLOAD.md)** (no login needed).
-   Newer builds, for people with a GitHub login: the **Actions** tab, the newest green
+   Test builds, for people with a GitHub login: the **Actions** tab, the newest green
    **Build Mochi OS** run, **mochi-os-iso**.
 2. Write the `.iso` to a USB stick (8 GB or more) with
    Fedora Media Writer or Rufus (pick "DD image" mode when Rufus asks). This wipes the USB stick, not your PC.
@@ -34,7 +32,7 @@ Boot options (press `e` on a boot-menu entry, add to the `linux` line):
 uses the full Hyprland desktop even without a 3D graphics driver (software
 rendering: slow, but useful in virtual machines).
 
-## What's inside so far
+## What's inside
 
 | Piece | What it does |
 |---|---|
@@ -49,6 +47,7 @@ rendering: slow, but useful in virtual machines).
 | Mochi Settings | Eleven groups with every page as a tab, and a search. Look, desktop, sound, network (OpenVPN and WireGuard files, folders of Windows PCs), privacy (firewall, crash reports), updates and firmware |
 | More Features | What not everybody needs, installed with one click and removed again (`mochi-features`): printing, drivers for older printers, scanning, backup, Windows programs (Wine, Bottles). The real size is shown first |
 | Mochi Share | Files, folders and texts to phones, tablets and other PCs and from them. They scan a code and use their normal browser: no app over there. In the same Wi-Fi, in a network that this PC makes itself, or over Bluetooth. See [docs/NETWORKING.md](docs/NETWORKING.md) |
+| Updates | Fedora's, and Mochi's own: a small signed package, installed with one click in Settings > System > Updates, or with `sudo dnf upgrade`. See [docs/UPDATES.md](docs/UPDATES.md) |
 | Earlier states | Before every installation and update Mochi remembers the system, and Settings > System > Updates goes back to it. Your own files stay. See [docs/SYSTEM.md](docs/SYSTEM.md) |
 | Windows programs | A double click on an .exe or .msi asks first: what Linux has instead, or Wine, which is only installed when somebody wants it. See [docs/SYSTEM.md](docs/SYSTEM.md) |
 | First start | A guide in ten short steps (language, look, Wi-Fi, drivers, keyboard…) and a tour of the real desktop. Nothing has to be done, and nothing needs the internet |
@@ -78,12 +77,15 @@ container) and boot-test with `bash scripts/boot-test.sh out/*.iso bios`.
 ```
 kickstart/   the recipe for the live image
 boot/lorax/  boot menus for the USB (UEFI + BIOS)
-rootfs/      Mochi files copied into the image as-is (/etc, /usr...)
+rootfs/      Mochi's files, as they lie on the PC (/etc, /usr...)
+packaging/   the package mochi-desktop, which is made of them
 artwork/     where the wallpapers, icons, logo and boot splash come from
-scripts/     build + boot-test helpers
+scripts/     building, boot tests, handing out updates
 tests/       checks and unit tests
-docs/        roadmap, design tokens, hardware test checklist
+docs/        how everything works, and what was tested
 ```
+
+How the parts belong together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How a new version is made and published: [docs/UPDATES.md](docs/UPDATES.md#how-a-new-version-is-made).
 
 ## Credits and license
 

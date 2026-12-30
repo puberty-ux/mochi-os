@@ -1,0 +1,14 @@
+#!/usr/bin/bash
+# As root, for mochi-update: brings in the newest mochi-desktop, or puts its files back as they came. It knows these two words and nothing else, so nobody can
+# make it install something else. Like Fedora's own system updates it asks for no password: dnf only takes what is signed.
+set -u
+export PATH=/usr/bin:/usr/sbin LC_ALL=C.UTF-8 HOME=/root
+case "${1:-}:$#" in
+    install:1) if rpm -q --quiet mochi-desktop; then what=upgrade; else what=install; fi ;;
+    repair:1) what=reinstall ;;
+    *) echo "mochi-update-helper: install or repair" >&2; exit 2 ;;
+esac
+# Mochi's own small source alone is a matter of seconds. Does the new version need something that this PC doesn't have yet, all sources are asked.
+said=$(dnf5 -y --refresh --repo=mochi "$what" mochi-desktop 2>&1) && { echo "$said"; exit 0; }
+[ "$what" != reinstall ] || { echo "$said" >&2; exit 1; }
+exec dnf5 -y "$what" mochi-desktop

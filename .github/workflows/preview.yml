@@ -71,6 +71,10 @@ jobs:
               bash -c 'dnf -y -q install dnf5-plugins >/dev/null 2>&1; grep -v "^#" /list/packages.txt | xargs dnf -y -q download --destdir /rpms --arch x86_64 --arch noarch'
           fi
           ls -la rpms
+      - name: An update to try out (a later version of this checkout, signed with a key that is thrown away)
+        run: |
+          case "${{ matrix.scene }}" in *.py) grep -q TEST_UPDATE "${{ matrix.scene }}" || exit 0 ;; *) exit 0 ;; esac
+          docker run --rm -v "$PWD:/src" registry.fedoraproject.org/fedora:45 bash /src/tests/vm/make-test-update.sh /src/update
       - name: Run the scene
         run: |
           if [ "${{ matrix.scene }}" = install ]; then python3 scripts/install-test.py out/*.iso preview
