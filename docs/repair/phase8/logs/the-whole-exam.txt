@@ -52,6 +52,13 @@ press_often             3 passed   0 failed
 
 45 tests, 1135 checks passed, 4 failed
 
+The test of Mochi Share repaired (its robot typed faster than GTK's window for files could open its line), and the other test that types there; the same ISO, run 52744275858
+
+phase6_care            30 passed   0 failed
+phase6_share           47 passed   0 failed
+
+2 tests, 77 checks passed, 0 failed
+
 ====================================================================================================
 
 The first ISO of 0.5 (commit ccf2735, run 52709367227), examined in run 52718391518

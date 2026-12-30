@@ -18,9 +18,9 @@ permissions:
   contents: read
 
 env:
-  RUN_ID: "51219658045"
-  NAME: mochi-os-0.4
-  SHA: 619f1709cbbfac6acd9c6cfdc94b026eae5010e2c709ad2fd34e69cc87bcfdef
+  RUN_ID: "52728416761"
+  NAME: mochi-os-0.5
+  SHA: 6fcea4cec89f94094645637d0f9c64b7817e72ceb6e7deb5225a51d67c3ca7a2
 
 jobs:
   tested:
