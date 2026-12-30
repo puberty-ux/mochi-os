@@ -1,13 +1,18 @@
-name: Public download
+name: Release
 
-# GitHub hands finished builds only to people who are logged in, and only for 14 days.
-# This keeps the ISO of build RUN_ID for 90 days, so that nightly.link can hand it to
-# everyone (docs/DOWNLOAD.md has the link).
-#   push to the branch publish          keep the ISO; its number goes into docs/DOWNLOAD.md
-#   push to the branch check-download   download it like a stranger, and compare
+# Everything that leaves this project for everybody (docs/UPDATES.md says how a new version is made).
+#   push to the branch publish          the tested build RUN_ID goes out: its package into the update source (branch updates), its ISO as a download
+#   push to the branch check-download   both fetched like a stranger, without any login, and compared
+#   push to the branch check-key        is Mochi's signing key at GitHub, and is it the right one?
+#
+# GitHub hands finished builds only to people who are logged in, and only for 14 days. Kept here, the ISO is there for 90 days, and nightly.link can hand it
+# to everyone (docs/DOWNLOAD.md has the link).
 on:
   push:
-    branches: [publish, check-download]
+    branches: [publish, check-download, check-key]
+
+permissions:
+  contents: read
 
 env:
   RUN_ID: "51219658045"
@@ -15,12 +20,11 @@ env:
   SHA: 619f1709cbbfac6acd9c6cfdc94b026eae5010e2c709ad2fd34e69cc87bcfdef
 
 jobs:
-  keep:
+  tested:
+    name: The build passed everything
     if: github.ref_name == 'publish'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
     permissions:
-      contents: read
       actions: read
     steps:
       # The ISO is there as soon as it is built, before the boot tests: a build that failed one of them must not get to everybody.
@@ -33,6 +37,55 @@ jobs:
             grep -qxF "success  $job" jobs.txt || { echo "::error::'$job' didn't succeed"; exit 1; }
           done
           ! grep -vE '^(success|skipped)  ' jobs.txt
+
+  update:
+    name: Into the update source
+    needs: tested
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    timeout-minutes: 30
+    permissions:
+      contents: write        # the branch updates, and nothing else
+      actions: read
+    steps:
+      - run: dnf -y -q install git-core rpm-sign createrepo_c gnupg2
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: updates
+          path: source
+        continue-on-error: true          # the very first time it isn't there yet
+      - uses: actions/download-artifact@v4
+        with:
+          name: mochi-update
+          path: package
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+      # It is the same package that is on the ISO, and that was tested there.
+      - name: Sign it, and add it
+        env:
+          MOCHI_UPDATE_KEY: ${{ secrets.MOCHI_UPDATE_KEY }}
+        run: |
+          (cd package && sha256sum -c mochi-desktop.sha256)
+          mkdir -p new && { [ ! -d source/45 ] || cp -a source/45 new/; }
+          bash scripts/make-update.sh package/mochi-desktop-*.noarch.rpm new
+          cp packaging/update-source.md new/README.md
+      # One commit, always: old versions don't pile up in the project.
+      - name: Hand it out
+        run: |
+          cd new && git init -q -b updates && git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "$(ls 45/*.rpm | sort -V | tail -1 | xargs basename) and the two before it"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 -w0)" \
+            push -q --force "https://github.com/$GITHUB_REPOSITORY.git" updates
+
+  keep:
+    name: Keep the ISO for 90 days
+    needs: tested
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+    steps:
       - uses: actions/download-artifact@v4
         with:
           name: mochi-os-iso
@@ -51,13 +104,14 @@ jobs:
           compression-level: 0
           retention-days: 90
 
-  check:
+  stranger-iso:
+    name: The ISO, like a stranger
     if: github.ref_name == 'check-download'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions: {}
     steps:
-      - name: Like a stranger, without any login
+      - name: Without any login
         shell: bash
         run: |
           raw=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/docs/DOWNLOAD.md
@@ -66,3 +120,35 @@ jobs:
           curl -fL --retry 3 --silent --show-error -o one.zip -w 'answer %{http_code}, %{size_download} bytes in %{time_total} s\n' "$link"
           unzip -q one.zip && ls -l
           echo "$SHA  $NAME-x86_64.iso" | sha256sum -c
+
+  stranger-update:
+    name: The update, like an installed PC
+    if: github.ref_name == 'check-download'
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # With the very files that Mochi has: where to look, and whom to trust.
+      - name: dnf finds it, and accepts the signature
+        run: |
+          cp rootfs/etc/yum.repos.d/mochi.repo /etc/yum.repos.d/
+          cp rootfs/etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os /etc/pki/rpm-gpg/
+          dnf -q --repo=mochi repoquery --qf '%{full_nevra}\n' mochi-desktop
+          dnf -y -q --repo=mochi download --destdir=/tmp/got mochi-desktop
+          rpmkeys --dbpath /tmp/db --import /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os
+          rpmkeys --dbpath /tmp/db --checksig --verbose /tmp/got/*.rpm | tee said.txt
+          grep -qi 'signature.*: OK' said.txt
+          curl -fsSL "$(sed -n 's/^baseurl=//p' rootfs/etc/yum.repos.d/mochi.repo | sed 's/$releasever/45/')news.json"
+
+  key:
+    name: Is the signing key there?
+    if: github.ref_name == 'check-key'
+    runs-on: ubuntu-latest
+    container: registry.fedoraproject.org/fedora:45
+    steps:
+      - run: dnf -y -q install gnupg2
+      - uses: actions/checkout@v4
+      - run: bash scripts/make-update.sh --check-key
+        env:
+          MOCHI_UPDATE_KEY: ${{ secrets.MOCHI_UPDATE_KEY }}
