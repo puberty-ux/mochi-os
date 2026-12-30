@@ -3,12 +3,24 @@
 # make it install something else. Like Fedora's own system updates it asks for no password: dnf only takes what is signed.
 set -u
 export PATH=/usr/bin:/usr/sbin LC_ALL=C.UTF-8 HOME=/root
+here() { rpm -q --qf '%{VERSION}-%{RELEASE}' mochi-desktop 2> /dev/null; }
+ask() { said=$(dnf5 -y --refresh "$@" mochi-desktop 2>&1); code=$?; }
 case "${1:-}:$#" in
     install:1) if rpm -q --quiet mochi-desktop; then what=upgrade; else what=install; fi ;;
     repair:1) what=reinstall ;;
     *) echo "mochi-update-helper: install or repair" >&2; exit 2 ;;
 esac
-# Mochi's own small source alone is a matter of seconds. Does the new version need something that this PC doesn't have yet, all sources are asked.
-said=$(dnf5 -y --refresh --repo=mochi "$what" mochi-desktop 2>&1) && { echo "$said"; exit 0; }
-[ "$what" != reinstall ] || { echo "$said" >&2; exit 1; }
-exec dnf5 -y "$what" mochi-desktop
+before=$(here)
+# Mochi's own small source alone is a matter of seconds.
+ask --repo=mochi "$what"
+# Repairing, but the version that is here isn't in the source any more (it keeps three): then the newest one, and every file of Mochi is new.
+case "$what:$said" in
+    reinstall:*"cannot reinstall"*) why=$said what=upgrade; ask --repo=mochi "$what"
+                                    [ "$(here)" != "$before" ] || { echo "$why" >&2; exit 1; } ;;
+esac
+# "Problem: nothing provides …": the new version needs something that this PC doesn't have yet, for example a later Hyprland. dnf leaves such an update out and
+# may even say that all is well. With all sources it finds what is missing.
+case "$what:$said" in upgrade:*Problem:*|install:*Problem:*) ask "$what" ;; esac
+case "$code:$said" in 0:*Problem:*) [ "$(here)" != "$before" ] || code=1 ;; esac
+[ "$code" -eq 0 ] || { echo "$said" >&2; exit 1; }
+echo "$said"

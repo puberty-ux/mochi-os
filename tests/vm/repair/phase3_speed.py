@@ -186,7 +186,7 @@ def scene(t):
     modes = "performance" in t.guest("grep -o '\"performance\"' /usr/share/mochi/python/mochi_prefs.py")
     round_of(t, "new" if modes else "old")
     print("RESULT " + json.dumps(M), flush=True)
-    if modes and "compare" not in wanted():
+    if modes and not wanted():
         part(t, "verdict", verdict)
     say(t, "complaints", "hyprctl configerrors; journalctl --user -b --no-pager -u mochi-shell | grep -v 'Started\\|Stopp' | tail -20")
 

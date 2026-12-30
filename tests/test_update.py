@@ -127,8 +127,9 @@ class Look(unittest.TestCase):
         fakes = f"{self.dir}/fakes"
         write(f"{fakes}/notify-send", f'#!/bin/sh\nprintf "%s|" "$@" >> {self.dir}/told; echo >> {self.dir}/told; echo "$ANSWER"\n', 0o755)
         write(f"{fakes}/mochi-settings", f'#!/bin/sh\necho "$@" > {self.dir}/opened\n', 0o755)
+        write(f"{fakes}/systemd-run", f'#!/bin/sh\necho "$@" > {self.dir}/unit\n[ "$UNIT" ] || exit 1\nwhile [ "$1" != -- ]; do shift; done; shift; "$@" &\n', 0o755)
         write(f"{fakes}/pkexec", f'#!/bin/sh\necho "$@" >> {self.dir}/root\n[ "$REFUSE" ] && {{ echo "Error executing command as another user: Not authorized" >&2; exit 127; }}\n'
-                                 f'[ "$BROKEN" ] && {{ echo "Failed to download packages" >&2; exit 1; }}\necho 0.5.2 > {self.version}\n', 0o755)
+                                 f'[ "$BROKEN" ] && {{ echo " Mochi OS 100% | 5.1 MiB/s | 2.1 KiB | 00m00s"; echo "$BROKEN" >&2; exit 1; }}\necho 0.5.2 > {self.version}\n', 0o755)
         return subprocess.run([sys.executable, os.path.join(ROOT, "rootfs/usr/bin/mochi-update"), *args], capture_output=True, text=True, timeout=60, env={
             **os.environ, "PATH": f"{fakes}:{os.environ['PATH']}", "MOCHI_PYDIR": os.path.join(ROOT, "rootfs/usr/share/mochi/python"), "MOCHI_UPDATE_REPO": self.repo,
             "MOCHI_VERSION_FILE": self.version, "MOCHI_CMDLINE": self.cmdline, "XDG_STATE_HOME": f"{self.dir}/state", "HOME": self.dir, **env})
@@ -137,15 +138,20 @@ class Look(unittest.TestCase):
         for _ in range(3):
             self.assertEqual(self.tool("tell").returncode, 0)
         self.assertEqual(read(f"{self.dir}/told").count("Mochi 0.5.2 is there"), 1)
-        Source.said = json.dumps([{"version": "0.5.3", "day": "2027-01-20", "news": ["One more"]}] + NEWS).encode()
-        self.tool("tell", ANSWER="default")
-        told = read(f"{self.dir}/told")
-        self.assertEqual(told.count("Mochi 0.5.3 is there"), 1)
-        for _ in range(50):
-            if os.path.exists(f"{self.dir}/opened"):
-                break
-            threading.Event().wait(.1)
-        self.assertEqual(read(f"{self.dir}/opened").strip(), "--page updates", "a click on the message shows it in Settings")
+        for number, unit in (("0.5.3", "1"), ("0.5.4", "")):
+            Source.said = json.dumps([{"version": number, "day": "2027-01-20", "news": ["One more"]}] + NEWS).encode()
+            for name in ("opened", "unit"):
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(f"{self.dir}/{name}")
+            self.tool("tell", ANSWER="default", UNIT=unit)
+            self.assertEqual(read(f"{self.dir}/told").count(f"Mochi {number} is there"), 1)
+            for _ in range(50):
+                if os.path.exists(f"{self.dir}/opened"):
+                    break
+                threading.Event().wait(.1)
+            self.assertEqual(read(f"{self.dir}/opened").strip(), "--page updates", "a click on the message shows it in Settings")
+            # It runs as a service that ends right afterwards, and systemd ends with it whatever it has started itself. (On 0.5's first ISO nothing opened.)
+            self.assertIn("--user", read(f"{self.dir}/unit"), "Settings gets a unit of its own")
 
     def test_quiet_without_internet_and_on_the_usb_stick(self):
         write(self.repo, read(self.repo).replace(self.address, "http://127.0.0.1:9"))
@@ -173,7 +179,10 @@ class Look(unittest.TestCase):
         self.assertEqual(read(f"{self.dir}/root").strip(), "/usr/libexec/mochi/mochi-update-helper install")
         self.assertIn("newest already", self.tool("install").stdout)
         self.assertIn("Not allowed", self.tool("install", REFUSE="1").stderr)
-        self.assertIn("Failed to download packages", self.tool("install", BROKEN="1").stderr)
+        self.assertIn("couldn't be fetched", self.tool("install", BROKEN="Failed to download packages").stderr)
+        said = self.tool("install", BROKEN="Something that nobody has seen before").stderr
+        self.assertIn("It didn't work", said)
+        self.assertNotIn("MiB/s", said, "a progress bar is no reason")
         self.assertEqual(self.tool("something").returncode, 2)
 
 
@@ -188,25 +197,42 @@ class Files(unittest.TestCase):
         self.assertNotIn("PRIVATE", read(ROOT + "/rootfs" + key))
 
     def test_root_does_two_things_and_no_third(self):
+        """The helper with a dnf5 and an rpm that only play their parts. What dnf5 says here is what the real one says (Handing_out.test_the_real_words)."""
         helper = os.path.join(ROOT, "rootfs/usr/libexec/mochi/mochi-update-helper")
+        nothing = (0, "", "Nothing to do.")
+        needs = "Problem: cannot install the best update candidate for package mochi-desktop-0.5-1.noarch\n  - nothing provides hyprland >= 0.58 needed by mochi-desktop-0.6-1.noarch from mochi"
+        gone = "Installed packages for argument 'mochi-desktop' are not available in repositories in the same version, available versions: mochi-desktop-0:0.5.2-1.noarch, cannot reinstall."
         with tempfile.TemporaryDirectory() as d:
-            for name in ("dnf5", "rpm"):
-                write(f"{d}/{name}", f'#!/bin/sh\necho "{name} $@" >> {d}/log\n[ ! -e {d}/no-{name} ] || {{ rm {d}/no-{name}; exit 1; }}\n', 0o755)
+            write(f"{d}/rpm", f'#!/bin/sh\n[ -s {d}/version ] || exit 1\n[ "$2" = --quiet ] || cat {d}/version\n', 0o755)
+            write(f"{d}/dnf5", f'#!/bin/sh\necho "$@" >> {d}/log\nn=$(wc -l < {d}/log); [ ! -s {d}/version-$n ] || cp {d}/version-$n {d}/version; cat {d}/says-$n; exit $(cat {d}/code-$n)\n', 0o755)
             copy = write(f"{d}/helper", read(helper).replace("PATH=/usr/bin:/usr/sbin", f"PATH={d}:/usr/bin"), 0o755)
 
-            def run(*args):
-                with contextlib.suppress(FileNotFoundError):
-                    os.unlink(f"{d}/log")
-                code = subprocess.run([copy, *args], capture_output=True, check=False).returncode
-                return code, read(f"{d}/log").splitlines()[1 if args == ("install",) else 0:] if os.path.exists(f"{d}/log") else []
-            self.assertEqual(run("install"), (0, ["dnf5 -y --refresh --repo=mochi upgrade mochi-desktop"]))
-            write(f"{d}/no-rpm", "")                        # a Mochi from before there was a package
-            self.assertEqual(run("install"), (0, ["dnf5 -y --refresh --repo=mochi install mochi-desktop"]))
-            write(f"{d}/no-dnf5", "")                       # it needs something new from Fedora
-            self.assertEqual(run("install"), (0, ["dnf5 -y --refresh --repo=mochi upgrade mochi-desktop", "dnf5 -y upgrade mochi-desktop"]))
-            self.assertEqual(run("repair"), (0, ["dnf5 -y --refresh --repo=mochi reinstall mochi-desktop"]))
-            for bad in ((), ("firefox",), ("install", "firefox"), ("install", "--nogpgcheck"), ("--help",)):
-                self.assertEqual(run(*bad), (2, []), bad)
+            def run(word, *answers, here="0.5-1"):
+                """answers: what each call of dnf5 leads to: (its exit code, the version that is here afterwards or "", its words)"""
+                write(f"{d}/version", here)
+                write(f"{d}/log", "")
+                for n, (code, version, says) in enumerate(answers, 1):
+                    write(f"{d}/code-{n}", str(code))
+                    write(f"{d}/version-{n}", version)
+                    write(f"{d}/says-{n}", says + "\n")
+                res = subprocess.run([copy, *word.split()], capture_output=True, text=True, check=False)
+                asked = [line.replace("-y --refresh ", "").replace(" mochi-desktop", "") for line in read(f"{d}/log").splitlines()]
+                self.assertEqual(len(asked), len(answers), (word, asked, res.stderr))
+                return res.returncode, asked
+            mine = "--repo=mochi "
+            self.assertEqual(run("install", (0, "0.5.1-1", "Complete!")), (0, [mine + "upgrade"]))
+            self.assertEqual(run("install", nothing), (0, [mine + "upgrade"]))
+            # It needs something new from Fedora, or a later Hyprland. dnf leaves it out and says that all is well.
+            self.assertEqual(run("install", (0, "", needs), (0, "0.6-1", "Complete!")), (0, [mine + "upgrade", "upgrade"]))
+            self.assertEqual(run("install", (0, "", needs), (0, "", needs)), (1, [mine + "upgrade", "upgrade"]), "that isn't there yet: it says so")
+            self.assertEqual(run("install", (1, "", "Transaction failed: Signature verification failed.")), (1, [mine + "upgrade"]), "a stranger's: nobody asks a second time")
+            self.assertEqual(run("install", (0, "0.5.1-1", "Complete!"), here=""), (0, [mine + "install"]), "a Mochi from before there was a package")
+            self.assertEqual(run("install", (1, "", needs), (0, "0.6-1", "Complete!"), here=""), (0, [mine + "install", "install"]))
+            self.assertEqual(run("repair", (0, "", "Complete!")), (0, [mine + "reinstall"]))
+            self.assertEqual(run("repair", (1, "", gone), (0, "0.5.2-1", "Complete!")), (0, [mine + "reinstall", mine + "upgrade"]), "the newest one is whole, too")
+            self.assertEqual(run("repair", (1, "", gone), nothing), (1, [mine + "reinstall", mine + "upgrade"]), "nobody says that it is repaired when it isn't")
+            for bad in ("", "firefox", "install firefox", "install --nogpgcheck", "--help"):
+                self.assertEqual(run(bad), (2, []), bad)
 
 
 @unittest.skipUnless(shutil.which("systemctl") and shutil.which("dconf"), "needs systemd and dconf")
@@ -360,6 +386,74 @@ class Handing_out(unittest.TestCase):  # noqa: N801
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
         said = subprocess.run(["rpm", "--root", root, "-qa", "--qf", "%{NAME} %{VERSION}\n"], check=True, capture_output=True, text=True).stdout.split("\n")
         self.assertEqual(sorted(filter(None, said)), ["hyprland 0.57.2", "hyprland-guiutils 0.2", "mochi-desktop 0.5", "security 2"], res.stdout + res.stderr)
+
+    def pc(self, *installed):
+        """A small PC with these packages, and the helper that root runs there: (its folder, run(word) -> (exit code, what it said))"""
+        root, tools = f"{self.source}-root", f"{self.source}-tools"
+        os.makedirs(root)
+        subprocess.run(["rpm", "--root", root, "--initdb"], check=True, capture_output=True)
+        subprocess.run(["rpm", "--root", root, "-i", "--nosignature", "--nodeps", *installed], check=True, capture_output=True)
+        real = read(f"{ROOT}/rootfs/etc/yum.repos.d/mochi.repo")
+        base = next(line for line in real.splitlines() if line.startswith("baseurl="))
+        write(f"{tools}/repos/mochi.repo", real.replace(base, f"baseurl=file://{self.source}/$releasever/").replace("file:///etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os", f"file://{self.dir}/ours.pub"))
+        write(f"{tools}/repos/later.repo", f"[later]\nname=later\nbaseurl=file://{self.source}-later\ngpgcheck=0\nskip_if_unavailable=1\n")
+        best = re.search(r"(?m)^best=(\w+)", read("/usr/share/dnf5/libdnf.conf.d/20-fedora-defaults.conf"))[1]
+        write(f"{tools}/dnf5", f'#!/bin/sh\nexec /usr/bin/dnf5 --installroot={root} --setopt=reposdir={tools}/repos --setopt=cachedir={root}-cache --setopt=best={best} --releasever=45 "$@"\n', 0o755)
+        write(f"{tools}/rpm", f'#!/bin/sh\nexec /usr/bin/rpm --root={root} "$@"\n', 0o755)
+        helper = write(f"{tools}/helper", read(f"{ROOT}/rootfs/usr/libexec/mochi/mochi-update-helper").replace("PATH=/usr/bin:/usr/sbin", f"PATH={tools}:/usr/bin:/usr/sbin"), 0o755)
+
+        def run(word):
+            res = subprocess.run([helper, word], capture_output=True, text=True, check=False)
+            return res.returncode, res.stdout + res.stderr
+
+        def there():
+            said = subprocess.run([f"{tools}/rpm", "-qa", "--qf", "%{NAME} %{VERSION}\n"], check=True, capture_output=True, text=True).stdout
+            return sorted(line for line in said.splitlines() if not line.startswith("gpg-pubkey "))
+        return run, there
+
+    def hand_out(self, package, signed="ours", folder=None):
+        """This package alone is in the update source."""
+        folder = folder or f"{self.source}/45"
+        shutil.rmtree(folder, ignore_errors=True)
+        os.makedirs(folder)
+        file = shutil.move(package, folder)
+        if signed:
+            subprocess.run(["rpmsign", "--define", "_openpgp_sign gpg", "--define", f"_openpgp_sign_id {signed} (test)", "--define", f"_gpg_name {signed} (test)", "--addsign", file],
+                           env={**os.environ, "GNUPGHOME": f"{self.dir}/{signed}"}, check=True, capture_output=True)
+        subprocess.run(["createrepo_c", "--quiet", folder], check=True, capture_output=True)
+        return file
+
+    def test_the_next_hyprland_comes_with_mochi(self):
+        """Mochi 0.6 was tested with Hyprland 0.58 and wants it: one click brings in both. (dnf, asked for Mochi's source alone, leaves it out and says that all is well. The
+        helper of 0.5's first ISO believed that.)"""
+        run, there = self.pc(self.small("mochi-desktop", "0.5", "Requires: hyprland >= 0.57", "Conflicts: hyprland >= 0.58"), self.small("hyprland", "0.57.2"))
+        self.hand_out(self.small("mochi-desktop", "0.6", "Requires: hyprland >= 0.58", "Conflicts: hyprland >= 0.59"))
+        code, said = run("install")
+        self.assertEqual((code, there()), (1, ["hyprland 0.57.2", "mochi-desktop 0.5"]), said)
+        self.assertEqual(update.reason(said), "The new version needs hyprland >= 0.58, and that isn't there yet. Try again tomorrow. Nothing was installed.")
+        self.hand_out(self.small("hyprland", "0.58.0"), signed=None, folder=f"{self.source}-later")
+        code, said = run("install")
+        self.assertEqual((code, there()), (0, ["hyprland 0.58.0", "mochi-desktop 0.6"]), said)
+
+    def test_the_real_words(self):
+        """What the real dnf says when something is wrong, and what people read of it."""
+        run, there = self.pc(self.small("mochi-desktop", "0.5"))
+        for signed in (None, "stranger"):
+            self.hand_out(self.small("mochi-desktop", "0.5.1"), signed)
+            code, said = run("install")
+            self.assertEqual((code, update.reason(said), there()), (1, "It isn't signed with Mochi's key, so nothing was installed.", ["mochi-desktop 0.5"]), said)
+        os.unlink(self.hand_out(self.small("mochi-desktop", "0.5.2")))
+        code, said = run("install")
+        self.assertEqual((code, update.reason(said)), (1, "It couldn't be fetched: no internet, or GitHub doesn't answer. Nothing was installed."), said)
+        self.hand_out(self.small("mochi-desktop", "0.4"))
+        code, said = run("repair")
+        self.assertEqual((code, update.reason(said)), (1, "This version isn't in the update source, and a newer one isn't either."), said)
+        self.assertEqual((run("install")[0], there()), (0, ["mochi-desktop 0.5"]), "nobody goes back to an older one")
+        self.hand_out(self.small("mochi-desktop", "0.5.3"))
+        code, said = run("repair")
+        self.assertEqual((code, there()), (0, ["mochi-desktop 0.5.3"]), said)
+        code, said = run("repair")
+        self.assertEqual((code, there()), (0, ["mochi-desktop 0.5.3"]), said)
 
     def small(self, name, version, *lines):
         """A package with nothing in it."""

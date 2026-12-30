@@ -10,4 +10,4 @@ Mochi shows these lines to people: Settings > System > Updates, and the message 
 - NVIDIA's driver works with Secure Boot, and there is a way back.
 - Windows fly into the dock, and come back to where they were.
 - Mochi Share: files to and from any phone, without an app on it.
-- 113 mistakes repaired.
+- 117 mistakes repaired.

@@ -89,8 +89,29 @@ def _helper(what):
     if res.returncode in (126, 127) and "authori" in (res.stderr + res.stdout).lower():
         raise Trouble("Not allowed without the password")
     if res.returncode:
-        said = [line.strip() for line in (res.stderr + "\n" + res.stdout).splitlines() if line.strip() and not line.startswith(("Updating and loading", "Repositories loaded"))]
-        raise Trouble("It didn't work" + (f": {said[0]}" if said else ""))
+        raise Trouble(reason(res.stderr + "\n" + res.stdout))
+
+
+# What dnf says, in words for everybody. (tests/test_update.py asks the real one whether it still says it like that.)
+MEANS = (("signature verification failed", "It isn't signed with Mochi's key, so nothing was installed."),
+         ("more space needed", "There isn't enough room on the disk. Nothing was installed."), ("more space on the", "There isn't enough room on the disk. Nothing was installed."),
+         ("no space left", "There isn't enough room on the disk. Nothing was installed."),
+         ("failed to download", "It couldn't be fetched: no internet, or GitHub doesn't answer. Nothing was installed."),
+         ("cannot reinstall", "This version isn't in the update source, and a newer one isn't either."))
+
+
+def reason(said):
+    """One sentence out of all that dnf writes: numbers and progress bars are no reason."""
+    low = said.lower()
+    for words, means in MEANS:
+        if words in low:
+            return means
+    missing = re.search(r"nothing provides (.+?) needed by", said)
+    if missing:
+        return f"The new version needs {missing[1]}, and that isn't there yet. Try again tomorrow. Nothing was installed."
+    lines = [line.strip(" >-\t") for line in said.splitlines()]
+    trouble = [line for line in lines if re.match(r"(Problem|Failed|Error|Cannot|Can't|Unable|Transaction failed|mochi-)", line) and not line.endswith(":")]
+    return "It didn't work" + (f": {trouble[0]}" if trouble else ". What dnf says: sudo dnf upgrade mochi-desktop")
 
 
 def install():

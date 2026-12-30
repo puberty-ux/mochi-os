@@ -4,6 +4,7 @@
 set -u
 cd "$(dirname "$0")/.." || exit 1
 session="$PWD/rootfs/usr/bin/mochi-session"
+guide="$PWD/docs/RECOVERY.md"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -420,6 +421,11 @@ read_case "installed in an old PC, both are there, in any order" "root=UUID=1 ro
 read_case "installed, UEFI -> one word" "root=UUID=1 ro quiet" dri-no sys-efi "      nomodeset" "vga="
 read_case "there is a picture, but labwc fails" "root=UUID=1 ro quiet" dri-simple sys-efi "gave up at once" "nothing to draw on"
 read_case "it says where the report is" "root=UUID=1 ro quiet" dri-simple sys-efi "/.local/state/mochi/session.log"
+read_case "installed -> the way back to the state before an update" "root=UUID=1 ro quiet" dri-simple sys-none "      sudo mochi-earlier back NAME"
+while read -r line; do                                    # the same lines as in the guide
+    read_case "installed, as docs/RECOVERY.md says: $line" "root=UUID=1 ro quiet" dri-no sys-none "      $line"
+done < <(grep -oE '^ *sudo .*' "$guide" | sed 's/^ *//')
+read_case "the USB stick has no state before" "$stick quiet" dri-no sys-none "Start Mochi OS (safe graphics ...)" "mochi-earlier"
 FAKE_LABWC_UP=1 read_case "the desktop was there, and ended with an error -> not a word" "root=UUID=1 ro quiet" dri-simple sys-efi "" "Mochi cannot"
 
 # The language that the person chose in Settings; without a choice it stays the system's.

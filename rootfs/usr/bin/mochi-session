@@ -178,6 +178,8 @@ dead_end() {
     else
         printf '  Safe graphics is on already. What is left: the screen on another socket of\n  the PC, or another graphics card.\n\n'
     fi
+    [ -n "$stick" ] || printf '  Did it work until an update? Then go back to the state before it:\n  Ctrl + Alt + F3, log in there, and type\n\n%s\n%s\n%s\n\n' \
+        "      sudo mochi-earlier list            (the newest is at the top)" "      sudo mochi-earlier back NAME" "      sudo systemctl reboot"
     printf '  The whole report: %s\n\n  Press Enter to go on to the login screen. ' "${log/#$HOME/\~}"
     read -r -t 900 || :
 }

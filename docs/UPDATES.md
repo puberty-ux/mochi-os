@@ -61,6 +61,12 @@ Then restart. (Anything before 0.5-test9, and 0.4, is too old for that: some of 
 The ISO is kept for 90 days; once a month the workflow keeps it for 90 more. GitHub stops such monthly work when nothing has happened in the project for 60 days,
 and sends the owner an e-mail before; one click there and it goes on.
 
+**Installed PCs look at one address:** the branch `updates` of `puberty-ux/mochi-os`. Rename the project or the account at GitHub, or make the project private, and
+none of them finds an update any more.
+
+**The next Hyprland:** try Mochi with it (every Monday GitHub does a part of that), change the two lines in
+[`packaging/mochi-desktop.spec`](../packaging/mochi-desktop.spec) (`Requires: hyprland >= …`, `Conflicts: hyprland >= …`), and publish. One click brings in both.
+
 Nobody but the owner can publish. Whoever wants to know what a version consists of: the package is made by
 [`scripts/build-rpm.sh`](../scripts/build-rpm.sh) from `rootfs/`, and nothing else is in it.
 

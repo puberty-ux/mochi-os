@@ -120,12 +120,12 @@ def stranger(t):
 
     def press():
         t.set("Install 0.5.2", 1)
-        until(t, "true", lambda _w: any("It didn't work" in w for w in words(t)), 200)
+        until(t, "true", lambda _w: any("isn't signed" in w for w in words(t)), 200)
         t.pause(2)
         t.shot("refused")
     t.step("Not from strangers", "Somebody else's package lies in the update source", press)
     said = words(t)
-    t.check(any("It didn't work" in w for w in said), "it isn't accepted, and Settings says so", said[:12])
+    t.check(any("It isn't signed with Mochi's key, so nothing was installed" in w for w in said), "it isn't accepted, and Settings says why", said[:12])
     t.check(version(t)[:2] == ["0.5.1", "0.5.1"], "nothing has changed", version(t))
     said = root(t, "dnf -y upgrade --refresh --repo=mochi 2>&1 | tail -6; rpm -q mochi-desktop")
     t.check("mochi-desktop-0.5.1" in said.splitlines()[-1], "dnf refuses it as well", said)
