@@ -78,7 +78,7 @@ jobs:
         run: |
           if [ -d source/45 ] && diff -rq source/45 new/45; then echo "It is there already."; exit 0; fi
           cd new && git init -q -b updates && git add -A
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "$(ls 45/*.rpm | sort -V | tail -1 | xargs basename) and the two before it"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "$(ls 45/*.rpm | sort -V | tail -1 | xargs basename)"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 -w0)" \
             push -q --force "https://github.com/$GITHUB_REPOSITORY.git" updates
 
