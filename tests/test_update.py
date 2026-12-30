@@ -7,6 +7,7 @@ import glob
 import http.server
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -335,6 +336,37 @@ class Handing_out(unittest.TestCase):  # noqa: N801
         before = all_of_it()
         self.assertIn("already, the very same package", self.make("0.5.2"))
         self.assertEqual(all_of_it(), before)
+
+    def test_a_later_hyprland_waits(self):
+        """Hyprland 0.58 is out, and nobody has tried Mochi with it yet: dnf leaves it out, and what belongs to it, and brings in everything else. With the very lines of
+        Mochi's package, and with "best" as Fedora sets it. (PackageKit 1.4, which Software uses, was tried by hand: it doesn't even list it.)"""
+        with open(f"{ROOT}/packaging/mochi-desktop.spec", encoding="utf-8") as fh:
+            lines = [line for line in fh.read().splitlines() if re.match(r"(Requires|Conflicts): +hyprland ", line)]
+        self.assertEqual(len(lines), 2, lines)
+        root, repo = f"{self.source}-root", f"{self.source}-later"
+        now = [self.small("mochi-desktop", "0.5", *lines), self.small("hyprland", "0.57.2"), self.small("hyprland-guiutils", "0.2", "Requires: hyprland >= 0.57"),
+               self.small("security", "1")]
+        later = [self.small("hyprland", "0.58.0"), self.small("hyprland-guiutils", "0.3", "Requires: hyprland >= 0.58"), self.small("security", "2")]
+        os.makedirs(root)
+        os.makedirs(repo)
+        for package in later:
+            shutil.move(package, repo)
+        subprocess.run(["createrepo_c", "--quiet", repo], check=True, capture_output=True)
+        subprocess.run(["rpm", "--root", root, "--initdb"], check=True, capture_output=True)
+        subprocess.run(["rpm", "--root", root, "-i", "--nosignature", *now], check=True, capture_output=True)
+        write(f"{repo}-list/later.repo", f"[later]\nname=later\nbaseurl=file://{repo}\ngpgcheck=0\n")
+        best = re.search(r"(?m)^best=(\w+)", read("/usr/share/dnf5/libdnf.conf.d/20-fedora-defaults.conf"))[1]
+        res = subprocess.run(["dnf5", "-y", f"--installroot={root}", f"--setopt=reposdir={repo}-list", f"--setopt=best={best}", "--releasever=45", "upgrade"], capture_output=True, text=True, check=False)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+        said = subprocess.run(["rpm", "--root", root, "-qa", "--qf", "%{NAME} %{VERSION}\n"], check=True, capture_output=True, text=True).stdout.split("\n")
+        self.assertEqual(sorted(filter(None, said)), ["hyprland 0.57.2", "hyprland-guiutils 0.2", "mochi-desktop 0.5", "security 2"], res.stdout + res.stderr)
+
+    def small(self, name, version, *lines):
+        """A package with nothing in it."""
+        write(f"{self.source}-spec/{name}.spec", "\n".join((f"Name: {name}", f"Version: {version}", "Release: 1", "Summary: t", "License: GPL-3.0-or-later", "BuildArch: noarch", *lines,
+                                                            "%description", "t", "%files", "")))
+        subprocess.run(["rpmbuild", "-bb", "--quiet", "--define", f"_topdir {self.source}-build", f"{self.source}-spec/{name}.spec"], check=True, capture_output=True)
+        return f"{self.source}-build/RPMS/noarch/{name}-{version}-1.noarch.rpm"
 
     def dnf(self, *args, root):
         real = read(f"{ROOT}/rootfs/etc/yum.repos.d/mochi.repo")

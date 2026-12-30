@@ -104,6 +104,10 @@ def install(t):
     t.check(said.startswith("# mine") and "lowram.conf.rpmnew" in said, "what the person changed stays, the new one lies beside it", said)
     t.check(said.count("(as it comes with 0.5.1)") == 2, "what nobody changed is the new one", said)
     t.check('PRETTY_NAME="Mochi OS 0.5.1"' in said, "the system calls itself by the new number", said)
+    said = root(t, "restorecon -nRv /usr/bin /usr/share/mochi /usr/share/polkit-1 /usr/libexec/mochi /usr/lib/systemd /etc 2>&1 | head -8")
+    t.check("Would relabel" not in said, "SELinux: every new file has its right label", said)
+    said = t.guest("hyprctl configerrors; systemctl --failed --no-legend --plain; systemctl --user --failed --no-legend --plain")
+    t.check(not said.strip(), "Hyprland and systemd have nothing to complain about", said)
     kinds = [s["kind"] for s in states(t)["states"]]
     t.check(kinds[:1] == ["update"], "the state before it was remembered", kinds)
     said = t.guest("mochi-update")

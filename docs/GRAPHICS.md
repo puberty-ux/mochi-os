@@ -20,11 +20,26 @@ and its driver, and Mochi finds them out at every start (how much work the deskt
 |---|---|---|---|---|
 | NVIDIA GTX 750 to GTX 10, open driver (`nouveau`) | the desktop (kernel 7.3), by itself the card again from kernel 7.4 on | OpenGL | Balanced, 8 px | pointer, glass: virtual PC. Drawing, speed: need a real card |
 | NVIDIA GTX 16 / RTX 20 and newer, open driver | as above | usual way | Premium | no |
-| NVIDIA, NVIDIA's own driver | the card | usual way | Premium | no |
+| NVIDIA, NVIDIA's own driver | the card | usual way | Premium | found, installed, built, signed, loaded with Secure Boot, taken away again: virtual PC. **It has never drawn a picture** |
 | AMD, `amdgpu` | the card | usual way | Premium | same display method as the virtual PC |
 | Old AMD cards, `radeon` | the desktop | usual way | Premium | pointer: virtual PC |
 | Intel | the card | usual way | Premium | same display method as the virtual PC |
-| No 3D driver | safe graphics: everything by the processor | the processor | Solid | virtual PC |
+| No 3D driver | safe graphics: everything by the processor | the processor | Solid | virtual PC, with BIOS, UEFI and Secure Boot |
+
+**No real card has been tried yet.** What only a real one can tell is on [the list](HARDWARE-CHECKLIST.md) (HW-2 to HW-8).
+
+## Which driver Mochi offers
+
+Settings > Display > Graphics. Nothing is installed without being asked for, and each one can be taken away again.
+
+| Card | Offered | For |
+|---|---|---|
+| NVIDIA GTX 16, RTX 20 and newer | the current driver | speed, films, AI |
+| NVIDIA GTX 750 to GTX 10, Titan V | 580xx, which gets security repairs only | the same. The open driver can't raise the clock of these cards |
+| NVIDIA, older | nothing: the open driver stays | |
+| AMD | full decoding of films; ROCm for the cards that it knows | films, AI |
+| Intel since Broadwell (2014) | `intel-media-driver` | films |
+| Intel before that | `libva-intel-driver` | films |
 
 ## Four modes
 

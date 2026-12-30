@@ -2,10 +2,10 @@
 
 What doesn't work, or hasn't been proven. Nothing in this list loses files.
 
-## Nobody has seen it on a real PC yet
+## This version hasn't run on a real PC yet
 
-Every test ran in virtual PCs, with pretended radios, printers, phones and graphics cards. What they can't say is on the
-[list for real PCs](HARDWARE-CHECKLIST.md). The most important points:
+0.4 has, on one, and what was wrong there is repaired. But every test of 0.5 ran in virtual PCs, with pretended radios, printers, phones and graphics
+cards. What they can't say is on the [list for real PCs](HARDWARE-CHECKLIST.md). The most important points:
 
 * **The picture and the speed** with a real graphics card. For NVIDIA's GTX 750 to GTX 10 with the open driver Mochi has special rules
   ([why](GRAPHICS.md)); whether they are the right ones only such a card can tell.
