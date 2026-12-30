@@ -385,8 +385,8 @@ class Welcome(Adw.Application):
     def step_privacy(self, page):
         self.head(page, "Privacy and updates", "Yours stays yours.")
         page.append(tell("shield-check", "Mochi sends nothing about you anywhere", "Mochi AI runs on this PC, and your chats stay here."))
-        page.append(tell("arrow-clockwise", "Updates come from Fedora, signed and checked",
-                         "Software → Updates, or “sudo dnf upgrade --refresh” in the Terminal." + (
+        page.append(tell("arrow-clockwise", "Updates come from Fedora and from Mochi, signed and checked",
+                         "Software → Updates, or “sudo dnf upgrade --refresh” in the Terminal. When there is a new Mochi, it tells you." + (
                              " On the live USB they are lost at shutdown." if self.live else ""),
                          ui.chip("Open Software", lambda: start(["gnome-software", "--mode=updates"]))))
         page.append(tell("package", "Flathub is off", "It has many more apps, from outside Fedora. Turn it on in Software when you want it."))

@@ -37,7 +37,12 @@ repo --name=mochi-rpmfusion-free-updates --metalink=https://mirrors.rpmfusion.or
 repo --name=mochi-rpmfusion-nonfree --metalink=https://mirrors.rpmfusion.org/metalink?repo=nonfree-fedora-45&arch=x86_64
 repo --name=mochi-rpmfusion-nonfree-updates --metalink=https://mirrors.rpmfusion.org/metalink?repo=nonfree-fedora-updates-released-45&arch=x86_64
 
+# Mochi's own files are a package, too: scripts/build-iso.sh has just made it from rootfs/. (Installed PCs get later versions of it from
+# rootfs/etc/yum.repos.d/mochi.repo.)
+repo --name=mochi-itself --baseurl=file:///mochi-repo/
+
 %packages
+mochi-desktop
 # ---- base system + hardware support (firmware for Wi-Fi, Bluetooth, GPUs...)
 @core
 @hardware-support
@@ -253,22 +258,6 @@ ollama-base
 ollama-vulkan
 %end
 
-# Copy the Mochi files (rootfs/ in the repo) into the image.
-# scripts/build-iso.sh stages them at /mochi-overlay before the build starts.
-%post --nochroot --erroronfail
-set -eo pipefail
-if [ ! -d /mochi-overlay ]; then
-    echo "ERROR: /mochi-overlay is missing; run scripts/build-iso.sh" >&2
-    exit 1
-fi
-# As root, whoever checked the repository out: with the builder's user id on / and
-# /etc, systemd refuses to work there and a user with that id would own the system.
-# Folders and programs 0755, everything else 0644, however strict or careless the umask
-# of the checkout was (with 077 nobody but root could have read a single one of them).
-# Folders that packages made keep their own owner and rights.
-tar -C /mochi-overlay --mode='u=rwX,go=rX' --owner=root:0 --group=root:0 -cf - . | tar -C "$ANA_INSTALL_PATH" -xpf - --no-overwrite-dir --keep-directory-symlink
-%end
-
 %post --erroronfail
 set -e
 
@@ -280,8 +269,11 @@ if [ -n "$strays" ]; then
     exit 1
 fi
 
-# --- Mochi scripts must be executable
-chmod 0755 /usr/bin/mochi-* /usr/libexec/mochi/mochi-* /etc/grub.d/01_mochi_gfx
+# --- What Mochi needs besides its files: services, login screen, name, splash, defaults. Its package has done that already, but the installer doesn't stop when
+# such a step goes wrong. Here it does.
+/usr/libexec/mochi/mochi-setup
+rm -f /etc/greetd/config.toml.before-mochi
+plymouth-set-default-theme mochi
 
 # --- live session: autologin into Mochi via greetd (see livesys-mochi)
 sed -i 's/^livesys_session=.*/livesys_session="mochi"/' /etc/sysconfig/livesys
@@ -294,14 +286,11 @@ for unit in dnf-makecache.timer dnf5-automatic.timer sshd.service; do
     systemctl disable "$unit" 2>/dev/null || :
 done
 systemctl enable systemd-oomd.service 2>/dev/null || :
-# Reading what the firewall lets through asks for no password, changing it does: Fedora's rules for its desktops.
-ln -sf org.fedoraproject.FirewallD1.desktop.policy.choice /usr/share/polkit-1/actions/org.fedoraproject.FirewallD1.policy
 # The AI engine starts only when Mochi AI needs it (no memory used until then).
 systemctl disable ollama.service 2>/dev/null || :
-# Automatic AI Boost, in every desktop session (settings: /etc/mochi/lowram.conf).
-systemctl --global enable mochi-aiboost-watch.service
-# The Mochi desktop shell (both sessions; restarts itself if it crashes).
-systemctl --global enable mochi-shell.service
+
+# --- trust Mochi's own key: its updates are signed with it
+rpmkeys --import /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os
 
 # --- trust the Hyprland community repo on the installed system too. From a file: nothing here can reach the internet. (Until 0.5-test8 the key was
 # asked for there. That failed at every build, and nobody was told.)
@@ -310,29 +299,6 @@ rpmkeys --import /etc/pki/rpm-gpg/RPM-GPG-KEY-copr-sdegler-hyprland
 # --- trust RPM Fusion's signing keys (shipped by the signed release packages)
 rpmkeys --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-free-fedora-45 \
                  /usr/share/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-nonfree-fedora-45
-
-# --- system settings defaults (Ptyxis look: /etc/dconf/db/local.d)
-dconf update
-
-# --- Terminal in the launcher opens a new window, like Super + Enter (Ptyxis'
-# own entry only brings an open terminal to the front). A copy keeps its translations.
-sed -e 's/^Exec=ptyxis$/Exec=ptyxis --new-window/' -e '/^DBusActivatable=/d' \
-    /usr/share/applications/org.gnome.Ptyxis.desktop > /usr/local/share/applications/org.gnome.Ptyxis.desktop
-grep -qx 'Exec=ptyxis --new-window' /usr/local/share/applications/org.gnome.Ptyxis.desktop
-
-# --- the system's name, in the boot menu, the installer and Settings
-/usr/libexec/mochi/mochi-identity
-systemctl enable mochi-identity.service
-
-# --- boot splash: the Mochi hand (docs/DESIGN.md, "Logo"). Its small keyboard
-# pictures come from Fedora's own theme.
-for picture in capslock keyboard keymap-render; do
-    cp /usr/share/plymouth/themes/spinner/$picture.png /usr/share/plymouth/themes/mochi/
-done
-plymouth-set-default-theme mochi
-
-# --- icon cache, so the launcher finds the Mochi AI icon
-gtk4-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || gtk-update-icon-cache -f -t /usr/share/icons/hicolor 2>/dev/null || :
 
 # --- standard Fedora live-image cleanup
 systemctl enable tmp.mount
@@ -345,9 +311,10 @@ rm -f /var/lib/rpm/__db*
 releasever=$(rpm -q --qf '%{version}\n' --whatprovides system-release)
 rpmkeys --import /usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary
 # Every package here is signed with one of the keys that the system trusts. Otherwise its first update would ask a question that nobody can answer.
+# (Mochi's own was made a minute ago, from the same files as this ISO. It is signed when it goes out as an update: .github/workflows/publish.yml.)
 known=$(rpmkeys --list | awk '{print tolower(substr($1, length($1) - 15))}' | tr '\n' ' ')
 strangers=$(rpm -qa --qf '%{NAME} %|RSAHEADER?{%{RSAHEADER:pgpsig}}:{%|OPENPGP?{%{OPENPGP}}:{unsigned}|}|\n' |
-    awk -v known="$known" 'BEGIN {split(known, k, " "); for (i in k) ok[k[i]] = 1} $1 != "gpg-pubkey" && !(tolower($NF) in ok) {print $1, $NF}')
+    awk -v known="$known" 'BEGIN {split(known, k, " "); for (i in k) ok[k[i]] = 1} $1 != "gpg-pubkey" && $1 != "mochi-desktop" && !(tolower($NF) in ok) {print $1, $NF}')
 if [ -n "$strangers" ]; then
     echo "ERROR: packages that nobody signed whom this system trusts:" >&2
     echo "$strangers" | head -20 >&2

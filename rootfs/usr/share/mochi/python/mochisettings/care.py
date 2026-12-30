@@ -18,6 +18,7 @@ import mochi_features
 import mochi_net
 import mochi_power
 import mochi_ui as ui
+import mochi_update
 
 from .drivers import ask_restart
 from .system import link, start
@@ -94,7 +95,62 @@ def page_privacy(app, page):
 
 
 # ---------------------------------------------------------------- Updates
+class MochiItself:
+    """New versions of Mochi's own parts. mochi-update does the same in the terminal."""
+
+    def __init__(self, app):
+        self.app, self.box = app, ui.box(vertical=True)
+        self.daily = ui.switch(False, self.set_daily, sensitive=False)
+        ui.name_it(self.daily, "Tell me about a new version")
+        self.look()
+        self.see_daily()
+
+    def show(self, sub, *controls, news=()):
+        ui.clear(self.box)
+        rows = [ui.row(f"Mochi OS {mochi_update.here()}", *controls, sub=sub, picture=ui.icon("sparkle" if news else "check-circle", 20))]
+        rows += [ui.row(f"New in {v['version']}", sub="\n".join("•  " + line for line in v["news"])) for v in news]
+        if not mochi_update.is_live():
+            if self.daily.get_parent():
+                self.daily.get_parent().remove(self.daily)
+            rows.append(ui.row("Tell me about a new version", self.daily, sub="Once a day Mochi reads a small page of its project at GitHub. It says nothing about you there."))
+        self.box.append(ui.group(*rows, title="Mochi", sub="Bar, dock, Settings and the helpers: small updates, signed with Mochi's own key. Your settings stay."))
+
+    def look(self):
+        if mochi_update.is_live():
+            self.show("From the USB stick. Installed on a PC, Mochi gets its new versions here.")
+            return
+        self.show("Looking for a newer one…")
+        ui.background(mochi_update.look, done=self.told)
+
+    def told(self, said, error):
+        if error:
+            self.show(str(error), ui.chip("Look again", self.look, "arrow-clockwise"))
+        elif said["newer"]:
+            self.show(f"{said['newest']} is there: a few megabytes, about a minute", ui.chip(f"Install {said['newest']}", lambda: self.install(said), "download-simple"), news=said["news"])
+        else:
+            self.show("The newest there is", ui.chip("Look again", self.look, "arrow-clockwise"))
+
+    def install(self, said):
+        self.show(f"Bringing in {said['newest']}… Leave the PC on.", news=said["news"])
+        ui.background(mochi_update.install, done=lambda now, error: self.installed(now, error, said))
+
+    def installed(self, now, error, said):
+        if error:
+            self.show(str(error), ui.chip("Try again", lambda: self.install(said), "arrow-clockwise"), news=said["news"])
+        elif now == said["here"]:
+            self.show("Nothing was installed: the update source has no newer package yet. Try again in some minutes.", ui.chip("Look again", self.look, "arrow-clockwise"))
+        else:
+            self.show("It is installed. Bar and dock are the new ones already; log out and in once, and everything is.")
+
+    def see_daily(self):
+        ui.background(mochi_update.tells, done=lambda on, _error: (self.daily.set_sensitive(on is not None), ui.set_switch(self.daily, bool(on))))
+
+    def set_daily(self, on):
+        ui.background(mochi_update.set_tells, on, done=lambda _r, error: (error and self.app.toast(error), self.see_daily()))
+
+
 def page_updates(app, page):
+    page.append(MochiItself(app).box)
     auto = system_switch(app, "updates", "Install updates by themselves", "Every morning, or soon after the next start. A new kernel counts after a restart.")
 
     def last(said, _error):

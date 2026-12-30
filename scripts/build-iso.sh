@@ -21,7 +21,7 @@ log() { printf '\n==> %s\n' "$*"; }
 
 log "Installing build tools"
 # policycoreutils: Anaconda calls load_policy on the build host when it exits.
-dnf -y -q install lorax-lmc-novirt pykickstart dbus-daemon policycoreutils tar
+dnf -y -q install lorax-lmc-novirt pykickstart dbus-daemon policycoreutils tar rpm-build systemd-rpm-macros createrepo_c
 
 # Anaconda's helper services talk over the system D-Bus, which a plain
 # container doesn't run. Start one for the build.
@@ -42,10 +42,16 @@ log "Staging Mochi files and boot menus"
 rm -rf /mochi-overlay "$WORK"
 mkdir -p "$WORK" "$OUT/logs"
 cp -a "$SRC/rootfs" /mochi-overlay
-# Root's from here on, whoever cloned the repository. (The kickstart packs them as root's once more, and scripts/check-iso.sh looks at the finished ISO.)
+# Root's, whoever cloned the repository. (scripts/build-rpm.sh packs them as root's, and scripts/check-iso.sh compares the finished ISO with this copy.)
 chown -R 0:0 /mochi-overlay
 # Python caches left over from running the tests don't belong in the OS.
 find /mochi-overlay -name __pycache__ -prune -exec rm -rf {} +
+log "Packing them (mochi-desktop)"
+bash "$SRC/scripts/build-rpm.sh" "$OUT"
+rm -rf /mochi-repo
+mkdir /mochi-repo
+cp "$OUT"/mochi-desktop-*.noarch.rpm /mochi-repo/
+createrepo_c --quiet /mochi-repo
 cp -a /usr/share/lorax/templates.d/99-generic "$WORK/templates"
 install -m 0644 "$SRC/boot/lorax/grub2-efi.cfg"  "$WORK/templates/live/config_files/x86/grub2-efi.cfg"
 install -m 0644 "$SRC/boot/lorax/grub2-bios.cfg" "$WORK/templates/live/config_files/x86/grub2-bios.cfg"

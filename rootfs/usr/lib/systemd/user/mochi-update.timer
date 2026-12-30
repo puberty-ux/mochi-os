@@ -1,0 +1,15 @@
+[Unit]
+Description=A look for a new version of Mochi, once a day
+# On the USB stick there is nothing to update.
+ConditionKernelCommandLine=!rd.live.image
+PartOf=mochi-session.target
+After=mochi-session.target
+
+[Timer]
+OnCalendar=*-*-* 11:00
+# Was the PC off at that time, it looks some minutes after the next start. (Not all Mochi PCs in the same second, either.)
+Persistent=true
+RandomizedDelaySec=20min
+
+[Install]
+WantedBy=mochi-session.target

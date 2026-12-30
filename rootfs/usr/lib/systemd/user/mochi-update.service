@@ -1,0 +1,10 @@
+[Unit]
+Description=Is there a new version of Mochi? (a message, once for each)
+Documentation=https://github.com/puberty-ux/mochi-os/blob/main/docs/UPDATES.md
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/mochi-update tell
+# It ends when the message is gone, or after half an hour.
+TimeoutStartSec=30min
+Nice=10
