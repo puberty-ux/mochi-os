@@ -267,10 +267,7 @@ def play(iso, out, scene, rpms):
         t.stage = "again"
         helper(t)
         scene.scene(t)
-        if t.clips:
-            tour.rd.join_clips(t.clips, os.path.join(out, "scene.mp4"))
-            with open(os.path.join(out, "chapters.json"), "w") as fh:
-                json.dump([[round(at, 2), title] for at, title in t.chapters], fh, indent=1)
+        film(t, out)
     finally:
         try:
             for name, cmd in (("shell-journal", "journalctl --user -b --no-pager -u mochi-shell.service"), ("session-log", "cat ~/.local/state/mochi/session.log"),
@@ -295,8 +292,17 @@ def with_stick(iso, out, scene, disk, before):
     try:
         tour.boot(t)
         scene.STICK(t)
+        film(t, out)
     finally:
         t.finish()
+
+
+def film(t, out):
+    """What was filmed so far, in one piece, and where each chapter begins."""
+    if t.clips:
+        tour.rd.join_clips(t.clips, os.path.join(out, "scene.mp4"))
+        with open(os.path.join(out, "chapters.json"), "w") as fh:
+            json.dump([[round(at, 2), title] for at, title in t.chapters], fh, indent=1)
 
 
 def main():

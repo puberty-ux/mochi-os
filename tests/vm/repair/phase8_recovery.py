@@ -30,11 +30,14 @@ def word(t):
     words = re.search(r"on an old PC with BIOS `(nomodeset vga=\d+)`", GUIDE)[1]
     restart(t, 0)                                           # the menu is there for five seconds only
     t.check(tour(t, "menu")(t), "the boot menu shows itself")
-    for k in ("e", "down", "down", "down", "end"):
-        t.key(k, .5)
-    t.type(" " + words, .5)
-    t.shot("boot-menu-typed")
-    t.key("f10", 0)
+
+    def typed():
+        for k in ("e", "down", "down", "down", "end"):
+            t.key(k, .5)
+        t.type(" " + words, 1.5)
+        t.shot("boot-menu-typed")
+        t.key("f10", 0)
+    t.step("Black screen? A word in the boot menu", f"The key E, the end of the line \"linux\", then: {words}, and F10", typed)
     t.check(t.log_in(), "with the words typed there the PC starts, and the account logs in")
     size, before = t.vm.stats()[2], t.size
     t.check(size == (1024, 768), "in the picture that the PC's own firmware offers", size)
@@ -60,17 +63,23 @@ def console(t):
     restart(t)
     time.sleep(75)                                          # the PC starts, and the login screen is there
     t.shot("login")
-    t.type(t.word + "\n", 25)
-    t.shot("no-desktop-comes")
-    t.key("ctrl-alt-f3", 4)
-    t.type(t.login + "\n", 3)
-    t.type(t.word + "\n", 5)
-    t.type(lines[0] + "\n", 3)
-    t.type(t.word + "\n", 6)
-    t.shot("the-list")
-    t.type(lines[1].replace("NAME", name) + "\n", 60)
-    t.shot("gone-back")
-    t.type(lines[2] + "\n", 12)
+
+    def nothing():
+        t.type(t.word + "\n", 25)
+        t.shot("no-desktop-comes")
+    t.step("An accident: no desktop comes any more", "Hyprland and labwc are both gone. Mochi says what it knows", nothing, fast=6)
+
+    def there():
+        t.key("ctrl-alt-f3", 4)
+        t.type(t.login + "\n", 3)
+        t.type(t.word + "\n", 5)
+        t.type(lines[0] + "\n", 3)
+        t.type(t.word + "\n", 6)
+        t.shot("the-list")
+        t.type(lines[1].replace("NAME", name) + "\n", 60)
+        t.shot("gone-back")
+        t.type(lines[2] + "\n", 12)
+    t.step("Going back without a desktop", "Ctrl + Alt + F3, the name, the password, and three lines", there, fast=6)
     t.check(again(t), "the PC starts with the state from before the trouble")
     said = t.guest("cat /etc/mochi-test; cat ~/Documents/mine.txt; pgrep -a Hyprland; systemctl --failed --no-legend --plain")
     t.check("No such file" in said and "mine" in said.splitlines() and "Hyprland" in said, "the desktop is back, and the person's file is there", said)
@@ -90,16 +99,23 @@ def STICK(t):                                               # noqa: N802
     """The live USB stick, on the PC whose disk has the Mochi from above."""
     def files(t):
         seen(t, "the disks", t.guest("lsblk -no NAME,FSTYPE,LABEL,SIZE,MOUNTPOINTS; id -un; id -u"))
-        t.guest("systemd-run --user --quiet nautilus --new-window")
-        time.sleep(7)
-        t.shot("files")
         disk = t.guest("lsblk -nrpo NAME,FSTYPE | awk '$2 == \"btrfs\" {print $1; exit}'").strip()
-        said = t.guest(f"timeout 60 gio mount -d {disk} 2>&1; findmnt -no TARGET {disk}")            # what a click on it does
-        where = said.strip().splitlines()[-1] if "/run/media" in said else ""
-        t.check(where, "a click on the disk opens it, without a password", said)
-        t.guest(f"systemd-run --user --quiet nautilus --new-window '{where}/home'")
-        time.sleep(6)
-        t.shot("the-disk")
+        found = {}
+
+        def look():
+            t.guest("systemd-run --user --quiet nautilus --new-window")
+            time.sleep(7)
+            t.shot("files")
+            found["said"] = t.guest(f"timeout 60 gio mount -d {disk} 2>&1; findmnt -no TARGET {disk}")            # what a click on it does
+            found["where"] = found["said"].strip().splitlines()[-1] if "/run/media" in found["said"] else ""
+            time.sleep(3)
+            t.shot("files-with-the-disk")
+            t.guest(f"systemd-run --user --quiet nautilus --new-window '{found['where']}/home'")
+            time.sleep(6)
+            t.shot("the-disk")
+        t.step("The person's files, with the USB stick", "The PC was started from it. Its own disk is in Files, and in it the folder \"home\"", look)
+        where = found["where"]
+        t.check(where, "a click on the disk opens it, without a password", found["said"])
         said = t.guest(f"ls '{where}' '{where}/home'; cp '{where}/home/{t.login}/Documents/mine.txt' ~/Desktop/ && cat ~/Desktop/mine.txt")
         t.check(said.strip().endswith("mine"), "the folder home, the person's folder, and the file in it can be copied", said)
     part(t, "The files, with the USB stick", files)
