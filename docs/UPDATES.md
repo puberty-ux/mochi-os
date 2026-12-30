@@ -55,13 +55,13 @@ Then restart. (Anything before 0.5-test9, and 0.4, is too old for that: some of 
    * looks whether every check, the build and all boot tests of it have succeeded,
    * takes the very package that is on that ISO, signs it, looks at it like an installed PC, and puts it into the branch
      [`updates`](https://github.com/puberty-ux/mochi-os/tree/updates), where three versions are kept,
-   * keeps the ISO, for the [download page](DOWNLOAD.md).
+   * keeps the ISO, for the [download page](DOWNLOAD.md). The number of this run belongs into two links there.
 
    Without the key at GitHub only the ISO goes out, and the run says so in yellow. If there is no update source at all yet, it makes one without a package:
    installed PCs then know that they have the newest version.
-5. Push `main` to the branch `check-download`. GitHub fetches the ISO and the package like a stranger, without any login, and compares them.
+5. Push `main` to the branch `check-download`. GitHub fetches the ISO, through every link on the page, and the package like a stranger, without any login, and compares them.
 
-The ISO is kept for 90 days; once a month the workflow keeps it for 90 more. GitHub stops such monthly work when nothing has happened in the project for 60 days,
+The ISO is kept for 90 days; once a month the workflow keeps it for 90 more (the page's second link finds it by itself, the first one then needs the newer run's number). GitHub stops such monthly work when nothing has happened in the project for 60 days,
 and sends the owner an e-mail before; one click there and it goes on.
 
 **Installed PCs look at one address:** the branch `updates` of `puberty-ux/mochi-os`. Rename the project or the account at GitHub, or make the project private, and
