@@ -80,7 +80,9 @@ it, and the ISO is the same. [The reports](phase8/logs), those of the first ISO 
 | The last test version (0.5-test9), which has no package yet, with the three lines of [UPDATES.md](../UPDATES.md#an-older-mochi-05-test9) | an installed 0.5-test9, on 30 December with the package of the first ISO | 13 of 13 |
 | A later Hyprland waits; the next one comes together with the Mochi for it; the same version twice; every reason in words | the real dnf, 19 tests, at every build | passed |
 | Making a version: signing with the real key, putting it into a source, fetching it from there | here, with a copy of the project | works |
-| **The real source at GitHub** | an installed 0.5 | It is read, without any help from a test: "the newest there is", in the terminal and in Settings, and dnf has nothing to complain about. **A signed package from there: not yet**, the key is missing (section 7) |
+| **The real source at GitHub**, before the key was there | an installed 0.5 | 8 of 8: "the newest there is", in the terminal and in Settings, and dnf has nothing to complain about |
+| **The real source with the first signed package**: a program of Mochi is deleted, `mochi-update repair` fetches it from GitHub and checks the signature | an installed 0.5 | 10 of 10 |
+| **The three lines for 0.5-test9**, as they stand in the guide, with the real source | an installed 0.5-test9 | 13 of 13, in the second go: the first asked for a note that only the test's own version leaves |
 
 ## 6. What the plan asked for
 
@@ -102,7 +104,7 @@ it, and the ISO is the same. [The reports](phase8/logs), those of the first ISO 
 |---|---|
 | **Completed** | Updates for Mochi itself; the way back; the recovery guide; the last build, its checksum, its boot tests and installations; all documents of the plan; both films |
 | **Failed** | Nothing on the ISO that is published. What failed on the way is in the sections 2, 3 and 4 |
-| **Blocked** | The first signed package in the update source: the secret half of Mochi's key has to be put at GitHub by the owner ([UPDATES.md](../UPDATES.md#the-key)). Until then installed PCs get the true answer "the newest there is" |
+| **Blocked** | Nothing any more. The first signed package had to wait until the owner had put the secret half of Mochi's key at GitHub ([UPDATES.md](../UPDATES.md#the-key)). That happened on the evening of the same day; a minute later the package was out |
 | **Untested** | A real PC: 0.5 hasn't run on one yet. [The eleven points](../HARDWARE-CHECKLIST.md#the-eleven-that-count-most-what-no-virtual-pc-can-say) |
 | **Performance** | Against 0.4 in the same virtual PC, pictures a second: launcher 37 to 52, dock 41 to 75, workspaces 47 to 75, overview 41 to 58. Memory at rest the same (982 and 992 before, 965 and 994 MiB now), after a long day 246 to 80 MiB for the desktop's own program. [All of it](../PERFORMANCE.md) |
 | **Regressions** | None found. New: at the end of an update of Mochi itself it is dark behind the windows for one to two seconds, while bar, dock and wallpaper start anew |
@@ -111,6 +113,5 @@ it, and the ISO is the same. [The reports](phase8/logs), those of the first ISO 
 
 ## 8. For 0.5.1
 
-* `mochi-update repair` while there is no package in the source: it says "It didn't work" and names dnf. It should say that there is nothing to fetch yet.
 * Bar, dock and wallpaper could start anew without the dark moment.
 * Everything that the real PC brings to light.

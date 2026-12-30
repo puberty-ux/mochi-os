@@ -47,7 +47,7 @@
 | Recorded | 2026-12-30, run 52736133631. In full: artifacts `mochi-preview-phase8_update` and `mochi-preview-phase8_recovery` of this run, 5 days |
 | Machine | Virtual PC (QEMU/KVM), the processor draws. **Not a real PC.** Mochi was installed on its disk first. Pretended: the new version (0.5.1), its source (a small server beside the PC), its key, and that a day had passed. Real: the package, dnf, the signature that is refused, the desktops that were deleted, the restarts |
 | How | Real clicks and key presses, cut with `scripts/phase-film.py`. The speed is written on the picture; what was cut out is said there, too |
-| Not shown | An update from the real source at GitHub: there was none yet on that day |
+| Not shown | An update from the real source at GitHub: there was no version newer than 0.5 yet |
 
 | Time | Chapter | Shows |
 |---|---|---|
