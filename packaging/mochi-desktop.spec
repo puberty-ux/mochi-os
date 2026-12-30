@@ -4,7 +4,7 @@ Name:           mochi-desktop
 Version:        %{mochi_version}
 Release:        1%{?dist}
 Summary:        The desktop, the settings and the tools of Mochi OS
-License:        GPL-3.0-only
+License:        GPL-3.0-or-later
 URL:            https://github.com/puberty-ux/mochi-os
 Source0:        rootfs.tar
 Source1:        changelog
