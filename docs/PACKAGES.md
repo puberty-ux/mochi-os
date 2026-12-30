@@ -1,7 +1,7 @@
 # What has changed among the packages, 0.4 to 0.5
 
-The rule was: nothing that isn't needed, nothing exchanged, and the ISO doesn't grow. It is 6.9 MB smaller than 0.4, with 30 packages more and 8 fewer.
-The numbers are the ones that the installer of each ISO wrote down.
+The rule was: nothing that isn't needed, nothing exchanged, and the ISO doesn't grow. It is 2.9 MB smaller than 0.4 (2,484.3 MB), with 30 packages more and 8 fewer:
+1,642 instead of 1,620. The numbers are the ones that the installer of each ISO wrote down.
 
 ## New on the ISO
 

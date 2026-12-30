@@ -18,7 +18,7 @@ in between. It runs from a USB stick without changing anything on the PC.
 It goes through [nightly.link](https://nightly.link), a free service that forwards you to GitHub's own copy. If it is busy, try again in a few minutes.
 
 SHA-256 of the `.iso`, if you want to check it:
-`NN`
+`ea62d8e421424220431eb6255ed269ed180d2f69afa300edba906d857bacbd08`
 
 An installed Mochi 0.5 doesn't need this page any more: it [updates itself](UPDATES.md).
 
@@ -44,7 +44,7 @@ You need a 64-bit Intel or AMD PC. It was tested with 4 GB of memory.
 
 ## Source code
 
-Mochi's own parts are in this repository (this version: commit `NN`). All other
+Mochi's own parts are in this repository (this version: commit `ccf2735`). All other
 programs are unchanged packages from [Fedora 45](https://src.fedoraproject.org),
 [RPM Fusion](https://rpmfusion.org) and the
 [sdegler/hyprland](https://copr.fedorainfracloud.org/coprs/sdegler/hyprland/) COPR;

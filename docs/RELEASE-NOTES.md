@@ -48,6 +48,6 @@ At rest nothing is drawn at all. [All numbers](PERFORMANCE.md)
 
 | | |
 |---|---|
-| File | `mochi-os-0.5-x86_64.iso`, NN bytes |
-| SHA-256 | `NN` |
-| Built from | commit `NN`, by GitHub, run NN |
+| File | `mochi-os-0.5-x86_64.iso`, 2,484,281,344 bytes |
+| SHA-256 | `ea62d8e421424220431eb6255ed269ed180d2f69afa300edba906d857bacbd08` |
+| Built from | commit `ccf2735`, by GitHub, run 52709367227 |

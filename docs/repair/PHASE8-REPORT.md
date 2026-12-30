@@ -1,6 +1,6 @@
 # Phase 8: updates for Mochi itself, and the release
 
-30 December 2026. Mochi OS **0.5**, built from commit `@COMMIT@` (GitHub, run @RUN@). The way back: `3aebc69`, the end of the audit.
+30 December 2026. Mochi OS **0.5**, built from commit `ccf2735` (GitHub, run 52709367227). The way back: `3aebc69`, the end of the audit.
 
 **In one sentence:** Mochi can be repaired from now on without installing it anew, everything was built and tested one last time, and 0.5 is out.
 
