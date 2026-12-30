@@ -55,7 +55,7 @@ If nothing comes at all:
 ## Not even that: save your files with the USB stick
 
 1. Start the PC from the USB stick with Mochi, and choose **Start Mochi OS**. Nothing on the PC changes by that.
-2. Open **Files**. The PC's disk is on the left. In it, open `home`, then the folder with your name.
+2. Open **Files**. The PC's disk is on the left; the one of an installed Mochi is called `mo`. In it, open `home`, then the folder with your name.
 3. Copy what you need to another disk or stick, or send it to your phone with Mochi Share.
 4. Only when your files are safe: **Install Mochi OS**, which **erases the disk that you choose**.
 

@@ -98,6 +98,7 @@ def scene(t):
 def STICK(t):                                               # noqa: N802
     """The live USB stick, on the PC whose disk has the Mochi from above."""
     def files(t):
+        t.close_all()                                       # (the welcome guide)
         seen(t, "the disks", t.guest("lsblk -no NAME,FSTYPE,LABEL,SIZE,MOUNTPOINTS; id -un; id -u"))
         disk = t.guest("lsblk -nrpo NAME,FSTYPE | awk '$2 == \"btrfs\" {print $1; exit}'").strip()
         found = {}
