@@ -32,9 +32,9 @@ The live USB stick can't be updated: it is one finished picture. For that there 
   PackageKit, which Software uses. dnf then says "Problem: installed package mochi-desktop … conflicts with hyprland" and "Skipping packages with conflicts"; that is meant so.
 * **So does the next Fedora.** Mochi 0.5 belongs to Fedora 45. The step to Fedora 46 is refused until there is a Mochi for it.
 
-## An older Mochi (0.5-test9 and before)
+## An older Mochi (0.5-test9)
 
-Installed from one of the test ISOs, it has no package yet. Three lines, once, and it is like any other from then on:
+Installed from the last test ISO, it has no package yet. Three lines, once, and it is like any other from then on:
 
 ```sh
 sudo curl -fsSLo /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os https://raw.githubusercontent.com/puberty-ux/mochi-os/main/rootfs/etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os
@@ -42,7 +42,7 @@ sudo curl -fsSLo /etc/yum.repos.d/mochi.repo https://raw.githubusercontent.com/p
 sudo dnf install mochi-desktop
 ```
 
-Then restart. (Mochi 0.4 is too old for that. Its settings and many of its packages are others: please install 0.5 anew.)
+Then restart. (Anything before 0.5-test9, and 0.4, is too old for that: some of its files in `/etc` would stay as they were. Please install 0.5 anew.)
 
 ## How a new version is made
 

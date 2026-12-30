@@ -1,4 +1,4 @@
-"""Phase 8: a PC with an older Mochi (0.5-test9 and before), whose files were copied and belong to no package, gets Mochi's updates with the three lines of
+"""Phase 8: a PC with an older Mochi (0.5-test9), whose files were copied and belong to no package, gets Mochi's updates with the three lines of
 docs/UPDATES.md. (Needs an ISO from before the package, played as it is, and TEST_UPDATE: tests/vm/make-test-update.sh.)"""
 import os
 import re
@@ -8,7 +8,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from phase0 import part, seen  # noqa: E402
-from phase6_nvidia import again, root  # noqa: E402
+from phase6_nvidia import reboot, root  # noqa: E402
 
 INSTALLED = True
 REPO = os.path.join(HERE, "../../..")
@@ -35,15 +35,15 @@ def older(t):
     seen(t, "the lines", lines(t))
     said = root(t, f"set -e\n{lines(t)}", 600)
     seen(t, "dnf", said[-900:])
-    said = root(t, "rpm -q mochi-desktop; cat /usr/share/mochi/version; rpm -V mochi-desktop; echo ---; tail -1 /etc/mochi/lowram.conf /etc/greetd/config.toml; ls /etc/mochi /etc/greetd; echo ---; "
+    said = root(t, "rpm -q mochi-desktop; cat /usr/share/mochi/version; rpm -V mochi-desktop; echo ---; tail -qn1 /etc/mochi/lowram.conf /etc/greetd/config.toml.before-mochi; echo ---; "
                    "rpm -qf /usr/bin/mochi-shell; grep PRETTY /etc/os-release; find /etc /usr -name '*.rpmnew' -o -name '*.rpmorig' -o -name '*.rpmsave'")
     seen(t, "afterwards", said)
     whole, mine, rest = (p.strip() for p in said.split("---"))
     t.check(whole.splitlines()[:2] == ["mochi-desktop-0.5.1-1.fc45.noarch", "0.5.1"], "the new version is there, as a package", whole)
     t.check(not [w for w in whole.splitlines()[2:] if " c /etc/" not in w], "all its files are as they came", whole)
-    t.check(mine.count("# mine") == 2, "what the person changed in /etc stays", mine)
+    t.check(mine.split("\n") == ["# mine", "# mine too"], "what the person changed in /etc stays; the login's file is Mochi's new one, and the old one lies beside it", mine)
     t.check("mochi-desktop-0.5.1" in rest and "Mochi OS 0.5.1" in rest, "the programs belong to the package now", rest)
-    t.check(again(t), "the PC starts with it")
+    t.check(reboot(t), "the PC starts with it")
     t.pause(4)
     t.shot("the-new-one")
     said = t.guest("cat $XDG_RUNTIME_DIR/mochi-shell-is; echo; systemctl --user is-active mochi-shell; systemctl --user is-enabled mochi-update.timer; systemctl --failed --no-legend --plain; "

@@ -76,7 +76,7 @@ def console(t):
     t.check("No such file" in said and "mine" in said.splitlines() and "Hyprland" in said, "the desktop is back, and the person's file is there", said)
 
 
-PARTS = [("word", "A word in the boot menu", word), ("console", "No desktop at all", console)]
+PARTS = [("A word in the boot menu", word), ("No desktop at all", console)]
 
 
 def scene(t):

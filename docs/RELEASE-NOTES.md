@@ -39,7 +39,7 @@ At rest nothing is drawn at all. [All numbers](PERFORMANCE.md)
 
 * **This version has only run in virtual PCs so far.** Try it from the USB stick first: that changes nothing on your PC. [What isn't known yet](KNOWN-ISSUES.md)
 * **Install Mochi OS erases the disk that you choose**, or makes room beside Windows if you say so. Make a backup.
-* From 0.4 there is no update: please install it anew. From a test version of 0.5 there is one: [three lines](UPDATES.md#an-older-mochi-05-test9-and-before).
+* From 0.4 there is no update: please install it anew. From the last test version (0.5-test9) there is one: [three lines](UPDATES.md#an-older-mochi-05-test9).
 * Something went wrong? [What helps](RECOVERY.md)
 
 ## For the curious

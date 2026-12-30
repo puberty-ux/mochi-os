@@ -18,7 +18,7 @@ from phase1_drawing import tour  # noqa: E402
 from phase5_truth import chosen  # noqa: E402
 from phase6_care import until  # noqa: E402
 from phase6_earlier import states  # noqa: E402
-from phase6_nvidia import again, root  # noqa: E402
+from phase6_nvidia import reboot, root  # noqa: E402
 
 INSTALLED = True
 UPDATE = os.path.join(HERE, "../../../update")
@@ -148,7 +148,7 @@ def back(t):
     s = states(t)
     name = [x["name"] for x in s["states"] if x["kind"] == "update"][-1]               # the oldest: before the update
     said = root(t, f"mochi-earlier back {name}", 200)
-    t.check(again(t), "the PC starts with the state from before the update", said)
+    t.check(reboot(t), "the PC starts with the state from before the update", said)
     t.shot("the-old-one")
     t.check(version(t)[:2] == [t.first, t.first.replace("~", "-")], "the version from before is back, package and files", version(t))
     said = t.guest("cat ~/Documents/mine.txt; systemctl --failed --no-legend --plain; mochi-update")
@@ -156,12 +156,11 @@ def back(t):
     source(t, "good")
     said = t.guest("mochi-update install", 200)
     t.check("0.5.1: installed" in said, "in the terminal: mochi-update install", said)
-    t.check(again(t), "after a restart the new version is there")
+    t.check(reboot(t), "after a restart the new version is there")
     t.check(version(t) == ["0.5.1"] * 3, "all of it", version(t))
 
 
-PARTS = [("installed", "As installed", installed), ("message", "The message", message), ("install", "Install it", install), ("stranger", "A stranger", stranger),
-         ("accident", "An accident", accident), ("back", "Go back, and forward", back)]
+PARTS = [("As installed", installed), ("The message", message), ("Install it", install), ("A stranger", stranger), ("An accident", accident), ("Go back, and forward", back)]
 
 
 def scene(t):
