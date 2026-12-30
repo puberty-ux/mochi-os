@@ -11,11 +11,14 @@ in between. It runs from a USB stick without changing anything on the PC.
 > erases the disk you choose** (or makes room beside Windows, if you say so): make a backup
 > before you press it.
 
-## [Download mochi-os.zip](https://nightly.link/puberty-ux/mochi-os/workflows/publish/main/mochi-os.zip)
+## [Download mochi-os.zip](https://nightly.link/puberty-ux/mochi-os/actions/runs/52750692488/mochi-os.zip)
 
-2.5 GB, no login needed. Unzip it: `mochi-os-0.5-x86_64.iso` is inside. This link always leads to the newest version.
+2.5 GB, no login needed. Unzip it: `mochi-os-0.5-x86_64.iso` is inside.
 
-It goes through [nightly.link](https://nightly.link), a free service that forwards you to GitHub's own copy. If it is busy, try again in a few minutes.
+It goes through [nightly.link](https://nightly.link), a free service that forwards you to GitHub's own copy. If it doesn't work:
+
+* try [the other link](https://nightly.link/puberty-ux/mochi-os/workflows/publish/main/mochi-os.zip). It always leads to the newest version, but the service has to look for that first, and at times it only says "Error 500" then.
+* with a free GitHub account the file is also here, without that service: [the run that published it](https://github.com/puberty-ux/mochi-os/actions/runs/52750692488), at the bottom, `mochi-os`.
 
 SHA-256 of the `.iso`, if you want to check it:
 `6fcea4cec89f94094645637d0f9c64b7817e72ceb6e7deb5225a51d67c3ca7a2`

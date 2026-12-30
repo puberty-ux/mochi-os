@@ -22,13 +22,20 @@ jobs:
         run: |
           publish=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/.github/workflows/publish.yml
           raw=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/docs/DOWNLOAD.md
-          link=$(curl -fsSL "$raw" | grep -oE 'https://nightly\.link/[^)]*\.zip' | head -1)
-          echo "link on the page: $link"
-          curl -fL --retry 3 --silent --show-error -o one.zip -w 'answer %{http_code}, %{size_download} bytes in %{time_total} s\n' "$link"
-          unzip -q one.zip && ls -l
           curl -fsSL "$publish" | awk '$1 == "NAME:" {name = $2} $1 == "SHA:" {sha = $2} END {print sha "  " name "-x86_64.iso"}' | tee sum
-          sha256sum -c sum
           grep -q "$(cut -d' ' -f1 sum)" <(curl -fsSL "$raw") || { echo "::error::the page names another checksum"; exit 1; }
+          # The first link is the one that people press: it has to work. The service behind it isn't ours, so another one may have a bad day.
+          first=yes
+          for link in $(curl -fsSL "$raw" | grep -oE 'https://nightly\.link/[^)]*\.zip'); do
+            echo "link on the page: $link"
+            rm -rf got && mkdir got
+            if curl -fL --retry 3 --silent --show-error -o got/one.zip -w 'answer %{http_code}, %{size_download} bytes in %{time_total} s\n' "$link"; then
+              (cd got && unzip -q one.zip && rm one.zip && ls -l && sha256sum -c ../sum)
+            elif [ -n "$first" ]; then echo "::error::the download doesn't work: $link"; exit 1
+            else echo "::warning title=The other link doesn't work::$link"; fi
+            first=
+          done
+          [ -z "$first" ] || { echo "::error::there is no link on the page"; exit 1; }
 
   stranger-update:
     name: The update, like an installed PC
