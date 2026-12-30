@@ -27,8 +27,23 @@ How it works, how a version is made, and what to do about the key: [UPDATES.md](
 * **What the person changed in `/etc` stays.** Two files belong to other packages (the login's, and the one of the automatic updates); Mochi only puts its own there while nobody has changed them.
 * Mochi's programs also start a little faster: Python's prepared form of its modules is in the package (Settings 122 to 39 ms, the desktop 148 to 42 ms, of what Python needs for reading them).
 
-## 2. What failed on the way
+## 2. The last exam, and why there was a second ISO
 
+The first ISO of 0.5 passed all checks, the five boot tests and 1,147 of 1,152 checks in 45 virtual PCs. The five others:
+
+| | What it was |
+|---|---|
+| "A click on it opens Settings" | **A mistake in Mochi (B114).** Looking for its reason, and at the pictures of the update that is refused, led to two more in the new code: **B115** and **B117** |
+| "Nothing is drawn while nothing moves" | Not Mochi's drawing: a message came at that moment, "Updates Ready to Install". But why does Software fetch updates on a USB stick? **B116** |
+| "An update of Fedora's overwrites none of Mochi's files" (twice) | The test was out of date: the files belong to Mochi's own package now, and that is what it is for |
+| A summary that stopped | My own order: that run was for the speed alone, and the summary wanted the memory, too |
+
+B115 would have been the worst one: the first Mochi for the next Hyprland would never have come with a click, and nobody would have said why. The [list](BUGS.md) has all four.
+
+Two more things came of it: when no desktop comes at all, the text on the screen knows the way back to the state before an update; and the [recovery guide](../RECOVERY.md) is a
+test of its own now, typed word by word on an installed Mochi.
+
+## 3. What failed before that
 * The first build with the package was refused by two of the 124 checks, and rightly: whoever adds something that needs no password has to write it into a list (`tests/test_permissions.py`)
   and say why; and one check didn't know the new program yet. Both are repaired; the limits of the helper have a test of their own now.
 * My first scenes for "an older Mochi" and "go back" had forgotten to restart the PC. Repaired in the scenes.

@@ -64,8 +64,17 @@ jobs:
           path: package
           run-id: ${{ env.RUN_ID }}
           github-token: ${{ github.token }}
+      # The ISO doesn't wait for the key. A wrong key is a mistake, though, and stops everything (make-update.sh).
+      - name: Is the signing key there?
+        id: key
+        env:
+          MOCHI_UPDATE_KEY: ${{ secrets.MOCHI_UPDATE_KEY }}
+        run: |
+          if [ -n "$MOCHI_UPDATE_KEY" ]; then echo "there=yes" >> "$GITHUB_OUTPUT"
+          else echo "::warning title=No update goes out::The secret MOCHI_UPDATE_KEY isn't there yet (docs/UPDATES.md). Only the ISO is handed out."; fi
       # It is the same package that is on the ISO, and that was tested there.
       - name: Sign it, and add it
+        if: steps.key.outputs.there
         env:
           MOCHI_UPDATE_KEY: ${{ secrets.MOCHI_UPDATE_KEY }}
         run: |
@@ -75,6 +84,7 @@ jobs:
           cp packaging/update-source.md new/README.md
       # One commit, always: old versions don't pile up in the project.
       - name: Hand it out
+        if: steps.key.outputs.there
         run: |
           if [ -d source/45 ] && diff -rq source/45 new/45; then echo "It is there already."; exit 0; fi
           cd new && git init -q -b updates && git add -A

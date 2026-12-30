@@ -35,6 +35,15 @@ POLKIT_EOF
 mkdir -p /run/mochi
 : > /run/mochi/live-no-password
 
+# Software fetches updates by itself once it was opened, and says that they are ready. Here they would only fill the memory, and be gone after a restart.
+# (Fedora's own live system does the same.)
+cat > /etc/dconf/db/local.d/90-mochi-live << 'DCONF_EOF'
+[org/gnome/software]
+allow-updates=false
+download-updates=false
+DCONF_EOF
+dconf update
+
 # Show "Install Mochi" in the app launcher.
 if [ -f /usr/share/applications/liveinst.desktop ]; then
     sed -i -e 's/NoDisplay=true/NoDisplay=false/' \

@@ -79,8 +79,10 @@ def files(t, allowed=()):
     t.check(not found, f"all {len(lines)} files of rootfs/ are there: unchanged, root's, 0644 or 0755", "; ".join(found[:8]))
     # Whose are they besides? What a package brings, its next update brings again, unless the package itself calls it a setting ("cn": config, noreplace).
     said = root(t, "while read -r _ _ p; do o=$(rpm -qf --qf '%{NAME}' \"$p\" 2>/dev/null) && echo \"$(rpm -q --qf '[%{FILENAMES} %{FILEFLAGS:fflags}\\n]' $o | awk -v p=\"$p\" '$1 == p {print $2; exit}') $o $p\"; done < /tmp/rootfs.list")
-    seen(t, "Mochi's files that a package has, too", said or "none")
-    lost = [ln for ln in said.splitlines() if not ln.startswith("cn")]
+    mine = [ln for ln in said.splitlines() if ln.split(" ", 2)[1] == "mochi-desktop"]
+    lost = [ln for ln in said.splitlines() if ln not in mine and not ln.startswith("cn")]
+    seen(t, "Mochi's files that belong to its own package", f"{len(mine)} of {len(lines)}")
+    seen(t, "that another package has, too", "; ".join(ln for ln in said.splitlines() if ln not in mine) or "none")
     t.check(not lost, "an update of Fedora's overwrites none of them", "; ".join(lost))
     wrong = root(t, "restorecon -nR -v /etc /usr /var /boot /root /opt /srv /home 2>/dev/null | grep -E '^Would relabel'").splitlines()
     print("\n".join(wrong[:60]), flush=True)
@@ -114,7 +116,16 @@ def network(t):
     seen(t, "what the firewall lets through", " ".join(wall.split()))
 
 
+def software(t):
+    """Software was opened once on the USB stick, and from then on it fetched updates into the memory and said that they were ready. (Found in the exam of 0.5's first ISO.)"""
+    if "rd.live.image" not in t.guest("cat /proc/cmdline"):
+        return
+    said = t.guest("gsettings get org.gnome.software allow-updates; gsettings get org.gnome.software download-updates")
+    t.check(said.split() == ["false", "false"], "on the USB stick Software fetches no updates by itself", said)
+
+
 def memory(t):
+    software(t)
     said = say(t, "compressed memory", "zramctl --noheadings --output NAME,ALGORITHM,DISKSIZE,DATA,COMPR; swapon --noheadings --show=NAME,PRIO,SIZE; sysctl vm.swappiness vm.page-cluster; free -m | sed -n 2p")
     t.check(re.search(r"zram0\s+zstd", said) and "vm.swappiness = 180" in said, "compressed memory: zstd, as set", " ".join(said.split())[:150])
     services = "systemctl list-units --state=active --plain --no-legend --type=service,socket,timer | awk '{print $1}' | sort > /tmp/{0}; systemctl --user list-units --state=active --plain --no-legend --type=service,socket | awk '{{print $1}}' | sort > /tmp/{0}.user"

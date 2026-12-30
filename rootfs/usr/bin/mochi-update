@@ -56,7 +56,18 @@ def tell():
     answer = subprocess.run(["notify-send", "--app-name=Mochi", "--icon=org.mochi.Logo", "--action=default=Show it", f"Mochi {said['newest']} is there",
                              (first[0] if first else "") + "\nSettings > System > Updates brings it in."], capture_output=True, text=True, check=False).stdout.strip()
     if answer == "default":
-        subprocess.Popen(["mochi-settings", "--page", "updates"], start_new_session=True)
+        show()
+
+
+def show():
+    """Settings, in a unit of its own: this service ends in a moment, and whatever it has started itself ends with it."""
+    argv = ["mochi-settings", "--page", "updates"]
+    try:
+        if subprocess.run(["systemd-run", "--user", "--quiet", "--collect", "--slice=app.slice", "--", *argv], capture_output=True, timeout=20, check=False).returncode == 0:
+            return
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    subprocess.Popen(argv, start_new_session=True)
 
 
 def main(argv):

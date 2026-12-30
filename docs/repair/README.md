@@ -15,4 +15,4 @@ Fixing the existing Mochi OS, in small steps, each one tested, filmed and approv
 | Audit | Rights, starting, drivers, memory, networks, AI, updates: compared with what a finished system has to do. Asked for before phase 8 | [Done](AUDIT-REPORT.md): 23 mistakes found and repaired. Eleven points wait for a real PC |
 | 8 | Updates for Mochi itself, the last build, the documents, the release | [Report](PHASE8-REPORT.md) |
 
-All 113 repairs in one list: [BUGS.md](BUGS.md). Films of every phase: [`docs/video/`](../video/README.md).
+All 117 repairs in one list: [BUGS.md](BUGS.md). Films of every phase: [`docs/video/`](../video/README.md).

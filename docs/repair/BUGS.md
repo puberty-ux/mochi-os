@@ -1,6 +1,6 @@
 # Every mistake that was found and repaired, 0.4 to 0.5
 
-113 of them, from the first look at the owner's photos and films to the audit. What is written here in one line has its proof in the report of its phase:
+117 of them, from the first look at the owner's photos and films to the last exam before the release. What is written here in one line has its proof in the report of its phase:
 what was wrong, how it was measured, pictures before and after, and the test that watches over it since.
 
 ★ Repaired and proven in a virtual PC. Whether it is really gone with a graphics card like the owner's (GTX 750 to GTX 10 with the open driver) only a look there can
@@ -138,3 +138,12 @@ tell ([list](../HARDWARE-CHECKLIST.md)).
 | B111 | From a USB stick on an old PC, "Boot first drive" is the stick again | "Boot second drive" is back, as in Fedora's menu: it starts the PC's own disk | [Audit](AUDIT-REPORT.md) |
 | B112 | Where nobody can draw, people stood before a bare "Username:", and on the stick nobody knows one | A text says why, which line of the menu or which words help, and where the report is | [Audit](AUDIT-REPORT.md) |
 | B113 | **The boot test itself was half asleep:** "not a blank screen" was enough, so a text login counted as a desktop. That is why nobody noticed B108 | It knows a desktop from a text screen, a logo and a garbled picture, and tries the safe lines as well | [Audit](AUDIT-REPORT.md) |
+
+## The last exam before the release (phase 8)
+
+| | What was wrong | What was done | Phase |
+|---|---|---|---|
+| B114 | A click on the message "Mochi 0.5.1 is there" opened nothing. The message comes from a small service that ends with the click, and systemd ends with it whatever it has started | Settings gets a unit of its own | [8](PHASE8-REPORT.md) |
+| B115 | **A new Mochi that needs something else, too (for example the next Hyprland), would never have come with a click.** Asked for Mochi's source alone, dnf leaves such an update out and says that all is well | Then all sources are asked, and both come together. Tried with the real dnf | [8](PHASE8-REPORT.md) |
+| B116 | On the USB stick Software fetched updates by itself, once it had been opened: hundreds of megabytes into the memory, for a system that forgets them with the next start. And it said "Updates Ready to Install" | It doesn't there any more, as on Fedora's own USB stick | [8](PHASE8-REPORT.md) |
+| B117 | When an update was refused, Settings gave a line of dnf's progress bar as the reason | It says in words what is wrong: not signed, no room, no internet, something isn't there yet | [8](PHASE8-REPORT.md) |

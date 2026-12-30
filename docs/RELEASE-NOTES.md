@@ -21,7 +21,7 @@ The desktop looks as it did in 0.4. Nearly everything below the surface was gone
 
 ## Repaired
 
-113 mistakes, each with its proof: [the list](repair/BUGS.md). The ones that mattered most:
+117 mistakes, each with its proof: [the list](repair/BUGS.md). The ones that mattered most:
 
 * The mouse pointer disappeared, the top bar had a bright strip, and icons shone through the glass.
 * After sleeping, the desktop lay open without asking for the password.
@@ -32,8 +32,8 @@ The desktop looks as it did in 0.4. Nearly everything below the surface was gone
 
 ## Faster
 
-In the same virtual PC the launcher opens with NN pictures a second instead of NN, and the mouse moves along the dock with NN instead of NN.
-At rest nothing is drawn at all. [All numbers](PERFORMANCE.md)
+In the same virtual PC the launcher moves with 50 pictures a second instead of 37, workspaces with 74 instead of 47,
+and the mouse along the dock with 75 instead of 41. At rest nothing is drawn at all. [All numbers](PERFORMANCE.md)
 
 ## Before you install it
 
