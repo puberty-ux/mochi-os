@@ -145,7 +145,8 @@ def browser(t):
         def choose():
             go("choose")
             click(t, "Add files", 2.5)
-            t.type(first, .5)
+            t.type(first[:1], .8)          # the slash opens the line for typing in GTK's window; what comes in that moment gets lost
+            t.type(first[1:], .5)
             t.key("ret", 2)
         t.step("Mochi Share: files for the others", "Chosen in the usual window, or dropped here", choose)
         s = wait_for(t, lambda s: len(s["items"]) == 2, 8)

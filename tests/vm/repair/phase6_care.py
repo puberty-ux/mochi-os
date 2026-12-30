@@ -212,7 +212,8 @@ def vpn(t):
         t.set("Choose a file…", 3)
         t.shot("vpn-file")
         seen(t, "the file dialog", [(c["class"], c["title"], c["at"], c["size"]) for c in t.clients()])
-        t.type("/home/liveuser/Downloads/Office.ovpn", 1)
+        t.type("/", .8)          # it opens the line for typing in GTK's window; what comes in that moment gets lost
+        t.type("home/liveuser/Downloads/Office.ovpn", 1)
         t.key("ret", 3)
         t.shot("vpn-login")
         t.type("mochi", .4)
