@@ -2,13 +2,17 @@
 import glob
 import os
 import re
+import subprocess
 import unittest
 from xml.etree import ElementTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ACTIONS = os.path.join(ROOT, "rootfs/usr/share/polkit-1/actions")
 # What the person at the PC may do without a password. Whoever adds one has to add it here, too, and to think twice.
-FREE = {"org.mochi.features.size", "org.mochi.drivers.size", "org.mochi.earlier.list", "org.mochi.earlier.make", "org.mochi.share.door"}
+FREE = {"org.mochi.features.size", "org.mochi.drivers.size", "org.mochi.earlier.list", "org.mochi.earlier.make", "org.mochi.share.door",
+        # As Fedora does it with its own updates (org.freedesktop.packagekit.system-update). Nobody can choose anything with these two: the helper takes no other word,
+        # fetches this one package from the source in /etc, never an older one, and only with Mochi's signature (tests/test_update.py).
+        "org.mochi.update.install", "org.mochi.update.repair"}
 
 
 def actions():
@@ -53,6 +57,14 @@ class PermissionTests(unittest.TestCase):
                     used |= set(re.findall(r"self\.do\(\"(\w+)\"", text))
             self.assertTrue(used, f"{module}: found nothing, is this test still right?")
             self.assertEqual({v for v in used if (tool, v) not in here}, set(), module)
+
+    def test_the_update_takes_two_words(self):
+        """Whatever else it is asked for, it does nothing."""
+        helper = "usr/libexec/mochi/mochi-update-helper"
+        self.assertEqual({verb for _n, path, verb, _m in actions() if path == "/" + helper}, {"install", "repair"})
+        for words in ([], ["remove"], ["install", "bash"], ["repair", "--repo=mine"], ["-y"], ["install; id"]):
+            res = subprocess.run(["bash", os.path.join(ROOT, "rootfs", helper), *words], capture_output=True, text=True)
+            self.assertEqual((res.returncode, res.stdout, res.stderr), (2, "", "mochi-update-helper: install or repair\n"), words)
 
 
 if __name__ == "__main__":

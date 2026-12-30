@@ -281,7 +281,7 @@ user_unit_valid() {
     rt=$(mktemp -d)
     # verify also checks that ExecStart programs exist
     mkdir -p /usr/libexec/mochi && cp -a rootfs/usr/libexec/mochi/. /usr/libexec/mochi/
-    cp -a rootfs/usr/bin/mochi-shell /usr/bin/
+    cp -a rootfs/usr/bin/mochi-shell rootfs/usr/bin/mochi-update /usr/bin/
     XDG_RUNTIME_DIR="$rt" systemd-analyze verify --user --man=no "$1"
     rc=$?
     rm -rf "$rt"

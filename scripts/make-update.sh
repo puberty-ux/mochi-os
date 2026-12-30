@@ -35,9 +35,11 @@ case "$new" in *~*) [ -n "${MOCHI_TRY:-}" ] || no "$new is a version for trying 
 mkdir -p "$folder"
 # Newer than all that are there? (Nobody's PC goes back to an older one.)
 newer() { [ "$(rpm --eval "%{lua: print(rpm.vercmp('$1', '$2'))}")" = 1 ]; }
+same() { rpm -qp --qf '%{SHA256HEADER}' "$1" 2>/dev/null; }          # (what a signature is made for; the signature itself isn't in it)
 for old in "$folder/$name"-*.rpm; do
     [ -e "$old" ] || continue
     is=$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$old" 2>/dev/null)
+    if [ "$new" = "$is" ] && [ "$(same "$old")" = "$(same "$package")" ]; then echo "$new is in the update source already, the very same package"; exit 0; fi
     newer "$new" "$is" || no "$new isn't newer than $is, which is there already"
 done
 
