@@ -1,7 +1,8 @@
 """Phase 8: a PC with an older Mochi (0.5-test9), whose files were copied and belong to no package, gets Mochi's updates with the three lines of
 docs/UPDATES.md. (Needs an ISO from before the package, played as it is, and TEST_UPDATE: tests/vm/make-test-update.sh.)
 
-With PARTS=real nothing is replaced: the lines as they stand there, the project at GitHub, and the version that is published."""
+With "parts": "real" in run.json nothing is replaced: the lines as they stand there, the project at GitHub, and the version that is published."""
+import json
 import os
 import re
 import shutil
@@ -14,7 +15,8 @@ from phase6_nvidia import reboot, root  # noqa: E402
 
 INSTALLED = True
 REPO = os.path.join(HERE, "../../..")
-REAL = "real" in os.environ.get("PARTS", "")
+with open(os.path.join(HERE, "run.json"), encoding="utf-8") as file:
+    REAL = json.load(file).get("parts") == "real"
 with open(os.path.join(REPO, "rootfs/usr/share/mochi/version"), encoding="utf-8") as file:
     NEW = file.read().strip() if REAL else "0.5.1"
 
