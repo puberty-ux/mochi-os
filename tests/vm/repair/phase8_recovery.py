@@ -21,14 +21,14 @@ with open(os.path.join(HERE, "../../../docs/RECOVERY.md"), encoding="utf-8") as 
     GUIDE = _fh.read()
 
 
-def restart(t):
+def restart(t, seconds=10):
     t.guest("(sleep 1; systemctl reboot) > /dev/null 2>&1 &")
-    time.sleep(10)
+    time.sleep(seconds)
 
 
 def word(t):
     words = re.search(r"on an old PC with BIOS `(nomodeset vga=\d+)`", GUIDE)[1]
-    restart(t)
+    restart(t, 0)                                           # the menu is there for five seconds only
     t.check(tour(t, "menu")(t), "the boot menu shows itself")
     for k in ("e", "down", "down", "down", "end"):
         t.key(k, .5)
@@ -88,7 +88,7 @@ def scene(t):
 
 def STICK(t):                                               # noqa: N802
     """The live USB stick, on the PC whose disk has the Mochi from above."""
-    def files():
+    def files(t):
         seen(t, "the disks", t.guest("lsblk -no NAME,FSTYPE,LABEL,SIZE,MOUNTPOINTS; id -un; id -u"))
         t.guest("systemd-run --user --quiet nautilus --new-window")
         time.sleep(7)
