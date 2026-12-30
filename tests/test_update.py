@@ -283,11 +283,13 @@ class Handing_out(unittest.TestCase):  # noqa: N801
             write(f"{cls.dir}/{name}.pub", public)
             subprocess.run(["gpgconf", "--homedir", home, "--kill", "all"], check=False, capture_output=True)
         cls.rpm = {}
-        for version in ("0.5", "0.5.1", "0.5.2", "0.5.10", "0.6~rc1"):
-            write(f"{cls.dir}/t.spec", f"Name: mochi-desktop\nVersion: {version}\nRelease: 1.fc45\nSummary: t\nLicense: GPL-3.0-only\nBuildArch: noarch\n%description\nt\n"
+        for version, words in (("0.5.2", "another 0.5.2"), ("0.5", "t"), ("0.5.1", "t"), ("0.5.2", "t"), ("0.5.10", "t"), ("0.6~rc1", "t")):
+            write(f"{cls.dir}/t.spec", f"Name: mochi-desktop\nVersion: {version}\nRelease: 1.fc45\nSummary: {words}\nLicense: GPL-3.0-only\nBuildArch: noarch\n%description\nt\n"
                                        f"%install\nmkdir -p %{{buildroot}}/usr/share/mochi\necho {version} > %{{buildroot}}/usr/share/mochi/version\n%files\n/usr/share/mochi/version\n")
             subprocess.run(["rpmbuild", "-bb", "--quiet", "--define", f"_topdir {cls.dir}/b", f"{cls.dir}/t.spec"], check=True, capture_output=True)
             cls.rpm[version] = f"{cls.dir}/b/RPMS/noarch/mochi-desktop-{version}-1.fc45.noarch.rpm"
+            if words != "t":
+                cls.rpm[words] = shutil.move(cls.rpm[version], f"{cls.dir}/{words.replace(' ', '-')}.rpm")
 
     @classmethod
     def tearDownClass(cls):
@@ -298,7 +300,7 @@ class Handing_out(unittest.TestCase):  # noqa: N801
         self.changes = f"{self.source}-changes.md"
 
     def make(self, version, key="ours", ok=True, **env):
-        plain = version.replace("~", "-")
+        plain = version.replace("~", "-").removeprefix("another ")
         write(self.changes, f"# News\n\n## {plain} (3 January 2027)\n\n- Something in {plain}\n- And 100 % more\n")
         res = subprocess.run(["bash", f"{ROOT}/scripts/make-update.sh", self.rpm[version], self.source], capture_output=True, text=True, check=False, env={
             **os.environ, "MOCHI_UPDATE_KEY": self.keys[key], "MOCHI_PUBLIC_KEY": f"{self.dir}/ours.pub", "MOCHI_CHANGES": self.changes, **env})
@@ -318,12 +320,21 @@ class Handing_out(unittest.TestCase):  # noqa: N801
     def test_what_isnt_handed_out(self):
         self.make("0.5.2")
         self.assertIn("isn't newer than 0.5.2", self.make("0.5.1", ok=False))
-        self.assertIn("isn't newer than 0.5.2", self.make("0.5.2", ok=False))
+        self.assertIn("isn't newer than 0.5.2", self.make("another 0.5.2", ok=False))
         self.assertIn("for trying things out", self.make("0.6~rc1", ok=False))
         self.assertIn("another key", self.make("0.5.10", key="stranger", ok=False))
         self.assertIn("isn't there", self.make("0.5.10", ok=False, MOCHI_UPDATE_KEY=""))
         self.assertIn("isn't a key", self.make("0.5.10", ok=False, MOCHI_UPDATE_KEY="bm90IGEga2V5"))
         self.assertEqual(self.there(), ["0.5.2"])
+
+    def test_the_same_one_twice(self):
+        """The release is started once more, for example because the ISO's part of it failed: nothing is signed or written anew."""
+        self.make("0.5.2")
+        def all_of_it():
+            return {p: (os.stat(p).st_mtime_ns, os.stat(p).st_size) for p in glob.glob(f"{self.source}/45/**", recursive=True)}
+        before = all_of_it()
+        self.assertIn("already, the very same package", self.make("0.5.2"))
+        self.assertEqual(all_of_it(), before)
 
     def dnf(self, *args, root):
         real = read(f"{ROOT}/rootfs/etc/yum.repos.d/mochi.repo")
