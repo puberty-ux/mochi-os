@@ -32,14 +32,15 @@ The desktop looks as it did in 0.4. Nearly everything below the surface was gone
 
 ## Faster
 
-In the same virtual PC the launcher moves with 50 pictures a second instead of 37, workspaces with 74 instead of 47,
+In the same virtual PC the launcher moves with 52 pictures a second instead of 37, workspaces with 75 instead of 47,
 and the mouse along the dock with 75 instead of 41. At rest nothing is drawn at all. [All numbers](PERFORMANCE.md)
 
 ## Before you install it
 
 * **This version has only run in virtual PCs so far.** Try it from the USB stick first: that changes nothing on your PC. [What isn't known yet](KNOWN-ISSUES.md)
 * **Install Mochi OS erases the disk that you choose**, or makes room beside Windows if you say so. Make a backup.
-* From 0.4 there is no update: please install it anew. From the last test version (0.5-test9) there is one: [three lines](UPDATES.md#an-older-mochi-05-test9).
+* From 0.4 there is no update: please install it anew. The last test version (0.5-test9) becomes this one with [three lines](UPDATES.md#an-older-mochi-05-test9), as soon as
+  the first package is in the update source ([state](KNOWN-ISSUES.md#installing-and-updating)).
 * Something went wrong? [What helps](RECOVERY.md)
 
 ## For the curious
@@ -48,6 +49,6 @@ and the mouse along the dock with 75 instead of 41. At rest nothing is drawn at 
 
 | | |
 |---|---|
-| File | `mochi-os-0.5-x86_64.iso`, 2,484,281,344 bytes |
-| SHA-256 | `ea62d8e421424220431eb6255ed269ed180d2f69afa300edba906d857bacbd08` |
-| Built from | commit `ccf2735`, by GitHub, run 52709367227 |
+| File | `mochi-os-0.5-x86_64.iso`, 2,484,289,536 bytes |
+| SHA-256 | `6fcea4cec89f94094645637d0f9c64b7817e72ceb6e7deb5225a51d67c3ca7a2` |
+| Built from | commit `04542b3`, by GitHub, run 52728416761 |

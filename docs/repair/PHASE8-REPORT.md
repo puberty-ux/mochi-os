@@ -1,6 +1,6 @@
 # Phase 8: updates for Mochi itself, and the release
 
-30 December 2026. Mochi OS **0.5**, built from commit `ccf2735` (GitHub, run 52709367227). The way back: `3aebc69`, the end of the audit.
+30 December 2026. Mochi OS **0.5**, built from commit `04542b3` (GitHub, run 52728416761). The way back: `3aebc69`, the end of the audit.
 
 **In one sentence:** Mochi can be repaired from now on without installing it anew, everything was built and tested one last time, and 0.5 is out.
 
@@ -29,7 +29,7 @@ How it works, how a version is made, and what to do about the key: [UPDATES.md](
 
 ## 2. The last exam, and why there was a second ISO
 
-The first ISO of 0.5 passed all checks, the five boot tests and 1,147 of 1,152 checks in 45 virtual PCs. The five others:
+The first ISO of 0.5 passed all automatic checks, the five boot tests and 1,147 of 1,151 checks in 45 virtual PCs. The four others, and a measurement that stopped before its end:
 
 | | What it was |
 |---|---|
@@ -44,6 +44,7 @@ Two more things came of it: when no desktop comes at all, the text on the screen
 test of its own now, typed word by word on an installed Mochi.
 
 ## 3. What failed before that
-* The first build with the package was refused by two of the 124 checks, and rightly: whoever adds something that needs no password has to write it into a list (`tests/test_permissions.py`)
+
+* The first build with the package was refused by two of the 131 checks, and rightly: whoever adds something that needs no password has to write it into a list (`tests/test_permissions.py`)
   and say why; and one check didn't know the new program yet. Both are repaired; the limits of the helper have a test of their own now.
 * My first scenes for "an older Mochi" and "go back" had forgotten to restart the PC. Repaired in the scenes.

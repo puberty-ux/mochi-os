@@ -1,0 +1,82 @@
+0.4 (run 51219658045), measured twice with the same program: runs 52707313879 and 52707346523
+
+2 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [70 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  old: at rest for 30 s  [{'mochi-shell': '0.0% of a core, 67 MiB', 'Hyprland': '0.36% of a core, 199 MiB'}]
+SEEN  old, as delivered, nothing  [65.6 pictures/s, slowest 5% 27 ms, worst 64 ms, Hyprland 181% of a core, shell 0%]
+SEEN  old, as delivered, launcher  [32.1 pictures/s, slowest 5% 93 ms, worst 165 ms, Hyprland 229% of a core, shell 4%]
+SEEN  old, as delivered, dock  [35.8 pictures/s, slowest 5% 48 ms, worst 74 ms, Hyprland 206% of a core, shell 16%]
+SEEN  old, as delivered, workspaces  [43.4 pictures/s, slowest 5% 80 ms, worst 94 ms, Hyprland 218% of a core, shell 2%]
+SEEN  old, as delivered, overview  [33.3 pictures/s, slowest 5% 93 ms, worst 172 ms, Hyprland 209% of a core, shell 10%]
+SEEN  old, as delivered, pages  [32.7 pictures/s, slowest 5% 67 ms, worst 127 ms, Hyprland 238% of a core, shell 6%]
+SEEN  old, Lens, nothing  [35.1 pictures/s, slowest 5% 40 ms, worst 68 ms, Hyprland 155% of a core, shell 0%]
+SEEN  old, Lens, launcher  [18.1 pictures/s, slowest 5% 126 ms, worst 198 ms, Hyprland 232% of a core, shell 3%]
+SEEN  old, Lens, dock  [23.4 pictures/s, slowest 5% 80 ms, worst 100 ms, Hyprland 226% of a core, shell 13%]
+SEEN  old, Lens, workspaces  [27.3 pictures/s, slowest 5% 100 ms, worst 179 ms, Hyprland 221% of a core, shell 2%]
+SEEN  old, Lens, overview  [18.5 pictures/s, slowest 5% 133 ms, worst 285 ms, Hyprland 221% of a core, shell 9%]
+SEEN  old, Lens, pages  [16.5 pictures/s, slowest 5% 94 ms, worst 108 ms, Hyprland 259% of a core, shell 5%]
+SEEN  old, Lens, light, nothing  [68.2 pictures/s, slowest 5% 27 ms, worst 60 ms, Hyprland 122% of a core, shell 0%]
+SEEN  old, Lens, light, launcher  [34.0 pictures/s, slowest 5% 95 ms, worst 192 ms, Hyprland 219% of a core, shell 3%]
+SEEN  old, Lens, light, dock  [33.9 pictures/s, slowest 5% 54 ms, worst 79 ms, Hyprland 191% of a core, shell 14%]
+SEEN  old, Lens, light, workspaces  [41.3 pictures/s, slowest 5% 87 ms, worst 115 ms, Hyprland 188% of a core, shell 2%]
+SEEN  old, Lens, light, overview  [40.8 pictures/s, slowest 5% 112 ms, worst 180 ms, Hyprland 190% of a core, shell 9%]
+SEEN  old, Lens, light, pages  [36.8 pictures/s, slowest 5% 74 ms, worst 109 ms, Hyprland 210% of a core, shell 6%]
+SEEN  old, low resource, nothing  [74.9 pictures/s, slowest 5% 14 ms, worst 24 ms, Hyprland 28% of a core, shell 0%]
+SEEN  old, low resource, launcher  [65.0 pictures/s, slowest 5% 27 ms, worst 43 ms, Hyprland 83% of a core, shell 2%]
+SEEN  old, low resource, dock  [74.8 pictures/s, slowest 5% 14 ms, worst 26 ms, Hyprland 70% of a core, shell 6%]
+SEEN  old, low resource, workspaces  [73.2 pictures/s, slowest 5% 19 ms, worst 27 ms, Hyprland 78% of a core, shell 4%]
+SEEN  old, low resource, overview  [69.0 pictures/s, slowest 5% 26 ms, worst 48 ms, Hyprland 56% of a core, shell 3%]
+SEEN  old, low resource, pages  [69.9 pictures/s, slowest 5% 26 ms, worst 40 ms, Hyprland 63% of a core, shell 3%]
+SEEN  old, solid, nothing  [74.8 pictures/s, slowest 5% 14 ms, worst 32 ms, Hyprland 29% of a core, shell 0%]
+SEEN  old, solid, launcher  [62.9 pictures/s, slowest 5% 27 ms, worst 46 ms, Hyprland 99% of a core, shell 2%]
+SEEN  old, solid, dock  [74.2 pictures/s, slowest 5% 14 ms, worst 28 ms, Hyprland 78% of a core, shell 27%]
+SEEN  old, solid, workspaces  [71.6 pictures/s, slowest 5% 26 ms, worst 34 ms, Hyprland 96% of a core, shell 5%]
+SEEN  old, solid, overview  [67.2 pictures/s, slowest 5% 27 ms, worst 52 ms, Hyprland 63% of a core, shell 6%]
+SEEN  old, solid, pages  [69.5 pictures/s, slowest 5% 27 ms, worst 40 ms, Hyprland 80% of a core, shell 7%]
+
+CHAPTERS
+0:00  Power on
+
+====================================================================================================
+
+2 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [55 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+SEEN  old: at rest for 30 s  [{'mochi-shell': '0.03% of a core, 66 MiB', 'Hyprland': '0.1% of a core, 202 MiB'}]
+SEEN  old: memory of the desktop's program, MiB  [{'at the start': 64, 'the launcher opened 40 times': 20.9, '60 letters typed into it': 30.3, '40 menus of the bar': 3.0, '40 settings steps': 3.5, '30 changes of the look': 4.1, '16 wallpapers': 6.3, '20 notifications': 5.6, 'the overview 12 times': 6.6, 'a second screen, 5 times': 102.3, 'at the end': 246}]
+SEEN  old, as delivered, nothing  [71.1 pictures/s, slowest 5% 20 ms, worst 49 ms, Hyprland 140% of a core, shell 0%]
+SEEN  old, as delivered, launcher  [41.4 pictures/s, slowest 5% 68 ms, worst 126 ms, Hyprland 207% of a core, shell 3%]
+SEEN  old, as delivered, dock  [45.4 pictures/s, slowest 5% 28 ms, worst 46 ms, Hyprland 181% of a core, shell 12%]
+SEEN  old, as delivered, workspaces  [49.7 pictures/s, slowest 5% 65 ms, worst 85 ms, Hyprland 180% of a core, shell 2%]
+SEEN  old, as delivered, overview  [49.5 pictures/s, slowest 5% 67 ms, worst 141 ms, Hyprland 201% of a core, shell 6%]
+SEEN  old, as delivered, pages  [41.5 pictures/s, slowest 5% 53 ms, worst 104 ms, Hyprland 214% of a core, shell 6%]
+SEEN  old, Lens, nothing  [68.0 pictures/s, slowest 5% 26 ms, worst 58 ms, Hyprland 186% of a core, shell 0%]
+SEEN  old, Lens, launcher  [32.0 pictures/s, slowest 5% 87 ms, worst 140 ms, Hyprland 235% of a core, shell 2%]
+SEEN  old, Lens, dock  [32.8 pictures/s, slowest 5% 66 ms, worst 68 ms, Hyprland 215% of a core, shell 12%]
+SEEN  old, Lens, workspaces  [43.3 pictures/s, slowest 5% 68 ms, worst 126 ms, Hyprland 223% of a core, shell 2%]
+SEEN  old, Lens, overview  [33.1 pictures/s, slowest 5% 93 ms, worst 211 ms, Hyprland 225% of a core, shell 6%]
+SEEN  old, Lens, pages  [29.5 pictures/s, slowest 5% 79 ms, worst 134 ms, Hyprland 250% of a core, shell 5%]
+SEEN  old, Lens, light, nothing  [71.4 pictures/s, slowest 5% 20 ms, worst 58 ms, Hyprland 91% of a core, shell 0%]
+SEEN  old, Lens, light, launcher  [41.2 pictures/s, slowest 5% 73 ms, worst 147 ms, Hyprland 189% of a core, shell 2%]
+SEEN  old, Lens, light, dock  [45.6 pictures/s, slowest 5% 28 ms, worst 50 ms, Hyprland 178% of a core, shell 12%]
+SEEN  old, Lens, light, workspaces  [48.1 pictures/s, slowest 5% 66 ms, worst 69 ms, Hyprland 156% of a core, shell 2%]
+SEEN  old, Lens, light, overview  [49.0 pictures/s, slowest 5% 80 ms, worst 200 ms, Hyprland 163% of a core, shell 6%]
+SEEN  old, Lens, light, pages  [41.9 pictures/s, slowest 5% 54 ms, worst 107 ms, Hyprland 186% of a core, shell 5%]
+SEEN  old, low resource, nothing  [75.0 pictures/s, slowest 5% 14 ms, worst 21 ms, Hyprland 24% of a core, shell 0%]
+SEEN  old, low resource, launcher  [66.7 pictures/s, slowest 5% 27 ms, worst 47 ms, Hyprland 68% of a core, shell 1%]
+SEEN  old, low resource, dock  [75.0 pictures/s, slowest 5% 14 ms, worst 17 ms, Hyprland 55% of a core, shell 4%]
+SEEN  old, low resource, workspaces  [74.8 pictures/s, slowest 5% 14 ms, worst 25 ms, Hyprland 61% of a core, shell 4%]
+SEEN  old, low resource, overview  [71.7 pictures/s, slowest 5% 16 ms, worst 48 ms, Hyprland 52% of a core, shell 2%]
+SEEN  old, low resource, pages  [73.4 pictures/s, slowest 5% 14 ms, worst 33 ms, Hyprland 58% of a core, shell 2%]
+SEEN  old, solid, nothing  [75.1 pictures/s, slowest 5% 14 ms, worst 20 ms, Hyprland 25% of a core, shell 0%]
+SEEN  old, solid, launcher  [64.5 pictures/s, slowest 5% 27 ms, worst 40 ms, Hyprland 81% of a core, shell 1%]
+SEEN  old, solid, dock  [75.0 pictures/s, slowest 5% 14 ms, worst 20 ms, Hyprland 62% of a core, shell 28%]
+SEEN  old, solid, workspaces  [74.8 pictures/s, slowest 5% 14 ms, worst 26 ms, Hyprland 80% of a core, shell 6%]
+SEEN  old, solid, overview  [69.8 pictures/s, slowest 5% 26 ms, worst 41 ms, Hyprland 58% of a core, shell 4%]
+SEEN  old, solid, pages  [71.8 pictures/s, slowest 5% 17 ms, worst 34 ms, Hyprland 73% of a core, shell 5%]
+
+CHAPTERS
+0:00  Power on

@@ -53,18 +53,24 @@ jobs:
     steps:
       - run: dnf -y -q install git-core rpm-sign createrepo_c gnupg2 python3
       - uses: actions/checkout@v4
+      # Asked, not guessed: an internet that hiccups must not look like "there is none yet".
+      - name: Is there an update source already?
+        id: before
+        run: |
+          said=0; git ls-remote --exit-code --heads "https://github.com/$GITHUB_REPOSITORY.git" updates || said=$?
+          case $said in 0) echo "there=yes" >> "$GITHUB_OUTPUT" ;; 2) echo "Not yet." ;; *) exit "$said" ;; esac
       - uses: actions/checkout@v4
+        if: steps.before.outputs.there
         with:
           ref: updates
           path: source
-        continue-on-error: true          # the very first time it isn't there yet
       - uses: actions/download-artifact@v4
         with:
           name: mochi-update
           path: package
           run-id: ${{ env.RUN_ID }}
           github-token: ${{ github.token }}
-      # The ISO doesn't wait for the key. A wrong key is a mistake, though, and stops everything (make-update.sh).
+      # The ISO doesn't wait for the key. A wrong key is a mistake, though, and stops this job (make-update.sh).
       - name: Is the signing key there?
         id: key
         env:
@@ -82,13 +88,20 @@ jobs:
           mkdir -p new && { [ ! -d source/45 ] || cp -a source/45 new/; }
           bash scripts/make-update.sh package/mochi-desktop-*.noarch.rpm new
           cp packaging/update-source.md new/README.md
+      # No key, and no source either: then one without a package. Installed PCs learn from it that they have the newest one, instead of getting an error.
+      - name: A source without a package
+        if: "!steps.key.outputs.there && !steps.before.outputs.there"
+        run: |
+          bash scripts/make-update.sh --nothing-yet new
+          cp packaging/update-source.md new/README.md
       # One commit, always: old versions don't pile up in the project.
       - name: Hand it out
-        if: steps.key.outputs.there
         run: |
+          [ -d new/45 ] || { echo "Nothing to hand out."; exit 0; }
           if [ -d source/45 ] && diff -rq source/45 new/45; then echo "It is there already."; exit 0; fi
           cd new && git init -q -b updates && git add -A
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "$(ls 45/*.rpm | sort -V | tail -1 | xargs basename)"
+          last=$(find 45 -name '*.rpm' -printf '%f\n' | sort -V | tail -1)
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "${last:-No package yet}"
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' '${{ github.token }}' | base64 -w0)" \
             push -q --force "https://github.com/$GITHUB_REPOSITORY.git" updates
 

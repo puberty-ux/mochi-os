@@ -3,15 +3,26 @@
 #
 #   scripts/make-update.sh PACKAGE.rpm FOLDER   sign it, put it into FOLDER/45, keep the two before it, write the lists anew
 #   scripts/make-update.sh --check-key          only: is the key there, and is it the one that Mochi trusts?
+#   scripts/make-update.sh --nothing-yet FOLDER a source without any package, before the first one: PCs learn that there is nothing newer. (Needs no key)
 #
 # MOCHI_UPDATE_KEY   the secret half of Mochi's key, in one line (base64). It lies at GitHub (Settings > Secrets and variables > Actions) and with the owner,
 #                    nowhere else. Never written to the log, and to the disk only for as long as this runs.
 # MOCHI_PUBLIC_KEY   the public half; without it the one that Mochi brings along
-# Needs: gnupg2; for the first form also rpm-sign and createrepo_c.
+# Needs: gnupg2; for packages also rpm-sign, for every source createrepo_c.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 public=${MOCHI_PUBLIC_KEY:-$here/rootfs/etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os}
 no() { echo "ERROR: $*" >&2; exit 1; }
+
+if [ "${1:-}" = --nothing-yet ]; then
+    folder=${2:?into which folder?}/45
+    [ ! -e "$folder" ] || no "there is an update source already"
+    mkdir -p "$folder"
+    createrepo_c --quiet "$folder"
+    python3 "$here/scripts/news.py" --json 6 > "$folder/news.json"
+    echo "The update source is there, without a package"
+    exit 0
+fi
 
 [ -n "${MOCHI_UPDATE_KEY:-}" ] || no "the signing key isn't there (the secret MOCHI_UPDATE_KEY; docs/UPDATES.md)"
 work=$(mktemp -d)

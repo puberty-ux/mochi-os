@@ -1,5 +1,6 @@
 """Phase 8, after the release: an installed Mochi and the real update source at GitHub. Nothing is pretended here, neither the key nor the address."""
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +22,12 @@ def real(t):
     t.shot("the-newest")
     t.check(any("newest" in s for s in t.settings_say("look:")["says"]), "Settings says so, too", t.settings_say("look:")["says"][:10])
     t.close_all()
+    said = root(t, "dnf -y upgrade --refresh --repo=mochi 2>&1 | tail -5")
+    t.check("Nothing to do" in said and not re.search("(?i)error|fail|404", said), "dnf reads the source, too, and has nothing to complain about", said)
+    have = root(t, "dnf -q --repo=mochi repoquery --qf '%{full_nevra}\\n' mochi-desktop")
+    seen(t, "what is in the source", have or "no package yet: the signing key isn't at GitHub")
+    if not have:
+        return
     root(t, "rm -f /usr/bin/mochi-settings")
     look = "rpm -V mochi-desktop; echo ok"
     broken = root(t, look)

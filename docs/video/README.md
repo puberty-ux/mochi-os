@@ -1,5 +1,69 @@
 # Films of Mochi OS
 
+## Mochi OS 0.5: a tour of the release
+
+| | |
+|---|---|
+| File | [`mochi-os-0.5_build-04542b3_2026-12-30_tour.mp4`](mochi-os-0.5_build-04542b3_2026-12-30_tour.mp4), 5:08, 1280 x 880, 8.2 MB (a smaller copy of `mochi-tour.mp4` from run 52736193554, 13.8 MB) |
+| Build | `mochi-os-0.5-x86_64.iso`, commit `04542b3`, run 52728416761, SHA-256 `6fcea4cec89f94094645637d0f9c64b7817e72ceb6e7deb5225a51d67c3ca7a2`: the ISO that is published, as it is |
+| Recorded | 2026-12-30, 11:23 UTC, run 52736193554 |
+| Machine | Virtual PC (QEMU/KVM), no graphics card, 1280 x 800. **Not a real PC** |
+| How | `scripts/record-tour.py`: real key presses and mouse moves on the ISO. After each action the script asks the system whether it really happened: 58 of 58 checks passed |
+| Speed | Written on the picture. A virtual PC without a graphics card draws slowly, so movement was filmed slowed down and is shown at its normal speed; chapters that mostly wait are shown faster |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:00 | Power on | Boot menu, the hand, the desktop's start |
+| 0:12 | Welcome guide | Ten short steps; the look changes the desktop at once |
+| 0:30 | The desktop | Pure Monochrome on First Light |
+| 0:34 | Top bar | Mochi menu, app, Window, Go and Help menus, calendar |
+| 0:49 | Dock | Icons grow under the pointer; one click opens Files, right-click for more |
+| 1:00 | Dock that hides | It slides away, and back when the pointer touches the edge |
+| 1:05 | Launcher | Super + Space: favourites, categories, search; Enter starts Calculator |
+| 1:14 | Quick Settings | Opens from the top bar |
+| 1:21 | Quick Settings at work | Do Not Disturb, Night Light, Dark style, AI Boost: each one checked in the system |
+| 1:42 | Notifications | Cards slide in; Super + N shows the list |
+| 1:49 | Windows | Tile, float, full screen, minimise into the dock and back |
+| 2:00 | Workspaces and overview | Super + 1, 2 slides; Super + Tab shows everything |
+| 2:08 | Looks | Settings, Appearance: monochrome, silver, graphite, colourful, your own |
+| 2:29 | Wallpapers | Ten of them, or your own pictures |
+| 2:46 | Glass | Opacity, blur and corners, for everything or for one part |
+| 3:04 | Top bar and dock, your way | Drag modules in; dock size and place |
+| 3:24 | Every Settings page | Network, sound, display, power, users and the rest |
+| 3:44 | Accessibility | Bigger text, high contrast, magnifier |
+| 3:59 | Mochi AI, quick panel | Super + A: the engine starts, the answer is made on this PC |
+| 4:03 | Mochi AI, the app | Memory, AI Boost, drivers, models, chat |
+| 4:10 | More Mochi apps | Task Manager, Commands, Connections |
+| 4:21 | Lock screen | A wrong password is refused, the right one unlocks |
+| 4:28 | Shut down | Session menu, confirm, power off |
+| 4:39 | Safe graphics | The lighter session for a PC without a graphics driver: same bar and dock, no blur |
+
+## Repair plan, Phase 8: updates for Mochi itself, and the release
+
+| | |
+|---|---|
+| File | [`mochi-os-repair-phase8_build-04542b3_2026-12-30_updates-recovery-release.mp4`](mochi-os-repair-phase8_build-04542b3_2026-12-30_updates-recovery-release.mp4), 1:49, 1280 x 880, 1.7 MB |
+| Build | `mochi-os-0.5-x86_64.iso`, commit `04542b3`, run 52728416761, SHA-256 `6fcea4cec89f94094645637d0f9c64b7817e72ceb6e7deb5225a51d67c3ca7a2`: the ISO that is published, as it is |
+| Recorded | 2026-12-30, run 52736133631. In full: artifacts `mochi-preview-phase8_update` and `mochi-preview-phase8_recovery` of this run, 5 days |
+| Machine | Virtual PC (QEMU/KVM), the processor draws. **Not a real PC.** Mochi was installed on its disk first. Pretended: the new version (0.5.1), its source (a small server beside the PC), its key, and that a day had passed. Real: the package, dnf, the signature that is refused, the desktops that were deleted, the restarts |
+| How | Real clicks and key presses, cut with `scripts/phase-film.py`. The speed is written on the picture; what was cut out is said there, too |
+| Not shown | An update from the real source at GitHub: there was none yet on that day |
+
+| Time | Chapter | Shows |
+|---|---|---|
+| 0:09 | Once a day Mochi looks for a new version of itself | One message for each version, and no second one |
+| 0:11 | A click on the message opens Settings | What is new, and a button. In the first build of 0.5 this click opened nothing |
+| 0:16 | Install it: a few megabytes, no password | Nothing is cut. At the end bar, dock and wallpaper start anew by themselves, windows stay open |
+| 0:30 | The new version runs | Your settings and files are as they were. The state before it is remembered |
+| 0:35 | Somebody else's package lies in the update source | Mochi takes only what is signed with its own key |
+| 0:42 | The recovery guide, word by word: a black screen | The key E in the boot menu, a word at the end of the line, F10 |
+| 0:47 | The safe session, this one time | Drawn by the processor, without a graphics driver |
+| 0:52 | An accident: no desktop comes any more | Hyprland and labwc were both deleted for this test. The screen says what helps |
+| 0:57 | Going back without a desktop | Ctrl + Alt + F3, the name, the password, and three lines. (A pause of the test is cut out) |
+| 1:06 | After the restart everything is as it was before | The person's own files were never touched |
+| 1:11 | And if all else fails: the files, with the USB stick | The PC was started from the stick. Its own disk is in Files; what is in "home" can be copied |
+| 1:28 | 0.4 against 0.5 | The same virtual PC without a graphics card, pictures a second: the mouse along the dock: 41 before, 75 now from one workspace to another: 47 before, 75 now the launcher: 37 before, 52 now The desktop's memory after a long day: 246 MiB before, 80 now |
+
 ## Repair plan, Phase 7: everything tested again
 
 | | |

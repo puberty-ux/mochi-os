@@ -363,6 +363,27 @@ class Handing_out(unittest.TestCase):  # noqa: N801
         self.assertIn("already, the very same package", self.make("0.5.2"))
         self.assertEqual(all_of_it(), before)
 
+    def test_a_source_without_a_package(self):
+        """Before the first package is signed: a PC learns that it has the newest one, dnf has nothing to do and nothing to complain about. Then the first package joins it."""
+        write(self.changes, "# News\n\n## 0.5 (30 December 2026)\n\n- Something\n")
+        env = {k: v for k, v in os.environ.items() if k != "MOCHI_UPDATE_KEY"} | {"MOCHI_CHANGES": self.changes}
+
+        def nothing_yet():
+            res = subprocess.run(["bash", f"{ROOT}/scripts/make-update.sh", "--nothing-yet", self.source], capture_output=True, text=True, check=False, env=env)
+            return res.returncode, res.stdout + res.stderr
+        self.assertEqual(nothing_yet(), (0, "The update source is there, without a package\n"))
+        self.assertEqual([v["version"] for v in json.loads(read(f"{self.source}/45/news.json"))], ["0.5"])
+        run, there = self.pc(self.small("mochi-desktop", "0.5"))
+        code, said = run("install")
+        self.assertEqual((code, there()), (0, ["mochi-desktop 0.5"]), said)
+        self.assertNotRegex(said, "(?i)error|fail|404|warning")
+        code, said = run("repair")
+        self.assertEqual((code, there()), (1, ["mochi-desktop 0.5"]), "there is nothing to repair it with yet: " + said)
+        self.assertIn("already", nothing_yet()[1], "it never takes the place of one that is there")
+        self.make("0.5.1")
+        code, said = run("install")
+        self.assertEqual((code, there()), (0, ["mochi-desktop 0.5.1"]), said)
+
     def test_a_later_hyprland_waits(self):
         """Hyprland 0.58 is out, and nobody has tried Mochi with it yet: dnf leaves it out, and what belongs to it, and brings in everything else. With the very lines of
         Mochi's package, and with "best" as Fedora sets it. (PackageKit 1.4, which Software uses, was tried by hand: it doesn't even list it.)"""

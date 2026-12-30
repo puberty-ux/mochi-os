@@ -44,12 +44,16 @@ jobs:
           dnf -y -q install dnf5-plugins gnupg2
           cp rootfs/etc/yum.repos.d/mochi.repo /etc/yum.repos.d/
           cp rootfs/etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os /etc/pki/rpm-gpg/
-          dnf -q --repo=mochi repoquery --qf '%{full_nevra}\n' mochi-desktop
+          source=$(sed -n 's/^baseurl=//p' /etc/yum.repos.d/mochi.repo | sed 's/$releasever/45/')
+          curl -fsSL "${source}news.json"
+          curl -fsSL -o /dev/null "${source}repodata/repomd.xml"
+          have=$(dnf -q --repo=mochi repoquery --qf '%{full_nevra}\n' mochi-desktop)
+          echo "in the source: ${have:-no package yet}"
+          [ -n "$have" ] || { echo "::warning title=No package yet::The source is there and dnf reads it, but the signing key isn't at GitHub yet (docs/UPDATES.md)."; exit 0; }
           dnf -y -q --repo=mochi download --destdir=/tmp/got mochi-desktop
           rpmkeys --dbpath /tmp/db --import /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os
           rpmkeys --dbpath /tmp/db --checksig --verbose /tmp/got/*.rpm | tee said.txt
           grep -qi 'signature.*: OK' said.txt
-          curl -fsSL "$(sed -n 's/^baseurl=//p' rootfs/etc/yum.repos.d/mochi.repo | sed 's/$releasever/45/')news.json"
 
   key:
     name: Is the signing key there?

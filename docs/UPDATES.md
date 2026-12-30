@@ -57,7 +57,8 @@ Then restart. (Anything before 0.5-test9, and 0.4, is too old for that: some of 
      [`updates`](https://github.com/puberty-ux/mochi-os/tree/updates), where three versions are kept,
    * keeps the ISO, for the [download page](DOWNLOAD.md).
 
-   Without the key at GitHub only the ISO goes out, and the run says so in yellow.
+   Without the key at GitHub only the ISO goes out, and the run says so in yellow. If there is no update source at all yet, it makes one without a package:
+   installed PCs then know that they have the newest version.
 5. Push `main` to the branch `check-download`. GitHub fetches the ISO and the package like a stranger, without any login, and compares them.
 
 The ISO is kept for 90 days; once a month the workflow keeps it for 90 more. GitHub stops such monthly work when nothing has happened in the project for 60 days,

@@ -1,0 +1,23 @@
+On the ISO 0.5-test9 (run 52362375391), with the package of the first ISO of 0.5 (run 52709367227), 30 December 2026, run 52712821628
+
+13 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [63 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  an older Mochi: its files belong to nobody  [package mochi-desktop is not installed 0.5-test9 file /usr/bin/mochi-shell is not owned by any package]
+SEEN  the lines  [curl -fsSLo /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os http://10.0.2.2:8765/update/test.pub curl -fsSLo /etc/yum.repos.d/mochi.repo http://10.0.2.2:8765/update/mochi.repo dnf -y install mochi-desktop]
+SEEN  dnf  [100% | 14.0 B/s | 1.0 B | 00m00s [3/3] Installing mochi-desktop-0:0.5.1- 100% | 3.4 MiB/s | 5.6 MiB | 00m02s >>> [RPM] /etc/mochi/lowram.conf created as /etc/mochi/lowram.conf.rpmnew >>> [RPM] /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os created as /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os.rpmnew >>> [RPM] /etc/sysctl.d/90-mochi-memory.conf created as /etc/sysctl.d/90-mochi-memory.conf.rpmnew >>> [RPM] /etc/]
+SEEN  afterwards  [mochi-desktop-0.5.1-1.fc45.noarch 0.5.1 S.5....T. c /etc/mochi/lowram.conf S.5....T. c /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os S.5....T. c /etc/sysctl.d/90-mochi-memory.conf S.5....T. c /etc/yum.repos.d/mochi.repo --- # mine # mine too --- mochi-desktop-0.5.1-1.fc45.noarch PRETTY_NAME="Mochi OS 0.5.1" /etc/mochi/lowram.conf.rpmnew /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os.rpmnew /etc/sysctl.d/90-mochi-m]
+PASS  the new version is there, as a package  [mochi-desktop-0.5.1-1.fc45.noarch 0.5.1 S.5....T. c /etc/mochi/lowram.conf S.5....T. c /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os S.5....T. c /etc/sysctl.d/90-mochi-]
+PASS  all its files are as they came  [mochi-desktop-0.5.1-1.fc45.noarch 0.5.1 S.5....T. c /etc/mochi/lowram.conf S.5....T. c /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os S.5....T. c /etc/sysctl.d/90-mochi-]
+PASS  what the person changed in /etc stays; the login's file is Mochi's new one, and the old one lies beside it  [# mine # mine too]
+PASS  the programs belong to the package now  [mochi-desktop-0.5.1-1.fc45.noarch PRETTY_NAME="Mochi OS 0.5.1" /etc/mochi/lowram.conf.rpmnew /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os.rpmnew /etc/sysctl.d/90-mochi]
+PASS  the PC starts with it
+PASS  bar and dock are the new ones, and the daily look is on  [0.5.1 active enabled Mochi OS 0.5.1: the newest there is]
+PASS  and it knows that it is the newest  [0.5.1 active enabled Mochi OS 0.5.1: the newest there is]
+
+CHAPTERS
+0:00  Power on
