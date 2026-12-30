@@ -78,9 +78,9 @@ it, and the ISO is the same. [The reports](phase8/logs), those of the first ISO 
 | Back to the state before the update, and forward again | the same | works |
 | The recovery guide, typed word by word: a black screen, no desktop at all, the files with the USB stick | an installed 0.5 | 19 of 19 |
 | The last test version (0.5-test9), which has no package yet, with the three lines of [UPDATES.md](../UPDATES.md#an-older-mochi-05-test9) | an installed 0.5-test9, on 30 December with the package of the first ISO | 13 of 13 |
-| A later Hyprland waits; the next one comes together with the Mochi for it; the same version twice; every reason in words | the real dnf, 18 tests, at every build | passed |
+| A later Hyprland waits; the next one comes together with the Mochi for it; the same version twice; every reason in words | the real dnf, 19 tests, at every build | passed |
 | Making a version: signing with the real key, putting it into a source, fetching it from there | here, with a copy of the project | works |
-| **The real source at GitHub** | an installed 0.5 | @REALRESULT@ |
+| **The real source at GitHub** | an installed 0.5 | It is read, without any help from a test: "the newest there is", in the terminal and in Settings, and dnf has nothing to complain about. **A signed package from there: not yet**, the key is missing (section 7) |
 
 ## 6. What the plan asked for
 

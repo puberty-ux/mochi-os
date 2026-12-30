@@ -1,0 +1,15 @@
+8 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [72 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+SEEN  where it looks  [[mochi] name=Mochi OS (Fedora $releasever) baseurl=https://raw.githubusercontent.com/puberty-ux/mochi-os/updates/$releasever/ gpgcheck=1 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os enabled=1 metadata_expire=6h skip_if_unavailable=1 mochi-desktop-0.5-1.fc45 not signed: from the ISO]
+PASS  it knows that it is the newest: the list at GitHub can be read  [Mochi OS 0.5: the newest there is 0.5]
+PASS  Settings says so, too  [['System', 'Power', 'Updates', 'Mochi AI', 'AI Boost', 'About', 'Mochi', "Bar, dock, Settings and the helpers: small updates, signed with Mochi's own key. Your ]
+PASS  dnf reads the source, too, and has nothing to complain about  [Updating and loading repositories: Mochi OS (Fedora 45) 100% | 9.3 KiB/s | 1.6 KiB | 00m00s Repositories loaded. Nothing to do.]
+SEEN  what is in the source  [no package yet: the signing key isn't at GitHub]
+
+CHAPTERS
+0:00  Power on
