@@ -570,6 +570,7 @@ for f in rootfs/usr/local/share/applications/*.desktop; do
 done
 check "launcher config (fuzzel --check-config)" fuzzel_config_valid
 check "polkit actions: what needs no password, and only one that fits each command" python3 tests/test_permissions.py
+check "documents: every link inside the project leads to something that is there" python3 tests/test_docs.py
 check "polkit rules decide correctly (Low-RAM, AI engine, live installer)" polkit_rules_behave
 check "sysctl keys exist in this kernel" sysctl_keys_exist
 check "Hyprland and its lock screen understand Mochi's setup in every look" hyprland_config_valid

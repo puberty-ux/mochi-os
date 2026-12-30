@@ -7,7 +7,7 @@ the [plan](README.md): the owner asked for it before the release, with five area
 the worst one was in the boot menu since the first ISO: on an old PC the line "safe graphics", which is there for people without a picture, led to no picture.
 
 `[PASS]` was right already, and is proven. `[FIXED]` was wrong, is repaired, and is proven. `[MANUAL-HW-NEEDED]` can't be proven without a real PC; the numbers (HW-1 …) are those of
-[the checklist](../HARDWARE-CHECKLIST.md#after-the-audit-05-test9-what-no-virtual-pc-can-say).
+[the checklist](../HARDWARE-CHECKLIST.md#the-eleven-that-count-most-what-no-virtual-pc-can-say).
 
 ## 1. Rights and owners
 
@@ -113,7 +113,7 @@ the worst one was in the boot menu since the first ISO: on an old PC the line "s
 
 ## Only a real PC can say
 
-HW-1 to HW-11 in [the checklist](../HARDWARE-CHECKLIST.md#after-the-audit-05-test9-what-no-virtual-pc-can-say); the bold ones fit the owner's PC.
+HW-1 to HW-11 in [the checklist](../HARDWARE-CHECKLIST.md#the-eleven-that-count-most-what-no-virtual-pc-can-say); the bold ones fit the owner's PC.
 
 ## How it was tested
 

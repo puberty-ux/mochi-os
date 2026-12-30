@@ -1,7 +1,7 @@
 # Real-hardware checklist
 
-Things a code sandbox can't prove. Tick them off on a real PC booted from the
-USB stick. A phone photo of the screen is fine as proof.
+For [Mochi OS 0.5](DOWNLOAD.md). Things that no virtual PC can prove. Tick them off on a real PC booted from the
+USB stick. A phone photo of the screen is fine as proof. What isn't right is repaired, and comes as an update.
 
 ## Only ten minutes? These ten
 
@@ -22,7 +22,7 @@ Starting from the USB stick changes nothing on the PC.
 - [ ] **Sleep**: Super + Shift + E, Sleep; wake it up again. Does everything still work?
 - [ ] **Shut down** from the same menu: the PC really switches off.
 
-## After the audit (0.5-test9): what no virtual PC can say
+## The eleven that count most: what no virtual PC can say
 
 The [audit](repair/AUDIT-REPORT.md) tried everything else. These numbers are used there. **Bold numbers fit the owner's PC** (GTX 1050 Ti, i7-2700K, HDMI screen).
 
@@ -40,7 +40,7 @@ The [audit](repair/AUDIT-REPORT.md) tried everything else. These numbers are use
 | **HW-10** | Real memory pressure: many tabs and a game or a model. Low-RAM mode goes on by itself, and later off again | installed |
 | **HW-11** | Beside a real Windows, with a backup: the installer makes room, both start | installed |
 
-## Repair plan, Phase 1: pointer, rings, shadows (0.5-test1)
+## Repair plan, Phase 1: pointer, rings, shadows
 
 Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From the USB stick.
 
@@ -54,7 +54,7 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
 - [ ] If OpenGL isn't right either: "Use this" under "The processor", then "Switch now". Better?
 - [ ] `mochi-graphics` in the terminal (Super + Enter): take a photo.
 
-## Repair plan, Phase 2: glass (0.5-test2)
+## Repair plan, Phase 2: glass
 
 - [ ] **No bright strip**: open a white window (e.g. a text), then Settings > Glass, "Top bar", Opacity to 0%. The bar's foot
       is as dark as its middle. The same with "Lens".
@@ -65,7 +65,7 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
       prettier? Which one do you keep?
 - [ ] Rest the mouse on the bell until its hint appears, then click: the hint goes away.
 
-## Repair plan, Phase 3: speed (0.5-test3)
+## Repair plan, Phase 3: speed
 
 - [ ] **Settings > Graphics**, "Speed and effects": Automatic says "Balanced on this PC", with the reason (GTX 750 to GTX 10
       with the open driver), or "Premium on this PC".
@@ -76,7 +76,7 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
 - [ ] **After a day**: Task Manager (Ctrl + Shift + Esc), "mochi-shell". Write down its memory three times: after the start, after every
       panel was open once, and in the evening. The last two should be about the same.
 
-## Repair plan, Phase 4: windows (0.5-test4)
+## Repair plan, Phase 4: windows
 
 - [ ] **Super + M** puts the window in front into the dock: it gets smaller, flies into its icon and is gone there. Smooth, a
       bit jerky, or slow? Does anything flash?
@@ -89,7 +89,7 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
 - [ ] **Super + F twice** with a window next to another one: no gap and no notch at its corners while it shrinks.
 - [ ] Two screens: a window minimised on the second one comes back there.
 
-## Repair plan, Phase 5: icons and switches (0.5-test5)
+## Repair plan, Phase 5: icons and switches
 
 - [ ] **Super + S**, then click every switch, on and off. Its picture moves: the airplane takes off, the moon rises, the bell is
       crossed out, the rocket starts. Smooth, a bit jerky, or slow? Is it too much, or too little?
@@ -108,7 +108,7 @@ Above all on an older NVIDIA card with the open driver (GTX 750 to GTX 10). From
 - [ ] **Settings > Motion > Icons**: off, and the pictures change at once. On again.
 - [ ] Laptop: the brightness keys. The screen changes, and in Quick Settings the sun's rays get longer and shorter with it.
 
-## Repair plan, Phase 7: everything once more (0.5-test8)
+## Repair plan, Phase 7: everything once more
 
 What a virtual PC can't know. On the live USB (nothing is changed on the PC):
 
@@ -125,7 +125,7 @@ On an installed Mochi only:
 - [ ] **Beside Windows**: only with a backup of your files. The installer keeps Windows if you don't say otherwise ("Share disk with other operating
       systems"), and asks how much smaller it shall become. In Windows, first: switch "Fast startup" off, and BitLocker, if it is on.
 
-## Repair plan, Phase 6, second half: Mochi Share, Windows programs, NVIDIA, first start, earlier states (0.5-test7)
+## Repair plan, Phase 6, second half: Mochi Share, Windows programs, NVIDIA, first start, earlier states
 
 On the live USB (nothing is changed on the PC):
 
@@ -146,7 +146,7 @@ On an installed Mochi only (Mochi warns first; **these change the system**):
 - [ ] **A Windows program** you know: double click on it.
 - [ ] **Settings > System > Updates > Earlier states**: remember it, install something, go back. Is it gone, and are your own files still there?
 
-## Repair plan, Phase 6, first half: Settings, sound, Bluetooth, More Features (0.5-test6)
+## Repair plan, Phase 6, first half: Settings, sound, Bluetooth, More Features
 
 - [ ] **Settings**: eleven names on the left instead of 24. Do you find what you look for? Type `firewall` in its search.
 - [ ] **A volume for each app**: play music and a video, open Quick Settings (Super + S) and the arrow beside the volume. Make only the
@@ -182,7 +182,7 @@ On an installed Mochi only (Mochi warns first; **these change the system**):
 - [ ] A notification (e.g. Super + Shift + R) disappears by itself after ~5 s.
 - [ ] Open a file dialog (e.g. Firefox → Save Page As): it appears (this needs
       the desktop portal, fixed after Step 2).
-- [ ] **Install Mochi OS** opens the installer ("Mochi OS 0.4 installation", takes
+- [ ] **Install Mochi OS** opens the installer ("Mochi OS 0.5 installation", takes
       ~10 s the first time). **It erases the disk you choose.** Installing to a spare
       disk starts to a plain text login (name, then password), then the desktop.
 

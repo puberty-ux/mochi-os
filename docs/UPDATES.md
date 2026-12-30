@@ -28,8 +28,8 @@ The live USB stick can't be updated: it is one finished picture. For that there 
   changed them. The very first time it keeps the old one as `.before-mochi`.
 * It can't be removed by accident (`/etc/dnf/protected.d/mochi.conf`).
 * **Hyprland waits for Mochi.** Every new Hyprland changes something that a desktop is built on. So the package says which one it was tested with
-  (0.57), and dnf doesn't take a later one before there is a Mochi that knows it. Everything else, the security updates included, goes on.
-  dnf says that it skips something; that is meant so.
+  (0.57), and dnf doesn't take a later one before there is a Mochi that knows it. Everything else, the security updates included, goes on: tried with dnf and with
+  PackageKit, which Software uses. dnf then says "Problem: installed package mochi-desktop … conflicts with hyprland" and "Skipping packages with conflicts"; that is meant so.
 * **So does the next Fedora.** Mochi 0.5 belongs to Fedora 45. The step to Fedora 46 is refused until there is a Mochi for it.
 
 ## An older Mochi (0.5-test9 and before)
