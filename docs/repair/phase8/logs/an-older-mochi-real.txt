@@ -1,0 +1,23 @@
+0.5-test9 (run 52362375391) becomes 0.5 with the three lines of docs/UPDATES.md as they stand there, from the real source at GitHub, 30 December 2026, run 52763035716
+
+13 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [58 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+PASS  an older Mochi: its files belong to nobody  [package mochi-desktop is not installed 0.5-test9 file /usr/bin/mochi-shell is not owned by any package]
+SEEN  the lines  [curl -fsSLo /etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os https://raw.githubusercontent.com/puberty-ux/mochi-os/main/rootfs/etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os curl -fsSLo /etc/yum.repos.d/mochi.repo https://raw.githubusercontent.com/puberty-ux/mochi-os/main/rootfs/etc/yum.repos.d/mochi.repo dnf -y install mochi-desktop]
+SEEN  dnf  [uberty-ux/mochi-os)" Fingerprint: A44DBB9C133A39FE9653A809F0E54136937F799B From : file:///etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os The key was successfully imported. [1/3] Verify package files 100% | 71.0 B/s | 1.0 B | 00m00s [2/3] Prepare transaction 100% | 15.0 B/s | 1.0 B | 00m00s [3/3] Installing mochi-desktop-0:0.5-1. 100% | 2.9 MiB/s | 5.6 MiB | 00m02s >>> [RPM] /etc/mochi/lowram.conf created as]
+SEEN  afterwards  [mochi-desktop-0.5-1.fc45.noarch 0.5 S.5....T. c /etc/mochi/lowram.conf --- # mine # mine too --- mochi-desktop-0.5-1.fc45.noarch PRETTY_NAME="Mochi OS 0.5" /etc/mochi/lowram.conf.rpmnew]
+PASS  the new version is there, as a package  [mochi-desktop-0.5-1.fc45.noarch 0.5 S.5....T. c /etc/mochi/lowram.conf]
+PASS  all its files are as they came  [mochi-desktop-0.5-1.fc45.noarch 0.5 S.5....T. c /etc/mochi/lowram.conf]
+PASS  what the person changed in /etc stays; the login's file is Mochi's new one, and the old one lies beside it  [# mine # mine too]
+PASS  the programs belong to the package now  [mochi-desktop-0.5-1.fc45.noarch PRETTY_NAME="Mochi OS 0.5" /etc/mochi/lowram.conf.rpmnew]
+PASS  the PC starts with it
+PASS  bar and dock are the new ones, and the daily look is on  [0.5 active enabled Mochi OS 0.5: the newest there is]
+PASS  and it knows that it is the newest  [0.5 active enabled Mochi OS 0.5: the newest there is]
+
+CHAPTERS
+0:00  Power on

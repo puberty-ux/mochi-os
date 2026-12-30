@@ -1,3 +1,28 @@
+An installed 0.5 and the real source at GitHub, 30 December 2026, 13:20 UTC, run 52757493122: the first signed package is there
+
+10 passed, 0 failed
+
+PASS  boots from the boot menu to the desktop  [62 s in the virtual PC]
+PASS  filmed on the full Hyprland desktop
+PASS  the installer opens in a window you can work in  [('liveinst', [1204, 640])]
+PASS  the installer finishes
+PASS  the installed system starts from its disk, and the new account logs in
+SEEN  where it looks  [[mochi] name=Mochi OS (Fedora $releasever) baseurl=https://raw.githubusercontent.com/puberty-ux/mochi-os/updates/$releasever/ gpgcheck=1 gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-mochi-os enabled=1 metadata_expire=6h skip_if_unavailable=1 mochi-desktop-0.5-1.fc45 not signed: from the ISO]
+PASS  it knows that it is the newest: the list at GitHub can be read  [Mochi OS 0.5: the newest there is 0.5]
+PASS  Settings says so, too  [['System', 'Power', 'Updates', 'Mochi AI', 'AI Boost', 'About', 'Mochi', "Bar, dock, Settings and the helpers: small updates, signed with Mochi's own key. Your ]
+PASS  dnf reads the source, too, and has nothing to complain about  [Updating and loading repositories: Mochi OS (Fedora 45) 100% | 14.9 KiB/s | 3.5 KiB | 00m00s Repositories loaded. Nothing to do.]
+SEEN  what is in the source  [mochi-desktop-0:0.5-1.fc45.noarch]
+PASS  a missing file is fetched from GitHub, and everything is as it came  [('missing /usr/bin/mochi-settings\nok', 'ok')]
+PASS  the package that is there now has Mochi's signature  [EdDSA/SHA512, Wed 30 Dec 2026 07:13:39 AM CST, Key ID f0e54136937f799b Mochi OS (Fedora 45) 100% | 101.1 KiB/s | 1.5 KiB | 00m00s Repositories loaded. Nothing t]
+
+CHAPTERS
+0:00  Power on
+0:11  Repair
+
+====================================================================================================
+
+The same an hour before, run 52748271618: the source is there, the key isn't at GitHub yet, so there is no package in it
+
 8 passed, 0 failed
 
 PASS  boots from the boot menu to the desktop  [72 s in the virtual PC]

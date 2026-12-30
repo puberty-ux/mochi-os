@@ -34,8 +34,6 @@ cards. What they can't say is on the [list for real PCs](HARDWARE-CHECKLIST.md).
 
 ## Installing and updating
 
-* **The first package of an update is still to come.** The source at GitHub is there, and the whole way was tested, but its packages are signed, and the key has to be put at GitHub
-  by the owner first. Until then Settings says "the newest there is", which is true, and `mochi-update repair` and the three lines for 0.5-test9 find nothing.
 * In the installer the new size of Windows can only be pulled with the mouse, not typed. That is Fedora's installer.
 * **Hyprland and the next Fedora wait for Mochi** ([why](UPDATES.md#what-the-package-may-do-and-what-not)). dnf then says "Skipping packages with conflicts"; that is meant so.
 * The live USB stick can't be updated. It needs the new ISO.

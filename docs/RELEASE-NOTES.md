@@ -39,8 +39,7 @@ and the mouse along the dock with 75 instead of 41. At rest nothing is drawn at 
 
 * **This version has only run in virtual PCs so far.** Try it from the USB stick first: that changes nothing on your PC. [What isn't known yet](KNOWN-ISSUES.md)
 * **Install Mochi OS erases the disk that you choose**, or makes room beside Windows if you say so. Make a backup.
-* From 0.4 there is no update: please install it anew. The last test version (0.5-test9) becomes this one with [three lines](UPDATES.md#an-older-mochi-05-test9), as soon as
-  the first package is in the update source ([state](KNOWN-ISSUES.md#installing-and-updating)).
+* From 0.4 there is no update: please install it anew. The last test version (0.5-test9) becomes this one with [three lines](UPDATES.md#an-older-mochi-05-test9).
 * Something went wrong? [What helps](RECOVERY.md)
 
 ## For the curious
