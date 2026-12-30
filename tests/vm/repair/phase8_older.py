@@ -60,7 +60,9 @@ def older(t):
     t.check(reboot(t), "the PC starts with it")
     t.pause(4)
     t.shot("the-new-one")
-    said = t.guest("cat $XDG_RUNTIME_DIR/mochi-shell-is; echo; systemctl --user is-active mochi-shell; systemctl --user is-enabled mochi-update.timer; systemctl --failed --no-legend --plain; "
+    # The test's version leaves a note when bar and dock start. The published one doesn't: there the program that runs has to be younger than the package.
+    young = "test $(stat -c %Y /proc/$(systemctl --user show -P MainPID mochi-shell)) -gt $(rpm -q --qf '%{INSTALLTIME}' mochi-desktop) && cat /usr/share/mochi/version"
+    said = t.guest((young if REAL else "cat $XDG_RUNTIME_DIR/mochi-shell-is") + "; echo; systemctl --user is-active mochi-shell; systemctl --user is-enabled mochi-update.timer; systemctl --failed --no-legend --plain; "
                    "systemctl --user --failed --no-legend --plain; mochi-update")
     t.check(said.split()[:3] == [NEW, "active", "enabled"], "bar and dock are the new ones, and the daily look is on", said)
     t.check(f"{NEW}: the newest there is" in said, "and it knows that it is the newest", said)
